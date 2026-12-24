@@ -6,8 +6,8 @@ Robes. Intelligence. Actives spend eitr.
 
 Test in level order. (P) skills stay off the bar. A step or a hit during a cast cancels it. `vchit blunt 10` during a cast is enough to confirm the cancel.
 
-1. **Evocation (P), level 1.** `vclevel 1`. You should have more eitr and harder spells, and less health. Compare a Bolt at this level with the same Bolt after `vclevel 20`.
-2. **Bolt, level 2.** `vclevel 2`. `spawn Greyling`. Use Bolt. It is frost.
+1. **Evocation (P), level 1.** `vclevel 1`. You should have harder spells and less health, and no eitr yet. Compare a Bolt after `vclevel 2` with the same Bolt after `vclevel 20`.
+2. **Bolt, level 2.** `vclevel 2`. `spawn Greyling`. Use Bolt. It is frost. Your eitr should cover one Bolt.
 3. **Spark, level 5.** `vclevel 5`. Use Spark. A spark should circle you. Use it again to toggle it off.
 4. **Concussion, level 12.** `vclevel 12`. `spawn Greyling`. Use Concussion. A bolt that stuns briefly. The hit is blunt.
 5. **Hex, level 17.** `vclevel 17`. `spawn Greyling`. Use Hex, then Bolt it again. Later spells should hurt that foe more.

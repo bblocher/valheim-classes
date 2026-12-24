@@ -229,7 +229,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Folds intelligence and the class eitr portion into the stored max.
     /// Without this, the food tick clamps eitr back to food and it counts up again.
-    /// The class portion is one cast of the most expensive spell. Food and intelligence still add.
+    /// The class portion is one cast of the most expensive spell already unlocked. Food and intelligence still add.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.SetMaxEitr))]
     public static class MaxEitrPatch
@@ -251,16 +251,17 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Eitr added on top of food: 1 per intelligence, plus the class portion.
-        /// A class with an eitr spell gets exactly one cast of its most expensive spell.
-        /// Class stats and eitr auras cannot raise or lower that. A class with no eitr spell keeps its stat and aura.
+        /// A class with an eitr spell gets exactly one cast of its most expensive unlocked spell.
+        /// Before any of those spells are learned, that portion is zero. Class stats and eitr auras cannot raise or lower it.
+        /// A class with no eitr spell keeps its stat and aura.
         /// </summary>
         /// <param name="player">The player to measure.</param>
         /// <returns>Bonus eitr that should sit in the stored max.</returns>
         internal static float Bonus(Player player)
         {
-            float spell = SkillCast.MostExpensiveEitr(ClassSave.GetClassId(player));
-            float fromClass = spell > 0f
-                ? spell
+            string classId = ClassSave.GetClassId(player);
+            float fromClass = SkillCast.CastsWithEitr(classId)
+                ? SkillCast.MostExpensiveEitr(player)
                 : SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
             return Progress.AttributePoints(player, "int") + fromClass;
         }

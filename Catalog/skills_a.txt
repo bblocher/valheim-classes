@@ -79,7 +79,7 @@ berserker|67|Bloodlust|Passive|Kills heal you a little and restore stamina.|bloo
 berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap|stats|0|0|0|execute=0.25|0
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
-cleric|1|Divine Favor|Passive|More health, stronger heals, and an eitr pool.|favor|stats|0|0|0|health=25;healPower=0.2;eitr=40|0
+cleric|1|Divine Favor|Passive|More health and stronger heals.|favor|stats|0|0|0|health=25;healPower=0.2;eitr=40|0
 cleric|2|Wrath|Active|A short spirit hit.|wrath|bolt|16|0|8|spirit:eitr|1
 cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
 cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
@@ -97,7 +97,7 @@ cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of th
 cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
-druid|1|Nature's Blessing|Passive|Regeneration, longer food, and an eitr pool.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
+druid|1|Nature's Blessing|Passive|Regeneration and longer food.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
 druid|2|Spike|Active|A short pierce.|spike|bolt|16|0|8|pierce:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1

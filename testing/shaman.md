@@ -6,8 +6,8 @@ Medium armor. Wisdom. Actives spend eitr unless the sheet says otherwise.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Spirit Watch (P), level 1.** `vclevel 1`. `vcalle`. `vcswing ally` on a `spawn Greyling`. Nearby allies should deal a little more damage than `vcswing ally` with no shaman nearby, and the ally should have a little more health. You should have an eitr pool.
-2. **Shock, level 2.** `vclevel 2`. `spawn Greyling`. Use Shock. A short spirit bolt.
+1. **Spirit Watch (P), level 1.** `vclevel 1`. `vcalle`. `vcswing ally` on a `spawn Greyling`. Nearby allies should deal a little more damage than `vcswing ally` with no shaman nearby, and the ally should have a little more health. You should have no eitr yet.
+2. **Shock, level 2.** `vclevel 2`. `spawn Greyling`. Use Shock. A short spirit bolt. Your eitr should cover one Shock.
 3. **Spirit Flame, level 5.** `vclevel 5`. Use Spirit Flame. A spirit flame should circle you. Use it again to toggle it off.
 4. **Malaise, level 7.** `vclevel 7`. `spawn Greyling`. Use Malaise. One foe should move slower.
 5. **Heal, level 12.** `vclevel 12`. `vchp 50`. Use Heal.

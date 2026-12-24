@@ -6,12 +6,12 @@ Heavy armor. Strength. Spells spend eitr. The stamina skills are named below.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Oath Of Divinity (P), level 1.** `vclevel 1`. `spawn Skeleton` and hit it, then `spawn Boar` and hit that. You should hit the skeleton harder. Hold block against `spawn Greyling`. You should block more, gain a little stamina when you block, and have an eitr pool.
+1. **Oath Of Divinity (P), level 1.** `vclevel 1`. `spawn Skeleton` and hit it, then `spawn Boar` and hit that. You should hit the skeleton harder. Hold block against `spawn Greyling`. You should block more, gain a little stamina when you block, and have no eitr yet.
 2. **Swing, level 2.** `vclevel 2`. `spawn Greyling`. Stand in melee and use Swing. It spends stamina. Step back and it should say the target is too far.
 3. **Sacred Light, level 5.** `vclevel 5`. Use Sacred Light. A sacred light should circle you. Use it again to toggle it off.
 4. **Yaulp, level 8.** `vclevel 8`. `spawn Greyling`. Use Yaulp. A short burst of damage. It spends stamina.
 5. **Bash, level 13.** `vclevel 13`. `spawn Greyling`. Use Bash with no shield. It should refuse. `spawn ShieldWood`, equip it, stand in melee, and use Bash. A short stun. It spends stamina. Step back and it should say the target is too far.
-6. **Rebuke, level 18.** `vclevel 18`. `spawn Draugr` and use Rebuke. `spawn Boar` and use it again. It should hit the draugr harder.
+6. **Rebuke, level 18.** `vclevel 18`. `spawn Draugr` and use Rebuke. `spawn Boar` and use it again. It should hit the draugr harder. Your eitr should cover one Rebuke. Before this level the class gives none.
 7. **Lay on Hands, level 24.** `vclevel 24`. `vchp 40`. Use Lay on Hands. A large heal.
 8. **Aura Of Protection (P), level 33.** `vclevel 33`. `vcalle`. `vchit blunt ally 40`. The ally should lose less than the same hit at `vclevel 32`.
 9. **Symbol, level 37.** `vclevel 37`. `vchp 50`. Use Symbol. `vcalle`, `vchp ally 50`, look at the ally, and use it again. A heal over time on you or an ally.

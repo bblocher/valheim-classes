@@ -1,5 +1,5 @@
 # Shaman
-shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies, and an eitr pool.|watch|stats|0|0|0|damageAura=0.06;healthAura=12;eitr=35|0
+shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watch|stats|0|0|0|damageAura=0.06;healthAura=12;eitr=35|0
 shaman|2|Shock|Active|A short spirit bolt.|shock|bolt|16|0|8|spirit:eitr|1
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you.|light|light|7|0|0|orange|1
 shaman|7|Malaise|Active|Slow one foe's movement.|malaise|slow|0.65|8|12|eitr|1
@@ -17,7 +17,7 @@ shaman|68|Glacier|Active|A frost bolt.|glacier|bolt|36|0|14|frost:eitr|1
 shaman|72|Elemental Weapon|Aura|Ally weapons gain frost or lightning.|weapon|stats|0|0|0|weaponFrost=6|0
 shaman|80|Torpor|Upgrade|Malaise becomes a long slow that also cuts attack speed.|malaise|slow|0.35|18|18|eitr:area:cut:attack|0
 # Wizard
-wizard|1|Evocation|Passive|More eitr and spell damage, less health.|evocation|stats|0|0|0|eitr=45;spell=0.15;healthMul=0.8|0
+wizard|1|Evocation|Passive|More spell damage and less health.|evocation|stats|0|0|0|eitr=45;spell=0.15;healthMul=0.8|0
 wizard|2|Bolt|Active|A hard single-target hit.|bolt|bolt|32|0|10|frost:eitr|1
 wizard|5|Spark|Toggle|A spark circles you.|light|light|6|0|0|blue|1
 wizard|12|Concussion|Active|A bolt that stuns briefly.|concussion|bolt|22|1.2|12|blunt:eitr:stun|1
@@ -35,7 +35,7 @@ wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
 wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0
 # Magician
-magician|1|Elemental Pact|Passive|More eitr, a little spell damage, and less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
+magician|1|Elemental Pact|Passive|A little spell damage and less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
 magician|2|Bolt|Active|A bolt.|bolt|bolt|22|0|1|frost:eitr|1
 magician|5|Mote|Toggle|A mote of light circles you.|light|light|6|0|0|white|1
 magician|10|Earth Elemental|Pet|A permanent earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. The cut is a tenth at level 10 and a quarter at level 50. It starts at half size at level 10 and grows to normal size at level 80. Cast it again while it is out and it goes away.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
@@ -53,7 +53,7 @@ magician|70|Greater Air Elemental|Pet|A stronger air elemental. Its attacks deal
 magician|80|Greater Fire Elemental|Pet|A stronger fire elemental. Its attacks deal fire damage. While it is out, you and it take half as much fire damage. It is half again as big. Cast it again while it is out and it goes away.|gfire|pet|100|20|16|Surtling:fire:eitr|1
 magician|80|Orb of Mastery|Active|Your elemental gets stronger until it dies, and your bolts cost less eitr.|orb|elite|0.5|0|20|eitr|1
 # Enchanter
-enchanter|1|Beguile|Aura|Eitr regeneration for you, a little for nearby allies, and an eitr pool.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
+enchanter|1|Beguile|Aura|Eitr regeneration for you and a little for nearby allies.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
 enchanter|2|Spike|Active|A short spirit hit.|spike|bolt|16|0|8|spirit:eitr|1
 enchanter|5|Glimmer|Toggle|A glimmer circles you.|light|light|6|0|0|violet|1
 enchanter|8|Mesmerize|Active|One foe sleeps until hurt. Bosses slow for a moment.|mes|sleep|6|0|14|eitr|1
@@ -72,7 +72,7 @@ enchanter|68|Decoy|Active|A copy of you taunts, then pops.|decoy|decoy|30|8|16|e
 enchanter|74|Entrance|Active|A foe is rooted and a friendly copy fights for you. A boss is slowed.|entrance|charm|12|0|24|eitr|1
 enchanter|80|Grand Entrance|Upgrade|The boss slow lasts longer.|entrance|charm|16|8|24|eitr:boss|0
 # Necromancer
-necromancer|1|Deathly|Passive|More health, stronger drains and dots, and an eitr pool.|deathly|stats|0|0|0|health=20;spell=0.1;eitr=40|0
+necromancer|1|Deathly|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|health=20;spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
 necromancer|5|Grave Candle|Toggle|A grave candle circles you.|light|light|6|0|0|green|1
 necromancer|11|Plague|Active|A poison dot.|plague|dot|5|12|12|poison:eitr|1
@@ -92,7 +92,7 @@ necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wr
 necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
 necromancer|80|Shadowed Soul|Active|Dots tick twice as fast, and both undead stay elite until they die.|shadow|elite|1|0|24|eitr:dots|1
 # Paladin
-paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead, a little stamina when you block, and an eitr pool.|oath|stats|0|0|0|block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1

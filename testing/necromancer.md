@@ -8,8 +8,8 @@ The skeleton, draugr, ghoul, bone golem, and revenant share one bar button. Each
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Deathly (P), level 1.** `vclevel 1`. You should have more health, stronger drains and damage over time, and an eitr pool.
-2. **Lifetap, level 2.** `vclevel 2`. `vchp 70`. `spawn Greyling`. Use Lifetap. It should damage a foe and heal you for part of that hit.
+1. **Deathly (P), level 1.** `vclevel 1`. You should have more health and stronger drains and damage over time, and no eitr yet.
+2. **Lifetap, level 2.** `vclevel 2`. `vchp 70`. `spawn Greyling`. Use Lifetap. It should damage a foe and heal you for part of that hit. Your eitr should cover one Lifetap.
 3. **Grave Candle, level 5.** `vclevel 5`. Use Grave Candle. A grave candle should circle you. Use it again to toggle it off.
 4. **Plague, level 11.** `vclevel 11`. `spawn Greyling`. Use Plague. A poison over time.
 5. **Curse, level 16.** `vclevel 16`. `spawn Greyling`. Put Plague on it, then use Curse. The ticks should hit harder.

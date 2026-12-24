@@ -3861,9 +3861,19 @@ namespace ValheimClasses.Gameplay
 
                 if (key == "eitr")
                 {
-                    float spell = MostExpensiveEitr(skill.ClassId);
-                    float shown = spell > 0f ? spell : value;
-                    AddPair(lines, "Eitr", shown, shown);
+                    if (!CastsWithEitr(skill.ClassId))
+                    {
+                        AddPair(lines, "Eitr", value, value);
+                        continue;
+                    }
+
+                    float spell = MostExpensiveEitr(player);
+                    if (spell <= 0f)
+                    {
+                        continue;
+                    }
+
+                    AddPair(lines, "Eitr", spell, spell);
                     continue;
                 }
 
@@ -4556,6 +4566,11 @@ namespace ValheimClasses.Gameplay
 
         private static bool UsesEitr(SkillDef skill)
         {
+            if (skill.Op == "stats")
+            {
+                return false;
+            }
+
             string arg = skill.Arg ?? string.Empty;
             if (arg.IndexOf("eitr") >= 0)
             {
@@ -4619,25 +4634,60 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The highest eitr cost among this class's spells, before food, attributes, or discounts.
-        /// When this is above zero it is the whole class portion of the pool. Stats and auras cannot change it.
-        /// Zero when the class has no eitr spell.
+        /// True when this class has any eitr spell in the catalog, learned or not.
+        /// Those classes take their pool from unlocked spells only. Other classes keep stat and aura eitr.
         /// </summary>
-        /// <param name="classId">The class whose catalog spells are measured.</param>
-        /// <returns>The most expensive spell's eitr cost, or 0.</returns>
-        public static float MostExpensiveEitr(string classId)
+        /// <param name="classId">The class to scan.</param>
+        /// <returns>True when at least one row spends eitr.</returns>
+        public static bool CastsWithEitr(string classId)
         {
             if (string.IsNullOrEmpty(classId))
             {
-                return 0f;
+                return false;
             }
 
-            float best = 0f;
             List<SkillDef> skills = SkillCatalog.ForClass(classId);
             for (int i = 0; i < skills.Count; i++)
             {
                 SkillDef skill = skills[i];
                 if (skill == null || NoResource(skill) || !UsesEitr(skill))
+                {
+                    continue;
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The highest eitr cost among spells this player can cast, before food, attributes, or discounts.
+        /// A later row on the same button replaces the earlier one, so only the row the bar casts is measured.
+        /// When this is above zero it is the whole class portion of the pool. Stats and auras cannot change it.
+        /// </summary>
+        /// <param name="player">The player whose level decides which spells are unlocked.</param>
+        /// <returns>The most expensive unlocked spell's eitr cost, or 0 when none are unlocked.</returns>
+        public static float MostExpensiveEitr(Player player)
+        {
+            if (player == null)
+            {
+                return 0f;
+            }
+
+            string classId = ClassSave.GetClassId(player);
+            if (string.IsNullOrEmpty(classId))
+            {
+                return 0f;
+            }
+
+            int level = Progress.GetLevel(player);
+            List<SkillDef> skills = SkillCatalog.ForClass(classId);
+            float best = 0f;
+            for (int i = 0; i < skills.Count; i++)
+            {
+                SkillDef skill = skills[i];
+                if (skill == null || skill.Level > level || NoResource(skill) || !UsesEitr(skill) || !CastRow(skills, skill, level))
                 {
                     continue;
                 }
@@ -4650,6 +4700,32 @@ namespace ValheimClasses.Gameplay
             }
 
             return best;
+        }
+
+        /// <summary>
+        /// True when no higher unlocked row shares this button. That is the row the bar casts.
+        /// </summary>
+        /// <param name="skills">Every row for this class.</param>
+        /// <param name="skill">The row being measured.</param>
+        /// <param name="level">The player's level.</param>
+        /// <returns>True when this row is the one that would be cast.</returns>
+        private static bool CastRow(List<SkillDef> skills, SkillDef skill, int level)
+        {
+            for (int i = 0; i < skills.Count; i++)
+            {
+                SkillDef other = skills[i];
+                if (other == null || other == skill || other.Level > level)
+                {
+                    continue;
+                }
+
+                if (other.Button == skill.Button && other.Level > skill.Level)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static float ResourceCost(Player player, SkillDef skill)

@@ -6,8 +6,8 @@ Heavy armor. Wisdom. These skills spend eitr unless the sheet says otherwise.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Divine Favor (P), level 1.** `vclevel 1`. You should have more health, stronger heals, and an eitr pool. `vchp 50`, then use Heal once you have it, and compare the heal at `vclevel 1` with a later level.
-2. **Wrath, level 2.** `vclevel 2`. `spawn Greyling`. Use Wrath. A short spirit hit.
+1. **Divine Favor (P), level 1.** `vclevel 1`. You should have more health and stronger heals, and no eitr yet. `vchp 50`, then use Heal once you have it, and compare the heal at `vclevel 1` with a later level.
+2. **Wrath, level 2.** `vclevel 2`. `spawn Greyling`. Use Wrath. A short spirit hit. Your eitr should cover one Wrath.
 3. **Holy Light, level 5.** `vclevel 5`. Use Holy Light. A holy light should circle you. Use it again to toggle it off.
 4. **Heal, level 6.** `vclevel 6`. `vchp 50`. Use Heal on yourself. `vcalle`, `vchp ally 50`, look at the ally, and use Heal again. It should heal you, and a nearby ally if you aim at them.
 5. **Sound, level 10.** `vclevel 10`. `spawn Greyling`. Use Sound. A short stun.
