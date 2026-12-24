@@ -1,4 +1,6 @@
+using System.Text;
 using UnityEngine;
+using ValheimClasses.Catalog;
 using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
@@ -88,6 +90,30 @@ namespace ValheimClasses.Gameplay
         private GameObject glow;
         private GameObject halo;
         private static bool sharing;
+
+        /// <summary>
+        /// The hover text for this row. It lists the benefits this status is applying right now.
+        /// A refresh or a sentinel such as a form does not show a duration.
+        /// </summary>
+        /// <returns>One line per benefit, then the remaining time when this row is a real countdown.</returns>
+        public override string GetTooltipString()
+        {
+            StringBuilder text = new StringBuilder();
+            AddBenefitLines(text);
+            if (ShowTimer && m_ttl > 1f)
+            {
+                if (text.Length > 0)
+                {
+                    text.Append('\n');
+                }
+
+                text.Append("$se_duration: <color=orange>");
+                text.Append(GetTimeString(GetRemaningTime()));
+                text.Append("</color>");
+            }
+
+            return text.ToString();
+        }
 
         /// <summary>
         /// The number under the icon. Empty hides it. A refresh or a sentinel is not a countdown.
@@ -313,6 +339,353 @@ namespace ValheimClasses.Gameplay
             {
                 EffectVisuals.Hit(attacker, m_character, "spirit", Thorns, false);
             }
+        }
+
+        private void AddBenefitLines(StringBuilder text)
+        {
+            if (SpeedMul <= 0.001f)
+            {
+                Line(text, "Held still.");
+            }
+            else if (SpeedMul > 1.001f)
+            {
+                Line(text, "Speed " + SignedPercent(SpeedMul - 1f));
+            }
+            else if (SpeedMul < 0.999f)
+            {
+                Line(text, "Speed " + Whole(SpeedMul * 100f) + "%");
+            }
+
+            if (AttackSpeedAdd > 0.001f || (Token == "haste" && Power > 0.001f) || name == "vc_haste")
+            {
+                float attack = AttackSpeedAdd;
+                if (Token == "haste" || name == "vc_haste")
+                {
+                    attack += Power;
+                }
+
+                if (Mathf.Abs(attack) > 0.001f)
+                {
+                    Line(text, "Attack speed " + SignedPercent(attack));
+                }
+            }
+            else if (Mathf.Abs(AttackSpeedAdd) > 0.001f)
+            {
+                Line(text, "Attack speed " + SignedPercent(AttackSpeedAdd));
+            }
+
+            if (BonusHit > 0.05f)
+            {
+                Line(text, "Damage " + Signed(BonusHit));
+            }
+
+            if (Mathf.Abs(HitMul) > 0.001f)
+            {
+                Line(text, "Weapon damage " + SignedPercent(HitMul));
+            }
+
+            if (Token == "damage" && name != "vc_shape" && Power > 0.001f)
+            {
+                Line(text, "Damage " + SignedPercent(Power));
+            }
+
+            if (name == "vc_mark" && Power > 0.001f)
+            {
+                float taken = Token == "dot" ? Power * 0.5f : Power;
+                Line(text, "Damage taken " + SignedPercent(taken));
+            }
+
+            if (Token == "poison" && PoisonCut <= 0.001f && Power > 0.05f)
+            {
+                Line(text, "Poison " + Signed(Power));
+            }
+
+            if (SpiritShare > 0.001f)
+            {
+                Line(text, "Spirit " + SignedPercent(SpiritShare) + " of the hit");
+            }
+
+            if (Mathf.Abs(ArmorAdd) > 0.05f)
+            {
+                Line(text, "Armor " + Signed(ArmorAdd));
+            }
+
+            if (HealthAdd > 0.05f)
+            {
+                Line(text, "Health " + Signed(HealthAdd));
+            }
+
+            if (CarryAdd > 0.05f)
+            {
+                Line(text, "Carry " + Signed(CarryAdd));
+            }
+
+            if (PoisonCut > 0.001f)
+            {
+                Line(text, "Poison damage " + SignedPercent(-PoisonCut));
+            }
+
+            if (StaggerMul <= 0.001f)
+            {
+                Line(text, "No stagger.");
+            }
+            else if (StaggerMul < 0.999f)
+            {
+                Line(text, "Stagger taken " + SignedPercent(StaggerMul - 1f));
+            }
+
+            if (DamageCut > 0.001f)
+            {
+                Line(text, "Damage taken " + SignedPercent(-DamageCut));
+            }
+
+            if (ResistAdd > 0.001f)
+            {
+                Line(text, "Resist " + Whole(ResistAdd * 100f) + "%");
+            }
+
+            if (Absorb > 0.05f)
+            {
+                Line(text, "Ward " + Whole(Absorb));
+            }
+
+            if (Thorns > 0.05f)
+            {
+                Line(text, "Thorns " + Signed(Thorns));
+            }
+
+            if (HotPerSecond > 0.05f)
+            {
+                Line(text, "Heal " + Signed(HotPerSecond) + "/s");
+            }
+
+            if (Mathf.Abs(BlockAdd) > 0.05f)
+            {
+                Line(text, "Block " + Signed(BlockAdd));
+            }
+
+            if (StaminaMul < 0.999f)
+            {
+                Line(text, "Stamina cost " + Whole(StaminaMul * 100f) + "%");
+            }
+
+            if (FallMul < 0.999f)
+            {
+                Line(text, "Fall damage " + Whole(FallMul * 100f) + "%");
+            }
+
+            if (NoiseMul <= 0.001f)
+            {
+                Line(text, "Silent.");
+            }
+            else if (NoiseMul < 0.999f)
+            {
+                Line(text, "Noise " + Whole(NoiseMul * 100f) + "%");
+            }
+
+            if (RuneHits > 0 && RuneDamage > 0.05f)
+            {
+                Line(text, "Rune " + RuneHits.ToString(System.Globalization.CultureInfo.InvariantCulture) + " hits " + Signed(RuneDamage));
+            }
+
+            if (Share > 0.001f)
+            {
+                Line(text, "Shares " + Whole(Share * 100f) + "% with your companion");
+            }
+
+            if (Cleave > 0.05f)
+            {
+                Line(text, "Splash " + Cleave.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "m");
+            }
+
+            if (ArmorPierce > 0.001f)
+            {
+                Line(text, "Ignores " + Whole(ArmorPierce * 100f) + "% of armor");
+            }
+
+            if (DotDps > 0.05f)
+            {
+                Line(text, ElementWord(DotElement) + " " + Signed(DotDps) + "/s");
+            }
+
+            if (CostMul < 0.999f)
+            {
+                Line(text, "Eitr cost " + Whole(CostMul * 100f) + "%");
+            }
+
+            if (DoubleDots)
+            {
+                Line(text, "Damage over time ticks twice.");
+            }
+
+            if (ForgetId != 0)
+            {
+                Line(text, "Ignores its target.");
+            }
+
+            if (name == "vc_shape" && DotElement == "drake")
+            {
+                Line(text, "You can fly.");
+            }
+
+            if (name == "vc_elite")
+            {
+                Line(text, "Companion health +45%");
+                Line(text, "Companion damage +45%");
+            }
+
+            if (name == "vc_aria")
+            {
+                Line(text, "Songs are doubled.");
+            }
+
+            if (name == "vc_challenge" && m_character is Player)
+            {
+                float armor = SkillMath.Stat((Player)m_character, "challengeArmor");
+                if (armor > 0.5f)
+                {
+                    Line(text, "Armor " + Signed(armor));
+                }
+            }
+
+            AddSongLines(text);
+        }
+
+        private void AddSongLines(StringBuilder text)
+        {
+            if (name == null || name.IndexOf("vc_song", System.StringComparison.Ordinal) != 0)
+            {
+                return;
+            }
+
+            SkillDef song = null;
+            System.Collections.Generic.IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Name == m_name)
+                {
+                    song = all[i];
+                    break;
+                }
+            }
+
+            if (song == null || song.Op != "song" || string.IsNullOrEmpty(song.Arg) || Power <= 0.001f)
+            {
+                return;
+            }
+
+            string arg = song.Arg;
+            bool percent = Mathf.Abs(song.A) > 0.001f && Mathf.Abs(song.A) < 1f;
+            string amount = percent ? SignedPercent(Power) : Signed(Power);
+            if (arg.IndexOf("speed") >= 0 && arg.IndexOf("attack") < 0)
+            {
+                Line(text, "Speed " + amount);
+            }
+
+            if (arg.IndexOf("attack") >= 0)
+            {
+                Line(text, "Attack speed " + amount);
+            }
+
+            if (arg.IndexOf("damage") >= 0)
+            {
+                Line(text, "Damage " + amount);
+            }
+
+            if (arg.IndexOf("resist") >= 0)
+            {
+                Line(text, "Resist " + Whole(Power * 100f) + "%");
+            }
+
+            if (arg.IndexOf("frost") >= 0)
+            {
+                Line(text, "Frost ward " + Whole(Power * 100f) + "%");
+            }
+
+            if (arg.IndexOf("poison") >= 0)
+            {
+                Line(text, "Poison ward " + Whole(Power * 100f) + "%");
+            }
+
+            if (arg.IndexOf("fire") >= 0)
+            {
+                Line(text, "Fire ward " + Whole(Power * 100f) + "%");
+            }
+
+            if (arg.IndexOf("pierce") >= 0)
+            {
+                Line(text, "Pierce ward " + Whole(Power * 100f) + "%");
+            }
+
+            if (arg.IndexOf("stamina") >= 0)
+            {
+                Line(text, "Stamina " + Signed(Power));
+            }
+
+            if (arg.IndexOf("regen") >= 0)
+            {
+                Line(text, "Heal " + Signed(Power));
+            }
+
+            if (arg.IndexOf("armor") >= 0 && Mathf.Abs(ArmorAdd) <= 0.05f)
+            {
+                Line(text, "Armor " + Signed(Power));
+            }
+
+            if (arg.IndexOf("slow") >= 0)
+            {
+                Line(text, "Foe speed " + Whole(Power * 100f) + "%");
+            }
+        }
+
+        private static void Line(StringBuilder text, string line)
+        {
+            if (text.Length > 0)
+            {
+                text.Append('\n');
+            }
+
+            text.Append(line);
+        }
+
+        private static string SignedPercent(float fraction)
+        {
+            float points = Mathf.Round(fraction * 100f);
+            string number = points.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            if (points > 0f)
+            {
+                return "+" + number + "%";
+            }
+
+            return number + "%";
+        }
+
+        private static string Signed(float value)
+        {
+            string number = Mathf.Abs(value) >= 10f
+                ? Mathf.Round(value).ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                : value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            if (value > 0f)
+            {
+                return "+" + number;
+            }
+
+            return number;
+        }
+
+        private static string Whole(float value)
+        {
+            return Mathf.Round(value).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static string ElementWord(string element)
+        {
+            if (string.IsNullOrEmpty(element))
+            {
+                return "Damage";
+            }
+
+            return char.ToUpperInvariant(element[0]) + element.Substring(1);
         }
     }
 }
