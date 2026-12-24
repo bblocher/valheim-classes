@@ -55,11 +55,11 @@ druid|thorns|thorns
 druid|wolf|wolf
 druid|bear|bear
 druid|lox|lox
-druid|ember|flame
+druid|ember|triad
 druid|spirit|ghost
 druid|pack|boot
 druid|storm|armor
-druid|hail|snow
+druid|drake|wing
 druid|avatar|crown
 enchanter|beguile|violet
 enchanter|light|glimmer
@@ -271,7 +271,7 @@ monk|jab|strike
 rogue|shiv|pierce
 berserker|chop|cleaver
 cleric|wrath|lightning
-druid|spike|pierce
+druid|spike|swarm
 shaman|shock|lightning
 enchanter|spike|pierce
 paladin|swing|fist

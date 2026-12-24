@@ -676,6 +676,12 @@ namespace ValheimClasses.Gameplay
             Stamp(go, ownerId);
             ApplyElementalSize(go, mark, level < 1 ? 1 : level);
             StampPetLook(owner, look);
+            if (look == "nature")
+            {
+                NatureLife life = go.AddComponent<NatureLife>();
+                life.Seconds = 30f;
+            }
+
             EffectVisuals.Flash(pos, parts[4], 5f);
         }
 
@@ -1260,6 +1266,33 @@ namespace ValheimClasses.Gameplay
         public static void Prefix()
         {
             PetService.DismissBeforeSave();
+        }
+    }
+
+    /// <summary>
+    /// Removes a Nature Spirit animal after it has fought for its allotted time.
+    /// </summary>
+    public sealed class NatureLife : MonoBehaviour
+    {
+        /// <summary>Seconds the animal stays before it despawns.</summary>
+        public float Seconds = 30f;
+        private float age;
+
+        private void Update()
+        {
+            age += Time.deltaTime;
+            if (age < Seconds)
+            {
+                return;
+            }
+
+            if (ZNetScene.instance != null)
+            {
+                ZNetScene.instance.Destroy(gameObject);
+                return;
+            }
+
+            Destroy(gameObject);
         }
     }
 }

@@ -159,6 +159,10 @@ namespace ValheimClasses.Gameplay
                     prefabName = "Lox";
                     scale = 0.6f;
                     break;
+                case "drake":
+                    prefabName = "Hatchling";
+                    scale = 0.85f;
+                    break;
                 case "avatar":
                     prefabName = "Bjorn";
                     scale = 0.95f;

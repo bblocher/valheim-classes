@@ -98,19 +98,19 @@ cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
 druid|1|Nature's Blessing|Passive|Regeneration and longer food.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
-druid|2|Spike|Active|A short pierce.|spike|bolt|16|0|8|pierce:eitr|1
+druid|2|String Swarm|Active|A swarm that damages one foe over time. Recasting resets the timer and does not stack.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
 druid|11|Creeping Vines|Active|A poison that clings to one foe.|creep|dot|4|10|10|poison:eitr|1
-druid|14|Entangle|Active|Root one foe. Bosses slow.|entangle|root|0.15|4|12|eitr|1
+druid|15|Nature's Wrath|Active|A direct hit of random fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1
 druid|20|Thorns|Active|You or an ally returns damage to attackers.|thorns|buff|8|24|12|thorns:eitr|1
 druid|26|Wolf Form|Active|Shape into a wolf. Move faster.|wolf|shape|0.18|0|8|wolf:sta|1
-druid|32|Ember|Active|A fire burst.|ember|burst|32|4.5|14|fire:eitr|1
-druid|38|Nature Spirit|Pet|A permanent spirit. It bleeds the creature it is fighting.|spirit|pet|70|6|10|Ghost:bleed:eitr|1
+druid|30|Entangle|Active|Root one foe. Bosses slow.|entangle|root|0.15|4|12|eitr|1
+druid|35|Lox Form|Active|Shape into a lox. A lot more health, and you can carry much more.|lox|shape|0.15|4|8|lox:sta|1
+druid|38|Nature Spirit|Pet|A random nature animal that fights for 30 seconds, then despawns.|spirit|pet|70|6|10|nature:eitr|1
 druid|44|Bear Form|Active|Shape into a bear. More health and armor, and you take less poison.|bear|shape|20|0|8|bear:sta|1
 druid|48|Barkskin|Active|A damage shield on you or an ally.|bark|shield|30|20|14|eitr|1
 druid|50|Pack Stride|Aura|Allies near your wolf form gain speed and frost resist.|pack|stats|0|0|0|formSpeed=0.1;formFrost=0.25|0
-druid|56|Lox Form|Active|Shape into a lox. A lot more health, and you can carry much more.|lox|shape|0.15|4|8|lox:sta|1
+druid|56|Drake Form|Active|Shape into a drake. No extra health.|drake|shape|0.15|4|8|drake:sta|1
 druid|62|Stormhide|Passive|More armor while Pack Stride is on you.|storm|stats|0|0|0|formArmor=12|0
-druid|74|Hail|Active|A frost burst.|hail|burst|40|5|16|frost:eitr|1
 druid|80|Nature's Avatar|Active|Every form at once, plus physical damage and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1

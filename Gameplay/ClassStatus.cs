@@ -46,9 +46,14 @@ namespace ValheimClasses.Gameplay
         public bool Halo;
 
         /// <summary>
-        /// Extra fraction of weapon damage while this form is up. 0.35 is +35%. Forms do not use this.
+        /// Fraction of weapon damage added or removed while this form is up. 0.35 is +35%, -0.35 is -35%.
         /// </summary>
         public float HitMul;
+
+        /// <summary>
+        /// Attack-speed change while this form is up. -0.15 is 15% slower. Zero leaves attack speed alone.
+        /// </summary>
+        public float AttackSpeedAdd;
 
         /// <summary>
         /// Extra max health while this form is up. Added in the health patch, then current health moves with it.

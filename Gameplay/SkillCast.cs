@@ -1321,6 +1321,12 @@ namespace ValheimClasses.Gameplay
         private static void Bolt(Player player, SkillDef skill)
         {
             string element = ElementOf(player, skill);
+            if (skill.ClassId == "druid" && skill.Button == "ember")
+            {
+                int pick = UnityEngine.Random.Range(0, 3);
+                element = pick == 0 ? "fire" : pick == 1 ? "frost" : "lightning";
+            }
+
             float damage = HitAmount(player, skill, skill.A);
             Character target;
             if (!Acquire(player, skill, out target))
@@ -2173,6 +2179,14 @@ namespace ValheimClasses.Gameplay
             string prefab = PrefabOf(skill.Arg);
             string element = ElementOf(player, skill);
             bool bleed = skill.Arg.IndexOf("bleed") >= 0;
+            string look = LookOf(skill);
+            if (skill.ClassId == "druid" && skill.Button == "spirit")
+            {
+                string[] animals = { "Boar", "Wolf", "Neck", "Lox" };
+                prefab = animals[UnityEngine.Random.Range(0, animals.Length)];
+                bleed = false;
+                look = "nature";
+            }
             float hp = PetAmount(player, skill.A);
             float bonus = PetAmount(player, skill.B);
             if (Statuses.Has(player, "vc_elite"))
@@ -2180,7 +2194,7 @@ namespace ValheimClasses.Gameplay
                 hp *= 1.45f;
             }
 
-            PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, LookOf(skill));
+            PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, look);
             SkillAudit.Detail("pet " + prefab + " hp " + hp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " bonus " + bonus.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + element);
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
@@ -2980,6 +2994,17 @@ namespace ValheimClasses.Gameplay
                     status.PoisonCut = poison;
                 }
 
+                if (form == "bear")
+                {
+                    status.AttackSpeedAdd = -0.15f;
+                }
+
+                if (form == "lox")
+                {
+                    status.AttackSpeedAdd = -0.25f;
+                    status.HitMul = -0.35f;
+                }
+
                 if (form == "lox" || form == "avatar")
                 {
                     status.HealthAdd += loxHealth;
@@ -3189,14 +3214,22 @@ namespace ValheimClasses.Gameplay
             }
 
             string element = ElementOf(player, skill);
-            if (!ArrowSkill(skill) && (element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit"))
+            bool swarm = skill.ClassId == "druid" && skill.Button == "spike";
+            if (swarm)
+            {
+                ShowSwarm(player, target);
+                PlayNamed(target.transform.position + Vector3.up, "sfx_Poison_Start");
+                PlayNamed(target.transform.position + Vector3.up, "sfx_blob_alerted");
+            }
+            else if (!ArrowSkill(skill) && (element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit"))
             {
                 EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element, false);
             }
 
             float dot = HitAmount(player, skill, skill.A);
             bool chill = skill.Arg.IndexOf("slow") >= 0;
-            Statuses.FromSkill(target, "vc_dot", element, skill.B, skill.A, skill, true, delegate (ClassStatus status)
+            string row = swarm ? "vc_swarm" : "vc_dot";
+            Statuses.FromSkill(target, row, element, skill.B, skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.DotElement = element;
                 status.DotDps = dot;
@@ -3209,6 +3242,29 @@ namespace ValheimClasses.Gameplay
 
             EffectVisuals.Flash(target.transform.position, element, 3f);
             Accept();
+        }
+
+        /// <summary>
+        /// Sends a small swarm of poison shots from several angles at one foe.
+        /// </summary>
+        /// <param name="player">The druid casting String Swarm.</param>
+        /// <param name="target">The foe the swarm flies to.</param>
+        private static void ShowSwarm(Player player, Character target)
+        {
+            if (player == null || target == null)
+            {
+                return;
+            }
+
+            Vector3 dest = target.transform.position + Vector3.up;
+            Vector3 origin = player.transform.position + (Vector3.up * 1.2f);
+            for (int i = 0; i < 6; i++)
+            {
+                float ang = i * 60f * Mathf.Deg2Rad;
+                Vector3 from = origin + new Vector3(Mathf.Cos(ang) * 0.7f, 0.15f * (i % 3), Mathf.Sin(ang) * 0.7f);
+                Vector3 to = dest + new Vector3(Mathf.Cos(ang) * 0.35f, 0.1f * (i % 2), Mathf.Sin(ang) * 0.35f);
+                EffectVisuals.ShowShot(from, to, "poison", false);
+            }
         }
 
         private static void Detonate(Player player, SkillDef skill)
@@ -4015,6 +4071,12 @@ namespace ValheimClasses.Gameplay
             if (skill != null && skill.Op == "pet" && skill.ClassId == "magician")
             {
                 return SummonSeconds(level, skill);
+            }
+
+            // String Swarm is meant to be quick to cast.
+            if (skill != null && skill.ClassId == "druid" && skill.Button == "spike")
+            {
+                return 0f;
             }
 
             if (!IsSpell(skill) && !FormCast(skill))

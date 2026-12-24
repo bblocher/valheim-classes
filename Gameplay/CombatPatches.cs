@@ -467,9 +467,9 @@ namespace ValheimClasses.Gameplay
             }
 
             ClassStatus shape = Statuses.Find(attacker, "vc_shape");
-            if (shape != null && shape.HitMul > 0f)
+            if (shape != null && shape.HitMul != 0f)
             {
-                mul *= 1f + shape.HitMul;
+                mul *= Mathf.Max(0.1f, 1f + shape.HitMul);
             }
 
             hit.m_damage.m_blunt *= mul * (1f + SkillMath.Stat(attacker, "blunt"));
@@ -1109,7 +1109,15 @@ namespace ValheimClasses.Gameplay
             float haste = Mathf.Max(SkillMath.Stat(player, "attackSpeed"), SkillMath.Aura(player, "hasteAura"));
             float dex = Progress.AttributePoints(player, "dex") * 0.0025f;
             ClassStatus shape = Statuses.Find(player, "vc_shape");
-            float form = shape != null && shape.Token == "damage" ? shape.Power : 0f;
+            float form = 0f;
+            if (shape != null)
+            {
+                form = shape.AttackSpeedAdd;
+                if (shape.Token == "damage")
+                {
+                    form += shape.Power;
+                }
+            }
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
             float bonus = haste + dex + form + flurry + DamagePatch.SongAmount(player, "attack");

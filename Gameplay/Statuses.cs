@@ -282,6 +282,7 @@ namespace ValheimClasses.Gameplay
                 case "vc_shape": return "Shape";
                 case "vc_mark": return "Marked";
                 case "vc_dot": return "Blight";
+                case "vc_swarm": return "String Swarm";
                 case "vc_buff": return "Buff";
                 case "vc_sleep": return "Sleep";
                 case "vc_stealth": return "Hidden";
