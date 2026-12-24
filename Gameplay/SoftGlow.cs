@@ -11,6 +11,8 @@ namespace ValheimClasses.Gameplay
         private LineRenderer[] lines = new LineRenderer[0];
         private Color[] starts = new Color[0];
         private Light glow;
+        private MeshRenderer[] meshes = new MeshRenderer[0];
+        private Color[] meshColors = new Color[0];
         private float strength;
         private float level;
         private bool released;
@@ -28,6 +30,13 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < lines.Length; i++)
             {
                 starts[i] = lines[i].startColor;
+            }
+
+            meshes = GetComponentsInChildren<MeshRenderer>(true);
+            meshColors = new Color[meshes.Length];
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                meshColors[i] = meshes[i].sharedMaterial != null ? meshes[i].sharedMaterial.color : Color.white;
             }
 
             glow = GetComponent<Light>();
@@ -76,6 +85,18 @@ namespace ValheimClasses.Gameplay
             if (glow != null)
             {
                 glow.intensity = strength * shown;
+            }
+
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                if (meshes[i] == null || meshes[i].sharedMaterial == null)
+                {
+                    continue;
+                }
+
+                Color color = meshColors[i];
+                color.a *= shown;
+                meshes[i].sharedMaterial.color = color;
             }
         }
     }

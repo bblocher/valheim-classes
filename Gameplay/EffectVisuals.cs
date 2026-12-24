@@ -301,14 +301,15 @@ namespace ValheimClasses.Gameplay
             Ring(soft, 0.32f, 0.18f, new Color(1f, 0.88f, 0.45f, 0.22f));
             Light light = go.AddComponent<Light>();
             light.color = new Color(1f, 0.84f, 0.35f, 1f);
-            light.range = 3f;
-            light.intensity = 1.3f;
+            // Short range and low strength keep the halo light above the head instead of washing over the body and shield.
+            light.range = 1.2f;
+            light.intensity = 0.6f;
             go.AddComponent<SoftGlow>().Begin();
             return go;
         }
 
         /// <summary>
-        /// Shield Of Faith's glow: a dim gold light and faint rings low around the character's body.
+        /// Shield Of Faith's glow: a dim gold light low on the character, with a golden shield circling them.
         /// </summary>
         /// <param name="character">The shielded character.</param>
         /// <returns>The glow object, or null when there is no character.</returns>
@@ -326,10 +327,11 @@ namespace ValheimClasses.Gameplay
             light.color = new Color(1f, 0.8f, 0.3f, 1f);
             light.range = 2.8f;
             light.intensity = 0.9f;
-            GameObject ring = new GameObject("vc-faith-ring");
-            ring.transform.SetParent(go.transform, false);
-            ring.transform.localPosition = new Vector3(0f, -0.45f, 0f);
-            Ring(ring, 0.55f, 0.14f, new Color(1f, 0.82f, 0.3f, 0.25f));
+            GameObject orbit = new GameObject("vc-faith-shield");
+            orbit.transform.SetParent(go.transform, false);
+            orbit.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+            FaithShield shield = orbit.AddComponent<FaithShield>();
+            shield.Build(character);
             go.AddComponent<SoftGlow>().Begin();
             return go;
         }

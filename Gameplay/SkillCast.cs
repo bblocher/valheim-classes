@@ -1314,7 +1314,12 @@ namespace ValheimClasses.Gameplay
                 CleanseOne(who, true, false);
             }
 
-            EffectVisuals.Flash(who.transform.position, "heal", 3f);
+            // Bless keeps its light on the halo above the head, so it skips the cast flash.
+            if (!(skill.ClassId == "paladin" && skill.Button == "symbol"))
+            {
+                EffectVisuals.Flash(who.transform.position, "heal", 3f);
+            }
+
             Accept();
         }
 
@@ -1712,6 +1717,11 @@ namespace ValheimClasses.Gameplay
 
                 Stagger(player, target, skill.A, skill);
                 StrikeStun(player, target, skill);
+                if (skill.ClassId == "paladin" && skill.Button == "bash")
+                {
+                    ShieldClang.Play(target.GetCenterPoint());
+                }
+
                 Accept();
             }
 

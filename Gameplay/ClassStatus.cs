@@ -144,7 +144,8 @@ namespace ValheimClasses.Gameplay
                 m_icon = EffectVisuals.Icon(Token);
             }
 
-            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow)
+            // Bless (Halo) keeps its light on the halo above the head, so it gets no chest-height glow.
+            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow && !Halo)
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
             }
