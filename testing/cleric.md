@@ -20,6 +20,6 @@ Test in level order. (P) skills stay off the bar.
 12. **Sanctuary (P), level 45.** `vclevel 45`. `vcalle`. `vchit blunt ally 500`. A nearby ally who dies should lose less skill. If the ally has no weapon skills, write that down.
 13. **Judgment, level 48.** `vclevel 48`. `spawn Skeleton` and use Judgment. `spawn Boar` and use it again. The spirit bolt should hit the skeleton harder.
 14. **Ward, level 52.** `vclevel 52`. `vcalle`. Look at the ally and use Ward, then `vchit blunt ally 40`. A damage shield on one ally.
-15. **Resurrection, level 60.** `vclevel 60`. `vcalle`. `vchit blunt ally 500`. The ally should fall down instead of dying. Hold Resurrection on them. They should return with most of their health.
+15. **Resurrection, level 60.** `vclevel 60`. `vcalle`. `vchit blunt ally 500`. The ally should fall down instead of dying. Hold Resurrection on them. The cast bar fills for the channel. They should return with most of their health.
 16. **Exemplar, level 70.** `vclevel 70`. This is not a separate bar button. `vcalle`. `vchp ally 50`. Nearby allies should regenerate, and `vchit blunt ally 40` should also take a share of your health.
 17. **Divine Intervention (P), level 80.** `vclevel 80`. `god` off. `vchit blunt 500`. A killing blow should leave you at 1 health and start a heal. `vchit blunt 500` again before you rest. It should not save you a second time. `spawn bed`, sleep in it, then `vchit blunt 500` once more. It should save you again.

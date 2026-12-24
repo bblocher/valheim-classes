@@ -4,7 +4,7 @@ Robes. Intelligence. Pet casts and the other spells spend eitr. Command does not
 
 `devcommands` once. F8 and pick Magician. `vcarmor robes`.
 
-A summon takes 15 seconds when you first learn it and 5 seconds at level 80. You must stand still. A step or a `vchit blunt 10` cancels it. While it is summoning you hear its element: earth rumbles, water splashes, air whooshes, and fire cracks. A greater elemental uses the same sound as its basic form. Recast replaces the elemental you have out. Only one elemental is out at a time.
+A summon takes 15 seconds when you first learn it and 5 seconds at level 80. You must stand still. A step or a `vchit blunt 10` cancels it. The cast bar in the lower middle of the screen fills until it finishes. While it is summoning you hear its element: earth rumbles, water splashes, air whooshes, and fire cracks. A greater elemental uses the same sound as its basic form. Recast replaces the elemental you have out. Only one elemental is out at a time.
 
 There is no poison, frost, fire, or lightning passive on the skill list. The elemental that is out is the resist. Earth covers blunt, slash, and pierce. Water is frost, air is lightning, and fire is fire. A basic elemental cuts a tenth when you learn it and a quarter when its greater form opens, then stays at a quarter. A greater elemental cuts a quarter when you learn it and half at level 80. Greater Fire is learned at 80, so that cut is half. With no elemental out, those hits are full.
 

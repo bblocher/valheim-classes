@@ -818,7 +818,6 @@ namespace ValheimClasses.Gameplay
             cast.End = Time.time + time;
             cast.Origin = player.transform.position;
             casts[id] = cast;
-            Statuses.FromSkill(player, "vc_cast", "spell", time, 1f, skill, true);
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
             return true;
@@ -3342,6 +3341,37 @@ namespace ValheimClasses.Gameplay
             accepted = false;
             waive = false;
             SkillAudit.Close(player, skill, ok, stamina, eitr, cooldown);
+        }
+
+        /// <summary>
+        /// The spell this player is still channeling, for the cast bar.
+        /// </summary>
+        /// <param name="player">The player whose channel is shown. Null is nobody.</param>
+        /// <param name="name">The skill name printed on the bar.</param>
+        /// <param name="fraction">How far the cast has come, from 0 at the start to 1 at the end.</param>
+        /// <param name="left">Seconds still left on the channel.</param>
+        /// <returns>False when that player is not channeling a spell.</returns>
+        public static bool Casting(Player player, out string name, out float fraction, out float left)
+        {
+            name = string.Empty;
+            fraction = 0f;
+            left = 0f;
+            if (player == null)
+            {
+                return false;
+            }
+
+            PendingCast cast;
+            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || cast.Skill == null)
+            {
+                return false;
+            }
+
+            float span = cast.End - cast.Started;
+            left = Mathf.Max(0f, cast.End - Time.time);
+            fraction = span <= 0.05f ? 1f : Mathf.Clamp01(1f - (left / span));
+            name = cast.Skill.Name;
+            return true;
         }
 
         /// <summary>

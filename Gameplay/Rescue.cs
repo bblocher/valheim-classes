@@ -12,7 +12,10 @@ namespace ValheimClasses.Gameplay
     public static class Rescue
     {
         private static readonly Dictionary<long, float> downedUntil = new Dictionary<long, float>();
+        private static long channelCaster;
         private static long channelTarget;
+        private static string channelName = string.Empty;
+        private static float channelStart;
         private static float channelEnd;
         private static float channelHeal;
         private static bool allowDeath;
@@ -79,10 +82,38 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            channelCaster = caster.GetPlayerID();
             channelTarget = target.GetPlayerID();
-            channelEnd = Time.time + Mathf.Max(1f, skill.B);
+            channelName = skill != null && !string.IsNullOrEmpty(skill.Name) ? skill.Name : "Resurrection";
+            channelStart = Time.time;
+            channelEnd = channelStart + Mathf.Max(1f, skill.B);
             channelHeal = skill.A;
             EffectVisuals.Say(caster, "Raising " + target.GetPlayerName() + ".");
+            return true;
+        }
+
+        /// <summary>
+        /// The resurrection channel still running for this player, for the cast bar.
+        /// </summary>
+        /// <param name="player">The player who started the raise. Null is nobody.</param>
+        /// <param name="name">The skill name printed on the bar.</param>
+        /// <param name="fraction">How far the channel has come, from 0 at the start to 1 at the end.</param>
+        /// <param name="left">Seconds still left.</param>
+        /// <returns>False when that player is not raising anyone.</returns>
+        public static bool Channel(Player player, out string name, out float fraction, out float left)
+        {
+            name = string.Empty;
+            fraction = 0f;
+            left = 0f;
+            if (player == null || channelEnd <= Time.time || player.GetPlayerID() != channelCaster)
+            {
+                return false;
+            }
+
+            float span = channelEnd - channelStart;
+            left = Mathf.Max(0f, channelEnd - Time.time);
+            fraction = span <= 0.05f ? 1f : Mathf.Clamp01(1f - (left / span));
+            name = string.IsNullOrEmpty(channelName) ? "Resurrection" : channelName;
             return true;
         }
 
@@ -144,6 +175,7 @@ namespace ValheimClasses.Gameplay
         private static void FinishChannel()
         {
             channelEnd = 0f;
+            channelCaster = 0L;
             Player target = Find(channelTarget);
             if (target == null)
             {

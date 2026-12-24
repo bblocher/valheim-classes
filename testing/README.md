@@ -35,6 +35,10 @@ Post in the Valheim Classes Test Server on Discord. Use the channel named for th
 
 A free Discord account can attach a file up to 20 MB. If the log is larger than that, say so in the note. A reply in that channel means the note was seen. That reply may also ask for something that was missing. When a fix is ready, a later reply has the release link and the zip name `ValheimClasses-<version>.zip`.
 
+## Casting
+
+A spell that takes time shows a wide bar in the lower middle of the screen, with the spell name and the seconds left. The bar fills until the spell finishes. Moving or taking a hit clears it. It is not a status icon. Every class uses the same bar.
+
 ## Console
 
 Press F5. These work in single player, or when you host the world. They do not work on a dedicated server.

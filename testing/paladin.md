@@ -21,5 +21,5 @@ Test in level order. (P) skills stay off the bar.
 13. **Root, level 56.** `vclevel 56`. `spawn Greyling`. Use Root. A normal foe should be held. `spawn Eikthyr` and use it again. A boss should slow.
 14. **Divine Strength, level 61.** `vclevel 61`. `spawn Greyling`. Use Divine Strength. Compare `vcswing` before and during it, and hold block during it. You should gain damage and block together. It spends stamina.
 15. **Challenge, level 66.** `vclevel 66`. `spawn Greyling 3`. Use Challenge. Nearby foes should turn on you. It spends stamina.
-16. **Resurrection, level 70.** `vclevel 70`. `vcalle`. `vchit blunt ally 500`. The ally should fall down. Hold Resurrection. The channel is long. They should return with less health than a cleric resurrection, and the lost skill should not be refunded.
+16. **Resurrection, level 70.** `vclevel 70`. `vcalle`. `vchit blunt ally 500`. The ally should fall down. Hold Resurrection. The cast bar fills for the long channel. They should return with less health than a cleric resurrection, and the lost skill should not be refunded.
 17. **Aegis, level 80.** `vclevel 80`. This is not a separate bar button. `vcalle`. `vchit blunt ally 40`. Nearby allies should take less damage than at `vclevel 79`. Hold block near `spawn Greyling 3`. A block should release a physical shock.

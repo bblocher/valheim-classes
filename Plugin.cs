@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.3";
+        public const string Version = "0.3.4";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -24,6 +24,7 @@ namespace ValheimClasses
         private ClassBook book;
         private SkillBar bar;
         private XpBar xpBar;
+        private CastBar castBar;
         private Harmony harmony;
 
         private void Awake()
@@ -36,6 +37,7 @@ namespace ValheimClasses
             book = new ClassBook(Logger);
             bar = new SkillBar();
             xpBar = new XpBar();
+            castBar = new CastBar();
             harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(ValheimClassesPlugin).Assembly);
             Logger.LogInfo(Name + " " + Version + " loaded.");
@@ -67,6 +69,7 @@ namespace ValheimClasses
 
             bar.Tick(book.IsOpen);
             xpBar.Tick();
+            castBar.Tick();
         }
 
         private void OnDestroy()
