@@ -596,13 +596,13 @@ namespace ValheimClasses.Gameplay
             switch (Body(look))
             {
                 case "air":
-                    return greater ? "Greater Air" : "Air Elemental";
+                    return greater ? "Greater Air Elemental" : "Air Elemental";
                 case "water":
-                    return greater ? "Greater Water" : "Water Elemental";
+                    return greater ? "Greater Water Elemental" : "Water Elemental";
                 case "fire":
-                    return greater ? "Greater Fire" : "Fire Elemental";
+                    return greater ? "Greater Fire Elemental" : "Fire Elemental";
                 case "earth":
-                    return greater ? "Greater Earth" : "Earth Elemental";
+                    return greater ? "Greater Earth Elemental" : "Earth Elemental";
                 default:
                     return "Companion";
             }
@@ -633,6 +633,28 @@ namespace ValheimClasses.Gameplay
             if (Body(look) == "earth")
             {
                 return "blunt";
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Protection granted while this elemental is summoned. Earth covers blunt, slash, and pierce.
+        /// Water is frost, air is lightning, and fire is fire.
+        /// </summary>
+        /// <param name="look">The body: air, water, fire, earth, the greater forms, or empty.</param>
+        /// <returns>physical, frost, lightning, fire, or empty when this is not an elemental.</returns>
+        public static string ElementalGuard(string look)
+        {
+            string type = ElementalType(look);
+            if (type == "blunt")
+            {
+                return "physical";
+            }
+
+            if (type == "frost" || type == "lightning" || type == "fire")
+            {
+                return type;
             }
 
             return string.Empty;

@@ -207,11 +207,14 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private const float ElementalResist = 0.35f;
+
         private static void Resist(Player attacker, Player victim, HitData hit)
         {
             bool blocking = victim.IsBlocking();
             float songResist = SongAmount(victim, "resist");
             float pen = attacker != null ? Mathf.Clamp(SkillMath.Stat(attacker, "penetrate"), 0f, 1f) : 0f;
+            string shell = Shell(victim);
             float poisonBefore = hit.m_damage.m_poison;
             Cut(ref hit.m_damage.m_poison, (blocking ? SkillMath.Stat(victim, "blockPoison") : SkillMath.Stat(victim, "poison")) + SkillMath.Aura(victim, "poisonAura") + SongAmount(victim, "poison") + songResist);
             ClassStatus ward = Statuses.Find(victim, "vc_ward");
@@ -228,15 +231,19 @@ namespace ValheimClasses.Gameplay
 
             Restore(ref hit.m_damage.m_poison, poisonBefore, pen);
             float frostBefore = hit.m_damage.m_frost;
-            Cut(ref hit.m_damage.m_frost, SkillMath.Aura(victim, "frostAura") + SkillMath.Stat(victim, "frost") + SongAmount(victim, "frost") + songResist + PassiveHooks.WolfAura(victim, "formFrost", false));
+            Cut(ref hit.m_damage.m_frost, SkillMath.Aura(victim, "frostAura") + SkillMath.Stat(victim, "frost") + SongAmount(victim, "frost") + songResist + PassiveHooks.WolfAura(victim, "formFrost", false) + (shell == "frost" ? ElementalResist : 0f));
             Restore(ref hit.m_damage.m_frost, frostBefore, pen);
             float fireBefore = hit.m_damage.m_fire;
-            Cut(ref hit.m_damage.m_fire, SkillMath.Aura(victim, "fireAura") + SkillMath.Stat(victim, "fire") + SongAmount(victim, "fire") + songResist);
+            Cut(ref hit.m_damage.m_fire, SkillMath.Aura(victim, "fireAura") + SkillMath.Stat(victim, "fire") + SongAmount(victim, "fire") + songResist + (shell == "fire" ? ElementalResist : 0f));
             Restore(ref hit.m_damage.m_fire, fireBefore, pen);
             float shockBefore = hit.m_damage.m_lightning;
-            Cut(ref hit.m_damage.m_lightning, songResist);
+            Cut(ref hit.m_damage.m_lightning, songResist + (shell == "lightning" ? ElementalResist : 0f));
             Restore(ref hit.m_damage.m_lightning, shockBefore, pen);
             Cut(ref hit.m_damage.m_pierce, SkillMath.Aura(victim, "pierceAura") + SkillMath.Stat(victim, "pierce") + SongAmount(victim, "pierce"));
+            if (shell == "physical")
+            {
+                GuardPhysical(hit, pen);
+            }
             ClassStatus guard = Statuses.Find(victim, "vc_buff");
             if (guard != null && guard.ResistAdd > 0f)
             {
@@ -272,12 +279,10 @@ namespace ValheimClasses.Gameplay
             float pen = attacker != null ? Mathf.Clamp(SkillMath.Stat(attacker, "penetrate"), 0f, 1f) : 0f;
             if (classId == "magician")
             {
-                float before = hit.m_damage.m_poison;
-                Cut(ref hit.m_damage.m_poison, SkillMath.Stat(owner, "poison"));
-                Restore(ref hit.m_damage.m_poison, before, pen);
+                ApplyShell(hit, PetService.ElementalGuard(mark.Look), pen);
             }
 
-            if (classId == "magician" || classId == "beastlord")
+            if (classId == "beastlord")
             {
                 float frostBefore = hit.m_damage.m_frost;
                 float fireBefore = hit.m_damage.m_fire;
@@ -286,6 +291,64 @@ namespace ValheimClasses.Gameplay
                 Restore(ref hit.m_damage.m_frost, frostBefore, pen);
                 Restore(ref hit.m_damage.m_fire, fireBefore, pen);
             }
+        }
+
+        private static string Shell(Player player)
+        {
+            if (player == null || ClassSave.GetClassId(player) != "magician")
+            {
+                return string.Empty;
+            }
+
+            Character pet = PetService.Pet(player, 0);
+            if (pet == null || pet.IsDead())
+            {
+                return string.Empty;
+            }
+
+            PetMark mark = pet.GetComponent<PetMark>();
+            return mark == null ? string.Empty : PetService.ElementalGuard(mark.Look);
+        }
+
+        private static void ApplyShell(HitData hit, string shell, float pen)
+        {
+            if (shell == "physical")
+            {
+                GuardPhysical(hit, pen);
+                return;
+            }
+
+            if (shell == "frost")
+            {
+                float before = hit.m_damage.m_frost;
+                Cut(ref hit.m_damage.m_frost, ElementalResist);
+                Restore(ref hit.m_damage.m_frost, before, pen);
+            }
+            else if (shell == "fire")
+            {
+                float before = hit.m_damage.m_fire;
+                Cut(ref hit.m_damage.m_fire, ElementalResist);
+                Restore(ref hit.m_damage.m_fire, before, pen);
+            }
+            else if (shell == "lightning")
+            {
+                float before = hit.m_damage.m_lightning;
+                Cut(ref hit.m_damage.m_lightning, ElementalResist);
+                Restore(ref hit.m_damage.m_lightning, before, pen);
+            }
+        }
+
+        private static void GuardPhysical(HitData hit, float pen)
+        {
+            float blunt = hit.m_damage.m_blunt;
+            float slash = hit.m_damage.m_slash;
+            float pierce = hit.m_damage.m_pierce;
+            Cut(ref hit.m_damage.m_blunt, ElementalResist);
+            Cut(ref hit.m_damage.m_slash, ElementalResist);
+            Cut(ref hit.m_damage.m_pierce, ElementalResist);
+            Restore(ref hit.m_damage.m_blunt, blunt, pen);
+            Restore(ref hit.m_damage.m_slash, slash, pen);
+            Restore(ref hit.m_damage.m_pierce, pierce, pen);
         }
 
         private static void Restore(ref float damage, float before, float penetrate)

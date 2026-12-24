@@ -84,15 +84,12 @@ magician|Elemental Projection|spiral
 magician|manifest|spiral
 magician|mend|heart
 magician|water|drop
-magician|mire|poison
 magician|Unbind|broken
 magician|burnout|broken
 magician|fire|flame
-magician|winter|snow
 magician|sight|eye
 magician|Elemental Bond|cocoon
 magician|cocoon|cocoon
-magician|ash|ash
 magician|earth|rock
 magician|gearth|rock
 magician|gwater|drop

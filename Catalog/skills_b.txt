@@ -38,23 +38,20 @@ wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|
 magician|1|Elemental Pact|Passive|More eitr, a little spell damage, and less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
 magician|2|Bolt|Active|A bolt.|bolt|bolt|22|0|8|frost:eitr|1
 magician|5|Mote|Toggle|A mote of light circles you.|light|light|6|0|0|white|1
-magician|10|Earth Elemental|Pet|A permanent earth elemental. Its attacks are blunt. Recast replaces it.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
+magician|10|Earth Elemental|Pet|A permanent earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. Recast replaces it.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
 magician|12|Command|Active|Your elemental attacks the foe you look at.|command|command|0|28|2|-|1
-magician|20|Water Elemental|Pet|A permanent water elemental. Its attacks deal frost damage. Recast replaces it.|water|pet|140|9|12|BlobFrost:frost:eitr|1
+magician|20|Water Elemental|Pet|A permanent water elemental. Its attacks deal frost damage. While it is out, you and it take less frost damage. Recast replaces it.|water|pet|140|9|12|BlobFrost:frost:eitr|1
 magician|23|Mend Companion|Active|Heal the elemental.|mend|healpet|40|0|10|eitr|1
 magician|28|Elemental Projection|Active|Uses your current elemental. Earth calls nearby enemies, then slams them. Water slows enemies near it and hits them with frost. Air stuns them and hits them with lightning. Fire burns them.|manifest|manifest|16|6|16|eitr|1
-magician|30|Air Elemental|Pet|A permanent air elemental. Its attacks deal lightning damage. Recast replaces it.|air|pet|100|12|14|Wraith:lightning:eitr|1
-magician|33|Mire Shell|Passive|You and the elemental take less poison.|mire|stats|0|0|0|poison=0.35|0
+magician|30|Air Elemental|Pet|A permanent air elemental. Its attacks deal lightning damage. While it is out, you and it take less lightning damage. Recast replaces it.|air|pet|100|12|14|Wraith:lightning:eitr|1
 magician|38|Unbind|Active|Your elemental explodes and dies.|burnout|explode|40|5|16|eitr|1
-magician|40|Fire Elemental|Pet|A permanent fire elemental. Its attacks deal fire damage. Recast replaces it.|fire|pet|80|16|16|Surtling:fire:eitr|1
-magician|49|Winter Shell|Passive|You and the elemental take less frost damage.|winter|stats|0|0|0|frost=0.3|0
-magician|50|Greater Earth|Pet|A stronger earth elemental. Its attacks are blunt. Recast replaces it.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
+magician|40|Fire Elemental|Pet|A permanent fire elemental. Its attacks deal fire damage. While it is out, you and it take less fire damage. Recast replaces it.|fire|pet|80|16|16|Surtling:fire:eitr|1
+magician|50|Greater Earth Elemental|Pet|A stronger earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. Recast replaces it.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
 magician|54|Elemental Sight|Aura|You and nearby allies can see through the mist.|sight|stats|0|0|0|mist=1|0
 magician|59|Elemental Bond|Active|Half of the damage you take hits your elemental.|cocoon|cocoon|0.5|8|18|eitr|1
-magician|60|Greater Water|Pet|A stronger water elemental. Its attacks deal frost damage. Recast replaces it.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
-magician|64|Ash Shield|Aura|You and the elemental take less fire.|ash|stats|0|0|0|fire=0.45|0
-magician|70|Greater Air|Pet|A stronger air elemental. Its attacks deal lightning damage. Recast replaces it.|gair|pet|125|15|14|Wraith:lightning:eitr|1
-magician|80|Greater Fire|Pet|A stronger fire elemental. Its attacks deal fire damage. Recast replaces it.|gfire|pet|100|20|16|Surtling:fire:eitr|1
+magician|60|Greater Water Elemental|Pet|A stronger water elemental. Its attacks deal frost damage. While it is out, you and it take less frost damage. Recast replaces it.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
+magician|70|Greater Air Elemental|Pet|A stronger air elemental. Its attacks deal lightning damage. While it is out, you and it take less lightning damage. Recast replaces it.|gair|pet|125|15|14|Wraith:lightning:eitr|1
+magician|80|Greater Fire Elemental|Pet|A stronger fire elemental. Its attacks deal fire damage. While it is out, you and it take less fire damage. Recast replaces it.|gfire|pet|100|20|16|Surtling:fire:eitr|1
 magician|80|Orb of Mastery|Active|Your elemental gets stronger until it dies, and your bolts cost less eitr.|orb|elite|0.5|0|20|eitr|1
 # Enchanter
 enchanter|1|Beguile|Aura|Eitr regeneration for you, a little for nearby allies, and an eitr pool.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
