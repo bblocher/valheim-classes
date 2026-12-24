@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using HarmonyLib;
 using UnityEngine;
+using ValheimClasses.Catalog;
 using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
@@ -659,6 +660,87 @@ namespace ValheimClasses.Gameplay
 
             return string.Empty;
         }
+
+        /// <summary>
+        /// Damage cut while this elemental is out. A basic elemental is a tenth when learned and a quarter
+        /// when its greater form opens, then stays at a quarter. A greater elemental is a quarter when
+        /// learned and half at level 80.
+        /// </summary>
+        /// <param name="look">The body: air, water, fire, earth, the greater forms, or empty.</param>
+        /// <param name="level">The elemental's level.</param>
+        /// <returns>The fraction of that damage to remove, or 0 when this is not an elemental.</returns>
+        public static float ElementalResist(string look, int level)
+        {
+            if (string.IsNullOrEmpty(ElementalGuard(look)))
+            {
+                return 0f;
+            }
+
+            int learned = LearnedLevel(look);
+            if (Greater(look))
+            {
+                return Grow(level, learned, 80, 0.25f, 0.50f);
+            }
+
+            int capLevel = LearnedLevel("g" + Body(look));
+            if (capLevel <= learned)
+            {
+                capLevel = 80;
+            }
+
+            return Grow(level, learned, capLevel, 0.10f, 0.25f);
+        }
+
+        private static float Grow(int level, int startLevel, int endLevel, float start, float end)
+        {
+            if (startLevel < 1)
+            {
+                startLevel = 1;
+            }
+
+            if (endLevel <= startLevel)
+            {
+                return end;
+            }
+
+            if (level < startLevel)
+            {
+                level = startLevel;
+            }
+
+            if (level > endLevel)
+            {
+                level = endLevel;
+            }
+
+            float span = (level - startLevel) / (float)(endLevel - startLevel);
+            return Mathf.Lerp(start, end, span);
+        }
+
+        private static int LearnedLevel(string button)
+        {
+            int found;
+            if (learnedLevel.TryGetValue(button, out found))
+            {
+                return found;
+            }
+
+            List<SkillDef> skills = SkillCatalog.ForClass("magician");
+            for (int i = 0; i < skills.Count; i++)
+            {
+                SkillDef skill = skills[i];
+                if (skill.Op == "pet" && skill.Button == button)
+                {
+                    learnedLevel[button] = skill.Level;
+                    return skill.Level;
+                }
+            }
+
+            learnedLevel[button] = 0;
+            return 0;
+        }
+
+        private static readonly Dictionary<string, int> learnedLevel = new Dictionary<string, int>();
 
         private static bool Greater(string look)
         {
