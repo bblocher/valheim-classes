@@ -36,6 +36,16 @@ namespace ValheimClasses.Gameplay
         public float PoisonCut;
 
         /// <summary>
+        /// Share of a weapon hit added as spirit damage while this buff is up. Zero adds none.
+        /// </summary>
+        public float SpiritShare;
+
+        /// <summary>
+        /// True when this row draws a halo over the character while it lasts.
+        /// </summary>
+        public bool Halo;
+
+        /// <summary>
         /// Extra fraction of weapon damage while this form is up. 0.35 is +35%. Forms do not use this.
         /// </summary>
         public float HitMul;
@@ -71,6 +81,7 @@ namespace ValheimClasses.Gameplay
 
         private float tick;
         private GameObject glow;
+        private GameObject halo;
         private static bool sharing;
 
         /// <summary>
@@ -99,6 +110,11 @@ namespace ValheimClasses.Gameplay
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
             }
+
+            if (halo == null && Halo)
+            {
+                halo = EffectVisuals.AttachHalo(character);
+            }
         }
 
         public override void Stop()
@@ -116,6 +132,12 @@ namespace ValheimClasses.Gameplay
             {
                 Object.Destroy(glow);
                 glow = null;
+            }
+
+            if (halo != null)
+            {
+                Object.Destroy(halo);
+                halo = null;
             }
 
             base.Stop();

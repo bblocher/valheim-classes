@@ -263,6 +263,58 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// A gold ring that floats over the character's head until it is destroyed.
+        /// </summary>
+        /// <param name="character">The character who wears the halo.</param>
+        /// <returns>The halo object, or null when there is no character.</returns>
+        public static GameObject AttachHalo(Character character)
+        {
+            if (character == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-halo");
+            go.transform.SetParent(character.transform, false);
+            float top = 2.1f;
+            Collider body = character.GetComponent<Collider>();
+            if (body != null)
+            {
+                top = Mathf.Max(1.6f, body.bounds.max.y - character.transform.position.y + 0.25f);
+            }
+
+            go.transform.localPosition = new Vector3(0f, top, 0f);
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.loop = true;
+            const int points = 32;
+            line.positionCount = points;
+            const float radius = 0.32f;
+            for (int i = 0; i < points; i++)
+            {
+                float ang = i * (360f / points) * Mathf.Deg2Rad;
+                line.SetPosition(i, new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius));
+            }
+
+            line.startWidth = 0.05f;
+            line.endWidth = 0.05f;
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                line.material = new Material(shader);
+            }
+
+            Color gold = new Color(1f, 0.84f, 0.35f, 1f);
+            line.startColor = gold;
+            line.endColor = gold;
+            Light light = go.AddComponent<Light>();
+            light.color = gold;
+            light.range = 2.5f;
+            light.intensity = 1.2f;
+            return go;
+        }
+
+        /// <summary>
         /// Moves spell bolts that are still in the air. Call once a frame while a player is in game.
         /// </summary>
         public static void Tick()

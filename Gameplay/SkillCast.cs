@@ -1314,6 +1314,7 @@ namespace ValheimClasses.Gameplay
             Statuses.FromSkill(who, "vc_hot", "heal", skill.B, skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.HotPerSecond = perSecond;
+                status.Halo = skill.ClassId == "paladin" && skill.Button == "symbol";
             });
         }
 
@@ -1850,6 +1851,12 @@ namespace ValheimClasses.Gameplay
             {
                 status.Power = skill.A * SkillMath.GrowthMild(player);
                 status.Token = "damage";
+            }
+
+            if (skill.ClassId == "paladin" && skill.Button == "strength")
+            {
+                status.Token = "spirit";
+                status.SpiritShare = skill.A * SkillMath.GrowthMild(player);
             }
 
             if (arg.IndexOf("resist") >= 0)

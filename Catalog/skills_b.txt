@@ -35,23 +35,23 @@ wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
 wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0
 # Magician
-magician|1|Elemental Pact|Passive|A little spell damage and less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
-magician|2|Bolt|Active|A bolt.|bolt|bolt|22|0|1|frost:eitr|1
-magician|5|Mote|Toggle|A mote of light circles you.|light|light|6|0|0|white|1
-magician|10|Earth Elemental|Pet|A permanent earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. The cut is a tenth at level 10 and a quarter at level 50. It starts at half size at level 10 and grows to normal size at level 80. Cast it again while it is out and it goes away.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
-magician|12|Command|Active|Your elemental attacks the foe you look at.|command|command|0|28|2|-|1
-magician|20|Water Elemental|Pet|A permanent water elemental. Its attacks deal frost damage. While it is out, you and it take less frost damage. The cut is a tenth at level 20 and a quarter at level 60. It starts at half size at level 10 and grows to normal size at level 80. Cast it again while it is out and it goes away.|water|pet|140|9|12|BlobFrost:frost:eitr|1
-magician|23|Mend Companion|Active|Heal the elemental.|mend|healpet|40|0|10|eitr|1
-magician|28|Elemental Projection|Active|Uses your current elemental. Earth calls nearby enemies, then slams them. Water slows enemies near it and hits them with frost. Air stuns them and hits them with lightning. Fire burns them.|manifest|manifest|16|6|16|eitr|1
-magician|30|Air Elemental|Pet|A permanent air elemental. Its attacks deal lightning damage. While it is out, you and it take less lightning damage. The cut is a tenth at level 30 and a quarter at level 70. It starts at half size at level 10 and grows to normal size at level 80. Cast it again while it is out and it goes away.|air|pet|100|12|14|Wraith:lightning:eitr|1
-magician|38|Unbind|Active|Your elemental explodes and dies.|burnout|explode|40|5|16|eitr|1
-magician|40|Fire Elemental|Pet|A permanent fire elemental. Its attacks deal fire damage. While it is out, you and it take less fire damage. The cut is a tenth at level 40 and a quarter at level 80. It starts at half size at level 10 and grows to normal size at level 80. Cast it again while it is out and it goes away.|fire|pet|80|16|16|Surtling:fire:eitr|1
-magician|50|Greater Earth Elemental|Pet|A stronger earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. The cut is a quarter at level 50 and half at level 80. It starts at half size at level 10 and grows to half again as big at level 80. Cast it again while it is out and it goes away.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
-magician|59|Elemental Bond|Active|Half of the damage you take hits your elemental. It lasts a minute when you learn it and 15 minutes at level 80.|cocoon|cocoon|0.5|8|18|eitr|1
-magician|60|Greater Water Elemental|Pet|A stronger water elemental. Its attacks deal frost damage. While it is out, you and it take less frost damage. The cut is a quarter at level 60 and half at level 80. It starts at half size at level 10 and grows to half again as big at level 80. Cast it again while it is out and it goes away.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
-magician|70|Greater Air Elemental|Pet|A stronger air elemental. Its attacks deal lightning damage. While it is out, you and it take less lightning damage. The cut is a quarter at level 70 and half at level 80. It starts at half size at level 10 and grows to half again as big at level 80. Cast it again while it is out and it goes away.|gair|pet|125|15|14|Wraith:lightning:eitr|1
-magician|80|Greater Fire Elemental|Pet|A stronger fire elemental. Its attacks deal fire damage. While it is out, you and it take half as much fire damage. It is half again as big. Cast it again while it is out and it goes away.|gfire|pet|100|20|16|Surtling:fire:eitr|1
-magician|80|Orb of Mastery|Active|Your elemental gets stronger until it dies, and your bolts cost less eitr.|orb|elite|0.5|0|20|eitr|1
+magician|1|Elemental Pact|Passive|Your spells hit harder, and you have less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
+magician|2|Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1
+magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
+magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
+magician|12|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
+magician|20|Water Elemental|Pet|Summon a Water Elemental to fight beside you.|water|pet|140|9|12|BlobFrost:frost:eitr|1
+magician|23|Mend Companion|Active|Heal your pet.|mend|healpet|40|0|10|eitr|1
+magician|28|Elemental Projection|Active|Your pet strikes the enemies around it with its element. Earth calls them in, then slams them. Water slows them. Air stuns them. Fire burns them.|manifest|manifest|16|6|16|eitr|1
+magician|30|Air Elemental|Pet|Summon an Air Elemental to fight beside you.|air|pet|100|12|14|Wraith:lightning:eitr|1
+magician|38|Sacrifice|Active|Sacrifice your pet. It explodes and damages everything around it.|burnout|explode|40|5|16|eitr|1
+magician|40|Fire Elemental|Pet|Summon a Fire Elemental to fight beside you.|fire|pet|80|16|16|Surtling:fire:eitr|1
+magician|50|Greater Earth Elemental|Pet|Summon a greater Earth Elemental to fight beside you.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
+magician|59|Elemental Bond|Active|Your pet takes some of the hits meant for you.|cocoon|cocoon|0.5|8|18|eitr|1
+magician|60|Greater Water Elemental|Pet|Summon a greater Water Elemental to fight beside you.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
+magician|70|Greater Air Elemental|Pet|Summon a greater Air Elemental to fight beside you.|gair|pet|125|15|14|Wraith:lightning:eitr|1
+magician|80|Greater Fire Elemental|Pet|Summon a greater Fire Elemental to fight beside you.|gfire|pet|100|20|16|Surtling:fire:eitr|1
+magician|80|Orb of Mastery|Active|Your pet gets stronger, and your bolts cost less.|orb|elite|0.5|0|20|eitr|1
 # Enchanter
 enchanter|1|Beguile|Aura|Eitr regeneration for you and a little for nearby allies.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
 enchanter|2|Spike|Active|A short spirit hit.|spike|bolt|16|0|8|spirit:eitr|1
@@ -105,7 +105,7 @@ paladin|42|Holy Weapon|Passive|Hits deal more damage to undead.|holy|stats|0|0|0
 paladin|47|Guard|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1
 paladin|52|Cleanse|Active|A poison cure.|cleanse|cleanse|0.3|8|12|eitr:poison|1
 paladin|56|Root|Active|Hold one foe. Bosses slow.|root|root|0.2|4|12|eitr|1
-paladin|61|Divine Strength|Active|Damage and block together.|strength|buff|0.2|16|14|damage:block:sta|1
+paladin|61|Channel Divinity|Active|Damage and block together.|strength|buff|0.2|16|14|damage:block:sta|1
 paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
 paladin|70|Resurrection|Active|Hold at a fallen ally. A longer channel, less health, and no skill refund.|raise|raise|0.45|7|20|eitr|1
 paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a physical shock.|aegis|stats|0|0|0|armorAura=12;shock=18|0

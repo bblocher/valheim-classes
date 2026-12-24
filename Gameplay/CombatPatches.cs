@@ -508,6 +508,12 @@ namespace ValheimClasses.Gameplay
             {
                 hit.m_damage.m_poison += buff.Power;
             }
+
+            if (buff != null && buff.SpiritShare > 0f)
+            {
+                float weapon = hit.m_damage.m_blunt + hit.m_damage.m_slash + hit.m_damage.m_pierce;
+                hit.m_damage.m_spirit += weapon * buff.SpiritShare;
+            }
         }
 
         private static void PierceArmor(Player attacker, Character victim, HitData hit)
