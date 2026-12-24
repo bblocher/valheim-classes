@@ -2953,6 +2953,27 @@ namespace ValheimClasses.Gameplay
             alertField = typeof(BaseAI).GetField("m_alerted", flags);
         }
 
+        /// <summary>
+        /// Base claw damage a form adds to each swing, before armor power and level growth.
+        /// Bear claws hit hardest, the lox is a pack mule and hits softest, and the avatar keeps its own bonus.
+        /// </summary>
+        /// <param name="form">The form name, such as wolf, bear, lox, or drake.</param>
+        /// <returns>The base bonus damage for that form.</returns>
+        private static float FormClawDamage(string form)
+        {
+            if (form == "bear")
+            {
+                return 12f;
+            }
+
+            if (form == "lox")
+            {
+                return 4f;
+            }
+
+            return 8f;
+        }
+
         private static void Shape(Player player, SkillDef skill)
         {
             string form = FormOf(skill.Arg);
@@ -3014,6 +3035,10 @@ namespace ValheimClasses.Gameplay
                 if (form == "avatar")
                 {
                     status.BonusHit = skill.A * SkillMath.Power(player) * grown;
+                }
+                else
+                {
+                    status.BonusHit = FormClawDamage(form) * SkillMath.Power(player) * grown;
                 }
             });
             FitHealth(player, healthBefore, maxBefore);
@@ -4532,6 +4557,12 @@ namespace ValheimClasses.Gameplay
             if (form == "lox" || form == "avatar")
             {
                 AddPair(lines, "Carry", 150f, 150f * levelGrowth);
+            }
+
+            if (form != "avatar")
+            {
+                float claws = FormClawDamage(form);
+                AddPair(lines, "Damage", claws, claws * grown);
             }
 
             if (form == "avatar")

@@ -475,7 +475,7 @@ namespace ValheimClasses.Gameplay
             hit.m_damage.m_blunt *= mul * (1f + SkillMath.Stat(attacker, "blunt"));
             hit.m_damage.m_slash *= mul * (1f + SkillMath.Stat(attacker, "slash"));
             hit.m_damage.m_pierce *= mul;
-            if (shape != null && shape.DotElement == "avatar" && shape.BonusHit > 0f)
+            if (shape != null && shape.BonusHit > 0f)
             {
                 AddLargest(hit, shape.BonusHit);
             }
