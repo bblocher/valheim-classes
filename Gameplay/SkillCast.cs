@@ -1355,17 +1355,28 @@ namespace ValheimClasses.Gameplay
             Accept();
             if (skill.Arg.IndexOf("stun") >= 0)
             {
-                Stagger(player, target, skill.B > 0f ? skill.B : 1.2f, skill);
+                float stun = skill.B > 0f ? skill.B : 1.2f;
+                EffectVisuals.AfterShot(target, delegate
+                {
+                    if (target != null && !target.IsDead())
+                    {
+                        Stagger(player, target, stun, skill);
+                    }
+                });
             }
 
             if (skill.Arg.IndexOf("splash") >= 0 || skill.Arg.IndexOf("fan") >= 0)
             {
-                EachEnemy(target.transform.position, skill.Arg.IndexOf("fan") >= 0 ? 6f : 3.5f, player, delegate (Character foe)
+                float splashRadius = skill.Arg.IndexOf("fan") >= 0 ? 6f : 3.5f;
+                EffectVisuals.AfterShot(target, delegate
                 {
-                    if (foe != target)
+                    EachEnemy(target.transform.position, splashRadius, player, delegate (Character foe)
                     {
-                        EffectVisuals.Hit(foe, player, element, damage * 0.45f, false);
-                    }
+                        if (foe != target)
+                        {
+                            EffectVisuals.Hit(foe, player, element, damage * 0.45f, false);
+                        }
+                    });
                 });
             }
 
@@ -1411,17 +1422,26 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Hit(target, player, element, damage, true);
-            player.Heal(damage * 0.45f * HealFactor(player), true);
             EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
             Accept();
-            if (SkillMath.Stat(player, "leechAlly") > 0f)
+            float leech = SkillMath.Stat(player, "leechAlly");
+            EffectVisuals.AfterShot(target, delegate
             {
-                Player ally = NearestPlayer(player, player, 12f);
-                if (ally != null)
+                if (player == null || player.IsDead())
                 {
-                    ally.Heal(damage * SkillMath.Stat(player, "leechAlly") * 0.2f, true);
+                    return;
                 }
-            }
+
+                player.Heal(damage * 0.45f * HealFactor(player), true);
+                if (leech > 0f)
+                {
+                    Player ally = NearestPlayer(player, player, 12f);
+                    if (ally != null)
+                    {
+                        ally.Heal(damage * leech * 0.2f, true);
+                    }
+                }
+            });
         }
 
         private static Vector3 BurstCenter(Player player, SkillDef skill)
@@ -2426,50 +2446,50 @@ namespace ValheimClasses.Gameplay
             Vector3 at = pet.transform.position;
             string shot = element == "blunt" ? "MaceIron" : element;
             EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), at + (Vector3.up * 1.2f), shot, element == "blunt");
-            EffectVisuals.Ring(at, shot, element == "blunt", radius);
-            EffectVisuals.Impact(at, element);
             PlayNamed(at + Vector3.up, ManifestSound(element));
 
             float amount = SpellAmount(player, skill.A);
             if (element == "blunt")
             {
+                EffectVisuals.Ring(at, shot, true, radius);
+                EffectVisuals.Impact(at, element);
                 BeginGolemTaunt(player, pet, amount);
                 EffectVisuals.HoldLight(pet.transform, at, element, 1.5f, radius + 2f);
                 Accept();
                 return;
             }
 
-            if (element == "lightning")
+            bool slammed = false;
+            float lightSeconds = element == "fire" ? 5f : element == "lightning" ? 1.5f : 6f;
+            EffectVisuals.Ring(at, shot, false, radius, delegate
             {
-                EachEnemy(at, radius, player, delegate (Character foe)
+                if (slammed)
                 {
-                    EffectVisuals.Hit(foe, player, "lightning", amount, false);
-                    Stagger(player, foe, 1.2f, skill);
-                });
-                EffectVisuals.HoldLight(null, at, element, 1.5f, radius + 2f);
-                Accept();
-                return;
-            }
+                    return;
+                }
 
-            if (element == "fire")
-            {
+                slammed = true;
+                EffectVisuals.Impact(at, element);
                 EachEnemy(at, radius, player, delegate (Character foe)
                 {
-                    EffectVisuals.Hit(foe, player, "fire", amount, false);
-                    ApplyBurn(foe, player, amount * 5f);
+                    if (element == "lightning")
+                    {
+                        EffectVisuals.Hit(foe, player, "lightning", amount, false);
+                        Stagger(player, foe, 1.2f, skill);
+                    }
+                    else if (element == "fire")
+                    {
+                        EffectVisuals.Hit(foe, player, "fire", amount, false);
+                        ApplyBurn(foe, player, amount * 5f);
+                    }
+                    else
+                    {
+                        EffectVisuals.Hit(foe, player, "frost", amount, false);
+                        ApplySlow(foe, 0.55f, 6f, 0f, skill);
+                    }
                 });
-                EffectVisuals.HoldLight(null, at, element, 5f, radius + 2f);
-            }
-            else
-            {
-                EachEnemy(at, radius, player, delegate (Character foe)
-                {
-                    EffectVisuals.Hit(foe, player, "frost", amount, false);
-                    ApplySlow(foe, 0.55f, 6f, 0f, skill);
-                });
-                EffectVisuals.HoldLight(null, at, element, 6f, radius + 2f);
-            }
-
+                EffectVisuals.HoldLight(null, at, element, lightSeconds, radius + 2f);
+            });
             Accept();
         }
 
@@ -3054,18 +3074,28 @@ namespace ValheimClasses.Gameplay
 
             string[] elements = { "frost", "fire", "lightning" };
             Vector3 from = player.transform.position + (Vector3.up * 1.2f);
-            for (int i = 0; i < elements.Length; i++)
+            bool landed = false;
+            System.Action land = delegate
             {
-                EffectVisuals.ShowShot(from, pos + Vector3.up, elements[i], false);
-            }
-
-            for (int i = 0; i < elements.Length; i++)
-            {
-                EachEnemy(pos, skill.B, player, delegate (Character foe)
+                if (landed)
                 {
-                    EffectVisuals.Hit(foe, player, elements[i], damage, false);
-                });
-                EffectVisuals.Flash(pos, elements[i], skill.B);
+                    return;
+                }
+
+                landed = true;
+                for (int n = 0; n < elements.Length; n++)
+                {
+                    string landedElement = elements[n];
+                    EachEnemy(pos, skill.B, player, delegate (Character foe)
+                    {
+                        EffectVisuals.Hit(foe, player, landedElement, damage, false);
+                    });
+                    EffectVisuals.Flash(pos, landedElement, skill.B);
+                }
+            };
+            for (int i = 0; i < elements.Length; i++)
+            {
+                EffectVisuals.ShowShot(from, pos + Vector3.up, elements[i], false, land);
             }
 
             Accept();

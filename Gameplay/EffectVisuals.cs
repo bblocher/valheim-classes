@@ -10,15 +10,25 @@ namespace ValheimClasses.Gameplay
     {
         private static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
         private static readonly List<FlyingBolt> flying = new List<FlyingBolt>();
+        private static FlyingBolt latest;
         private static GameObject smokePrefab;
         private static bool smokeSought;
 
-        private struct FlyingBolt
+        private sealed class FlyingBolt
         {
             public GameObject Go;
             public Vector3 To;
             public float Speed;
             public bool Spin;
+            public int BornFrame;
+            public float Born;
+            public Character Track;
+            public HitData Impact;
+            public bool ImpactFlash;
+            public string Element;
+            public System.Action OnArrive;
+            public System.Action Extra;
+            public bool Delivered;
         }
 
         /// <summary>
@@ -123,7 +133,8 @@ namespace ValheimClasses.Gameplay
         /// <param name="kind">An element name, or a vanilla item prefab such as MaceIron.</param>
         /// <param name="spin">True when the bodies should tumble.</param>
         /// <param name="radius">How far the bodies fly.</param>
-        public static void Ring(Vector3 origin, string kind, bool spin, float radius)
+        /// <param name="onArrive">Work to run when a body in the ring arrives. Null draws the ring only.</param>
+        public static void Ring(Vector3 origin, string kind, bool spin, float radius, System.Action onArrive = null)
         {
             float reach = radius > 1f ? radius : 4f;
             Vector3 chest = origin + (Vector3.up * 1.1f);
@@ -132,7 +143,7 @@ namespace ValheimClasses.Gameplay
             {
                 float ang = i * (360f / count) * Mathf.Deg2Rad;
                 Vector3 end = origin + new Vector3(Mathf.Cos(ang) * reach, 0.4f, Mathf.Sin(ang) * reach);
-                ShowShot(chest, end, kind, spin);
+                ShowShot(chest, end, kind, spin, onArrive);
             }
         }
 
@@ -324,6 +335,7 @@ namespace ValheimClasses.Gameplay
                 FlyingBolt bolt = flying[i];
                 if (bolt.Go == null)
                 {
+                    Deliver(bolt);
                     flying.RemoveAt(i);
                     continue;
                 }
@@ -333,15 +345,48 @@ namespace ValheimClasses.Gameplay
                     bolt.Go.transform.Rotate(900f * Time.deltaTime, 420f * Time.deltaTime, 0f, Space.Self);
                 }
 
-                bolt.Go.transform.position = Vector3.MoveTowards(bolt.Go.transform.position, bolt.To, bolt.Speed * Time.deltaTime);
-                if (Vector3.Distance(bolt.Go.transform.position, bolt.To) <= 0.3f)
+                if (bolt.Track != null)
                 {
+                    if (bolt.Track.IsDead())
+                    {
+                        bolt.Track = null;
+                        bolt.Impact = null;
+                        bolt.Extra = null;
+                    }
+                    else
+                    {
+                        bolt.To = bolt.Track.transform.position + Vector3.up;
+                        if (!bolt.Spin)
+                        {
+                            Vector3 aim = bolt.To - bolt.Go.transform.position;
+                            if (aim.sqrMagnitude > 0.01f)
+                            {
+                                bolt.Go.transform.rotation = Quaternion.LookRotation(aim.normalized);
+                            }
+                        }
+                    }
+                }
+
+                bolt.Go.transform.position = Vector3.MoveTowards(bolt.Go.transform.position, bolt.To, bolt.Speed * Time.deltaTime);
+                bool arrived = Vector3.Distance(bolt.Go.transform.position, bolt.To) <= 0.3f
+                    || Time.time - bolt.Born >= 3f;
+                if (arrived)
+                {
+                    Deliver(bolt);
                     UnityEngine.Object.Destroy(bolt.Go);
                     flying.RemoveAt(i);
                 }
             }
         }
 
+        /// <summary>
+        /// Lands a class hit. When this hit also fires a projectile, the hit waits until that projectile arrives.
+        /// </summary>
+        /// <param name="target">The character who takes the hit.</param>
+        /// <param name="attacker">The character who cast it. Null for a hit with no owner.</param>
+        /// <param name="element">Damage element, such as fire or blunt.</param>
+        /// <param name="amount">Hit amount before resists.</param>
+        /// <param name="flash">True when a projectile or impact flash should play.</param>
         public static void Hit(Character target, Character attacker, string element, float amount, bool flash)
         {
             if (target == null || amount <= 0f || target == attacker)
@@ -359,10 +404,6 @@ namespace ValheimClasses.Gameplay
                 HitData.DamageTypes types = hit.m_damage;
                 types.m_damage += amount * ElementFactor(target, element);
                 hit.m_damage = types;
-                if (flash && attacker != null)
-                {
-                    Launch(attacker.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element);
-                }
             }
             else
             {
@@ -385,12 +426,148 @@ namespace ValheimClasses.Gameplay
                 hit.SetAttacker(attacker);
             }
 
+            if (flash && attacker != null && Hang(target, attacker, element, hit))
+            {
+                return;
+            }
+
             if (flash)
             {
                 Flash(target.transform.position + Vector3.up, element, 4f);
             }
 
             target.Damage(hit);
+        }
+
+        /// <summary>
+        /// Runs work when the shot just fired at this character arrives.
+        /// If that shot is not carrying a hit, the work runs now.
+        /// </summary>
+        /// <param name="target">The character the shot is flying toward.</param>
+        /// <param name="extra">Stun, heal, or another effect that belongs to the hit.</param>
+        public static void AfterShot(Character target, System.Action extra)
+        {
+            if (extra == null)
+            {
+                return;
+            }
+
+            if (target == null)
+            {
+                extra();
+                return;
+            }
+
+            int frame = Time.frameCount;
+            for (int i = flying.Count - 1; i >= 0; i--)
+            {
+                FlyingBolt bolt = flying[i];
+                if (bolt.Track != target || bolt.Impact == null || bolt.BornFrame != frame)
+                {
+                    continue;
+                }
+
+                System.Action prior = bolt.Extra;
+                bolt.Extra = prior == null ? extra : delegate { prior(); extra(); };
+                return;
+            }
+
+            extra();
+        }
+
+        private static bool Hang(Character target, Character attacker, string element, HitData hit)
+        {
+            FlyingBolt bolt = ClaimShot(target);
+            if (bolt == null && IsSpellElement(element))
+            {
+                int before = flying.Count;
+                ShowShot(attacker.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element, false, null);
+                if (flying.Count > before)
+                {
+                    bolt = latest;
+                }
+            }
+
+            if (bolt == null)
+            {
+                return false;
+            }
+
+            bolt.Track = target;
+            bolt.Impact = hit;
+            bolt.ImpactFlash = true;
+            bolt.Element = element;
+            return true;
+        }
+
+        private static FlyingBolt ClaimShot(Character target)
+        {
+            if (target == null)
+            {
+                return null;
+            }
+
+            Vector3 chest = target.transform.position + Vector3.up;
+            int frame = Time.frameCount;
+            for (int i = flying.Count - 1; i >= 0; i--)
+            {
+                FlyingBolt bolt = flying[i];
+                if (bolt.BornFrame != frame || bolt.Impact != null || bolt.OnArrive != null || bolt.Go == null)
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(bolt.To, chest) > 2.5f)
+                {
+                    continue;
+                }
+
+                return bolt;
+            }
+
+            return null;
+        }
+
+        private static void Deliver(FlyingBolt bolt)
+        {
+            if (bolt == null || bolt.Delivered)
+            {
+                return;
+            }
+
+            bolt.Delivered = true;
+            bool landed = false;
+            if (bolt.Impact != null && bolt.Track != null && !bolt.Track.IsDead())
+            {
+                Vector3 at = bolt.Track.transform.position + Vector3.up;
+                bolt.Impact.m_point = at;
+                if (bolt.Go != null)
+                {
+                    Vector3 dir = bolt.Track.transform.position - bolt.Go.transform.position;
+                    if (dir.sqrMagnitude > 0.01f)
+                    {
+                        bolt.Impact.m_dir = dir.normalized;
+                    }
+                }
+
+                if (bolt.ImpactFlash)
+                {
+                    Flash(at, bolt.Element, 4f);
+                }
+
+                bolt.Track.Damage(bolt.Impact);
+                landed = true;
+            }
+
+            if (bolt.OnArrive != null)
+            {
+                bolt.OnArrive();
+            }
+
+            if (bolt.Extra != null && (bolt.Impact == null || landed))
+            {
+                bolt.Extra();
+            }
         }
 
         private static bool IsSpellElement(string element)
@@ -447,13 +624,15 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Flies a visible projectile from one point to another. Damage stays on the hit.
+        /// Flies a visible projectile from one point to another.
+        /// A hit hung on that shot waits until the shot arrives.
         /// </summary>
         /// <param name="from">Start, usually the caster's chest.</param>
         /// <param name="to">End, usually the target's chest.</param>
         /// <param name="kind">An element name, or a vanilla prefab name such as AxeIron.</param>
         /// <param name="spin">True when the body should tumble, as a thrown axe does.</param>
-        public static void ShowShot(Vector3 from, Vector3 to, string kind, bool spin)
+        /// <param name="onArrive">Work to run when the shot reaches its end. Null draws the shot only.</param>
+        public static void ShowShot(Vector3 from, Vector3 to, string kind, bool spin, System.Action onArrive = null)
         {
             if (string.IsNullOrEmpty(kind))
             {
@@ -479,18 +658,17 @@ namespace ValheimClasses.Gameplay
             }
 
             float distance = Vector3.Distance(from, to);
-            flying.Add(new FlyingBolt
+            latest = new FlyingBolt
             {
                 Go = go,
                 To = to,
                 Speed = Mathf.Max(9f, distance / 0.4f),
-                Spin = spin
-            });
-        }
-
-        private static void Launch(Vector3 from, Vector3 to, string element)
-        {
-            ShowShot(from, to, element, false);
+                Spin = spin,
+                BornFrame = Time.frameCount,
+                Born = Time.time,
+                OnArrive = onArrive
+            };
+            flying.Add(latest);
         }
 
         private static string ShotPrefab(string kind)
