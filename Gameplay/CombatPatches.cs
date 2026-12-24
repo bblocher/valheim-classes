@@ -1018,9 +1018,19 @@ namespace ValheimClasses.Gameplay
         }
     }
 
+    /// <summary>
+    /// Speeds up a swing that already has a class bonus.
+    /// A punch clip sets its own animator speed. That speed is the vanilla punch, so it is left alone until a bonus exists.
+    /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.Update))]
     public static class AttackSpeedPatch
     {
+        private static bool scaled;
+
+        private static float clipSpeed = 1f;
+
+        private static float writtenSpeed = 1f;
+
         public static void Postfix(Player __instance)
         {
             if (__instance == null || __instance != Player.m_localPlayer)
@@ -1043,32 +1053,78 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float speed = 1f;
-            if (__instance.InAttack())
+            if (!__instance.InAttack())
             {
-                float haste = Mathf.Max(SkillMath.Stat(__instance, "attackSpeed"), SkillMath.Aura(__instance, "hasteAura"));
-                float dex = Progress.AttributePoints(__instance, "dex") * 0.0025f;
-                ClassStatus shape = Statuses.Find(__instance, "vc_shape");
-                float form = shape != null && shape.Token == "damage" ? shape.Power : 0f;
-                ClassStatus hasteBuff = Statuses.Find(__instance, "vc_buff");
-                float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
-                speed += haste + dex + form + flurry + DamagePatch.SongAmount(__instance, "attack");
-                float lowAt = SkillMath.Stat(__instance, "lowAt");
-                if (lowAt <= 0f)
+                if (scaled)
                 {
-                    lowAt = 0.5f;
+                    animator.speed = 1f;
+                    scaled = false;
                 }
 
-                if (__instance.GetHealth() / Mathf.Max(1f, __instance.GetMaxHealth()) < lowAt)
-                {
-                    speed += SkillMath.Stat(__instance, "lowHp");
-                }
+                return;
             }
 
-            if (Mathf.Abs(animator.speed - speed) > 0.02f)
+            float current = animator.speed;
+            if (current < 0.05f)
             {
-                animator.speed = speed;
+                return;
             }
+
+            float mul = SwingBonus(__instance);
+            if (!scaled || Mathf.Abs(current - writtenSpeed) > 0.02f)
+            {
+                clipSpeed = current;
+            }
+
+            if (Mathf.Abs(mul - 1f) <= 0.001f)
+            {
+                if (scaled)
+                {
+                    animator.speed = clipSpeed;
+                }
+
+                scaled = false;
+                writtenSpeed = clipSpeed;
+                return;
+            }
+
+            float next = clipSpeed * mul;
+            if (Mathf.Abs(current - next) > 0.02f)
+            {
+                animator.speed = next;
+            }
+
+            writtenSpeed = next;
+            scaled = true;
+        }
+
+        /// <summary>
+        /// Attack-speed multiplier from dexterity, haste, flurry, songs, and a low-health bonus.
+        /// One means the swing stays at the speed the clip already chose.
+        /// </summary>
+        /// <param name="player">The local player who is swinging.</param>
+        /// <returns>A multiplier applied on top of the clip speed.</returns>
+        private static float SwingBonus(Player player)
+        {
+            float haste = Mathf.Max(SkillMath.Stat(player, "attackSpeed"), SkillMath.Aura(player, "hasteAura"));
+            float dex = Progress.AttributePoints(player, "dex") * 0.0025f;
+            ClassStatus shape = Statuses.Find(player, "vc_shape");
+            float form = shape != null && shape.Token == "damage" ? shape.Power : 0f;
+            ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
+            float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
+            float bonus = haste + dex + form + flurry + DamagePatch.SongAmount(player, "attack");
+            float lowAt = SkillMath.Stat(player, "lowAt");
+            if (lowAt <= 0f)
+            {
+                lowAt = 0.5f;
+            }
+
+            if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < lowAt)
+            {
+                bonus += SkillMath.Stat(player, "lowHp");
+            }
+
+            return 1f + bonus;
         }
     }
 

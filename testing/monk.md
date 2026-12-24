@@ -6,7 +6,7 @@ Leather armor. Dexterity.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Martial Discipline (P), level 1.** `vclevel 1`. Swing unarmed, then `spawn Club`, equip it, and swing again. Unarmed and club hits should be harder, and you should move a little faster.
+1. **Martial Discipline (P), level 1.** `vclevel 1`. Swing unarmed, then `spawn Club`, equip it, and swing again. Unarmed and club hits should be harder, and you should move a little faster. The punches themselves should be as fast as they are with no class.
 2. **Jab, level 2.** `vclevel 2`. `spawn Greyling`. Use Jab. It spends stamina.
 3. **Feign Death, level 8.** `vclevel 8`. `spawn Greyling`. Use Feign Death in combat. Foes should drop you, and you should lie still, then get up.
 4. **Mend, level 14.** `vclevel 14`. `vchp 50`. Use Mend. It should heal you and spend stamina.
