@@ -23,6 +23,7 @@ namespace ValheimClasses.Gameplay
         public int Slot;
         public string PrefabName = string.Empty;
         public string Look = string.Empty;
+        public Vector3 BaseScale;
 
         private void OnDestroy()
         {
@@ -82,6 +83,8 @@ namespace ValheimClasses.Gameplay
         private const string Rpc = "VC_Pet";
         private const string DismissRpc = "VC_PetDismiss";
         private const string OwnerKey = "vc_owner";
+        private const string SizeKey = "vc_size";
+        private static readonly Dictionary<int, Vector3> remoteBaseScale = new Dictionary<int, Vector3>();
         private static bool registered;
         private static int legacyLeft = 20;
         private static readonly Dictionary<long, PetMark> primary = new Dictionary<long, PetMark>();
@@ -588,6 +591,7 @@ namespace ValheimClasses.Gameplay
             mark.Elite = Statuses.Has(owner, "vc_elite");
             Remember(mark);
             Stamp(go, ownerId);
+            ApplyElementalSize(go, mark, level < 1 ? 1 : level);
             EffectVisuals.Flash(pos, parts[4], 5f);
         }
 
@@ -689,6 +693,104 @@ namespace ValheimClasses.Gameplay
             }
 
             return Grow(level, learned, capLevel, 0.10f, 0.25f);
+        }
+
+        /// <summary>
+        /// Visual scale for an elemental. Normal size at level 10, and half again as big at level 80.
+        /// </summary>
+        /// <param name="look">The body: air, water, fire, earth, the greater forms, or empty.</param>
+        /// <param name="level">The elemental's level.</param>
+        /// <returns>1 at level 10, up to 1.5 at level 80, or 1 when this is not an elemental.</returns>
+        public static float ElementalSize(string look, int level)
+        {
+            if (string.IsNullOrEmpty(ElementalGuard(look)))
+            {
+                return 1f;
+            }
+
+            if (level < 10)
+            {
+                level = 10;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            float span = (level - 10) / 70f;
+            return Mathf.Lerp(1f, 1.5f, span);
+        }
+
+        /// <summary>
+        /// Applies the saved elemental size on a client. The server writes that size onto the creature.
+        /// </summary>
+        public static void ApplyRemoteSizes()
+        {
+            Character[] creatures = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < creatures.Length; i++)
+            {
+                Character creature = creatures[i];
+                if (creature == null || creature is Player)
+                {
+                    continue;
+                }
+
+                ZNetView view = creature.GetComponent<ZNetView>();
+                if (view == null || !view.IsValid())
+                {
+                    continue;
+                }
+
+                ZDO zdo = view.GetZDO();
+                if (zdo == null)
+                {
+                    continue;
+                }
+
+                float grown = zdo.GetFloat(SizeKey, 0f);
+                if (grown < 0.5f)
+                {
+                    continue;
+                }
+
+                int id = creature.GetInstanceID();
+                Vector3 baseScale;
+                if (!remoteBaseScale.TryGetValue(id, out baseScale))
+                {
+                    baseScale = creature.transform.localScale;
+                    remoteBaseScale[id] = baseScale;
+                }
+
+                creature.transform.localScale = baseScale * grown;
+            }
+        }
+
+        private static void ApplyElementalSize(GameObject go, PetMark mark, int level)
+        {
+            if (go == null || mark == null || string.IsNullOrEmpty(ElementalGuard(mark.Look)))
+            {
+                return;
+            }
+
+            if (mark.BaseScale.sqrMagnitude < 0.01f)
+            {
+                mark.BaseScale = go.transform.localScale;
+            }
+
+            float grown = ElementalSize(mark.Look, level);
+            go.transform.localScale = mark.BaseScale * grown;
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid())
+            {
+                return;
+            }
+
+            ZDO zdo = view.GetZDO();
+            if (zdo != null)
+            {
+                zdo.Set(SizeKey, grown);
+            }
         }
 
         private static float Grow(int level, int startLevel, int endLevel, float start, float end)
@@ -858,6 +960,8 @@ namespace ValheimClasses.Gameplay
             }
 
             ApplyLevel(mark, player, character);
+            int sizeLevel = Progress.GetLevel(player);
+            ApplyElementalSize(character.gameObject, mark, sizeLevel < 1 ? 1 : sizeLevel);
             float distance = Vector3.Distance(character.transform.position, player.transform.position);
             if (distance > 35f)
             {

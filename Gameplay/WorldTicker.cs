@@ -41,6 +41,11 @@ namespace ValheimClasses.Gameplay
             wait = 0f;
             if (ZNet.instance == null || !ZNet.instance.IsServer())
             {
+                if (ZNet.instance != null)
+                {
+                    PetService.ApplyRemoteSizes();
+                }
+
                 return;
             }
 

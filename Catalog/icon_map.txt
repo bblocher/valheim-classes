@@ -87,7 +87,6 @@ magician|water|drop
 magician|Unbind|broken
 magician|burnout|broken
 magician|fire|flame
-magician|sight|eye
 magician|Elemental Bond|cocoon
 magician|cocoon|cocoon
 magician|earth|rock
