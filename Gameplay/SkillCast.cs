@@ -169,6 +169,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (!delivering && DismissSameElemental(player, skill))
+            {
+                return;
+            }
+
             if (skill.Op == "stats")
             {
                 SkillAudit.Fail(player, skill, "passive");
@@ -867,16 +872,7 @@ namespace ValheimClasses.Gameplay
             }
             else if (kind == "fire")
             {
-                clip = LoopClip("sfx_fire_loop");
-                if (clip == null)
-                {
-                    clip = LoopClip("sfx_EternalPyre_Fire_Loop");
-                }
-
-                if (clip == null)
-                {
-                    clip = LoopClip("sfx_trollfire_fire_loop");
-                }
+                clip = FireLoopClip();
             }
 
             if (clip == null)
@@ -924,7 +920,7 @@ namespace ValheimClasses.Gameplay
             return DesignedLoop(ZNetScene.instance.GetPrefab(name));
         }
 
-        // A prefab counts only when its AudioSource is already set to loop. That is a clip made to join without a seam.
+        // A prefab counts only when an AudioSource on it is already set to loop. That is a clip made to join without a seam.
         private static AudioClip DesignedLoop(GameObject prefab)
         {
             if (prefab == null)
@@ -932,24 +928,117 @@ namespace ValheimClasses.Gameplay
                 return null;
             }
 
-            ZSFX sfx = prefab.GetComponentInChildren<ZSFX>(true);
-            AudioSource src = sfx != null ? sfx.GetComponent<AudioSource>() : prefab.GetComponentInChildren<AudioSource>(true);
-            if (src == null || !src.loop)
+            AudioSource[] sources = prefab.GetComponentsInChildren<AudioSource>(true);
+            for (int i = 0; i < sources.Length; i++)
+            {
+                AudioSource src = sources[i];
+                if (src == null || !src.loop)
+                {
+                    continue;
+                }
+
+                if (src.clip != null)
+                {
+                    return src.clip;
+                }
+
+                ZSFX sfx = src.GetComponent<ZSFX>();
+                if (sfx != null && sfx.m_audioClips != null && sfx.m_audioClips.Length > 0 && sfx.m_audioClips[0] != null)
+                {
+                    return sfx.m_audioClips[0];
+                }
+            }
+
+            return null;
+        }
+
+        // Named fire loops are not always loaded. A campfire's flame is, and it is already a seamless loop.
+        private static AudioClip FireLoopClip()
+        {
+            string[] names = { "sfx_fire_loop", "sfx_EternalPyre_Fire_Loop", "sfx_trollfire_fire_loop", "fire_pit", "bonfire" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                AudioClip named = LoopClip(names[i]);
+                if (named != null)
+                {
+                    return named;
+                }
+
+                AudioClip flame = FlameLoop(names[i]);
+                if (flame != null)
+                {
+                    return flame;
+                }
+            }
+
+            if (ZNetScene.instance == null || ZNetScene.instance.m_prefabs == null)
             {
                 return null;
             }
 
-            if (src.clip != null)
+            List<GameObject> prefabs = ZNetScene.instance.m_prefabs;
+            for (int i = 0; i < prefabs.Count; i++)
             {
-                return src.clip;
+                GameObject prefab = prefabs[i];
+                if (prefab == null)
+                {
+                    continue;
+                }
+
+                string name = prefab.name;
+                if (name.IndexOf("fire", System.StringComparison.OrdinalIgnoreCase) < 0 || name.IndexOf("loop", System.StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+
+                AudioClip found = DesignedLoop(prefab);
+                if (found != null)
+                {
+                    return found;
+                }
             }
 
-            if (sfx == null || sfx.m_audioClips == null || sfx.m_audioClips.Length == 0)
+            return null;
+        }
+
+        private static AudioClip FlameLoop(string name)
+        {
+            if (ZNetScene.instance == null || string.IsNullOrEmpty(name))
             {
                 return null;
             }
 
-            return sfx.m_audioClips[0];
+            GameObject prefab = ZNetScene.instance.GetPrefab(name);
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            Fireplace pit = prefab.GetComponentInChildren<Fireplace>(true);
+            if (pit == null || pit.m_firePrefab == null)
+            {
+                return null;
+            }
+
+            return DesignedLoop(pit.m_firePrefab);
+        }
+
+        private static bool DismissSameElemental(Player player, SkillDef skill)
+        {
+            if (!ElementalSummon(skill))
+            {
+                return false;
+            }
+
+            string look = LookOf(skill);
+            if (look.Length == 0 || !PetService.SameLook(player, look))
+            {
+                return false;
+            }
+
+            PetService.DismissLook(player, look);
+            EffectVisuals.Say(player, "Your elemental is dismissed.");
+            return true;
         }
 
         private static bool ElementalSummon(SkillDef skill)

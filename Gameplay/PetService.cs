@@ -82,8 +82,10 @@ namespace ValheimClasses.Gameplay
     {
         private const string Rpc = "VC_Pet";
         private const string DismissRpc = "VC_PetDismiss";
+        private const string DismissLookRpc = "VC_PetDismissLook";
         private const string OwnerKey = "vc_owner";
         private const string SizeKey = "vc_size";
+        private const string PetLookKey = "vc_pet";
         private static readonly Dictionary<int, Vector3> remoteBaseScale = new Dictionary<int, Vector3>();
         private static bool registered;
         private static int legacyLeft = 20;
@@ -99,6 +101,7 @@ namespace ValheimClasses.Gameplay
 
             ZRoutedRpc.instance.Register<string>(Rpc, OnRpc);
             ZRoutedRpc.instance.Register<long>(DismissRpc, OnDismissRpc);
+            ZRoutedRpc.instance.Register<long, string>(DismissLookRpc, OnDismissLookRpc);
             registered = true;
         }
 
@@ -261,6 +264,64 @@ namespace ValheimClasses.Gameplay
         {
             Pull(player, 0);
             Pull(player, 1);
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                StampLivingLook(player);
+            }
+        }
+
+        /// <summary>
+        /// True when this player's living elemental is already this form.
+        /// </summary>
+        /// <param name="player">The magician who pressed the summon.</param>
+        /// <param name="look">The form button, such as fire or gfire.</param>
+        /// <returns>True when that same elemental is alive.</returns>
+        public static bool SameLook(Player player, string look)
+        {
+            if (player == null || string.IsNullOrEmpty(look))
+            {
+                return false;
+            }
+
+            PetMark mark = Get(player, 0);
+            if (mark != null)
+            {
+                Character character = mark.GetComponent<Character>();
+                if (character == null || character.IsDead())
+                {
+                    return false;
+                }
+
+                return mark.Look == look;
+            }
+
+            ZNetView view = GameRefs.View(player);
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            return zdo != null && zdo.GetString(PetLookKey, string.Empty) == look;
+        }
+
+        /// <summary>
+        /// Sends away the living elemental when it is this same form.
+        /// </summary>
+        /// <param name="player">The magician who pressed the summon again.</param>
+        /// <param name="look">The form button, such as fire or gfire.</param>
+        public static void DismissLook(Player player, string look)
+        {
+            if (player == null || string.IsNullOrEmpty(look))
+            {
+                return;
+            }
+
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                DismissLookServer(player.GetPlayerID(), look);
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(DismissLookRpc, player.GetPlayerID(), look);
+            }
         }
 
         /// <summary>
@@ -328,6 +389,28 @@ namespace ValheimClasses.Gameplay
             }
 
             RemoveOwned(ownerId);
+        }
+
+        private static void OnDismissLookRpc(long sender, long ownerId, string look)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            DismissLookServer(ownerId, look);
+        }
+
+        private static void DismissLookServer(long ownerId, string look)
+        {
+            Player owner = FindPlayer(ownerId);
+            if (owner == null || !SameLook(owner, look))
+            {
+                return;
+            }
+
+            Clear(ownerId, 0);
+            OnCompanionDied(owner);
         }
 
         /// <summary>
@@ -592,6 +675,7 @@ namespace ValheimClasses.Gameplay
             Remember(mark);
             Stamp(go, ownerId);
             ApplyElementalSize(go, mark, level < 1 ? 1 : level);
+            StampPetLook(owner, look);
             EffectVisuals.Flash(pos, parts[4], 5f);
         }
 
@@ -696,11 +780,12 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Visual scale for an elemental. Half size at level 10, and half again as big at level 80.
+        /// Visual scale for an elemental. Half size at level 10. A basic form reaches normal size at level 80.
+        /// A greater form reaches half again as big at level 80.
         /// </summary>
         /// <param name="look">The body: air, water, fire, earth, the greater forms, or empty.</param>
         /// <param name="level">The elemental's level.</param>
-        /// <returns>0.5 at level 10, up to 1.5 at level 80, or 1 when this is not an elemental.</returns>
+        /// <returns>0.5 at level 10, up to 1 for a basic form and 1.5 for a greater form, or 1 when this is not an elemental.</returns>
         public static float ElementalSize(string look, int level)
         {
             if (string.IsNullOrEmpty(ElementalGuard(look)))
@@ -719,7 +804,8 @@ namespace ValheimClasses.Gameplay
             }
 
             float span = (level - 10) / 70f;
-            return Mathf.Lerp(0.5f, 1.5f, span);
+            float cap = Greater(look) ? 1.5f : 1f;
+            return Mathf.Lerp(0.5f, cap, span);
         }
 
         /// <summary>
@@ -1015,6 +1101,55 @@ namespace ValheimClasses.Gameplay
             {
                 DestroyPet(mark.gameObject);
             }
+
+            if (slot == 0)
+            {
+                StampPetLook(FindPlayer(ownerId), string.Empty);
+            }
+        }
+
+        private static void StampLivingLook(Player player)
+        {
+            PetMark mark = Get(player, 0);
+            string look = string.Empty;
+            if (mark != null)
+            {
+                Character character = mark.GetComponent<Character>();
+                if (character != null && !character.IsDead())
+                {
+                    look = mark.Look ?? string.Empty;
+                }
+            }
+
+            StampPetLook(player, look);
+        }
+
+        private static void StampPetLook(Player player, string look)
+        {
+            if (player == null || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            ZNetView view = GameRefs.View(player);
+            if (view == null || !view.IsValid())
+            {
+                return;
+            }
+
+            ZDO zdo = view.GetZDO();
+            if (zdo == null)
+            {
+                return;
+            }
+
+            string next = look ?? string.Empty;
+            if (zdo.GetString(PetLookKey, string.Empty) == next)
+            {
+                return;
+            }
+
+            zdo.Set(PetLookKey, next);
         }
 
         private static void Forget(long ownerId, int slot)
