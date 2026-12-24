@@ -93,6 +93,7 @@ namespace ValheimClasses.UI
             }
 
             Refresh();
+            FitToScreen();
             panel.SetActive(true);
             open = true;
             GUIManager.BlockInput(true);
@@ -187,6 +188,36 @@ namespace ValheimClasses.UI
             MakeButton("Close", 240f, 28f, Close);
             BarLayout.Changed = Refresh;
             built = true;
+        }
+
+        /// <summary>
+        /// Grows the whole book, text and buttons included, until it nearly fills the screen.
+        /// </summary>
+        private void FitToScreen()
+        {
+            RectTransform rect = panel.GetComponent<RectTransform>();
+            RectTransform parent = panel.transform.parent as RectTransform;
+            if (rect == null || parent == null)
+            {
+                return;
+            }
+
+            Canvas.ForceUpdateCanvases();
+            Vector2 size = rect.sizeDelta;
+            float parentW = parent.rect.width;
+            float parentH = parent.rect.height;
+            if (size.x < 1f || size.y < 1f || parentW < 1f || parentH < 1f)
+            {
+                return;
+            }
+
+            float scale = Mathf.Min(parentW / size.x, parentH / size.y) * 0.94f;
+            if (scale < 1f)
+            {
+                scale = 1f;
+            }
+
+            panel.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         private Text MakeText(Transform parent, Vector2 anchor, Vector2 position, float width, float height, int size)
