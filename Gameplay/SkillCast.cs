@@ -450,6 +450,13 @@ namespace ValheimClasses.Gameplay
                 case "trueshot":
                     ArmArrow(player, skill);
                     break;
+                case "backstab":
+                    SaveSync.Write(player, NextKey, "backstab");
+                    SaveSync.Write(player, NextSkillKey, skill.Id);
+                    SkillAudit.Detail("primed backstab");
+                    EffectVisuals.Say(player, "The next strike from behind is ready.");
+                    Accept();
+                    break;
                 case "assassinate":
                     string primed = skill.Arg.IndexOf("arc") >= 0 ? "arc" : "kill";
                     SaveSync.Write(player, NextKey, primed);
@@ -4416,6 +4423,10 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "trueshot":
                     AddPair(lines, "Crit", 1f + skill.A, 1f + skill.A);
+                    break;
+                case "backstab":
+                    AddPair(lines, "Damage", 1f + skill.A, 1f + skill.A);
+                    AddPair(lines, "Chance", 1f, 1f);
                     break;
                 case "assassinate":
                     AddPair(lines, "Chance", skill.A, skill.A);

@@ -43,8 +43,8 @@ monk|80|Celestial Fists|Upgrade|Flurry ignores a chunk of armor and arcs to a se
 rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|-|0
 rogue|2|Shiv|Active|A quick piercing attack.|shiv|bolt|16|0|8|pierce:sta|1
 rogue|5|Poison Blade|Active|Coat your blade in poison.|poison|buff|4|5|12|poisonHit:sta|1
-rogue|8|Sneakcraft|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
-rogue|10|Backstab|Passive|Attacks from behind hit harder.|backstab|stats|0|0|0|backstab=0.5|0
+rogue|8|Sneaky|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
+rogue|10|Backstab|Active|Attacks from behind hit harder.|backstab|backstab|0.5|0|10|sta|1
 rogue|15|Expose|Active|Your target takes more damage from blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
 rogue|20|Smoke|Active|Nearby foes lose sight of you and move slower.|smoke|slow|0.55|6|12|sta:aggro|1
 rogue|24|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
@@ -101,7 +101,7 @@ druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
-druid|11|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr|1
+druid|11|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr:slow|1
 druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1
 druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1
 druid|26|Wolf Form|Active|Take the form of a wolf.|wolf|shape|0.18|0|8|wolf:sta|1
@@ -110,7 +110,7 @@ druid|35|Lox Form|Active|Take the form of a lox. More health, and you can carry 
 druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1
 druid|44|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:sta|1
 druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1
-druid|50|Pack Strength|Aura|Nearby players and pets gain a bonus from your form: attack speed as a wolf, health as a bear, armor as a lox.|pack|stats|0|0|0|wolfAttackSpeed=0.2;bearHealth=0.2;loxArmor=12|0
+druid|50|Pack Stride|Aura|Allies and pets near your wolf form move faster.|pack|stats|0|0|0|formSpeed=0.3|0
 druid|56|Drake Form|Active|Take the form of a drake and fly.|drake|shape|0.15|4|8|drake:sta|1
 druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1
 druid|80|Nature's Avatar|Active|Every form at once, with harder strikes and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1
