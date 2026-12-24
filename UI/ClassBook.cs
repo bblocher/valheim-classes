@@ -691,10 +691,19 @@ namespace ValheimClasses.UI
             tipRect.sizeDelta = new Vector2(width, height);
             textRect.sizeDelta = new Vector2(width - (pad * 2f), height - (pad * 2f));
             float x = Mathf.Clamp(rowRect.anchoredPosition.x, -280f, 280f);
-            float top = rowRect.anchoredPosition.y - 28f;
-            if (top - height < -390f)
+            float top;
+            if (row.GetComponent<BarSlotTag>() != null)
             {
-                top = height - 390f;
+                float slotTop = rowRect.anchoredPosition.y + (rowRect.rect.height * 0.5f);
+                top = slotTop + 8f + height;
+            }
+            else
+            {
+                top = rowRect.anchoredPosition.y - 28f;
+                if (top - height < -390f)
+                {
+                    top = height - 390f;
+                }
             }
 
             tipRect.anchoredPosition = new Vector2(x, top);
@@ -729,6 +738,7 @@ namespace ValheimClasses.UI
             image.raycastTarget = false;
             tipText = MakeText(tip.transform, new Vector2(0.5f, 0.5f), Vector2.zero, 400f, 64f, 14);
             tipText.color = new Color(0.95f, 0.9f, 0.78f);
+            tipText.raycastTarget = false;
             tip.SetActive(false);
         }
 
