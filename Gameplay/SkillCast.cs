@@ -6605,6 +6605,12 @@ namespace ValheimClasses.Gameplay
             }
 
             player.transform.rotation = player.GetLookYaw();
+            if (skill.ClassId == "paladin" && skill.Button == "bash")
+            {
+                ShieldBashSwing.Play(player);
+                return;
+            }
+
             anim.SetTrigger(SwingTrigger(attack));
         }
 
