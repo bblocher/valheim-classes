@@ -696,11 +696,11 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Visual scale for an elemental. Normal size at level 10, and half again as big at level 80.
+        /// Visual scale for an elemental. Half size at level 10, and half again as big at level 80.
         /// </summary>
         /// <param name="look">The body: air, water, fire, earth, the greater forms, or empty.</param>
         /// <param name="level">The elemental's level.</param>
-        /// <returns>1 at level 10, up to 1.5 at level 80, or 1 when this is not an elemental.</returns>
+        /// <returns>0.5 at level 10, up to 1.5 at level 80, or 1 when this is not an elemental.</returns>
         public static float ElementalSize(string look, int level)
         {
             if (string.IsNullOrEmpty(ElementalGuard(look)))
@@ -719,7 +719,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float span = (level - 10) / 70f;
-            return Mathf.Lerp(1f, 1.5f, span);
+            return Mathf.Lerp(0.5f, 1.5f, span);
         }
 
         /// <summary>
@@ -749,7 +749,8 @@ namespace ValheimClasses.Gameplay
                 }
 
                 float grown = zdo.GetFloat(SizeKey, 0f);
-                if (grown < 0.5f)
+                // Zero means the server has not written a size. Half size is a real value.
+                if (grown < 0.25f)
                 {
                     continue;
                 }

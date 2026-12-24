@@ -33,7 +33,7 @@ namespace ValheimClasses.Gameplay
         }
 
         private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
-        private static readonly Dictionary<long, float> summonNext = new Dictionary<long, float>();
+        private static readonly Dictionary<long, GameObject> summonBed = new Dictionary<long, GameObject>();
         private static readonly List<long> castFinished = new List<long>();
         private static readonly List<long> castDropped = new List<long>();
         private static bool delivering;
@@ -703,11 +703,10 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                float due;
-                if (summonNext.TryGetValue(pair.Key, out due) && Time.time >= due)
+                GameObject bed;
+                if (summonBed.TryGetValue(pair.Key, out bed) && bed != null)
                 {
-                    PlayNamed(player.transform.position, ElementalBed(pair.Value.Skill));
-                    summonNext[pair.Key] = Time.time + ElementalGap(pair.Value.Skill);
+                    bed.transform.position = player.transform.position;
                 }
             }
 
@@ -718,7 +717,7 @@ namespace ValheimClasses.Gameplay
                 casts.TryGetValue(id, out dropped);
                 Player player = PlayerById(id);
                 casts.Remove(id);
-                summonNext.Remove(id);
+                StopSummonBed(id);
                 if (player != null)
                 {
                     Statuses.Clear(player, "vc_cast");
@@ -800,7 +799,7 @@ namespace ValheimClasses.Gameplay
             if (casts.ContainsKey(id))
             {
                 casts.Remove(id);
-                summonNext.Remove(id);
+                StopSummonBed(id);
                 Statuses.Clear(player, "vc_cast");
             }
 
@@ -823,17 +822,134 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
-        // A magician elemental rumbles, splashes, whooshes, or crackles for the whole channel. Greater forms use the same sound.
+        // A magician elemental holds one seamless loop for the whole channel. Greater forms use the same loop.
         private static void ArmSummonSound(Player player, long id, SkillDef skill)
         {
-            summonNext.Remove(id);
+            StopSummonBed(id);
             if (!ElementalSummon(skill))
             {
                 return;
             }
 
-            PlayNamed(player.transform.position, ElementalBed(skill));
-            summonNext[id] = Time.time + ElementalGap(skill);
+            GameObject bed = StartElementalBed(player.transform.position, ElementalKind(skill));
+            if (bed != null)
+            {
+                summonBed[id] = bed;
+            }
+        }
+
+        private static void StopSummonBed(long id)
+        {
+            GameObject bed;
+            if (summonBed.TryGetValue(id, out bed) && bed != null)
+            {
+                UnityEngine.Object.Destroy(bed);
+            }
+
+            summonBed.Remove(id);
+        }
+
+        // Earth uses the lava bed, water the ocean bed, air the wind bed, and fire a fire loop. One-shot clips are not repeated.
+        private static GameObject StartElementalBed(Vector3 point, string kind)
+        {
+            AudioClip clip = null;
+            if (kind == "earth")
+            {
+                clip = LavaLoopClip();
+            }
+            else if (kind == "water" && AudioMan.instance != null)
+            {
+                clip = AudioMan.instance.m_oceanAudio;
+            }
+            else if (kind == "air" && AudioMan.instance != null)
+            {
+                clip = AudioMan.instance.m_windAudio;
+            }
+            else if (kind == "fire")
+            {
+                clip = LoopClip("sfx_fire_loop");
+                if (clip == null)
+                {
+                    clip = LoopClip("sfx_EternalPyre_Fire_Loop");
+                }
+
+                if (clip == null)
+                {
+                    clip = LoopClip("sfx_trollfire_fire_loop");
+                }
+            }
+
+            if (clip == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-element-bed");
+            go.transform.position = point;
+            AudioSource src = go.AddComponent<AudioSource>();
+            src.clip = clip;
+            src.loop = true;
+            src.playOnAwake = false;
+            src.dopplerLevel = 0f;
+            src.spatialBlend = 1f;
+            src.minDistance = 2f;
+            src.maxDistance = 18f;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.volume = 0.8f;
+            src.Play();
+            return go;
+        }
+
+        private static AudioClip LavaLoopClip()
+        {
+            if (AudioMan.instance != null)
+            {
+                AudioClip lava = DesignedLoop(AudioMan.instance.m_lavaLoopPrefab);
+                if (lava != null)
+                {
+                    return lava;
+                }
+            }
+
+            return LoopClip("sfx_magma_loop");
+        }
+
+        private static AudioClip LoopClip(string name)
+        {
+            if (ZNetScene.instance == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            return DesignedLoop(ZNetScene.instance.GetPrefab(name));
+        }
+
+        // A prefab counts only when its AudioSource is already set to loop. That is a clip made to join without a seam.
+        private static AudioClip DesignedLoop(GameObject prefab)
+        {
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            ZSFX sfx = prefab.GetComponentInChildren<ZSFX>(true);
+            AudioSource src = sfx != null ? sfx.GetComponent<AudioSource>() : prefab.GetComponentInChildren<AudioSource>(true);
+            if (src == null || !src.loop)
+            {
+                return null;
+            }
+
+            if (src.clip != null)
+            {
+                return src.clip;
+            }
+
+            if (sfx == null || sfx.m_audioClips == null || sfx.m_audioClips.Length == 0)
+            {
+                return null;
+            }
+
+            return sfx.m_audioClips[0];
         }
 
         private static bool ElementalSummon(SkillDef skill)
@@ -867,23 +983,6 @@ namespace ValheimClasses.Gameplay
             return string.Empty;
         }
 
-        private static string ElementalBed(SkillDef skill)
-        {
-            switch (ElementalKind(skill))
-            {
-                case "earth":
-                    return "sfx_stonegolem_footstep";
-                case "water":
-                    return "sfx_blob_land";
-                case "air":
-                    return "sfx_wraith_attack";
-                case "fire":
-                    return "sfx_imp_fireball_launch";
-                default:
-                    return "sfx_spawn";
-            }
-        }
-
         private static string ElementalArrive(SkillDef skill)
         {
             switch (ElementalKind(skill))
@@ -901,11 +1000,6 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static float ElementalGap(SkillDef skill)
-        {
-            return ElementalKind(skill) == "earth" ? 1.1f : 1.8f;
-        }
-
         private static void CancelCast(Player player, string message)
         {
             if (player == null)
@@ -921,7 +1015,7 @@ namespace ValheimClasses.Gameplay
             }
 
             casts.Remove(id);
-            summonNext.Remove(id);
+            StopSummonBed(id);
             Statuses.Clear(player, "vc_cast");
             SkillAudit.Fail(player, pending.Skill, string.IsNullOrEmpty(message) ? "cancelled" : message);
             if (!string.IsNullOrEmpty(message))
@@ -939,7 +1033,7 @@ namespace ValheimClasses.Gameplay
             }
 
             casts.Remove(id);
-            summonNext.Remove(id);
+            StopSummonBed(id);
             Player player = PlayerById(id);
             if (player != null)
             {
