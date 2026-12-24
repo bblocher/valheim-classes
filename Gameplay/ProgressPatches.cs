@@ -227,14 +227,15 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Folds intelligence, class eitr, and eitr auras into the stored max.
+    /// Folds intelligence and the class eitr portion into the stored max.
     /// Without this, the food tick clamps eitr back to food and it counts up again.
+    /// The class portion is one cast of the most expensive spell. Food and intelligence still add.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.SetMaxEitr))]
     public static class MaxEitrPatch
     {
         /// <summary>
-        /// Adds intelligence, class eitr, and eitr auras to the food total before it is stored.
+        /// Adds intelligence and the class eitr portion to the food total before it is stored.
         /// </summary>
         /// <param name="__instance">The player whose eitr max is refreshing.</param>
         /// <param name="eitr">Eitr from food only.</param>
@@ -249,20 +250,18 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Eitr added on top of food: 1 per intelligence, plus class eitr.
-        /// Class skills and auras together stop at the most expensive spell. They cannot raise that cap.
+        /// Eitr added on top of food: 1 per intelligence, plus the class portion.
+        /// A class with an eitr spell gets exactly one cast of its most expensive spell.
+        /// Class stats and eitr auras cannot raise or lower that. A class with no eitr spell keeps its stat and aura.
         /// </summary>
         /// <param name="player">The player to measure.</param>
         /// <returns>Bonus eitr that should sit in the stored max.</returns>
         internal static float Bonus(Player player)
         {
-            float fromClass = SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
             float spell = SkillCast.MostExpensiveEitr(ClassSave.GetClassId(player));
-            if (spell > 0f && fromClass > spell)
-            {
-                fromClass = spell;
-            }
-
+            float fromClass = spell > 0f
+                ? spell
+                : SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
             return Progress.AttributePoints(player, "int") + fromClass;
         }
     }

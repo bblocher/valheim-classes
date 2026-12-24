@@ -4,14 +4,14 @@ Robes. Intelligence. Pet casts and the other spells spend eitr. Command does not
 
 `devcommands` once. F8 and pick Magician. `vcarmor robes`.
 
-A summon takes 15 seconds when you first learn it and 5 seconds at level 80. You must stand still. A step or a `vchit blunt 10` cancels it. Recast replaces the elemental you have out. Only one elemental is out at a time.
+A summon takes 15 seconds when you first learn it and 5 seconds at level 80. You must stand still. A step or a `vchit blunt 10` cancels it. While it is summoning you hear its element: earth rumbles, water splashes, air whooshes, and fire cracks. A greater elemental uses the same sound as its basic form. Recast replaces the elemental you have out. Only one elemental is out at a time.
 
 There is no poison, frost, fire, or lightning passive on the skill list. The elemental that is out is the resist. Earth covers blunt, slash, and pierce. Water is frost, air is lightning, and fire is fire. A basic elemental cuts a tenth when you learn it and a quarter when its greater form opens, then stays at a quarter. A greater elemental cuts a quarter when you learn it and half at level 80. Greater Fire is learned at 80, so that cut is half. With no elemental out, those hits are full.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Elemental Pact (P), level 1.** `vclevel 1`. You should have more eitr, a little more spell damage, and less health.
-2. **Bolt, level 2.** `vclevel 2`. `spawn Greyling`. Use Bolt. A frost bolt.
+1. **Elemental Pact (P), level 1.** `vclevel 1`. You should have enough eitr for one cast of your largest spell, a little more spell damage, and less health. Food and intelligence add more.
+2. **Bolt, level 2.** `vclevel 2`. `spawn Greyling`. Use Bolt. A frost bolt. It is ready again after one second.
 3. **Mote, level 5.** `vclevel 5`. Use Mote. A mote should circle you. Use it again to toggle it off.
 4. **Earth Elemental, level 10.** `vclevel 10`. `spawn Greyling`. Use Earth Elemental and stand still until it finishes. A stone golem. Its hits are blunt. It should have the most health and the least damage of the four base pets. `vchp pet 100` and note the health. `heal`. `vchit blunt 40`, `vchit slash 40`, and `vchit pierce 40` should each take about a tenth off. A 40 hit lands near 36. `vchit blunt pet 40` should do the same to the golem. `vclevel 50` without changing pets, then `vchit pierce 40` should take about a quarter off, near 30. The name over its head is Earth Elemental. At level 10 it is a normal golem. `vclevel 80` makes that same golem about half again as big. Set the level back with `vclevel 10` if you still have the next steps, or keep going.
 5. **Command, level 12.** `vclevel 12`. `spawn Greyling`. Look at it and use Command. You should hear "Attack." The elemental should chase that foe until the foe dies, then come back. `spawn Greydwarf` and use Command again. It should switch. `killenemies`, then use Command with no elemental out. It should say you have no companion.

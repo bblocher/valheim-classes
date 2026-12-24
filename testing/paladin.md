@@ -6,7 +6,7 @@ Heavy armor. Strength. Spells spend eitr. The stamina skills are named below.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Oath (P), level 1.** `vclevel 1`. `spawn Skeleton` and hit it, then `spawn Boar` and hit that. You should hit the skeleton harder. Hold block against `spawn Greyling`. You should block more, gain a little stamina when you block, and have a small eitr pool.
+1. **Oath (P), level 1.** `vclevel 1`. `spawn Skeleton` and hit it, then `spawn Boar` and hit that. You should hit the skeleton harder. Hold block against `spawn Greyling`. You should block more, gain a little stamina when you block, and have an eitr pool.
 2. **Swing, level 2.** `vclevel 2`. `spawn Greyling`. Use Swing. It spends stamina.
 3. **Sacred Light, level 5.** `vclevel 5`. Use Sacred Light. A sacred light should circle you. Use it again to toggle it off.
 4. **Yaulp, level 8.** `vclevel 8`. `spawn Greyling`. Use Yaulp. A short burst of damage. It spends stamina.

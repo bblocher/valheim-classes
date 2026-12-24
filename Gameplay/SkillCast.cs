@@ -33,6 +33,7 @@ namespace ValheimClasses.Gameplay
         }
 
         private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
+        private static readonly Dictionary<long, float> summonNext = new Dictionary<long, float>();
         private static readonly List<long> castFinished = new List<long>();
         private static readonly List<long> castDropped = new List<long>();
         private static bool delivering;
@@ -699,6 +700,14 @@ namespace ValheimClasses.Gameplay
                 if (Time.time >= pair.Value.End)
                 {
                     castFinished.Add(pair.Key);
+                    continue;
+                }
+
+                float due;
+                if (summonNext.TryGetValue(pair.Key, out due) && Time.time >= due)
+                {
+                    PlayNamed(player.transform.position, ElementalBed(pair.Value.Skill));
+                    summonNext[pair.Key] = Time.time + ElementalGap(pair.Value.Skill);
                 }
             }
 
@@ -709,6 +718,7 @@ namespace ValheimClasses.Gameplay
                 casts.TryGetValue(id, out dropped);
                 Player player = PlayerById(id);
                 casts.Remove(id);
+                summonNext.Remove(id);
                 if (player != null)
                 {
                     Statuses.Clear(player, "vc_cast");
@@ -790,6 +800,7 @@ namespace ValheimClasses.Gameplay
             if (casts.ContainsKey(id))
             {
                 casts.Remove(id);
+                summonNext.Remove(id);
                 Statuses.Clear(player, "vc_cast");
             }
 
@@ -809,7 +820,91 @@ namespace ValheimClasses.Gameplay
             casts[id] = cast;
             Statuses.FromSkill(player, "vc_cast", "spell", time, 1f, skill, true);
             SkillAudit.Channel(player, skill, time);
+            ArmSummonSound(player, id, skill);
             return true;
+        }
+
+        // A magician elemental rumbles, splashes, whooshes, or crackles for the whole channel. Greater forms use the same sound.
+        private static void ArmSummonSound(Player player, long id, SkillDef skill)
+        {
+            summonNext.Remove(id);
+            if (!ElementalSummon(skill))
+            {
+                return;
+            }
+
+            PlayNamed(player.transform.position, ElementalBed(skill));
+            summonNext[id] = Time.time + ElementalGap(skill);
+        }
+
+        private static bool ElementalSummon(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "magician" && skill.Op == "pet";
+        }
+
+        private static string ElementalKind(SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("StoneGolem") >= 0)
+            {
+                return "earth";
+            }
+
+            if (arg.IndexOf("BlobFrost") >= 0)
+            {
+                return "water";
+            }
+
+            if (arg.IndexOf("Wraith") >= 0)
+            {
+                return "air";
+            }
+
+            if (arg.IndexOf("Surtling") >= 0)
+            {
+                return "fire";
+            }
+
+            return string.Empty;
+        }
+
+        private static string ElementalBed(SkillDef skill)
+        {
+            switch (ElementalKind(skill))
+            {
+                case "earth":
+                    return "sfx_stonegolem_footstep";
+                case "water":
+                    return "sfx_blob_land";
+                case "air":
+                    return "sfx_wraith_attack";
+                case "fire":
+                    return "sfx_imp_fireball_launch";
+                default:
+                    return "sfx_spawn";
+            }
+        }
+
+        private static string ElementalArrive(SkillDef skill)
+        {
+            switch (ElementalKind(skill))
+            {
+                case "earth":
+                    return "sfx_stonegolem_wakeup";
+                case "water":
+                    return "sfx_blob_alerted";
+                case "air":
+                    return "sfx_wraith_alerted";
+                case "fire":
+                    return "sfx_imp_alerted";
+                default:
+                    return "sfx_spawn";
+            }
+        }
+
+        private static float ElementalGap(SkillDef skill)
+        {
+            return ElementalKind(skill) == "earth" ? 1.1f : 1.8f;
         }
 
         private static void CancelCast(Player player, string message)
@@ -827,6 +922,7 @@ namespace ValheimClasses.Gameplay
             }
 
             casts.Remove(id);
+            summonNext.Remove(id);
             Statuses.Clear(player, "vc_cast");
             SkillAudit.Fail(player, pending.Skill, string.IsNullOrEmpty(message) ? "cancelled" : message);
             if (!string.IsNullOrEmpty(message))
@@ -844,6 +940,7 @@ namespace ValheimClasses.Gameplay
             }
 
             casts.Remove(id);
+            summonNext.Remove(id);
             Player player = PlayerById(id);
             if (player != null)
             {
@@ -3542,6 +3639,14 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                if (key == "eitr")
+                {
+                    float spell = MostExpensiveEitr(skill.ClassId);
+                    float shown = spell > 0f ? spell : value;
+                    AddPair(lines, "Eitr", shown, shown);
+                    continue;
+                }
+
                 AddPair(lines, Words(key), value, SkillMath.Scale(player, key, value));
             }
         }
@@ -4161,7 +4266,8 @@ namespace ValheimClasses.Gameplay
             float cost = ResourceCost(player, skill);
             if (UsesEitr(skill))
             {
-                if (!player.HaveEitr(cost))
+                // The bar shows Ceil(current). Vanilla HaveEitr is true only when current is strictly greater than the cost, so a full 25 cannot pay a spell that costs 25.
+                if (Mathf.Ceil(player.GetEitr()) < cost)
                 {
                     EffectVisuals.Say(player, "Not enough eitr.");
                     return false;
@@ -4189,7 +4295,7 @@ namespace ValheimClasses.Gameplay
             float cost = ResourceCost(player, skill);
             if (UsesEitr(skill))
             {
-                player.UseEitr(cost);
+                player.UseEitr(Mathf.Min(player.GetEitr(), cost));
                 return;
             }
 
@@ -4284,7 +4390,8 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// The highest eitr cost among this class's spells, before food, attributes, or discounts.
-        /// Class eitr, including auras, cannot rise above this. Zero when the class has no eitr spell.
+        /// When this is above zero it is the whole class portion of the pool. Stats and auras cannot change it.
+        /// Zero when the class has no eitr spell.
         /// </summary>
         /// <param name="classId">The class whose catalog spells are measured.</param>
         /// <returns>The most expensive spell's eitr cost, or 0.</returns>
@@ -4393,9 +4500,11 @@ namespace ValheimClasses.Gameplay
                 cost = 40f;
             }
 
+            // The number on the skill is the number charged. A raw fraction was rounding up on the tooltip and still failing the cast.
+            cost = Mathf.Round(cost);
             if (player != null && skill.Op == "bolt" && UsesEitr(skill))
             {
-                cost *= EitrCut(player);
+                cost = Mathf.Round(cost * EitrCut(player));
             }
 
             return cost;
@@ -6084,6 +6193,11 @@ namespace ValheimClasses.Gameplay
 
             if (op == "pet" || op == "pet2")
             {
+                if (skill.ClassId == "magician")
+                {
+                    return ElementalArrive(skill);
+                }
+
                 return "sfx_spawn";
             }
 
