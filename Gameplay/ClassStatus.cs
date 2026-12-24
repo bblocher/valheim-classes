@@ -96,6 +96,7 @@ namespace ValheimClasses.Gameplay
         public bool FaithGlow;
 
         private GameObject faith;
+        private GameObject markIndicator;
         private static bool sharing;
 
         /// <summary>
@@ -160,11 +161,35 @@ namespace ValheimClasses.Gameplay
             bool ending = m_ttl > 0f && left < 1.2f;
             halo = Sync(halo, Halo, ending, true);
             faith = Sync(faith, FaithGlow, ending, false);
+            markIndicator = SyncMark(markIndicator, name == "vc_mark" && m_character != null && !m_character.IsDead(), ending);
             if (FaithGlow && glow != null)
             {
                 Object.Destroy(glow);
                 glow = null;
             }
+        }
+
+        // Marked and exposed mobs share vc_mark, so one red arrow covers every mark.
+        private GameObject SyncMark(GameObject current, bool wanted, bool ending)
+        {
+            if (!wanted)
+            {
+                Release(current);
+                return null;
+            }
+
+            if (current == null)
+            {
+                current = EffectVisuals.AttachMarkIndicator(m_character);
+            }
+
+            SoftGlow soft = current == null ? null : current.GetComponent<SoftGlow>();
+            if (soft != null)
+            {
+                soft.Ending = ending;
+            }
+
+            return current;
         }
 
         private GameObject Sync(GameObject current, bool wanted, bool ending, bool ring)
@@ -219,6 +244,8 @@ namespace ValheimClasses.Gameplay
             halo = null;
             Release(faith);
             faith = null;
+            Release(markIndicator);
+            markIndicator = null;
 
             // Losing Pack Strength's health takes the added health back.
             if (name == PackStrength.Status && HealthAdd > 0f && m_character != null && !m_character.IsDead())

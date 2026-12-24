@@ -309,6 +309,26 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// A glowing red downward arrow that floats above a marked or exposed mob.
+        /// </summary>
+        /// <param name="character">The marked or exposed mob.</param>
+        /// <returns>The indicator object, or null when there is no character.</returns>
+        public static GameObject AttachMarkIndicator(Character character)
+        {
+            if (character == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-mark-indicator");
+            go.transform.SetParent(character.transform, false);
+            MarkIndicator indicator = go.AddComponent<MarkIndicator>();
+            indicator.Build(character);
+            go.AddComponent<SoftGlow>().Begin();
+            return go;
+        }
+
+        /// <summary>
         /// Shield Of Faith's glow: a dim gold light low on the character, with a golden shield circling them.
         /// </summary>
         /// <param name="character">The shielded character.</param>
