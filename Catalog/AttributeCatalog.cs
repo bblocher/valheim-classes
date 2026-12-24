@@ -37,7 +37,7 @@ namespace ValheimClasses.Catalog
                 case "dex":
                     return "+" + Num(points * 0.25f) + "% speed, +" + Num(points * 0.3f) + "% bows";
                 case "agi":
-                    return "+" + Num(points * 0.08f) + "% move, +" + Num(points * 0.6f) + " stamina";
+                    return "+" + Num(points * 0.2f) + "% move, +" + Num(points * 0.6f) + " stamina";
                 case "int":
                     return "+" + Num(points * 0.3f) + "% spells and heals";
                 case "wis":

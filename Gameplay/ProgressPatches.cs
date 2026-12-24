@@ -343,7 +343,7 @@ namespace ValheimClasses.Gameplay
                 extra += SkillMath.Stat(player, "sneak");
             }
 
-            result *= 1f + (Progress.AttributePoints(player, "agi") * 0.0008f) + extra;
+            result *= 1f + (Progress.AttributePoints(player, "agi") * 0.002f) + extra;
             if (player.IsRiding())
             {
                 result *= 1f + (Progress.SecondaryRank(player, "handler") * 0.03f);
