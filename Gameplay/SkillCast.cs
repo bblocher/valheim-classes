@@ -209,6 +209,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (DivineSmite(skill) && !SmiteTarget(player, skill))
+            {
+                return;
+            }
+
             if (skill.Button == "cloak" && InFight(player))
             {
                 SkillAudit.Fail(player, skill, "in combat");
@@ -261,6 +266,12 @@ namespace ValheimClasses.Gameplay
                     Intercept(player, skill);
                     break;
                 case "burst":
+                    if (DivineSmite(skill))
+                    {
+                        Smite(player, skill);
+                        break;
+                    }
+
                     Burst(player, BurstCenter(player, skill), skill);
                     break;
                 case "heal":
@@ -6269,6 +6280,53 @@ namespace ValheimClasses.Gameplay
         private static bool MeleeWeaponSkill(SkillDef skill)
         {
             return skill != null && skill.ClassId == "paladin" && (skill.Button == "swing" || skill.Button == "bash");
+        }
+
+        private static bool DivineSmite(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "paladin" && skill.Button == "rebuke";
+        }
+
+        /// <summary>
+        /// Divine Smite only starts when the crosshair is on an enemy within melee reach.
+        /// A miss says why, and the cast does not spend eitr or start a cooldown.
+        /// </summary>
+        /// <param name="player">The paladin casting Divine Smite.</param>
+        /// <param name="skill">The Divine Smite skill.</param>
+        /// <returns>True when an enemy is targeted within melee reach.</returns>
+        private static bool SmiteTarget(Player player, SkillDef skill)
+        {
+            Aim aim = FoeAim(player, MeleeWeaponReach(player));
+            if (aim.Target != null && !aim.TooFar)
+            {
+                return true;
+            }
+
+            SkillAudit.Fail(player, skill, aim.TooFar ? "target too far" : "no target");
+            EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+            return false;
+        }
+
+        /// <summary>
+        /// Hits around the targeted enemy and makes light erupt from that enemy.
+        /// </summary>
+        /// <param name="player">The paladin casting Divine Smite.</param>
+        /// <param name="skill">The Divine Smite skill.</param>
+        private static void Smite(Player player, SkillDef skill)
+        {
+            Aim aim = FoeAim(player, MeleeWeaponReach(player));
+            if (aim.Target == null || aim.TooFar)
+            {
+                EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+                return;
+            }
+
+            Character target = aim.Target;
+            Burst(player, target.transform.position, skill);
+            if (accepted)
+            {
+                EffectVisuals.Flash(target.transform.position + Vector3.up, "gold", 5f);
+            }
         }
 
         // The equipped weapon's own swing. Bows and very long attacks stay at a mace's reach.

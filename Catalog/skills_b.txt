@@ -97,7 +97,7 @@ paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
 paladin|13|Bash|Active|A short stun at melee reach. You need a shield.|bash|stun|1.4|0|10|sta|1
-paladin|18|Rebuke|Active|A holy burst, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1
+paladin|18|Divine Smite|Active|A holy burst at melee reach, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1
 paladin|24|Lay on Hands|Active|A large heal.|hands|heal|80|0|16|eitr|1
 paladin|33|Aura Of Protection|Aura|Increases the armor of you and nearby allies.|aura|stats|0|0|0|armorAura=8|0
 paladin|37|Symbol|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1
