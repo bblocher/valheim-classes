@@ -40,25 +40,26 @@ monk|67|Still Mind|Passive|A chance to ignore one hit.|still|stats|0|0|0|dodge=0
 monk|73|Palm|Active|A physical burst around you.|palm|burst|40|4.5|16|blunt:sta|1
 monk|80|Celestial Fists|Upgrade|Flurry ignores a chunk of armor and arcs to a second foe.|flurry|buff|0.25|14|12|attackSpeed:splash:pierce:sta|0
 # Rogue
-rogue|1|Backstab|Passive|Hits from behind hit much harder.|backstab|stats|0|0|0|backstab=0.5|0
-rogue|2|Shiv|Active|A short pierce.|shiv|bolt|16|0|8|pierce:sta|1
-rogue|6|Sneakcraft|Passive|Faster sneak, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
-rogue|10|Poison Blade|Active|Coat your weapon. Hits apply poison for a short time.|poison|buff|4|5|12|poisonHit:sta|1
-rogue|15|Expose|Active|The target takes more blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
-rogue|20|Smoke|Active|Nearby foes lose you and move slower.|smoke|slow|0.55|6|12|sta:aggro|1
-rogue|40|Cloak|Active|Before a fight, nearby foes lose sight of you, and you move faster.|cloak|stealth|0.4|8|10|sta|1
-rogue|29|Ambush|Passive|The first hit out of sneak is a heavy crit and applies Expose.|ambush|stats|0|0|0|ambush=0.4|0
-rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
-rogue|38|Fan of Knives|Active|A slash burst in an arc.|fan|burst|26|4|14|slash:sta|1
-rogue|43|Shadow|Passive|Harder to detect, and you take less frost.|shadow|stats|0|0|0|sneak=0.2|0
-rogue|52|Snare Trap|Active|Place a root. Bosses slow.|trap|root|0.2|5|14|sta|1
-rogue|57|Opportunist|Passive|You deal more to marked foes.|opportunist|stats|0|0|0|markDamage=0.15|0
-rogue|61|Throat|Passive|Extra damage from behind on a marked foe.|throat|stats|0|0|0|backstabMark=0.2|0
-rogue|66|Killing Blow|Active|A heavy slash on a marked foe.|kill|bolt|70|0|18|slash:sta|1
-rogue|55|Ragebringer|Active|Your next hit marks the foes in front of you.|assassinate|assassinate|0.04|12|16|sta:arc|1
+rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|-|0
+rogue|2|Shiv|Active|A quick piercing attack.|shiv|bolt|16|0|8|pierce:sta|1
+rogue|5|Poison Blade|Active|Coat your blade in poison.|poison|buff|4|5|12|poisonHit:sta|1
+rogue|8|Sneakcraft|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
+rogue|10|Backstab|Passive|Attacks from behind hit harder.|backstab|stats|0|0|0|backstab=0.5|0
+rogue|15|Expose|Active|Your target takes more damage from blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
+rogue|20|Smoke|Active|Nearby foes lose sight of you and move slower.|smoke|slow|0.55|6|12|sta:aggro|1
 rogue|24|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
-rogue|32|Pick Pocket|Active|Take one small thing from a person, a troll, or the dead. Weaker pockets hold scraps from their land. The pocket is empty after that. A miss while hidden drops your cloak, and a miss in a fight can draw them on.|pickpocket|pickpocket|0.2|0|12|sta|1
-rogue|80|Assassinate|Passive|Strikes from behind can kill. Stars cut that hit.|finisher|stats|0|0|0|assassinate=0.04|0
+rogue|29|Ambush|Passive|Your first hit from hiding is a critical hit and Exposes your target.|ambush|stats|0|0|0|ambush=0.4|0
+rogue|32|Pick Pocket|Active|Slip a hand in and take what they are carrying. Who will notice?|pickpocket|pickpocket|0.2|0|12|sta|1
+rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
+rogue|38|Fan of Knives|Active|Knives slash the foes in front of you.|fan|burst|26|4|14|slash:sta|1
+rogue|40|Cloak|Active|Slip from sight and move faster before a fight.|cloak|stealth|0.4|8|10|sta|1
+rogue|43|Shadow|Passive|Foes notice you later.|shadow|stats|0|0|0|sneak=0.2|0
+rogue|52|Snare Trap|Active|Place a root. Bosses are slowed.|trap|root|0.2|5|14|sta|1
+rogue|55|Ragebringer|Active|Your next hit marks the foes in front of you.|assassinate|assassinate|0.04|12|16|sta:arc|1
+rogue|57|Opportunist|Passive|You deal more damage to marked foes.|opportunist|stats|0|0|0|markDamage=0.15|0
+rogue|61|Throat|Passive|A hit from behind hurts a marked target more.|throat|stats|0|0|0|backstabMark=0.2|0
+rogue|66|Killing Blow|Active|A hard slash on a marked target.|kill|bolt|70|0|18|slash:sta|1
+rogue|80|Assassinate|Passive|A strike from behind can kill.|finisher|stats|0|0|0|assassinate=0.04|0
 # Berserker
 berserker|1|Frenzy|Passive|Under half health you swing faster and harder. Axes hit harder.|frenzy|stats|0|0|0|lowHp=0.25;axe=0.15|0
 berserker|2|Chop|Active|A short slash.|chop|bolt|18|0|8|slash:sta|1

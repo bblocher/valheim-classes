@@ -147,6 +147,7 @@ ranger|true|bullseye
 ranger|camo|hood
 ranger|track|wisp
 rogue|backstab|dagger
+rogue|cunning|charm
 rogue|sneak|moon
 rogue|poison|poison
 rogue|expose|eye
