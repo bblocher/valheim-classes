@@ -1915,7 +1915,15 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                CleanseOne(ally, skill.Arg.IndexOf("poison") >= 0, skill.Arg.IndexOf("frost") >= 0);
+                if (skill.ClassId == "paladin")
+                {
+                    CleanseDebuffs(ally);
+                }
+                else
+                {
+                    CleanseOne(ally, skill.Arg.IndexOf("poison") >= 0, skill.Arg.IndexOf("frost") >= 0);
+                }
+
                 if (skill.Arg.IndexOf("regen") >= 0)
                 {
                     Statuses.FromSkill(ally, "vc_hot", "heal", 8f, 1f, skill, true);
@@ -1929,6 +1937,100 @@ namespace ValheimClasses.Gameplay
             });
             EffectVisuals.Flash(player.transform.position, "heal", 4f);
             Accept();
+        }
+
+        /// <summary>
+        /// Removes every damage-over-time and harmful status debuff from one character.
+        /// Beneficial effects stay: Rested, Resting, Shelter, CampFire, Corpse Run, food, meads, equipment effects, forsaken powers, and class buffs.
+        /// Self-inflicted berserker drawbacks (Reckless, Kerasian Rage) and Downed stay too.
+        /// </summary>
+        /// <param name="who">The character whose debuffs are removed.</param>
+        private static void CleanseDebuffs(Character who)
+        {
+            if (who == null || who.GetSEMan() == null)
+            {
+                return;
+            }
+
+            SEMan seman = who.GetSEMan();
+            List<StatusEffect> current = seman.GetStatusEffects();
+            if (current == null)
+            {
+                return;
+            }
+
+            List<int> drop = new List<int>();
+            for (int i = 0; i < current.Count; i++)
+            {
+                StatusEffect effect = current[i];
+                if (effect != null && IsDebuff(effect))
+                {
+                    drop.Add(effect.NameHash());
+                }
+            }
+
+            for (int i = 0; i < drop.Count; i++)
+            {
+                seman.RemoveStatusEffect(drop[i], true);
+            }
+        }
+
+        private static readonly string[] VanillaDebuffs = new string[]
+        {
+            "Poison", "Burning", "Spirit", "Smoked", "Frost", "Lightning", "Freezing", "Cold", "Wet", "Tared"
+        };
+
+        private static readonly string[] ClassDebuffs = new string[]
+        {
+            "vc_dot", "vc_bleed", "vc_slow", "vc_sleep", "vc_mark"
+        };
+
+        private static bool IsDebuff(StatusEffect effect)
+        {
+            ClassStatus row = effect as ClassStatus;
+            if (row != null)
+            {
+                for (int i = 0; i < ClassDebuffs.Length; i++)
+                {
+                    if (row.name == ClassDebuffs[i])
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            int hash = effect.NameHash();
+            for (int i = 0; i < VanillaDebuffs.Length; i++)
+            {
+                if (hash == VanillaDebuffs[i].GetStableHashCode())
+                {
+                    return true;
+                }
+            }
+
+            if (effect is SE_Poison || effect is SE_Burning || effect is SE_Smoke || effect is SE_Frost || effect is SE_Harpooned || effect is SE_Puke)
+            {
+                return true;
+            }
+
+            // Other effects a creature's hit can leave, such as a tar or root debuff, when they drain health or slow.
+            SE_Stats stats = effect as SE_Stats;
+            if (stats != null)
+            {
+                if (stats.m_tickInterval > 0f && stats.m_healthPerTick < 0f)
+                {
+                    return true;
+                }
+
+                if (stats.m_speedModifier < 0f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void CleanseOne(Character who, bool poison, bool frost)
