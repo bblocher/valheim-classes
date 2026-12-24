@@ -4282,6 +4282,39 @@ namespace ValheimClasses.Gameplay
             return cost.ToString("0") + " " + kind;
         }
 
+        /// <summary>
+        /// The highest eitr cost among this class's spells, before food, attributes, or discounts.
+        /// Class eitr, including auras, cannot rise above this. Zero when the class has no eitr spell.
+        /// </summary>
+        /// <param name="classId">The class whose catalog spells are measured.</param>
+        /// <returns>The most expensive spell's eitr cost, or 0.</returns>
+        public static float MostExpensiveEitr(string classId)
+        {
+            if (string.IsNullOrEmpty(classId))
+            {
+                return 0f;
+            }
+
+            float best = 0f;
+            List<SkillDef> skills = SkillCatalog.ForClass(classId);
+            for (int i = 0; i < skills.Count; i++)
+            {
+                SkillDef skill = skills[i];
+                if (skill == null || NoResource(skill) || !UsesEitr(skill))
+                {
+                    continue;
+                }
+
+                float cost = ResourceCost(null, skill);
+                if (cost > best)
+                {
+                    best = cost;
+                }
+            }
+
+            return best;
+        }
+
         private static float ResourceCost(Player player, SkillDef skill)
         {
             string op = skill.Op;

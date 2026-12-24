@@ -47,7 +47,7 @@ magician|30|Air Elemental|Pet|A permanent air elemental. Its attacks deal lightn
 magician|38|Unbind|Active|Your elemental explodes and dies.|burnout|explode|40|5|16|eitr|1
 magician|40|Fire Elemental|Pet|A permanent fire elemental. Its attacks deal fire damage. While it is out, you and it take less fire damage. The cut is a tenth at level 40 and a quarter at level 80. It grows with your level, up to half again as big at level 80. Recast replaces it.|fire|pet|80|16|16|Surtling:fire:eitr|1
 magician|50|Greater Earth Elemental|Pet|A stronger earth elemental. Its attacks are blunt. While it is out, you and it take less physical damage. The cut is a quarter at level 50 and half at level 80. It grows with your level, up to half again as big at level 80. Recast replaces it.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
-magician|59|Elemental Bond|Active|Half of the damage you take hits your elemental.|cocoon|cocoon|0.5|8|18|eitr|1
+magician|59|Elemental Bond|Active|Half of the damage you take hits your elemental. It lasts a minute when you learn it and 15 minutes at level 80.|cocoon|cocoon|0.5|8|18|eitr|1
 magician|60|Greater Water Elemental|Pet|A stronger water elemental. Its attacks deal frost damage. While it is out, you and it take less frost damage. The cut is a quarter at level 60 and half at level 80. It grows with your level, up to half again as big at level 80. Recast replaces it.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
 magician|70|Greater Air Elemental|Pet|A stronger air elemental. Its attacks deal lightning damage. While it is out, you and it take less lightning damage. The cut is a quarter at level 70 and half at level 80. It grows with your level, up to half again as big at level 80. Recast replaces it.|gair|pet|125|15|14|Wraith:lightning:eitr|1
 magician|80|Greater Fire Elemental|Pet|A stronger fire elemental. Its attacks deal fire damage. While it is out, you and it take half as much fire damage. It is half again as big. Recast replaces it.|gfire|pet|100|20|16|Surtling:fire:eitr|1
@@ -66,7 +66,7 @@ enchanter|38|Mire Mind|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3
 enchanter|41|Boon|Active|A heal over time on you or an ally.|boon|hot|24|10|12|eitr|1
 enchanter|44|Crowd|Active|Nearby foes move and attack slower.|crowd|slow|0.55|8|16|eitr:area:attack|1
 enchanter|50|Winter Mind|Passive|Freezing cuts your eitr regen less.|winter|stats|0|0|0|frost=0.2;eitrRegen=0.12|0
-enchanter|56|Brilliance|Aura|Nearby allies gain a larger eitr and stamina pool.|brilliance|stats|0|0|0|eitrAuraPool=20;staminaAuraPool=20|0
+enchanter|56|Brilliance|Aura|Nearby allies gain a larger stamina pool, and eitr up to the cost of their largest spell.|brilliance|stats|0|0|0|eitrAuraPool=20;staminaAuraPool=20|0
 enchanter|62|Veil|Passive|You take less pierce and less fire.|veil|stats|0|0|0|pierce=0.2;fire=0.25|0
 enchanter|68|Decoy|Active|A copy of you taunts, then pops.|decoy|decoy|30|8|16|eitr|1
 enchanter|74|Entrance|Active|A foe is rooted and a friendly copy fights for you. A boss is slowed.|entrance|charm|12|0|24|eitr|1

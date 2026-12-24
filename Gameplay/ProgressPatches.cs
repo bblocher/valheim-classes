@@ -249,15 +249,21 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Eitr added on top of food: 1 per intelligence, plus class eitr and eitr auras.
+        /// Eitr added on top of food: 1 per intelligence, plus class eitr.
+        /// Class skills and auras together stop at the most expensive spell. They cannot raise that cap.
         /// </summary>
         /// <param name="player">The player to measure.</param>
         /// <returns>Bonus eitr that should sit in the stored max.</returns>
         internal static float Bonus(Player player)
         {
-            return Progress.AttributePoints(player, "int")
-                + SkillMath.Stat(player, "eitr")
-                + SkillMath.Aura(player, "eitrAuraPool");
+            float fromClass = SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
+            float spell = SkillCast.MostExpensiveEitr(ClassSave.GetClassId(player));
+            if (spell > 0f && fromClass > spell)
+            {
+                fromClass = spell;
+            }
+
+            return Progress.AttributePoints(player, "int") + fromClass;
         }
     }
 

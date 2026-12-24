@@ -147,14 +147,20 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Maintenance buff length. Thirty seconds at the level that teaches it, fifteen minutes at level 80.
+        /// Elemental Bond starts at sixty seconds. That start is not shared with other buffs.
         /// </summary>
         /// <param name="player">The character using the skill. Null returns the starting length.</param>
         /// <param name="skill">The buff or shield being measured.</param>
         /// <returns>The duration in seconds.</returns>
         private static float LongSeconds(Player player, SkillDef skill)
         {
-            const float start = 30f;
+            float start = 30f;
             const float end = 900f;
+            if (skill != null && skill.Op == "cocoon")
+            {
+                start = 60f;
+            }
+
             if (player == null || skill == null)
             {
                 return start;
