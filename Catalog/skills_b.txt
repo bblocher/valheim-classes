@@ -40,7 +40,7 @@ magician|2|Stone Strike|Active|A bolt of earth.|earthbolt|bolt|22|0|1|blunt:eitr
 magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
 magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
 magician|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1
-magician|12|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
+magician|15|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
 magician|20|Water Elemental|Pet|Summon a Water Elemental to fight beside you.|water|pet|140|9|12|BlobFrost:frost:eitr|1
 magician|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1
 magician|23|Mend Companion|Active|Heal your pet.|mend|healpet|40|0|10|eitr|1
