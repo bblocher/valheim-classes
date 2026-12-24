@@ -156,7 +156,6 @@ rogue|ambush|crouch
 rogue|mire|vial
 rogue|fan|knives
 rogue|shadow|wisp
-rogue|murder|blood
 rogue|trap|trap
 rogue|opportunist|crack
 rogue|throat|redknife

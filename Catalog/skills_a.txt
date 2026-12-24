@@ -50,8 +50,7 @@ rogue|40|Cloak|Active|Before a fight, nearby foes lose sight of you, and you mov
 rogue|29|Ambush|Passive|The first hit out of sneak is a heavy crit and applies Expose.|ambush|stats|0|0|0|ambush=0.4|0
 rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
 rogue|38|Fan of Knives|Active|A slash burst in an arc.|fan|burst|26|4|14|slash:sta|1
-rogue|43|Shadow|Passive|Harder to detect, and you take less frost.|shadow|stats|0|0|0|sneak=0.2;frost=0.25|0
-rogue|47|Murderous|Passive|Backstabs restore a little health.|murder|stats|0|0|0|backstabHeal=8|0
+rogue|43|Shadow|Passive|Harder to detect, and you take less frost.|shadow|stats|0|0|0|sneak=0.2|0
 rogue|52|Snare Trap|Active|Place a root. Bosses slow.|trap|root|0.2|5|14|sta|1
 rogue|57|Opportunist|Passive|You deal more to marked foes.|opportunist|stats|0|0|0|markDamage=0.15|0
 rogue|61|Throat|Passive|Extra damage from behind on a marked foe.|throat|stats|0|0|0|backstabMark=0.2|0

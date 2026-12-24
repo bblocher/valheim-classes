@@ -18,8 +18,7 @@ Test in level order. (P) skills stay off the bar.
 10. **Mire Step (P), level 34.** `vclevel 34`. `heal`. `vchit poison 40`. Poison should hurt you less than at `vclevel 33`.
 11. **Fan of Knives, level 38.** `vclevel 38`. `spawn Greyling 3`. Use Fan of Knives. A slash burst in an arc in front of you.
 12. **Cloak, level 40.** `vclevel 40`. Use Cloak before a fight. `spawn Greyling`. Nearby foes should lose sight of you, and you should move faster. `spawn Greyling` and use Cloak while it is hitting you. Using it in combat should fail.
-13. **Shadow (P), level 43.** `vclevel 43`. Crouch near `spawn Greyling`. You should be harder to detect. `heal`, then `vchit frost 40`. Frost should hurt less than at `vclevel 42`.
-14. **Murderous (P), level 47.** `vclevel 47`. `vchp 70`. `spawn Greyling`. `ghost`, walk behind it, `ghost` again, and hit. A backstab should give you a little health.
+13. **Shadow (P), level 43.** `vclevel 43`. Crouch near `spawn Greyling`. You should be harder to detect. `heal`, then `vchit frost 40`. Frost should hurt the same as at `vclevel 42`.
 15. **Snare Trap, level 52.** `vclevel 52`. Use Snare Trap, then `spawn Greyling` onto it. A normal foe should be rooted. `spawn Eikthyr` onto a second trap. A boss should slow instead.
 16. **Ragebringer, level 55.** `vclevel 55`. `spawn Greyling 3`. Use Ragebringer, then hit. Your next hit should mark the foes in front of you.
 17. **Opportunist (P), level 57.** `vclevel 57`. `spawn Greyling`. Mark it with Ragebringer, then hit it again. You should deal more to a foe that is already marked.

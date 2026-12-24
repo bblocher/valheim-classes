@@ -555,11 +555,6 @@ namespace ValheimClasses.Gameplay
                     hit.ApplyModifier(1f + back);
                 }
 
-                if (SkillMath.Stat(attacker, "backstabHeal") > 0f)
-                {
-                    attacker.Heal(SkillMath.Stat(attacker, "backstabHeal"), true);
-                }
-
                 float chance = SkillMath.Stat(attacker, "assassinate");
                 if (chance > 0f && victim != null)
                 {
