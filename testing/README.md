@@ -24,7 +24,7 @@ Open that file and find the line `Valheim Classes <version> loaded.` Put that ve
 
 ## What to send
 
-Open an issue on this repo. One issue per problem. Include:
+Post in the Valheim Classes Test Server on Discord. Use the channel named for the class you played: `warrior`, `monk`, `rogue`, `berserker`, `cleric`, `druid`, `shaman`, `wizard`, `magician`, `enchanter`, `necromancer`, `paladin`, `shadowknight`, `ranger`, `bard`, or `beastlord`. Install problems that are not about one class go in `general`. One note per problem. Include:
 
 - The version line from the log
 - The class and the skill
@@ -32,6 +32,8 @@ Open an issue on this repo. One issue per problem. Include:
 - What you did
 - What happened
 - The `LogOutput.log` file from that session
+
+A free Discord account can attach a file up to 20 MB. If the log is larger than that, say so in the note. A reply in that channel means the note was seen. When a fix is ready, a later reply has the release link and the zip name `ValheimClasses-<version>.zip`.
 
 ## Console
 
