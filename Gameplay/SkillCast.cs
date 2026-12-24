@@ -2459,8 +2459,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (element == "fire")
+            {
+                FireBarrage(player, pet, amount);
+                Accept();
+                return;
+            }
+
             bool slammed = false;
-            float lightSeconds = element == "fire" ? 5f : element == "lightning" ? 1.5f : 6f;
+            float lightSeconds = element == "lightning" ? 1.5f : 6f;
             EffectVisuals.Ring(at, shot, false, radius, delegate
             {
                 if (slammed)
@@ -2491,6 +2498,55 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.HoldLight(null, at, element, lightSeconds, radius + 2f);
             });
             Accept();
+        }
+
+        /// <summary>
+        /// A fire elemental's Elemental Projection. It keeps its distance, so instead of bursting around itself
+        /// it throws a barrage of fireballs at the enemies within spell reach, split across them in turn.
+        /// Each enemy the barrage reaches takes the projection hit and burn once.
+        /// </summary>
+        /// <param name="player">The magician.</param>
+        /// <param name="pet">The fire elemental throwing the fireballs.</param>
+        /// <param name="amount">Projection damage for one enemy.</param>
+        private static void FireBarrage(Player player, Character pet, float amount)
+        {
+            Vector3 at = pet.transform.position;
+            List<Character> foes = new List<Character>();
+            EachEnemy(at, SpellReach, player, delegate (Character foe)
+            {
+                foes.Add(foe);
+            });
+
+            if (foes.Count == 0)
+            {
+                return;
+            }
+
+            foes.Sort(delegate (Character left, Character right)
+            {
+                return Vector3.Distance(at, left.transform.position).CompareTo(Vector3.Distance(at, right.transform.position));
+            });
+
+            const int barrage = 6;
+            int shots = Mathf.Max(barrage, foes.Count);
+            HashSet<Character> struck = new HashSet<Character>();
+            Vector3 from = at + (Vector3.up * 1.2f);
+            for (int i = 0; i < shots; i++)
+            {
+                Character foe = foes[i % foes.Count];
+                EffectVisuals.ShowShot(from, foe.transform.position + Vector3.up, "fire", false, delegate
+                {
+                    if (foe == null || foe.IsDead() || !struck.Add(foe))
+                    {
+                        return;
+                    }
+
+                    EffectVisuals.Hit(foe, player, "fire", amount, false);
+                    ApplyBurn(foe, player, amount * 5f);
+                });
+            }
+
+            EffectVisuals.HoldLight(pet.transform, at, "fire", 5f, 8f);
         }
 
         // The game's burn lasts 5 seconds and spends this total across those ticks.
@@ -3965,8 +4021,19 @@ namespace ValheimClasses.Gameplay
                 level = 1;
             }
 
-            float baseTime = 0.8f + (skill.Level * 0.04f);
-            float past = Mathf.Max(0f, level - skill.Level);
+            // The magician bolts share one cast time, counted from the level Stone Strike is learned.
+            int learnedAt = skill.Level;
+            if (skill.ClassId == "magician" && skill.Op == "bolt")
+            {
+                learnedAt = 2;
+                if (level < learnedAt)
+                {
+                    level = learnedAt;
+                }
+            }
+
+            float baseTime = 0.8f + (learnedAt * 0.04f);
+            float past = Mathf.Max(0f, level - learnedAt);
             return Mathf.Max(0.35f, baseTime - (past * 0.03f));
         }
 

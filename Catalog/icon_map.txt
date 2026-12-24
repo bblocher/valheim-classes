@@ -78,7 +78,7 @@ enchanter|entrance|charm
 magician|pact|ring
 magician|light|mote
 magician|bolt|icicle
-magician|earthbolt|crackground
+magician|earthbolt|stone
 magician|airbolt|lightning
 magician|firebolt|meteor
 magician|command|sword
@@ -93,10 +93,10 @@ magician|fire|flame
 magician|Elemental Bond|cocoon
 magician|cocoon|cocoon
 magician|earth|rock
-magician|gearth|rock
-magician|gwater|drop
-magician|gair|wing
-magician|gfire|flame
+magician|gearth|gearth
+magician|gwater|gwater
+magician|gair|gair
+magician|gfire|gfire
 magician|orb|orb
 monk|discipline|fist
 monk|feign|ghost
