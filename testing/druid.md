@@ -7,7 +7,7 @@ Leather armor. Wisdom.
 Test in level order. (P) skills stay off the bar. Forms spend stamina. The other actives spend eitr.
 
 1. **Nature's Blessing (P), level 1.** `vclevel 1`. You should regenerate, and you should have no eitr yet. `puke`, then `spawn CookedMeat` and eat it. Food should last longer than it did with no class.
-2. **String Swarm, level 2.** `vclevel 2`. `spawn Greyling`. Use String Swarm. It should be quick to cast, and a swarm should damage the greyling over time. Use it again while that is still ticking. The timer should reset, and the damage should not stack.
+2. **Stinging Swarm, level 2.** `vclevel 2`. `spawn Greyling`. Use Stinging Swarm. It should be quick to cast, and a swarm should damage the greyling over time. Use it again while that is still ticking. The timer should reset, and the damage should not stack.
 3. **Firefly, level 5.** `vclevel 5`. Use Firefly. A firefly should circle you. Use it again to toggle it off.
 4. **Regrowth, level 8.** `vclevel 8`. `vchp 50`. Use Regrowth. `vcalle`, `vchp ally 50`, look at the ally, and use it again. A heal over time on you or an ally.
 5. **Creeping Vines, level 11.** `vclevel 11`. `spawn Greyling`. Use Creeping Vines. A poison that stays on one foe.

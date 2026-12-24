@@ -3380,7 +3380,7 @@ namespace ValheimClasses.Gameplay
         /// <summary>
         /// Sends a small swarm of poison shots from several angles at one foe.
         /// </summary>
-        /// <param name="player">The druid casting String Swarm.</param>
+        /// <param name="player">The druid casting Stinging Swarm.</param>
         /// <param name="target">The foe the swarm flies to.</param>
         private static void ShowSwarm(Player player, Character target)
         {
@@ -4206,7 +4206,7 @@ namespace ValheimClasses.Gameplay
                 return SummonSeconds(level, skill);
             }
 
-            // String Swarm is meant to be quick to cast.
+            // Stinging Swarm is meant to be quick to cast.
             if (skill != null && skill.ClassId == "druid" && skill.Button == "spike")
             {
                 return 0f;

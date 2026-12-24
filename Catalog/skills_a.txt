@@ -97,20 +97,20 @@ cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of th
 cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
-druid|1|Nature's Blessing|Passive|Regeneration and longer food.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
-druid|2|String Swarm|Active|A swarm that damages one foe over time. Recasting resets the timer and does not stack.|spike|dot|4|10|8|poison:eitr|1
-druid|5|Firefly|Toggle|A firefly circles you.|light|light|6|0|0|green|1
+druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
+druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
+druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
-druid|11|Creeping Vines|Active|A poison that clings to one foe.|creep|dot|4|10|10|poison:eitr|1
-druid|15|Nature's Wrath|Active|A direct hit of random fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1
-druid|20|Thorns|Active|You or an ally returns damage to attackers.|thorns|buff|8|24|12|thorns:eitr|1
-druid|26|Wolf Form|Active|Shape into a wolf. Move faster.|wolf|shape|0.18|0|8|wolf:sta|1
-druid|30|Entangle|Active|Root one foe. Bosses slow.|entangle|root|0.15|4|12|eitr|1
-druid|35|Lox Form|Active|Shape into a lox. A lot more health, and you can carry much more.|lox|shape|0.15|4|8|lox:sta|1
-druid|38|Nature Spirit|Pet|A random nature animal that fights for 30 seconds, then despawns.|spirit|pet|70|6|10|nature:eitr|1
-druid|44|Bear Form|Active|Shape into a bear. More health and armor, and you take less poison.|bear|shape|20|0|8|bear:sta|1
-druid|48|Barkskin|Active|A damage shield on you or an ally.|bark|shield|30|20|14|eitr|1
+druid|11|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr|1
+druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1
+druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1
+druid|26|Wolf Form|Active|Take the form of a wolf.|wolf|shape|0.18|0|8|wolf:sta|1
+druid|30|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|12|eitr|1
+druid|35|Lox Form|Active|Take the form of a lox. More health, and you can carry more.|lox|shape|0.15|4|8|lox:sta|1
+druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1
+druid|44|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:sta|1
+druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1
 druid|50|Pack Strength|Aura|Nearby players and pets gain a bonus from your form: attack speed as a wolf, health as a bear, armor as a lox.|pack|stats|0|0|0|wolfAttackSpeed=0.2;bearHealth=0.2;loxArmor=12|0
-druid|56|Drake Form|Active|Shape into a drake. No extra health.|drake|shape|0.15|4|8|drake:sta|1
-druid|62|Murder of Crows|Active|Crows each stun and strike one foe once, then stay close to draw its attacks. One hit kills a crow.|storm|crows|10|0|20|nature:eitr|1
-druid|80|Nature's Avatar|Active|Every form at once, plus physical damage and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1
+druid|56|Drake Form|Active|Take the form of a drake and fly.|drake|shape|0.15|4|8|drake:sta|1
+druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1
+druid|80|Nature's Avatar|Active|Every form at once, with harder strikes and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1

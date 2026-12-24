@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// A translucent golden shield that circles the character protected by Shield Of Faith, facing outward.
+    /// Three translucent golden shields that circle the character protected by Shield Of Faith, facing outward.
     /// </summary>
     public sealed class FaithShield : MonoBehaviour
     {
@@ -13,14 +13,16 @@ namespace ValheimClasses.Gameplay
         private const float Width = 0.46f;
         private const float Thickness = 0.04f;
 
-        private Transform shield;
+        private const int Count = 3;
+
+        private readonly Transform[] shields = new Transform[Count];
         private float radius = 0.95f;
         private float angle;
 
         /// <summary>
-        /// Builds the shield mesh and sizes its orbit to the character.
+        /// Builds the shield meshes and sizes their orbit to the character.
         /// </summary>
-        /// <param name="character">The character the shield circles.</param>
+        /// <param name="character">The character the shields circle.</param>
         public void Build(Character character)
         {
             Collider body = character == null ? null : character.GetComponent<Collider>();
@@ -29,19 +31,29 @@ namespace ValheimClasses.Gameplay
                 radius = Mathf.Clamp(Mathf.Max(body.bounds.extents.x, body.bounds.extents.z) + 0.5f, 0.8f, 1.8f);
             }
 
-            GameObject go = new GameObject("vc-faith-shield-mesh");
-            go.transform.SetParent(transform, false);
-            go.layer = gameObject.layer;
-            MeshFilter filter = go.AddComponent<MeshFilter>();
-            filter.sharedMesh = ShieldMesh();
-            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            Shader shader = Shader.Find("Sprites/Default");
-            Material material = shader != null ? new Material(shader) : renderer.material;
-            material.color = new Color(1f, 0.8f, 0.28f, 0.55f);
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            shield = go.transform;
+            Mesh mesh = ShieldMesh();
+            Material material = null;
+            for (int i = 0; i < Count; i++)
+            {
+                GameObject go = new GameObject("vc-faith-shield-mesh");
+                go.transform.SetParent(transform, false);
+                go.layer = gameObject.layer;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+                if (material == null)
+                {
+                    // The colors live on the mesh, so the cross can be more solid than the shield around it.
+                    Shader shader = Shader.Find("Sprites/Default");
+                    material = shader != null ? new Material(shader) : renderer.material;
+                    material.color = Color.white;
+                }
+
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                shields[i] = go.transform;
+            }
+
             Place();
         }
 
@@ -53,14 +65,18 @@ namespace ValheimClasses.Gameplay
 
         private void Place()
         {
-            if (shield == null)
+            for (int i = 0; i < Count; i++)
             {
-                return;
-            }
+                if (shields[i] == null)
+                {
+                    continue;
+                }
 
-            float rad = angle * Mathf.Deg2Rad;
-            shield.localPosition = new Vector3(Mathf.Sin(rad) * radius, 0f, Mathf.Cos(rad) * radius);
-            shield.localRotation = Quaternion.Euler(0f, angle, 0f);
+                float turn = angle + (i * (360f / Count));
+                float rad = turn * Mathf.Deg2Rad;
+                shields[i].localPosition = new Vector3(Mathf.Sin(rad) * radius, 0f, Mathf.Cos(rad) * radius);
+                shields[i].localRotation = Quaternion.Euler(0f, turn, 0f);
+            }
         }
 
         // A heater-shield outline, extruded a little and closed on both faces, with a raised rim on the front.
@@ -123,17 +139,29 @@ namespace ValheimClasses.Gameplay
                 triangles.Add(b0);
             }
 
-            // Raised cross on the front face, slightly brighter through vertex color.
-            Color gold = Color.white;
-            Color bright = new Color(1f, 1f, 0.85f, 1f);
+            // A wide, nearly solid cross raised on both faces, with a dark gold edge so it stands out from the shield.
+            Color gold = new Color(1f, 0.8f, 0.28f, 0.45f);
+            Color edge = new Color(0.55f, 0.32f, 0.02f, 0.95f);
+            Color bright = new Color(1f, 1f, 0.92f, 1f);
             List<Color> colors = new List<Color>();
             for (int i = 0; i < vertices.Count; i++)
             {
                 colors.Add(gold);
             }
 
-            AddBar(vertices, triangles, colors, bright, Width * 0.07f, Height * 0.72f, new Vector3(0f, -Height * 0.02f, half + 0.006f));
-            AddBar(vertices, triangles, colors, bright, Width * 0.62f, Height * 0.07f, new Vector3(0f, Height * 0.16f, half + 0.006f));
+            float border = Width * 0.06f;
+            float upright = Width * 0.18f;
+            float crossbar = Height * 0.15f;
+            for (int face = -1; face <= 1; face += 2)
+            {
+                Vector3 stem = new Vector3(0f, -Height * 0.01f, face * (half + 0.006f));
+                Vector3 arm = new Vector3(0f, Height * 0.15f, face * (half + 0.006f));
+                Vector3 lift = new Vector3(0f, 0f, face * 0.004f);
+                AddBar(vertices, triangles, colors, edge, upright + border, (Height * 0.8f) + border, stem);
+                AddBar(vertices, triangles, colors, edge, (Width * 0.78f) + border, crossbar + border, arm);
+                AddBar(vertices, triangles, colors, bright, upright, Height * 0.8f, stem + lift);
+                AddBar(vertices, triangles, colors, bright, Width * 0.78f, crossbar, arm + lift);
+            }
 
             Mesh mesh = new Mesh();
             mesh.name = "vc-faith-shield";

@@ -19,14 +19,20 @@ namespace ValheimClasses.Gameplay
         private float hiddenScan;
         private bool restored;
         private bool primed;
+        private const float ComboReset = 3f;
+        private readonly List<string> swings = new List<string>();
+        private int swingIndex;
+        private float lastSwingEnd;
+        private Attack lastAttack;
         private string attackBase = "attack";
-        private int attackVariants = 1;
         private bool attackIsBool;
         private bool wasAttacking;
+        private bool swingsSettled;
         private string firedTrigger = string.Empty;
         private bool flightOn;
         private static readonly AccessTools.FieldRef<Character, Rigidbody> bodyRef = AccessTools.FieldRefAccess<Character, Rigidbody>("m_body");
         private static readonly AccessTools.FieldRef<Character, float> groundRef = AccessTools.FieldRefAccess<Character, float>("m_lastGroundTouch");
+        private static readonly AccessTools.FieldRef<Humanoid, Attack> attackRef = AccessTools.FieldRefAccess<Humanoid, Attack>("m_currentAttack");
         private static readonly AccessTools.FieldRef<Character, float> altitudeRef = AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
 
         /// <summary>
@@ -467,6 +473,16 @@ namespace ValheimClasses.Gameplay
             velocity.y = 0f;
             float forward = swinging ? 0f : Vector3.Dot(velocity, player.transform.forward);
             float side = swinging ? 0f : Vector3.Dot(velocity, player.transform.right);
+            // A chained attack can start before the last one ends, so a new attack object also counts as a new swing.
+            Attack current = swinging ? attackRef(player) : null;
+            bool newSwing = swinging && (!wasAttacking || (current != null && current != lastAttack));
+            string next = newSwing ? NextSwing() : string.Empty;
+            lastAttack = current;
+            if (swinging)
+            {
+                lastSwingEnd = Time.time;
+            }
+
             bool any = false;
             for (int i = 0; i < animators.Length; i++)
             {
@@ -486,9 +502,10 @@ namespace ValheimClasses.Gameplay
                     anim.Update(0f);
                 }
 
-                if (swinging && !wasAttacking)
+                if (newSwing)
                 {
-                    FireAttack(anim);
+                    ReleaseAttack(anim);
+                    FireAttack(anim, next);
                 }
                 else if (!swinging && wasAttacking)
                 {
@@ -517,13 +534,15 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Reads the creature's unarmed attack trigger before the copy is stripped of its Humanoid.
+        /// Reads every melee swing the creature has, before the copy is stripped of its Humanoid.
+        /// The drake keeps only its spit.
         /// </summary>
         /// <param name="prefab">The creature prefab the mesh is copied from.</param>
         private void ReadAttack(GameObject prefab)
         {
             attackBase = "attack";
-            attackVariants = 1;
+            swings.Clear();
+            swingIndex = 0;
             if (prefab == null)
             {
                 return;
@@ -535,39 +554,163 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // The drake animates its spit. A creature with no unarmed weapon, such as Eikthyr, uses its first item.
-            Attack attack = form == "drake" ? DrakeBreath.FrostAttack() : null;
-            ItemDrop weapon = body.m_unarmedWeapon;
-            if (weapon == null && body.m_defaultItems != null && body.m_defaultItems.Length > 0 && body.m_defaultItems[0] != null)
+            if (form == "drake")
             {
-                weapon = body.m_defaultItems[0].GetComponent<ItemDrop>();
+                Attack frost = DrakeBreath.FrostAttack();
+                if (frost != null && !string.IsNullOrEmpty(frost.m_attackAnimation))
+                {
+                    attackBase = frost.m_attackAnimation;
+                }
+
+                return;
             }
 
-            if (attack == null && weapon != null && weapon.m_itemData != null && weapon.m_itemData.m_shared != null)
+            if (body.m_unarmedWeapon != null)
             {
-                attack = weapon.m_itemData.m_shared.m_attack;
+                AddSwings(body.m_unarmedWeapon.gameObject);
             }
 
+            AddSwings(body.m_defaultItems);
+            AddSwings(body.m_randomWeapon);
+            if (body.m_randomSets != null)
+            {
+                for (int i = 0; i < body.m_randomSets.Length; i++)
+                {
+                    AddSwings(body.m_randomSets[i]?.m_items);
+                }
+            }
+
+            if (body.m_randomItems != null)
+            {
+                for (int i = 0; i < body.m_randomItems.Length; i++)
+                {
+                    AddSwings(body.m_randomItems[i]?.m_prefab);
+                }
+            }
+
+            swings.Sort(System.StringComparer.Ordinal);
+        }
+
+        private void AddSwings(GameObject[] items)
+        {
+            if (items == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                AddSwings(items[i]);
+            }
+        }
+
+        private void AddSwings(GameObject item)
+        {
+            ItemDrop weapon = item == null ? null : item.GetComponent<ItemDrop>();
+            Attack attack = weapon?.m_itemData?.m_shared?.m_attack;
             if (attack == null || string.IsNullOrEmpty(attack.m_attackAnimation))
             {
                 return;
             }
 
-            attackBase = attack.m_attackAnimation;
-            if (attack.m_attackChainLevels > 1)
+            // Spits, howls, and summons are not swings.
+            if (attack.m_attackType != Attack.AttackType.Horizontal
+                && attack.m_attackType != Attack.AttackType.Vertical
+                && attack.m_attackType != Attack.AttackType.Area)
             {
-                attackBase = attack.m_attackAnimation + "0";
-                attackVariants = 1;
+                return;
             }
-            else if (attack.m_attackRandomAnimations >= 2)
+
+            int steps = attack.m_attackChainLevels > 1 ? attack.m_attackChainLevels : attack.m_attackRandomAnimations;
+            if (steps < 2)
             {
-                attackVariants = attack.m_attackRandomAnimations;
+                AddSwing(attack.m_attackAnimation);
+                return;
+            }
+
+            for (int i = 0; i < steps; i++)
+            {
+                AddSwing(attack.m_attackAnimation + i);
             }
         }
 
-        private void FireAttack(Animator anim)
+        private void AddSwing(string trigger)
         {
-            string chosen = ChooseTrigger(anim);
+            if (!swings.Contains(trigger))
+            {
+                swings.Add(trigger);
+            }
+        }
+
+        // Drops names the mesh cannot play. A creature with one listed swing also uses its other attack triggers.
+        private void SettleSwings()
+        {
+            List<string> triggers = new List<string>();
+            for (int i = 0; i < animators.Length; i++)
+            {
+                if (animators[i] == null || animators[i].runtimeAnimatorController == null)
+                {
+                    continue;
+                }
+
+                AnimatorControllerParameter[] parameters = animators[i].parameters;
+                for (int j = 0; j < parameters.Length; j++)
+                {
+                    if (parameters[j].type == AnimatorControllerParameterType.Trigger)
+                    {
+                        triggers.Add(parameters[j].name);
+                    }
+                }
+            }
+
+            swings.RemoveAll(name => !triggers.Contains(name));
+            if (swings.Count < 2)
+            {
+                triggers.Sort(System.StringComparer.Ordinal);
+                for (int i = 0; i < triggers.Count; i++)
+                {
+                    if (triggers[i].StartsWith("attack"))
+                    {
+                        AddSwing(triggers[i]);
+                    }
+                }
+            }
+
+            Jotunn.Logger.LogInfo($"{form} form swings: {string.Join(", ", swings)}");
+        }
+
+        // The next swing in the combo. A pause starts the combo over.
+        private string NextSwing()
+        {
+            if (form == "drake")
+            {
+                return attackBase;
+            }
+
+            if (!swingsSettled)
+            {
+                swingsSettled = true;
+                SettleSwings();
+            }
+
+            if (swings.Count == 0)
+            {
+                return attackBase;
+            }
+
+            if (Time.time - lastSwingEnd > ComboReset)
+            {
+                swingIndex = 0;
+            }
+
+            string name = swings[swingIndex % swings.Count];
+            swingIndex++;
+            return name;
+        }
+
+        private void FireAttack(Animator anim, string next)
+        {
+            string chosen = ChooseTrigger(anim, next);
             if (!string.IsNullOrEmpty(chosen))
             {
                 anim.SetTrigger(chosen);
@@ -596,24 +739,14 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private string ChooseTrigger(Animator anim)
+        private static string ChooseTrigger(Animator anim, string next)
         {
-            if (attackVariants > 1)
+            if (Has(anim, next, AnimatorControllerParameterType.Trigger))
             {
-                int roll = Random.Range(0, attackVariants);
-                string named = attackBase + roll.ToString();
-                if (Has(anim, named, AnimatorControllerParameterType.Trigger))
-                {
-                    return named;
-                }
+                return next;
             }
 
-            if (Has(anim, attackBase, AnimatorControllerParameterType.Trigger))
-            {
-                return attackBase;
-            }
-
-            if (attackBase != "attack" && Has(anim, "attack", AnimatorControllerParameterType.Trigger))
+            if (next != "attack" && Has(anim, "attack", AnimatorControllerParameterType.Trigger))
             {
                 return "attack";
             }

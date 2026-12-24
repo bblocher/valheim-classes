@@ -56,7 +56,7 @@ druid|wolf|wolf
 druid|bear|bear
 druid|lox|lox
 druid|ember|triad
-druid|spirit|ghost
+druid|spirit|naturespirit
 druid|pack|boot
 druid|storm|crow
 druid|drake|wing
