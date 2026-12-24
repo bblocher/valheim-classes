@@ -2502,7 +2502,7 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// A fire elemental's Elemental Projection. It keeps its distance, so instead of bursting around itself
-        /// it throws a barrage of fireballs at the enemies within spell reach, split across them in turn.
+        /// it throws a barrage of fireballs at the nearest enemies within spell reach, up to 5, split across them in turn.
         /// Each enemy the barrage reaches takes the projection hit and burn once.
         /// </summary>
         /// <param name="player">The magician.</param>
@@ -2526,6 +2526,12 @@ namespace ValheimClasses.Gameplay
             {
                 return Vector3.Distance(at, left.transform.position).CompareTo(Vector3.Distance(at, right.transform.position));
             });
+
+            const int maxTargets = 5;
+            if (foes.Count > maxTargets)
+            {
+                foes.RemoveRange(maxTargets, foes.Count - maxTargets);
+            }
 
             const int barrage = 6;
             int shots = Mathf.Max(barrage, foes.Count);
