@@ -12,8 +12,8 @@ namespace ValheimClasses.Gameplay
         private static bool added;
 
         /// <summary>
-        /// Registers vchit once. vchit frost hits for 40 frost. vchit frost 80 uses 80.
-        /// fall applies Safe Fall and Light Feet before the hit lands.
+        /// Registers vchit once. vchit frost hits you for 40 frost. vchit frost foe 80 hits the creature you look at.
+        /// fall applies Safe Fall and Light Feet, and only hits you.
         /// </summary>
         public static void Postfix()
         {
@@ -25,7 +25,7 @@ namespace ValheimClasses.Gameplay
             added = true;
             new Terminal.ConsoleCommand(
                 "vchit",
-                "Hit yourself. vchit frost. vchit frost 40. Types: blunt slash pierce fire frost lightning poison spirit fall.",
+                "Hit. vchit frost. vchit frost foe 40. vchit frost ally. vchit frost pet. Types: blunt slash pierce fire frost lightning poison spirit fall.",
                 delegate (Terminal.ConsoleEventArgs args)
                 {
                     Run(args);
@@ -37,7 +37,7 @@ namespace ValheimClasses.Gameplay
         {
             if (args.Length < 2)
             {
-                args.Context.AddString("vchit <type> [amount]. Types: blunt, slash, pierce, fire, frost, lightning, poison, spirit, fall. Amount defaults to 40.");
+                args.Context.AddString("vchit <type> [self|foe|ally|pet] [amount]. Amount defaults to 40.");
                 return;
             }
 
@@ -48,18 +48,20 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (player.InGodMode())
-            {
-                args.Context.AddString("God mode is on. Type god, then try vchit again.");
-                return;
-            }
-
             string type = args[1].ToLowerInvariant();
+            string who = "self";
             int amount = 40;
-            if (args.Length >= 3 && !args.TryParameterInt(2, out amount))
+            for (int i = 2; i < args.Length; i++)
             {
-                args.Context.AddString("Amount must be a whole number.");
-                return;
+                int parsed;
+                if (args.TryParameterInt(i, out parsed))
+                {
+                    amount = parsed;
+                }
+                else
+                {
+                    who = args[i].ToLowerInvariant();
+                }
             }
 
             if (amount <= 0)
@@ -68,15 +70,32 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float dealt = amount;
-            if (type == "fall")
+            string error;
+            Character target = TestTargets.Resolve(player, who, out error);
+            if (target == null)
             {
-                player.GetSEMan().ModifyFallDamage(amount, ref dealt);
+                args.Context.AddString(error);
+                return;
             }
 
+            if (target == player && player.InGodMode())
+            {
+                args.Context.AddString("God mode is on. Type god, then try vchit again.");
+                return;
+            }
+
+            float dealt = amount;
             HitData hit = new HitData();
             if (type == "fall")
             {
+                Player falling = target as Player;
+                if (falling == null)
+                {
+                    args.Context.AddString("Fall only hits a player.");
+                    return;
+                }
+
+                falling.GetSEMan().ModifyFallDamage(amount, ref dealt);
                 HitData.DamageTypes types = hit.m_damage;
                 types.m_damage = dealt;
                 hit.m_damage = types;
@@ -88,23 +107,40 @@ namespace ValheimClasses.Gameplay
             }
 
             // Leave the status hash alone. Hash 4242 skips class resists.
-            hit.m_point = player.transform.position + Vector3.up;
+            hit.m_point = target.transform.position + Vector3.up;
             hit.m_dir = Vector3.forward;
-            float before = player.GetHealth();
-            player.Damage(hit);
-            float lost = before - player.GetHealth();
+            float before = target.GetHealth();
+            target.Damage(hit);
+            float lost = before - target.GetHealth();
             if (lost < 0f)
             {
                 lost = 0f;
             }
 
+            string name = Label(player, target);
             if (type == "fall")
             {
                 args.Context.AddString("vchit fall " + amount + ". After fall skills " + dealt.ToString("0.#") + ". Health lost " + lost.ToString("0.#") + ".");
                 return;
             }
 
-            args.Context.AddString("vchit " + type + " " + amount + ". Health lost " + lost.ToString("0.#") + ".");
+            args.Context.AddString("vchit " + type + " " + amount + " on " + name + ". Health lost " + lost.ToString("0.#") + ".");
+        }
+
+        private static string Label(Player player, Character target)
+        {
+            if (target == player)
+            {
+                return "you";
+            }
+
+            if (target.GetComponent<PracticeAlly>() != null)
+            {
+                return "ally";
+            }
+
+            string hover = target.GetHoverName();
+            return string.IsNullOrEmpty(hover) ? "target" : hover;
         }
 
         private static bool ApplyType(HitData hit, string type, float amount)

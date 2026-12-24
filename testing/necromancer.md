@@ -2,26 +2,28 @@
 
 Robes. Intelligence. Most actives spend eitr. Feign Death and Harm Touch spend stamina.
 
+`devcommands` once. F8 and pick Necromancer. `vcarmor robes`.
+
 The skeleton, draugr, ghoul, bone golem, and revenant share one bar button. Each press readies the next body you know. Grave Army is a second button and adds one more undead.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Deathly (P), level 1.** You should have more health, stronger drains and damage over time, and an eitr pool.
-2. **Lifetap, level 2.** It should damage a foe and heal you for part of that hit.
-3. **Grave Candle, level 5.** Toggle it. A grave candle should circle you. Toggle it off.
-4. **Plague, level 11.** A poison over time.
-5. **Curse, level 16.** Put a damage over time on a foe, then curse them. The ticks should hit harder.
-6. **Feign Death, level 20.** Foes should drop you, and you should lie still. It spends stamina.
-7. **Skeleton, level 25.** A permanent skeleton. Recast should replace it.
-8. **Draugr, level 30.** A permanent draugr. It should club and chill. Same bar button as the skeleton.
-9. **Invoke Death, level 34.** Detonate your damage over time. A foe that is immune to poison should take the burst as frost.
-10. **Soul Bond, level 39.** Bond one ally. A quarter of the damage they take should hit the ally you choose. Confirm you picked who takes the share.
-11. **Cold Bone (P), level 43.** Freezing should hurt you less.
-12. **Grave Armor (P), level 48.** Pierce should hurt you less.
-13. **Ghoul, level 52.** A permanent ghoul. It should leap and bleed. Same bar button.
-14. **Harm Touch, level 57.** One heavy physical hit that also heals you. It spends stamina.
-15. **Bone Golem, level 62.** A heavy blunt undead. Same bar button.
-16. **Ash Bone (P), level 66.** Fire should hurt you less.
-17. **Revenant, level 71.** A fast undead that splashes. Same bar button.
-18. **Grave Army, level 75.** A second permanent undead, of a different type from the one already out. Its own bar button.
-19. **Shadowed Soul, level 80.** Your damage over time should tick twice as fast, and both undead should stay stronger until they die.
+1. **Deathly (P), level 1.** `vclevel 1`. You should have more health, stronger drains and damage over time, and an eitr pool.
+2. **Lifetap, level 2.** `vclevel 2`. `vchp 70`. `spawn Greyling`. Use Lifetap. It should damage a foe and heal you for part of that hit.
+3. **Grave Candle, level 5.** `vclevel 5`. Use Grave Candle. A grave candle should circle you. Use it again to toggle it off.
+4. **Plague, level 11.** `vclevel 11`. `spawn Greyling`. Use Plague. A poison over time.
+5. **Curse, level 16.** `vclevel 16`. `spawn Greyling`. Put Plague on it, then use Curse. The ticks should hit harder.
+6. **Feign Death, level 20.** `vclevel 20`. `spawn Greyling`. Use Feign Death. Foes should drop you, and you should lie still. It spends stamina.
+7. **Skeleton, level 25.** `vclevel 25`. `spawn Greyling`. Use Skeleton and wait out the cast. A permanent skeleton. Use it again. Recast should replace it.
+8. **Draugr, level 30.** `vclevel 30`. Press the shared summon button until Draugr is ready, then cast it. A permanent draugr. It should club and chill.
+9. **Invoke Death, level 34.** `vclevel 34`. `spawn Greyling`. Put Plague on it, then use Invoke Death. `spawn Wraith` and do the same. A foe that is immune to poison should take the burst as frost.
+10. **Soul Bond, level 39.** `vclevel 39`. `vcalle`. Look at the ally and use Soul Bond. `vchit blunt ally 40`. A quarter of the damage they take should hit the ally you choose. Confirm you picked who takes the share.
+11. **Cold Bone (P), level 43.** `vclevel 43`. `vcstatus Cold`. Freezing should hurt you less than at `vclevel 42`. `vcstatus clear` after. `heal`, then `vchit frost 40` if you also want the frost number.
+12. **Grave Armor (P), level 48.** `vclevel 48`. `heal`. `vchit pierce 40`. Pierce should hurt you less than at `vclevel 47`.
+13. **Ghoul, level 52.** `vclevel 52`. Ready Ghoul on the shared button and cast it. A permanent ghoul. It should leap and bleed. `spawn Greyling` so it has something to fight.
+14. **Harm Touch, level 57.** `vclevel 57`. `vchp 70`. `spawn Greyling`. Use Harm Touch. One heavy physical hit that also heals you. It spends stamina.
+15. **Bone Golem, level 62.** `vclevel 62`. Ready Bone Golem on the shared button and cast it. A heavy blunt undead.
+16. **Ash Bone (P), level 66.** `vclevel 66`. `heal`. `vchit fire 40`. Fire should hurt you less than at `vclevel 65`.
+17. **Revenant, level 71.** `vclevel 71`. Ready Revenant on the shared button and cast it. A fast undead that splashes. `spawn Greyling 3`.
+18. **Grave Army, level 75.** `vclevel 75`. Have one undead already out. Use Grave Army. A second permanent undead, of a different type from the one already out. Its own bar button.
+19. **Shadowed Soul, level 80.** `vclevel 80`. `spawn Greyling`. Put a damage over time on it. The ticks should be twice as fast as at `vclevel 79`, and both undead should stay stronger until they die.

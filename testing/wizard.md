@@ -2,22 +2,24 @@
 
 Robes. Intelligence. Actives spend eitr.
 
-Test in level order. (P) skills stay off the bar. A step or a hit during a cast cancels it.
+`devcommands` once. F8 and pick Wizard. `vcarmor robes`.
 
-1. **Evocation (P), level 1.** You should have more eitr and harder spells, and less health.
-2. **Bolt, level 2.** A hard hit on one foe. It is frost.
-3. **Spark, level 5.** Toggle it. A spark should circle you. Toggle it off.
-4. **Concussion, level 12.** A bolt that stuns briefly. The hit is blunt.
-5. **Hex, level 17.** After you brand a foe, your later spells should hurt that foe more.
-6. **Meditate, level 22.** Stand still. Eitr should return quickly. Moving should stop it.
-7. **Blink, level 26.** You should teleport a short distance forward.
-8. **Blizzard, level 31.** A frost blast on the ground.
-9. **Meteor, level 36.** A fire blast that lands after a delay. Do not expect the hit on the same instant you finish the cast.
-10. **Winter Focus (P), level 41.** You should take less frost, and being cold should cut your eitr regen less.
-11. **Glass Ward (P), level 46.** You should take less fire and less pierce.
-12. **Evacuate, level 51.** You should return to your spawn.
-13. **Lightning, level 56.** A lightning strike.
-14. **Harvest (P), level 60.** A kill should restore eitr.
-15. **Triad, level 70.** One cast should release frost, fire, and lightning.
-16. **Penetration (P), level 75.** A share of your elemental damage should still land on a foe that resists that element.
-17. **Staff of the Four, level 80.** This replaces Triad on the bar. More of that cast should ignore resistance.
+Test in level order. (P) skills stay off the bar. A step or a hit during a cast cancels it. `vchit blunt 10` during a cast is enough to confirm the cancel.
+
+1. **Evocation (P), level 1.** `vclevel 1`. You should have more eitr and harder spells, and less health. Compare a Bolt at this level with the same Bolt after `vclevel 20`.
+2. **Bolt, level 2.** `vclevel 2`. `spawn Greyling`. Use Bolt. It is frost.
+3. **Spark, level 5.** `vclevel 5`. Use Spark. A spark should circle you. Use it again to toggle it off.
+4. **Concussion, level 12.** `vclevel 12`. `spawn Greyling`. Use Concussion. A bolt that stuns briefly. The hit is blunt.
+5. **Hex, level 17.** `vclevel 17`. `spawn Greyling`. Use Hex, then Bolt it again. Later spells should hurt that foe more.
+6. **Meditate, level 22.** `vclevel 22`. Spend your eitr with Bolt, then use Meditate and stand still. Eitr should return quickly. Take a step. Moving should stop it.
+7. **Blink, level 26.** `vclevel 26`. Use Blink. You should teleport a short distance forward.
+8. **Blizzard, level 31.** `vclevel 31`. `spawn Greyling 3`. Use Blizzard. A frost blast on the ground.
+9. **Meteor, level 36.** `vclevel 36`. `spawn Greyling 3`. Use Meteor. A fire blast that lands after a delay. Do not expect the hit on the same instant you finish the cast.
+10. **Winter Focus (P), level 41.** `vclevel 41`. `heal`. `vchit frost 40`. You should take less frost than at `vclevel 40`. `vcstatus Cold`. Being cold should cut your eitr regen less. `vcstatus clear` after.
+11. **Glass Ward (P), level 46.** `vclevel 46`. `heal`. `vchit fire 40`, then `heal` and `vchit pierce 40`. You should take less fire and less pierce than at `vclevel 45`.
+12. **Evacuate, level 51.** `vclevel 51`. `spawn bed` and sleep in it so you have a spawn. Walk away. Use Evacuate. You should return to that spawn.
+13. **Lightning, level 56.** `vclevel 56`. `spawn Greyling`. Use Lightning.
+14. **Harvest (P), level 60.** `vclevel 60`. Spend your eitr, then `spawn Greyling` and kill it with a spell. A kill should restore eitr.
+15. **Triad, level 70.** `vclevel 70`. `spawn Greyling`. Use Triad. One cast should release frost, fire, and lightning.
+16. **Penetration (P), level 75.** `vclevel 75`. `spawn Draugr`. Hit it with Bolt. A share of your elemental damage should still land on a foe that resists that element. Write down the number and compare with `vclevel 74` if you can reset.
+17. **Staff of the Four, level 80.** `vclevel 80`. This replaces Triad on the bar. `spawn Draugr`. Use it. More of that cast should ignore resistance than Triad did.
