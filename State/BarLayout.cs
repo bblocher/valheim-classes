@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using ValheimClasses.Catalog;
+
+namespace ValheimClasses.State
+{
+    /// <summary>
+    /// Ten skill-bar slots saved per class. Empty slots stay empty.
+    /// A skill the player removes is not put back. A skill learned later fills the first empty slot.
+    /// </summary>
+    public static class BarLayout
+    {
+        public const int Slots = 10;
+
+        /// <summary>
+        /// Bumps when a layout is written so the hotbar can rebuild.
+        /// </summary>
+        public static int Revision { get; private set; }
+
+        /// <summary>
+        /// The class book refreshes after a drag.
+        /// </summary>
+        public static Action Changed;
+
+        public static void Ensure(Player player, string classId)
+        {
+            if (player == null || string.IsNullOrEmpty(classId))
+            {
+                return;
+            }
+
+            int level = Progress.GetLevel(player);
+            string raw = SaveSync.Read(player, Key(classId));
+            if (string.IsNullOrEmpty(raw))
+            {
+                string[] fresh = Empty();
+                Fill(classId, fresh, 0, level, false);
+                Write(player, classId, level, fresh);
+                SaveSync.Write(player, GenKey(classId), "1");
+                return;
+            }
+
+            int seen;
+            string[] slots = Parse(raw, out seen);
+            if (slots == null)
+            {
+                slots = Empty();
+                Fill(classId, slots, 0, level, false);
+                Write(player, classId, level, slots);
+                SaveSync.Write(player, GenKey(classId), "1");
+                return;
+            }
+
+            bool dirty = false;
+            if (SaveSync.Read(player, GenKey(classId)) != "1")
+            {
+                PlaceFirst(classId, slots, level);
+                SaveSync.Write(player, GenKey(classId), "1");
+                dirty = true;
+            }
+
+            if (level > seen)
+            {
+                Fill(classId, slots, seen, level, true);
+                dirty = true;
+            }
+
+            if (classId == "druid" && RewriteShape(slots))
+            {
+                dirty = true;
+            }
+
+            if (DropMissing(classId, slots))
+            {
+                dirty = true;
+            }
+
+            if (dirty)
+            {
+                Write(player, classId, level > seen ? level : seen, slots);
+            }
+        }
+
+        public static string[] Read(Player player, string classId)
+        {
+            string[] slots = Empty();
+            if (player == null || string.IsNullOrEmpty(classId))
+            {
+                return slots;
+            }
+
+            string raw = SaveSync.Read(player, Key(classId));
+            int seen;
+            string[] parsed = Parse(raw, out seen);
+            if (parsed == null)
+            {
+                return slots;
+            }
+
+            return parsed;
+        }
+
+        /// <summary>
+        /// Puts a button in one slot and clears it from any other slot.
+        /// </summary>
+        /// <param name="player">The local player who owns the layout.</param>
+        /// <param name="classId">The class whose bar is being edited. This can be a class the book is only showing.</param>
+        /// <param name="slot">Slot index from 0 to 9. Key 1 is 0 and key 0 is 9.</param>
+        /// <param name="buttonId">The skill button to place. Passives are refused.</param>
+        public static void Place(Player player, string classId, int slot, string buttonId)
+        {
+            if (!Known(classId, buttonId, Progress.GetLevel(player)) || slot < 0 || slot >= Slots)
+            {
+                return;
+            }
+
+            Ensure(player, classId);
+            string[] slots = Read(player, classId);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] == buttonId)
+                {
+                    slots[i] = string.Empty;
+                }
+            }
+
+            slots[slot] = buttonId;
+            Write(player, classId, Progress.GetLevel(player), slots);
+            Notify();
+        }
+
+        public static void Swap(Player player, string classId, int from, int to)
+        {
+            if (from == to || from < 0 || to < 0 || from >= Slots || to >= Slots)
+            {
+                return;
+            }
+
+            Ensure(player, classId);
+            string[] slots = Read(player, classId);
+            string held = slots[from];
+            slots[from] = slots[to];
+            slots[to] = held;
+            Write(player, classId, Progress.GetLevel(player), slots);
+            Notify();
+        }
+
+        public static void Clear(Player player, string classId, int slot)
+        {
+            if (slot < 0 || slot >= Slots)
+            {
+                return;
+            }
+
+            Ensure(player, classId);
+            string[] slots = Read(player, classId);
+            if (string.IsNullOrEmpty(slots[slot]))
+            {
+                return;
+            }
+
+            slots[slot] = string.Empty;
+            Write(player, classId, Progress.GetLevel(player), slots);
+            Notify();
+        }
+
+        private static void Notify()
+        {
+            Revision++;
+            Action changed = Changed;
+            if (changed != null)
+            {
+                changed();
+            }
+        }
+
+        private static void Write(Player player, string classId, int seen, string[] slots)
+        {
+            string[] parts = new string[Slots + 1];
+            parts[0] = seen.ToString(CultureInfo.InvariantCulture);
+            for (int i = 0; i < Slots; i++)
+            {
+                parts[i + 1] = string.IsNullOrEmpty(slots[i]) ? "-" : slots[i];
+            }
+
+            SaveSync.Write(player, Key(classId), string.Join("|", parts));
+            Revision++;
+        }
+
+        private static string Key(string classId)
+        {
+            return "ValheimClasses.Bar." + classId;
+        }
+
+        private static string GenKey(string classId)
+        {
+            return "ValheimClasses.BarGen." + classId;
+        }
+
+        /// <summary>
+        /// Puts the earliest unlocked bar skill in slot 0 when a saved bar skipped it.
+        /// A skill the player removes after this pass stays removed.
+        /// </summary>
+        /// <param name="classId">The class whose bar is being repaired.</param>
+        /// <param name="slots">The ten saved buttons. Slot 0 is hotkey 1.</param>
+        /// <param name="level">The character level. Skills above this stay off the bar.</param>
+        private static void PlaceFirst(string classId, string[] slots, int level)
+        {
+            string first = string.Empty;
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId == classId && skill.OnBar && skill.Level <= level)
+                {
+                    first = skill.Button;
+                    break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(first) || slots[0] == first)
+            {
+                return;
+            }
+
+            int at = -1;
+            for (int i = 1; i < slots.Length; i++)
+            {
+                if (slots[i] == first)
+                {
+                    at = i;
+                    break;
+                }
+            }
+
+            if (at >= 0)
+            {
+                slots[at] = slots[0];
+                slots[0] = first;
+                return;
+            }
+
+            for (int i = slots.Length - 1; i > 0; i--)
+            {
+                slots[i] = slots[i - 1];
+            }
+
+            slots[0] = first;
+        }
+
+        private static string[] Empty()
+        {
+            string[] slots = new string[Slots];
+            for (int i = 0; i < Slots; i++)
+            {
+                slots[i] = string.Empty;
+            }
+
+            return slots;
+        }
+
+        private static string[] Parse(string raw, out int seen)
+        {
+            seen = 0;
+            if (string.IsNullOrEmpty(raw))
+            {
+                return null;
+            }
+
+            string[] parts = raw.Split('|');
+            if (parts.Length < Slots + 1)
+            {
+                return null;
+            }
+
+            if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out seen))
+            {
+                seen = 0;
+            }
+
+            string[] slots = Empty();
+            for (int i = 0; i < Slots; i++)
+            {
+                slots[i] = parts[i + 1] == "-" ? string.Empty : parts[i + 1];
+            }
+
+            return slots;
+        }
+
+        private static void Fill(string classId, string[] slots, int seen, int level, bool onlyNew)
+        {
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId != classId || !skill.OnBar || skill.Level > level)
+                {
+                    continue;
+                }
+
+                if (onlyNew && skill.Level <= seen)
+                {
+                    continue;
+                }
+
+                if (Holds(slots, skill.Button))
+                {
+                    continue;
+                }
+
+                int empty = FirstEmpty(slots);
+                if (empty < 0)
+                {
+                    return;
+                }
+
+                slots[empty] = skill.Button;
+            }
+        }
+
+        private static bool RewriteShape(string[] slots)
+        {
+            bool changed = false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] != "shape")
+                {
+                    continue;
+                }
+
+                slots[i] = Holds(slots, "wolf") ? string.Empty : "wolf";
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private static bool DropMissing(string classId, string[] slots)
+        {
+            bool dropped = false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (string.IsNullOrEmpty(slots[i]) || Exists(classId, slots[i]))
+                {
+                    continue;
+                }
+
+                slots[i] = string.Empty;
+                dropped = true;
+            }
+
+            return dropped;
+        }
+
+        private static bool Exists(string classId, string buttonId)
+        {
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId == classId && skill.Button == buttonId && skill.OnBar)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool Known(string classId, string buttonId, int level)
+        {
+            if (string.IsNullOrEmpty(classId) || string.IsNullOrEmpty(buttonId))
+            {
+                return false;
+            }
+
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId == classId && skill.Button == buttonId && skill.OnBar && skill.Level <= level)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool Holds(string[] slots, string buttonId)
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] == buttonId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static int FirstEmpty(string[] slots)
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (string.IsNullOrEmpty(slots[i]))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+}

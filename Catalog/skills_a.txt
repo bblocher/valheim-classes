@@ -1,0 +1,116 @@
+# class|level|name|kind|text|button|op|a|b|c|arg|bar
+# Warrior
+warrior|1|Defender|Passive|More health and block.|defender|stats|0|0|0|health=30;block=0.12|0
+warrior|2|Strike|Active|A short blunt hit.|strike|bolt|18|0|8|blunt:sta|1
+warrior|5|Brace|Passive|A block restores stamina.|brace|stats|0|0|0|brace=14|0
+warrior|9|Shield Wall|Passive|Blocks cover more of each hit.|shieldwall|stats|0|0|0|block=0.08|0
+warrior|13|War Cry|Aura|After a block, nearby allies deal more damage.|warcry|stats|0|0|0|warcry=0.12|0
+warrior|17|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|24|10|sta|1
+warrior|21|Intercept|Active|Dash to an ally and gain block.|intercept|intercept|16|6|12|sta|1
+warrior|25|Riposte|Active|A burst around you.|riposte|burst|22|4.5|14|slash:sta|1
+warrior|29|Shield Oath|Aura|While you block, nearby allies take less damage.|shieldoath|stats|0|0|0|armorAura=10|0
+warrior|33|Poison Hardened|Passive|You take less poison while blocking.|poisonhard|stats|0|0|0|blockPoison=0.35|0
+warrior|37|Ground Slam|Active|A blunt burst around you.|slam|burst|30|5|16|blunt:sta|1
+warrior|40|Winter Guard|Passive|You take less frost.|winter|stats|0|0|0|frost=0.25|0
+warrior|44|Living Shield|Passive|You take less damage while Challenge is up.|living|stats|0|0|0|challengeArmor=18|0
+warrior|48|Pierce Guard|Aura|Nearby allies take less pierce.|pierceguard|stats|0|0|0|pierceAura=0.2|0
+warrior|52|Fire Stance|Passive|You take less fire.|firestance|stats|0|0|0|fire=0.25|0
+warrior|56|Endurance|Aura|Nearby allies regenerate stamina faster.|endurance|stats|0|0|0|staminaRegen=0.3|0
+warrior|60|Last Stand|Passive|Under 30% health, armor and regeneration rise.|laststand|stats|0|0|0|lastStand=25;lowRegen=2|0
+warrior|68|Fortress|Active|Nearby allies take less damage.|fortress|buff|24|24|18|armor:sta|1
+warrior|72|Cleave|Passive|Slash and blunt damage rise.|cleave|stats|0|0|0|slash=0.12;blunt=0.12|0
+warrior|76|Discipline|Passive|Stamina returns while you keep the block up.|discipline|stats|0|0|0|blockStam=8|0
+warrior|80|Blade of War|Active|You cannot be staggered, and your swings cleave.|blade|buff|0.3|18|22|cleave:sta|1
+# Monk
+monk|1|Martial Discipline|Passive|Unarmed and clubs hit harder. You move faster.|discipline|stats|0|0|0|unarmed=0.2;clubs=0.15;speed=0.06|0
+monk|2|Jab|Active|A short blunt hit.|jab|bolt|16|0|8|blunt:sta|1
+monk|8|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|4|8|sta|1
+monk|14|Mend|Active|A self-heal that spends stamina.|mend|heal|28|0|12|sta|1
+monk|18|Stone Stance|Active|An armor increase.|stone|buff|16|18|12|armor:sta|1
+monk|21|Flurry|Active|A short burst of attack speed.|flurry|buff|0.25|8|14|attackSpeed:sta|1
+monk|27|Cadence|Aura|Nearby allies regenerate stamina faster.|cadence|stats|0|0|0|staminaRegen=0.2|0
+monk|34|Kick|Active|A short stun.|kick|stun|1.2|0|12|sta|1
+monk|40|Light Feet|Aura|You and nearby allies take less fall damage and less frost.|lightfeet|stats|0|0|0|fall=0.4;frost=0.25;frostAura=0.2|0
+monk|44|Flying Kick|Active|Dash in and stun.|flykick|stun|1.4|5|14|sta:dash|1
+monk|47|Inner Focus|Active|Stamina costs drop and you cannot be staggered.|focus|buff|0.3|20|16|stamina:stagger:sta|1
+monk|54|Evade|Active|A short burst of speed.|evade|buff|0.2|5|10|speed:sta|1
+monk|60|Cinder Skin|Passive|You take less fire.|cinder|stats|0|0|0|fire=0.3|0
+monk|64|Wholeness|Active|A heal over time on yourself.|whole|hot|24|8|12|sta|1
+monk|67|Still Mind|Passive|A chance to ignore one hit.|still|stats|0|0|0|dodge=0.08|0
+monk|73|Palm|Active|A physical burst around you.|palm|burst|40|4.5|16|blunt:sta|1
+monk|80|Celestial Fists|Upgrade|Flurry ignores a chunk of armor and arcs to a second foe.|flurry|buff|0.25|14|12|attackSpeed:splash:pierce:sta|0
+# Rogue
+rogue|1|Backstab|Passive|Hits from behind hit much harder.|backstab|stats|0|0|0|backstab=0.5|0
+rogue|2|Shiv|Active|A short pierce.|shiv|bolt|16|0|8|pierce:sta|1
+rogue|6|Sneakcraft|Passive|Faster sneak, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
+rogue|10|Poison Blade|Active|Coat your weapon. Hits apply poison for a short time.|poison|buff|4|5|12|poisonHit:sta|1
+rogue|15|Expose|Active|The target takes more blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
+rogue|20|Smoke|Active|Nearby foes lose you and move slower.|smoke|slow|0.55|6|12|sta:aggro|1
+rogue|40|Cloak|Active|Before a fight, nearby foes lose sight of you, and you move faster.|cloak|stealth|0.4|8|10|sta|1
+rogue|29|Ambush|Passive|The first hit out of sneak is a heavy crit and applies Expose.|ambush|stats|0|0|0|ambush=0.4|0
+rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
+rogue|38|Fan of Knives|Active|A slash burst in an arc.|fan|burst|26|4|14|slash:sta|1
+rogue|43|Shadow|Passive|Harder to detect, and you take less frost.|shadow|stats|0|0|0|sneak=0.2;frost=0.25|0
+rogue|47|Murderous|Passive|Backstabs restore a little health.|murder|stats|0|0|0|backstabHeal=8|0
+rogue|52|Snare Trap|Active|Place a root. Bosses slow.|trap|root|0.2|5|14|sta|1
+rogue|57|Opportunist|Passive|You deal more to marked foes.|opportunist|stats|0|0|0|markDamage=0.15|0
+rogue|61|Throat|Passive|Extra damage from behind on a marked foe.|throat|stats|0|0|0|backstabMark=0.2|0
+rogue|66|Killing Blow|Active|A heavy slash on a marked foe.|kill|bolt|70|0|18|slash:sta|1
+rogue|55|Ragebringer|Active|Your next hit marks the foes in front of you.|assassinate|assassinate|0.04|12|16|sta:arc|1
+rogue|24|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
+rogue|32|Pick Pocket|Active|Take one small thing from a person, a troll, or the dead. Weaker pockets hold scraps from their land. The pocket is empty after that. A miss while hidden drops your cloak, and a miss in a fight can draw them on.|pickpocket|pickpocket|0.2|0|12|sta|1
+rogue|80|Assassinate|Passive|Strikes from behind can kill. Stars cut that hit.|finisher|stats|0|0|0|assassinate=0.04|0
+# Berserker
+berserker|1|Frenzy|Passive|Under half health you swing faster and harder. Axes hit harder.|frenzy|stats|0|0|0|lowHp=0.25;axe=0.15|0
+berserker|2|Chop|Active|A short slash.|chop|bolt|18|0|8|slash:sta|1
+berserker|8|Thrown Axe|Active|Hurl an axe.|thrown|bolt|24|0|10|slash:sta|1
+berserker|14|Thick Skin|Passive|More armor, harder to stagger.|skin|stats|0|0|0|armor=12;stagger=0.1|0
+berserker|18|War Cry|Active|Nearby foes focus you.|cry|taunt|8|18|12|sta|1
+berserker|21|Roar|Active|Nearby foes slow. Others stun briefly.|roar|slow|0.6|5|14|sta:stun|1
+berserker|27|Reckless|Active|Lose armor, gain damage.|reckless|buff|0.25|20|8|reckless:sta|1
+berserker|31|Bleed|Active|A slash that keeps bleeding.|bleed|dot|6|8|12|slash:sta|1
+berserker|34|Fever|Passive|You take less poison.|fever|stats|0|0|0|poison=0.3|0
+berserker|40|Leap|Active|A gap-closer that hits in a slash.|leap|leap|8|22|14|sta|1
+berserker|47|Winter Skin|Passive|Freezing drains your stamina less.|winter|stats|0|0|0|frost=0.25|0
+berserker|50|Stomp|Active|A blunt burst around you.|stomp|burst|28|4.5|14|blunt:sta|1
+berserker|54|Thick Hide|Passive|You take less pierce.|hide|stats|0|0|0|pierce=0.25|0
+berserker|60|Cinder Hide|Passive|You take less fire.|cinder|stats|0|0|0|fire=0.3|0
+berserker|67|Bloodlust|Passive|Kills heal you a little and restore stamina.|blood|stats|0|0|0|killHeal=10;killSta=12|0
+berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap|stats|0|0|0|execute=0.25|0
+berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
+# Cleric
+cleric|1|Divine Favor|Passive|More health, stronger heals, and an eitr pool.|favor|stats|0|0|0|health=25;healPower=0.2;eitr=40|0
+cleric|2|Wrath|Active|A short spirit hit.|wrath|bolt|16|0|8|spirit:eitr|1
+cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
+cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
+cleric|10|Sound|Active|A short stun.|sound|stun|1.4|0|12|spirit:eitr|1
+cleric|14|Blessing|Aura|Group armor.|blessing|stats|0|0|0|armorAura=8|0
+cleric|21|Smite|Active|A physical burst, heavier on undead.|smite|burst|28|4.5|14|spirit:eitr|1
+cleric|25|Renewal|Active|A heal over time on you or an ally.|renewal|hot|36|12|12|eitr|1
+cleric|29|Undead Bane|Passive|Extra damage to draugr, skeletons, and similar.|bane|stats|0|0|0|undead=0.25|0
+cleric|33|Barrier|Active|A damage shield on you or an ally.|barrier|shield|36|20|14|eitr|1
+cleric|37|Antidote|Active|A group cure and a short poison resist.|antidote|cleanse|0.4|10|16|eitr:poison:group|1
+cleric|45|Sanctuary|Aura|Nearby allies lose less skill if they die.|sanctuary|stats|0|0|0|skillKeep=0.25|0
+cleric|48|Judgment|Active|A spirit bolt, heavier on undead.|judgment|bolt|34|0|14|spirit:eitr:undead|1
+cleric|52|Ward|Active|A damage shield on one ally.|ward|shield|40|24|16|eitr|1
+cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of their health, and part of the skill loss comes back.|raise|raise|0.8|4|30|eitr:refund|1
+cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
+cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
+# Druid
+druid|1|Nature's Blessing|Passive|Regeneration, longer food, and an eitr pool.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
+druid|2|Spike|Active|A short pierce.|spike|bolt|16|0|8|pierce:eitr|1
+druid|5|Firefly|Toggle|A firefly circles you.|light|light|6|0|0|green|1
+druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
+druid|11|Creeping Vines|Active|A poison that clings to one foe.|creep|dot|4|10|10|poison:eitr|1
+druid|14|Entangle|Active|Root one foe. Bosses slow.|entangle|root|0.15|4|12|eitr|1
+druid|20|Thorns|Active|You or an ally returns damage to attackers.|thorns|buff|8|24|12|thorns:eitr|1
+druid|26|Wolf Form|Active|Shape into a wolf. Move faster.|wolf|shape|0.18|0|8|wolf:sta|1
+druid|32|Ember|Active|A fire burst.|ember|burst|32|4.5|14|fire:eitr|1
+druid|38|Nature Spirit|Pet|A permanent spirit. It bleeds the creature it is fighting.|spirit|pet|70|6|10|Ghost:bleed:eitr|1
+druid|44|Bear Form|Active|Shape into a bear. More health and armor, and you take less poison.|bear|shape|20|0|8|bear:sta|1
+druid|48|Barkskin|Active|A damage shield on you or an ally.|bark|shield|30|20|14|eitr|1
+druid|50|Pack Stride|Aura|Allies near your wolf form gain speed and frost resist.|pack|stats|0|0|0|formSpeed=0.1;formFrost=0.25|0
+druid|56|Lox Form|Active|Shape into a lox. A lot more health, and you can carry much more.|lox|shape|0.15|4|8|lox:sta|1
+druid|62|Stormhide|Passive|More armor while Pack Stride is on you.|storm|stats|0|0|0|formArmor=12|0
+druid|74|Hail|Active|A frost burst.|hail|burst|40|5|16|frost:eitr|1
+druid|80|Nature's Avatar|Active|Every form at once, plus physical damage and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1

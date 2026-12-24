@@ -1,0 +1,921 @@
+using System.Collections.Generic;
+using System.Globalization;
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Marks a summoned creature and keeps it beside its owner.
+    /// </summary>
+    public class PetMark : MonoBehaviour
+    {
+        public long OwnerId;
+        public float Bonus;
+        public float BaseHealth;
+        public float BaseBonus;
+        public int AppliedLevel;
+        public string Element = "blunt";
+        public bool Bleed;
+        public bool Elite;
+        public int Slot;
+        public string PrefabName = string.Empty;
+        public string Look = string.Empty;
+
+        private void OnDestroy()
+        {
+            Character self = GetComponent<Character>();
+            if (self == null || !self.IsDead())
+            {
+                return;
+            }
+
+            Player owner = null;
+            if (GameRefs.Players != null)
+            {
+                for (int i = 0; i < GameRefs.Players.Count; i++)
+                {
+                    if (GameRefs.Players[i] != null && GameRefs.Players[i].GetPlayerID() == OwnerId)
+                    {
+                        owner = GameRefs.Players[i];
+                        break;
+                    }
+                }
+            }
+
+            if (owner == null)
+            {
+                return;
+            }
+
+            float heal = SkillMath.Stat(owner, "petDeath");
+            if (heal > 0f)
+            {
+                owner.Heal(heal, true);
+                List<Character> near = new List<Character>();
+                Character.GetCharactersInRange(transform.position, 6f, near);
+                for (int i = 0; i < near.Count; i++)
+                {
+                    Character foe = near[i];
+                    if (foe == null || foe == self || foe.IsDead() || foe is Player || foe.IsTamed())
+                    {
+                        continue;
+                    }
+
+                    EffectVisuals.Hit(foe, owner, "spirit", heal, false);
+                }
+
+                EffectVisuals.Flash(transform.position, "spirit", 6f);
+            }
+
+            PetService.OnCompanionDied(owner);
+        }
+    }
+
+    /// <summary>
+    /// Spawns, replaces, and leashes class pets. The server owns the creature.
+    /// </summary>
+    public static class PetService
+    {
+        private const string Rpc = "VC_Pet";
+        private const string DismissRpc = "VC_PetDismiss";
+        private const string OwnerKey = "vc_owner";
+        private static bool registered;
+        private static int legacyLeft = 20;
+        private static readonly Dictionary<long, PetMark> primary = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> second = new Dictionary<long, PetMark>();
+
+        public static void Register()
+        {
+            if (registered || ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            ZRoutedRpc.instance.Register<string>(Rpc, OnRpc);
+            ZRoutedRpc.instance.Register<long>(DismissRpc, OnDismissRpc);
+            registered = true;
+        }
+
+        /// <summary>
+        /// Removes this player's class pets. Death does not call this.
+        /// </summary>
+        /// <param name="player">The owner who logged out or changed class.</param>
+        public static void Dismiss(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            Statuses.Clear(player, "vc_elite");
+            Statuses.Clear(player, "vc_orb");
+            long id = player.GetPlayerID();
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                RemoveOwned(id);
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(DismissRpc, id);
+            }
+        }
+
+        public static bool IsAlive(Player player)
+        {
+            PetMark mark = Get(player, 0);
+            if (mark == null)
+            {
+                return false;
+            }
+
+            Character character = mark.GetComponent<Character>();
+            return character != null && !character.IsDead();
+        }
+
+        /// <summary>
+        /// Drops the elite and orb buffs once this owner has no living companion.
+        /// </summary>
+        /// <param name="owner">The player whose companion just died.</param>
+        public static void OnCompanionDied(Player owner)
+        {
+            if (owner == null || AnyLiving(owner))
+            {
+                return;
+            }
+
+            Statuses.Clear(owner, "vc_elite");
+            Statuses.Clear(owner, "vc_orb");
+        }
+
+        /// <summary>
+        /// True when this player still has a living class pet in either slot.
+        /// </summary>
+        /// <param name="player">The owner to check.</param>
+        /// <returns>True when a companion is alive.</returns>
+        public static bool AnyLiving(Player player)
+        {
+            return player != null && (Living(player, 0) || Living(player, 1));
+        }
+
+        private static bool Living(Player player, int slot)
+        {
+            Character pet = Pet(player, slot);
+            return pet != null && !pet.IsDead();
+        }
+
+        /// <summary>
+        /// Marks this player's living pets elite and raises their health once.
+        /// </summary>
+        /// <param name="owner">The caster who used an elite skill.</param>
+        public static void MakeElite(Player owner)
+        {
+            if (owner == null)
+            {
+                return;
+            }
+
+            long id = owner.GetPlayerID();
+            PetMark[] all = Object.FindObjectsOfType<PetMark>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                PetMark mark = all[i];
+                if (mark == null || mark.OwnerId != id || mark.Elite)
+                {
+                    continue;
+                }
+
+                mark.Elite = true;
+                Character character = mark.GetComponent<Character>();
+                if (character == null || character.IsDead())
+                {
+                    continue;
+                }
+
+                float max = character.GetMaxHealth();
+                float fraction = max > 1f ? character.GetHealth() / max : 1f;
+                float next = Mathf.Max(20f, max * 1.45f);
+                character.SetMaxHealth(next);
+                character.SetHealth(Mathf.Max(1f, next * fraction));
+            }
+        }
+
+        public static Character Pet(Player player, int slot)
+        {
+            PetMark mark = Get(player, slot);
+            return mark == null ? null : mark.GetComponent<Character>();
+        }
+
+        /// <summary>
+        /// Asks the server to spawn a class pet.
+        /// </summary>
+        /// <param name="player">The caster who owns the pet.</param>
+        /// <param name="prefab">Creature prefab name.</param>
+        /// <param name="hp">Health before level scaling, or the current health when <paramref name="scales"/> is false.</param>
+        /// <param name="bonus">Bonus damage before level scaling.</param>
+        /// <param name="element">Damage element added on each hit.</param>
+        /// <param name="slot">0 for the main pet, 1 for a second pet.</param>
+        /// <param name="bleed">True when the pet also applies a slash bleed.</param>
+        /// <param name="scales">True when health and damage should follow the caster's level.</param>
+        /// <param name="look">Elemental body to show: air, water, fire, earth, or empty.</param>
+        public static void Request(Player player, string prefab, float hp, float bonus, string element, int slot, bool bleed, bool scales, string look = "")
+        {
+            if (player == null || string.IsNullOrEmpty(prefab))
+            {
+                return;
+            }
+
+            string packed = string.Join("|", new string[]
+            {
+                player.GetPlayerID().ToString(CultureInfo.InvariantCulture),
+                prefab,
+                hp.ToString(CultureInfo.InvariantCulture),
+                bonus.ToString(CultureInfo.InvariantCulture),
+                element ?? "blunt",
+                slot.ToString(CultureInfo.InvariantCulture),
+                bleed ? "1" : "0",
+                scales ? "1" : "0",
+                look ?? string.Empty
+            });
+
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                SpawnPacked(packed);
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(Rpc, packed);
+            }
+        }
+
+        public static void Leash(Player player)
+        {
+            Pull(player, 0);
+            Pull(player, 1);
+        }
+
+        /// <summary>
+        /// The player this creature belongs to. A class pet is matched by its mark, then by who it follows.
+        /// </summary>
+        /// <param name="creature">The attacker that landed the hit.</param>
+        public static Player Owner(Character creature)
+        {
+            if (creature == null)
+            {
+                return null;
+            }
+
+            PetMark mark = creature.GetComponent<PetMark>();
+            if (mark == null)
+            {
+                mark = creature.GetComponentInParent<PetMark>();
+            }
+
+            if (mark != null)
+            {
+                Player owner = FindPlayer(mark.OwnerId);
+                if (owner != null)
+                {
+                    return owner;
+                }
+            }
+
+            if (!creature.IsTamed())
+            {
+                return null;
+            }
+
+            MonsterAI ai = creature.GetComponent<MonsterAI>();
+            GameObject follow = ai != null ? ai.GetFollowTarget() : null;
+            return follow == null ? null : follow.GetComponent<Player>();
+        }
+
+        public static void Remember(PetMark mark)
+        {
+            if (mark == null)
+            {
+                return;
+            }
+
+            Dictionary<long, PetMark> map = mark.Slot == 0 ? primary : second;
+            map[mark.OwnerId] = mark;
+        }
+
+        private static void OnRpc(long sender, string packed)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            SpawnPacked(packed);
+        }
+
+        private static void OnDismissRpc(long sender, long ownerId)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            RemoveOwned(ownerId);
+        }
+
+        /// <summary>
+        /// Destroys class pets before the world is written, so a quit does not leave them behind.
+        /// </summary>
+        public static void DismissBeforeSave()
+        {
+            if (ZNet.instance == null)
+            {
+                return;
+            }
+
+            if (!ZNet.instance.IsServer())
+            {
+                Dismiss(Player.m_localPlayer);
+                return;
+            }
+
+            primary.Clear();
+            second.Clear();
+            DestroyMatches(0L, true);
+        }
+
+        /// <summary>
+        /// Removes class pets that were saved before a quit. Live pets summoned this session are left alone.
+        /// Called once a second for a short time after players are present.
+        /// </summary>
+        public static void SweepLegacy()
+        {
+            if (legacyLeft <= 0 || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            if (GameRefs.Players.Count == 0)
+            {
+                return;
+            }
+
+            legacyLeft--;
+            DestroyMatches(0L, false);
+        }
+
+        private static void RemoveOwned(long ownerId)
+        {
+            Clear(ownerId, 0);
+            Clear(ownerId, 1);
+            DestroyMatches(ownerId, true);
+        }
+
+        private static void DestroyMatches(long ownerId, bool includeLive)
+        {
+            Character[] creatures = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < creatures.Length; i++)
+            {
+                Character creature = creatures[i];
+                bool match = includeLive ? SavedPet(creature, ownerId) : LegacyPet(creature, ownerId);
+                if (match)
+                {
+                    DestroyPet(creature.gameObject);
+                }
+            }
+        }
+
+        private static void Stamp(GameObject go, long ownerId)
+        {
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid())
+            {
+                return;
+            }
+
+            ZDO zdo = view.GetZDO();
+            if (zdo == null)
+            {
+                return;
+            }
+
+            zdo.Set(OwnerKey, ownerId);
+            zdo.Set(ZDOVars.s_tamedName, "Companion");
+        }
+
+        private static bool SavedPet(Character creature, long ownerId)
+        {
+            if (creature == null || creature is Player)
+            {
+                return false;
+            }
+
+            PetMark mark = creature.GetComponent<PetMark>();
+            if (mark != null)
+            {
+                return ownerId == 0L || mark.OwnerId == ownerId;
+            }
+
+            return LegacyPet(creature, ownerId);
+        }
+
+        private static bool LegacyPet(Character creature, long ownerId)
+        {
+            if (creature == null || creature is Player || creature.GetComponent<PetMark>() != null)
+            {
+                return false;
+            }
+
+            ZNetView view = creature.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            long stamped = zdo != null ? zdo.GetLong(OwnerKey, 0L) : 0L;
+            if (stamped != 0L)
+            {
+                return ownerId == 0L || stamped == ownerId;
+            }
+
+            string tameName = zdo != null ? zdo.GetString(ZDOVars.s_tamedName, string.Empty) : string.Empty;
+            if (tameName == "Companion" || creature.m_name == "Companion")
+            {
+                return ownerId == 0L || Follows(creature, ownerId);
+            }
+
+            if (!creature.IsTamed() || tameName.Length > 0 || !ClassPrefab(creature))
+            {
+                return false;
+            }
+
+            if (Follows(creature, ownerId))
+            {
+                return true;
+            }
+
+            if (ownerId != 0L || zdo == null)
+            {
+                return false;
+            }
+
+            ZDOID follow = zdo.GetZDOID("follow");
+            return !follow.IsNone();
+        }
+
+        private static bool Follows(Character creature, long ownerId)
+        {
+            MonsterAI ai = creature.GetComponent<MonsterAI>();
+            GameObject follow = ai == null ? null : ai.GetFollowTarget();
+            Player owner = follow == null ? null : follow.GetComponent<Player>();
+            if (owner == null)
+            {
+                return false;
+            }
+
+            return ownerId == 0L || owner.GetPlayerID() == ownerId;
+        }
+
+        private static bool ClassPrefab(Character creature)
+        {
+            string name = creature.gameObject.name;
+            int cut = name.IndexOf('(');
+            if (cut > 0)
+            {
+                name = name.Substring(0, cut);
+            }
+
+            return name == "Wolf"
+                || name == "Wraith"
+                || name == "Blob"
+                || name == "BlobFrost"
+                || name == "Surtling"
+                || name == "StoneGolem"
+                || name == "Skeleton"
+                || name == "Draugr"
+                || name == "Draugr_Elite"
+                || name == "Ghost";
+        }
+
+        private static void SpawnPacked(string packed)
+        {
+            string[] parts = packed.Split('|');
+            if (parts.Length < 7 || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            long ownerId;
+            float hp;
+            float bonus;
+            int slot;
+            if (!long.TryParse(parts[0], out ownerId) || !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out hp) || !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out bonus) || !int.TryParse(parts[5], out slot))
+            {
+                return;
+            }
+
+            Player owner = FindPlayer(ownerId);
+            if (owner == null)
+            {
+                return;
+            }
+
+            string prefabName = parts[1];
+            if (prefabName == "Blob" && parts[4] == "frost")
+            {
+                prefabName = "BlobFrost";
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(prefabName);
+            if (prefab == null)
+            {
+                EffectVisuals.Say(owner, "That summon is missing.");
+                return;
+            }
+
+            Clear(ownerId, slot);
+            Vector3 pos = owner.transform.position + (owner.transform.forward * 2f) + Vector3.up;
+            string look = parts.Length > 8 ? parts[8] : string.Empty;
+            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            int level = Progress.GetLevel(owner);
+            bool scales = parts.Length < 8 || parts[7] != "0";
+            float hpScale = HealthScale(level);
+            float baseHp = hp;
+            float baseBonus = bonus;
+            float shownHp = Mathf.Max(20f, hp);
+            if (scales)
+            {
+                shownHp = Mathf.Max(20f, hp * hpScale);
+            }
+            else if (hpScale > 0.05f)
+            {
+                baseHp = hp / hpScale;
+                float damageScale = DamageScale(level);
+                if (damageScale > 0.05f)
+                {
+                    baseBonus = bonus / damageScale;
+                }
+            }
+
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_faction = Character.Faction.Players;
+                character.SetTamed(true);
+                character.SetMaxHealth(shownHp);
+                character.SetHealth(character.GetMaxHealth());
+                character.m_name = ElementalName(look);
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            PetMark mark = go.AddComponent<PetMark>();
+            mark.OwnerId = ownerId;
+            mark.Bonus = baseBonus;
+            mark.BaseBonus = baseBonus;
+            mark.BaseHealth = baseHp;
+            mark.AppliedLevel = level < 1 ? 1 : level;
+            mark.Element = parts[4];
+            mark.Bleed = parts[6] == "1";
+            mark.Slot = slot;
+            mark.PrefabName = prefabName;
+            mark.Look = look;
+            mark.Elite = Statuses.Has(owner, "vc_elite");
+            Remember(mark);
+            Stamp(go, ownerId);
+            EffectVisuals.Flash(pos, parts[4], 5f);
+        }
+
+        private static string ElementalName(string look)
+        {
+            bool greater = Greater(look);
+            switch (Body(look))
+            {
+                case "air":
+                    return greater ? "Greater Air" : "Air Elemental";
+                case "water":
+                    return greater ? "Greater Water" : "Water Elemental";
+                case "fire":
+                    return greater ? "Greater Fire" : "Fire Elemental";
+                case "earth":
+                    return greater ? "Greater Earth" : "Earth Elemental";
+                default:
+                    return "Companion";
+            }
+        }
+
+        /// <summary>
+        /// Damage type for an elemental body. Air is lightning, water is frost, fire is fire, and earth is blunt.
+        /// </summary>
+        /// <param name="look">The body: air, water, fire, earth, the greater forms gair, gwater, gfire, and gearth, or empty.</param>
+        /// <returns>The one damage type that body deals, or empty when this is not an elemental.</returns>
+        public static string ElementalType(string look)
+        {
+            if (Body(look) == "air")
+            {
+                return "lightning";
+            }
+
+            if (Body(look) == "water")
+            {
+                return "frost";
+            }
+
+            if (Body(look) == "fire")
+            {
+                return "fire";
+            }
+
+            if (Body(look) == "earth")
+            {
+                return "blunt";
+            }
+
+            return string.Empty;
+        }
+
+        private static bool Greater(string look)
+        {
+            return look == "gair" || look == "gwater" || look == "gfire" || look == "gearth";
+        }
+
+        private static string Body(string look)
+        {
+            if (Greater(look))
+            {
+                return look.Substring(1);
+            }
+
+            return look ?? string.Empty;
+        }
+
+        /// <summary>
+        /// Hit multiplier for a class pet. About a fifth at level 1 and about 2.4 at level 80.
+        /// </summary>
+        /// <param name="level">The caster's level.</param>
+        /// <returns>A multiplier for the pet's whole hit, including its bonus damage.</returns>
+        public static float DamageScale(int level)
+        {
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            return 0.22f + ((level - 1) * (2.18f / 79f));
+        }
+
+        /// <summary>
+        /// Health multiplier for a class pet. About half at level 1 and about 2.8 at level 80.
+        /// </summary>
+        /// <param name="level">The caster's level.</param>
+        /// <returns>A multiplier for the pet's base health.</returns>
+        public static float HealthScale(int level)
+        {
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            return 0.50f + ((level - 1) * (2.30f / 79f));
+        }
+
+        private static void ApplyLevel(PetMark mark, Player owner, Character character)
+        {
+            int level = Progress.GetLevel(owner);
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            if (mark.BaseHealth <= 0f)
+            {
+                float existing = character.GetMaxHealth();
+                float scale = HealthScale(level);
+                mark.BaseHealth = scale > 0.05f ? existing / scale : existing;
+                if (mark.BaseBonus <= 0f)
+                {
+                    mark.BaseBonus = mark.Bonus;
+                }
+
+                mark.AppliedLevel = 0;
+            }
+
+            if (mark.AppliedLevel == level)
+            {
+                return;
+            }
+
+            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level));
+            float fraction = 1f;
+            float max = character.GetMaxHealth();
+            if (max > 1f)
+            {
+                fraction = Mathf.Clamp01(character.GetHealth() / max);
+            }
+
+            character.SetMaxHealth(target);
+            character.SetHealth(Mathf.Max(1f, target * fraction));
+            mark.AppliedLevel = level;
+        }
+
+        private static void Pull(Player player, int slot)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            PetMark mark = Get(player, slot);
+            if (mark == null)
+            {
+                return;
+            }
+
+            Character character = mark.GetComponent<Character>();
+            if (character == null || character.IsDead())
+            {
+                Forget(player.GetPlayerID(), slot);
+                OnCompanionDied(player);
+                return;
+            }
+
+            ApplyLevel(mark, player, character);
+            float distance = Vector3.Distance(character.transform.position, player.transform.position);
+            if (distance > 35f)
+            {
+                character.transform.position = player.transform.position + (player.transform.forward * 2f) + Vector3.up;
+            }
+
+            MonsterAI ai = character.GetComponent<MonsterAI>();
+            if (ai != null && ai.GetFollowTarget() != player.gameObject)
+            {
+                ai.SetFollowTarget(player.gameObject);
+            }
+        }
+
+        private static PetMark Get(Player player, int slot)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            long id = player.GetPlayerID();
+            Dictionary<long, PetMark> map = slot == 0 ? primary : second;
+            PetMark mark;
+            if (map.TryGetValue(id, out mark))
+            {
+                return mark;
+            }
+
+            PetMark[] all = Object.FindObjectsOfType<PetMark>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].OwnerId == id && all[i].Slot == slot)
+                {
+                    map[id] = all[i];
+                    return all[i];
+                }
+            }
+
+            map[id] = null;
+            return null;
+        }
+
+        private static void Clear(long ownerId, int slot)
+        {
+            PetMark mark = null;
+            Dictionary<long, PetMark> map = slot == 0 ? primary : second;
+            map.TryGetValue(ownerId, out mark);
+            map.Remove(ownerId);
+            if (mark != null)
+            {
+                DestroyPet(mark.gameObject);
+            }
+        }
+
+        private static void Forget(long ownerId, int slot)
+        {
+            if (slot == 0)
+            {
+                primary.Remove(ownerId);
+            }
+            else
+            {
+                second.Remove(ownerId);
+            }
+        }
+
+        private static void DestroyPet(GameObject go)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                ZDO zdo = view.GetZDO();
+                if (zdo != null && !zdo.IsOwner() && ZDOMan.instance != null)
+                {
+                    ZDOMan.instance.DestroyZDO(zdo);
+                }
+            }
+
+            if (ZNetScene.instance != null)
+            {
+                ZNetScene.instance.Destroy(go);
+                return;
+            }
+
+            Object.Destroy(go);
+        }
+
+        private static Player FindPlayer(long id)
+        {
+            if (GameRefs.Players == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player != null && player.GetPlayerID() == id)
+                {
+                    return player;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Logout destroys the player. Death does not, so pets stay through a death.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "OnDestroy")]
+    public static class LogoutPetPatch
+    {
+        public static void Postfix(Player __instance)
+        {
+            if (__instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            try
+            {
+                PetService.Dismiss(__instance);
+            }
+            catch (System.Exception)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Quit saves the world after this runs, so pets are gone from that save.
+    /// </summary>
+    [HarmonyPatch(typeof(Game), nameof(Game.Logout))]
+    public static class LogoutSavePetPatch
+    {
+        /// <summary>
+        /// Drops class pets before logout writes the world.
+        /// </summary>
+        public static void Prefix()
+        {
+            PetService.DismissBeforeSave();
+        }
+    }
+
+    /// <summary>
+    /// Closing the game saves the world after this runs.
+    /// </summary>
+    [HarmonyPatch(typeof(Game), nameof(Game.Shutdown))]
+    public static class ShutdownSavePetPatch
+    {
+        /// <summary>
+        /// Drops class pets before shutdown writes the world.
+        /// </summary>
+        public static void Prefix()
+        {
+            PetService.DismissBeforeSave();
+        }
+    }
+}

@@ -1,0 +1,6607 @@
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Casts one class skill. Passives apply themselves through <see cref="SkillMath"/>.
+    /// </summary>
+    public static class SkillCast
+    {
+        private static readonly Dictionary<long, int> petCycle = new Dictionary<long, int>();
+        private static readonly Dictionary<long, int> shapeCycle = new Dictionary<long, int>();
+        private static readonly Dictionary<long, string> boltElement = new Dictionary<long, string>();
+        private static readonly Dictionary<long, GameObject> lights = new Dictionary<long, GameObject>();
+        private static readonly Dictionary<long, float> lightUntil = new Dictionary<long, float>();
+        private static readonly Dictionary<string, float> readyAt = new Dictionary<string, float>();
+        private static readonly Dictionary<int, Character> lookCache = new Dictionary<int, Character>();
+        private static readonly Dictionary<int, Aim> foeCache = new Dictionary<int, Aim>();
+        private static readonly Dictionary<int, HeldAim> barAim = new Dictionary<int, HeldAim>();
+        private static readonly Dictionary<long, Nock> nocks = new Dictionary<long, Nock>();
+        private static bool deliveringDelay;
+
+        private struct PendingCast
+        {
+            public SkillDef Skill;
+            public bool KeepArg;
+            public float Started;
+            public float End;
+            public Vector3 Origin;
+        }
+
+        private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
+        private static readonly List<long> castFinished = new List<long>();
+        private static readonly List<long> castDropped = new List<long>();
+        private static bool delivering;
+        private static readonly Dictionary<int, Nock> flyingNocks = new Dictionary<int, Nock>();
+        private static Nock baking;
+        private static bool hasBaking;
+        private static int lookFrame = -1;
+        private static int foeFrame = -1;
+        private static bool accepted;
+        private static bool waive;
+        private const string SongKey = "ValheimClasses.Song";
+        private const int SongCap = 3;
+        private static readonly Dictionary<long, List<Tune>> tunes = new Dictionary<long, List<Tune>>();
+        private static readonly Dictionary<long, float> singReady = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> singWait = new Dictionary<long, float>();
+        private static readonly List<Character> songNear = new List<Character>();
+        private const string NextKey = "ValheimClasses.Next";
+        private const string NextSkillKey = "ValheimClasses.NextSkill";
+        private const float TouchReach = 4.2f;
+        private const float ShortReach = 7.5f;
+        private const float ThrowReach = 16f;
+        private const float BowReach = 42f;
+        private const float SpellReach = 28f;
+        private const float AidReach = 16f;
+        private const float FeignForgetSeconds = 12f;
+        private const float StunHit = 18f;
+
+        public static void UseButton(Player player, string button)
+        {
+            if (player == null || string.IsNullOrEmpty(button))
+            {
+                return;
+            }
+
+            List<SkillDef> choices = Choices(player, button);
+            if (choices.Count == 0)
+            {
+                return;
+            }
+
+            if (choices.Count > 1 && choices[0].Op == "pet")
+            {
+                int index;
+                petCycle.TryGetValue(player.GetPlayerID(), out index);
+                index = (index + 1) % choices.Count;
+                petCycle[player.GetPlayerID()] = index;
+                Use(player, choices[index], true);
+                return;
+            }
+
+            if (choices.Count > 1 && choices[0].Op == "shape")
+            {
+                UseShape(player, choices);
+                return;
+            }
+
+            Use(player, SkillMath.Best(player, button), false);
+        }
+
+        private static void UseShape(Player player, List<SkillDef> choices)
+        {
+            choices.Sort(delegate (SkillDef left, SkillDef right) { return left.Level.CompareTo(right.Level); });
+            long id = player.GetPlayerID();
+            int index;
+            shapeCycle.TryGetValue(id, out index);
+            if (index < 0 || index >= choices.Count)
+            {
+                index = 0;
+            }
+
+            ClassStatus current = Statuses.Find(player, "vc_shape");
+            accepted = false;
+            if (current != null)
+            {
+                SkillDef active = null;
+                int activeIndex = -1;
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    if (FormOf(choices[i].Arg) == current.DotElement)
+                    {
+                        active = choices[i];
+                        activeIndex = i;
+                        break;
+                    }
+                }
+
+                if (active != null)
+                {
+                    Use(player, active, true);
+                    if (accepted)
+                    {
+                        shapeCycle[id] = (activeIndex + 1) % choices.Count;
+                    }
+
+                    return;
+                }
+            }
+
+            Use(player, choices[index], true);
+            if (accepted)
+            {
+                shapeCycle[id] = index;
+            }
+        }
+
+        /// <summary>
+        /// Casts the row the player selected. Upgrades of that same row are included.
+        /// </summary>
+        public static void Use(Player player, SkillDef skill, bool keepArg)
+        {
+            if (player == null || skill == null || !SkillMath.Unlocked(player, skill))
+            {
+                return;
+            }
+
+            if (!keepArg)
+            {
+                skill = SkillMath.Best(player, skill.Button) ?? skill;
+            }
+            else if (skill.Op != "pet" && skill.Op != "shape" && skill.Op != "song")
+            {
+                skill = SkillMath.Effective(player, skill);
+            }
+
+            if (BlockedByForm(player, skill))
+            {
+                SkillAudit.Fail(player, skill, "in form");
+                if (!delivering)
+                {
+                    EffectVisuals.Say(player, "You cannot do that in this form.");
+                }
+
+                return;
+            }
+
+            if (skill.Op == "stats")
+            {
+                SkillAudit.Fail(player, skill, "passive");
+                EffectVisuals.Say(player, skill.Name + " is always on.");
+                return;
+            }
+
+            if (!Ready(player, skill))
+            {
+                SkillAudit.Fail(player, skill, "not ready");
+                EffectVisuals.Say(player, skill.Name + " is not ready.");
+                return;
+            }
+
+            if (ArrowSkill(skill) && !HoldingBow(player))
+            {
+                SkillAudit.Fail(player, skill, "need a bow");
+                EffectVisuals.Say(player, "You need a bow in hand.");
+                return;
+            }
+
+            if (skill.Button == "thrown" && !HoldingAxe(player))
+            {
+                SkillAudit.Fail(player, skill, "need an axe");
+                EffectVisuals.Say(player, "You need an axe in hand.");
+                return;
+            }
+
+            if (skill.Button == "cloak" && InFight(player))
+            {
+                SkillAudit.Fail(player, skill, "in combat");
+                EffectVisuals.Say(player, "You can only do that before a fight.");
+                return;
+            }
+
+            if ((skill.Op == "explode" || skill.Op == "manifest") && PetService.Pet(player, 0) == null)
+            {
+                SkillAudit.Fail(player, skill, "no companion");
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            if (!Afford(player, skill))
+            {
+                SkillAudit.Fail(player, skill, UsesEitr(skill) ? "not enough eitr" : "not enough stamina");
+                return;
+            }
+
+            accepted = false;
+            waive = false;
+            if (!delivering)
+            {
+                if (IsSpell(skill) || FormEntry(player, skill))
+                {
+                    if (BeginCast(player, skill, keepArg))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    CancelCast(player, null);
+                }
+            }
+
+            SkillAudit.Open();
+            switch (skill.Op)
+            {
+                case "light":
+                    ToggleLight(player, skill);
+                    break;
+                case "taunt":
+                    Taunt(player, skill.A, player);
+                    Statuses.FromSkill(player, "vc_challenge", "armor", SkillMath.Lasting(player, skill), 1f, skill, true);
+                    Accept();
+                    break;
+                case "intercept":
+                    Intercept(player, skill);
+                    break;
+                case "burst":
+                    Burst(player, BurstCenter(player, skill), skill);
+                    break;
+                case "heal":
+                    Heal(player, skill, false);
+                    break;
+                case "healpet":
+                    Heal(player, skill, true);
+                    break;
+                case "healsplit":
+                    SplitHeal(player, skill);
+                    break;
+                case "hot":
+                    Hot(player, skill);
+                    break;
+                case "bolt":
+                    if (ArrowSkill(skill))
+                    {
+                        ArmArrow(player, skill);
+                        break;
+                    }
+
+                    Bolt(player, skill);
+                    break;
+                case "lifetap":
+                    LifeTap(player, skill);
+                    break;
+                case "slow":
+                    Slow(player, skill);
+                    break;
+                case "stun":
+                    if (ArrowSkill(skill))
+                    {
+                        ArmArrow(player, skill);
+                        break;
+                    }
+
+                    Stun(player, skill);
+                    break;
+                case "buff":
+                    Buff(player, skill);
+                    break;
+                case "cleanse":
+                    Cleanse(player, skill);
+                    break;
+                case "shield":
+                    Shield(player, skill);
+                    break;
+                case "root":
+                    if (ArrowSkill(skill))
+                    {
+                        ArmArrow(player, skill);
+                        break;
+                    }
+
+                    Root(player, skill);
+                    break;
+                case "mark":
+                    Mark(player, skill);
+                    break;
+                case "pet":
+                    Summon(player, skill, 0);
+                    break;
+                case "command":
+                    Command(player, skill);
+                    break;
+                case "pet2":
+                    SummonSecond(player, skill);
+                    break;
+                case "explode":
+                    Explode(player, skill);
+                    break;
+                case "manifest":
+                    Manifest(player, skill);
+                    break;
+                case "cocoon":
+                    Cocoon(player, skill);
+                    break;
+                case "elite":
+                    if (!PetService.AnyLiving(player))
+                    {
+                        EffectVisuals.Say(player, "You have no companion.");
+                        break;
+                    }
+
+                    string eliteArg = skill.Arg ?? string.Empty;
+                    bool doubleDots = eliteArg.IndexOf("dots") >= 0;
+                    bool orb = eliteArg.IndexOf("eitr") >= 0 && !doubleDots && eliteArg.IndexOf("sta") < 0;
+                    Statuses.Clear(player, "vc_orb");
+                    Statuses.FromSkill(player, "vc_elite", "pet", 99999f, 1f, skill, false, delegate (ClassStatus status)
+                    {
+                        status.DoubleDots = doubleDots;
+                        status.CostMul = orb ? 0.5f : 1f;
+                    });
+                    PetService.MakeElite(player);
+                    EffectVisuals.Say(player, skill.Name + ".");
+                    Accept();
+                    break;
+                case "feign":
+                    Feign(player, skill);
+                    break;
+                case "shape":
+                    Shape(player, skill);
+                    break;
+                case "sleep":
+                    Sleep(player, skill);
+                    break;
+                case "meditate":
+                    Meditate(player, skill);
+                    break;
+                case "blink":
+                    Blink(player, skill);
+                    break;
+                case "recall":
+                    Recall(player);
+                    break;
+                case "triad":
+                    Triad(player, skill);
+                    break;
+                case "cannibalize":
+                    if (player.GetHealth() <= skill.A + 1f)
+                    {
+                        EffectVisuals.Say(player, "Not enough health.");
+                        break;
+                    }
+
+                    player.UseHealth(skill.A);
+                    player.AddEitr(skill.B);
+                    EffectVisuals.Flash(player.transform.position, "spirit", 3f);
+                    Accept();
+                    break;
+                case "totem":
+                    Totem(player, skill);
+                    break;
+                case "dot":
+                    if (ArrowSkill(skill))
+                    {
+                        ArmArrow(player, skill);
+                        break;
+                    }
+
+                    Dot(player, skill);
+                    break;
+                case "detonate":
+                    Detonate(player, skill);
+                    break;
+                case "bond":
+                    Bond(player, skill);
+                    break;
+                case "decoy":
+                    Decoy(player, skill);
+                    break;
+                case "charm":
+                    Charm(player, skill);
+                    break;
+                case "howl":
+                    Howl(player, skill);
+                    break;
+                case "song":
+                    Song(player, skill);
+                    break;
+                case "aria":
+                    Statuses.FromSkill(player, "vc_aria", "song", skill.A, 2f, skill, true);
+                    EffectVisuals.Say(player, "Aria.");
+                    Accept();
+                    break;
+                case "trueshot":
+                    ArmArrow(player, skill);
+                    break;
+                case "assassinate":
+                    string primed = skill.Arg.IndexOf("arc") >= 0 ? "arc" : "kill";
+                    SaveSync.Write(player, NextKey, primed);
+                    SaveSync.Write(player, NextSkillKey, skill.Id);
+                    SkillAudit.Detail("primed " + primed);
+                    EffectVisuals.Say(player, "The next strike from behind is ready.");
+                    Accept();
+                    break;
+                case "pickpocket":
+                    PickPocket(player, skill);
+                    break;
+                case "leap":
+                    Leap(player, skill);
+                    break;
+                case "stealth":
+                    Stealth(player, skill);
+                    break;
+                case "raise":
+                    accepted = Rescue.BeginRaise(player, skill);
+                    break;
+                default:
+                    EffectVisuals.Say(player, skill.Name + ".");
+                    Accept();
+                    break;
+            }
+
+            Finish(player, skill);
+        }
+
+        /// <summary>
+        /// The song this bard started most recently, or null when nothing is still playing.
+        /// </summary>
+        /// <param name="player">The bard.</param>
+        /// <returns>The newest song still inside its duration.</returns>
+        public static SkillDef ActiveSong(Player player)
+        {
+            Tune tune = NewestTune(player);
+            return tune == null ? null : SongById(player, tune.SkillId);
+        }
+
+        /// <summary>
+        /// Book text for the songs still playing. Empty when the bard is silent.
+        /// </summary>
+        /// <param name="player">The bard.</param>
+        /// <returns>A short sentence listing the active songs.</returns>
+        public static string SongLine(Player player)
+        {
+            List<Tune> list;
+            if (player == null || !tunes.TryGetValue(player.GetPlayerID(), out list) || list.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            PruneTunes(player, list);
+            string names = string.Empty;
+            int shown = 0;
+            bool[] used = new bool[list.Count];
+            for (int pick = 0; pick < list.Count; pick++)
+            {
+                int best = -1;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (used[i])
+                    {
+                        continue;
+                    }
+
+                    if (best < 0 || list[i].SungAt < list[best].SungAt)
+                    {
+                        best = i;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    break;
+                }
+
+                used[best] = true;
+                SkillDef song = SongById(player, list[best].SkillId);
+                if (song == null)
+                {
+                    continue;
+                }
+
+                if (names.Length > 0)
+                {
+                    names += ", ";
+                }
+
+                names += song.Name;
+                shown++;
+            }
+
+            if (shown == 0)
+            {
+                return string.Empty;
+            }
+
+            return (shown == 1 ? " Song: " : " Songs: ") + names + ".";
+        }
+
+        /// <summary>
+        /// True when one of this bard's songs carries the given effect word.
+        /// </summary>
+        /// <param name="player">The bard.</param>
+        /// <param name="needle">An effect word such as mist or slow.</param>
+        /// <returns>True when a living song's argument contains that word.</returns>
+        public static bool AnySong(Player player, string needle)
+        {
+            if (player == null || string.IsNullOrEmpty(needle))
+            {
+                return false;
+            }
+
+            List<Tune> list;
+            if (!tunes.TryGetValue(player.GetPlayerID(), out list))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].EndsAt <= Time.time)
+                {
+                    continue;
+                }
+
+                SkillDef song = SongById(player, list[i].SkillId);
+                if (song != null && song.Arg != null && song.Arg.IndexOf(needle) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The strongest current value among this bard's songs that carry the effect word.
+        /// </summary>
+        /// <param name="player">The bard.</param>
+        /// <param name="needle">An effect word such as speed or resist.</param>
+        /// <returns>The best song value, or 0 when none match.</returns>
+        public static float BestSongValue(Player player, string needle)
+        {
+            if (player == null || string.IsNullOrEmpty(needle))
+            {
+                return 0f;
+            }
+
+            List<Tune> list;
+            if (!tunes.TryGetValue(player.GetPlayerID(), out list))
+            {
+                return 0f;
+            }
+
+            float best = 0f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].EndsAt <= Time.time)
+                {
+                    continue;
+                }
+
+                SkillDef song = SongById(player, list[i].SkillId);
+                if (song == null || song.Arg == null || song.Arg.IndexOf(needle) < 0)
+                {
+                    continue;
+                }
+
+                best = Mathf.Max(best, SkillMath.SongValue(player, song));
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Refreshes every song this bard still has up. The server calls this about once a second.
+        /// </summary>
+        /// <param name="player">The bard.</param>
+        public static void PulseSongs(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            List<Tune> list;
+            if (!tunes.TryGetValue(player.GetPlayerID(), out list))
+            {
+                return;
+            }
+
+            PruneTunes(player, list);
+            if (player.IsDead())
+            {
+                return;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                ApplyTune(player, list[i], true);
+            }
+        }
+
+        public static void TickLights()
+        {
+            List<long> expired = null;
+            foreach (KeyValuePair<long, GameObject> pair in lights)
+            {
+                if (pair.Value == null)
+                {
+                    continue;
+                }
+
+                float until;
+                if (lightUntil.TryGetValue(pair.Key, out until) && Time.time >= until)
+                {
+                    Object.Destroy(pair.Value);
+                    if (expired == null)
+                    {
+                        expired = new List<long>();
+                    }
+
+                    expired.Add(pair.Key);
+                    continue;
+                }
+
+                pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
+            }
+
+            if (expired == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < expired.Count; i++)
+            {
+                long id = expired[i];
+                lights.Remove(id);
+                lightUntil.Remove(id);
+                Player owner = PlayerById(id);
+                if (owner != null)
+                {
+                    Statuses.Clear(owner, "vc_light");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Finishes spell casts whose time has run out, and drops a cast when the caster moves or dies.
+        /// </summary>
+        public static void TickCasts()
+        {
+            if (casts.Count == 0)
+            {
+                return;
+            }
+
+            castFinished.Clear();
+            castDropped.Clear();
+            foreach (KeyValuePair<long, PendingCast> pair in casts)
+            {
+                Player player = PlayerById(pair.Key);
+                if (player == null || player.IsDead() || pair.Value.Skill == null)
+                {
+                    castDropped.Add(pair.Key);
+                    continue;
+                }
+
+                bool grace = Time.time - pair.Value.Started < 0.2f;
+                Vector3 flat = player.transform.position - pair.Value.Origin;
+                flat.y = 0f;
+                if (!grace && (player.GetVelocity().magnitude > 0.55f || flat.sqrMagnitude > 0.25f))
+                {
+                    castDropped.Add(pair.Key);
+                    continue;
+                }
+
+                if (Time.time >= pair.Value.End)
+                {
+                    castFinished.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < castDropped.Count; i++)
+            {
+                long id = castDropped[i];
+                PendingCast dropped;
+                casts.TryGetValue(id, out dropped);
+                Player player = PlayerById(id);
+                casts.Remove(id);
+                if (player != null)
+                {
+                    Statuses.Clear(player, "vc_cast");
+                    if (!player.IsDead())
+                    {
+                        EffectVisuals.Say(player, "Your cast was interrupted.");
+                    }
+
+                    SkillAudit.Fail(player, dropped.Skill, "interrupted");
+                }
+            }
+
+            for (int i = 0; i < castFinished.Count; i++)
+            {
+                CompleteCast(castFinished[i]);
+            }
+        }
+
+        /// <summary>
+        /// Stops a spell that is still being cast. A hit calls this.
+        /// </summary>
+        /// <param name="player">The caster who was hit.</param>
+        public static void Interrupt(Player player)
+        {
+            CancelCast(player, "Your cast was interrupted.");
+        }
+
+        /// <summary>
+        /// Drops this player's class buffs, song, light, shape, primed shot, and cast. Pets are dismissed separately.
+        /// </summary>
+        /// <param name="player">The player who changed class.</param>
+        public static void DropClassEffects(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            CancelCast(player, null);
+            GameObject light;
+            if (lights.TryGetValue(id, out light) && light != null)
+            {
+                UnityEngine.Object.Destroy(light);
+            }
+
+            lights.Remove(id);
+            lightUntil.Remove(id);
+            nocks.Remove(id);
+            shapeCycle.Remove(id);
+            bool stealth = Statuses.Has(player, "vc_stealth");
+            StopSongs(player);
+            SaveSync.Write(player, NextKey, string.Empty);
+            SaveSync.Write(player, NextSkillKey, string.Empty);
+
+            ShapeBody.Clear(player);
+            Statuses.ClearClass(player);
+            if (stealth)
+            {
+                player.SetCrouch(false);
+            }
+        }
+
+        private static bool BeginCast(Player player, SkillDef skill, bool keepArg)
+        {
+            float time = CastSeconds(player, skill);
+            if (time <= 0f)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            PendingCast existing;
+            if (casts.TryGetValue(id, out existing) && existing.Skill != null && existing.Skill.Button == skill.Button && existing.End > Time.time)
+            {
+                return true;
+            }
+
+            if (casts.ContainsKey(id))
+            {
+                casts.Remove(id);
+                Statuses.Clear(player, "vc_cast");
+            }
+
+            if (player.GetVelocity().magnitude > 0.55f)
+            {
+                SkillAudit.Fail(player, skill, "stand still");
+                EffectVisuals.Say(player, "Stand still.");
+                return true;
+            }
+
+            PendingCast cast = new PendingCast();
+            cast.Skill = skill;
+            cast.KeepArg = keepArg;
+            cast.Started = Time.time;
+            cast.End = Time.time + time;
+            cast.Origin = player.transform.position;
+            casts[id] = cast;
+            Statuses.FromSkill(player, "vc_cast", "spell", time, 1f, skill, true);
+            SkillAudit.Channel(player, skill, time);
+            return true;
+        }
+
+        private static void CancelCast(Player player, string message)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            PendingCast pending;
+            if (!casts.TryGetValue(id, out pending))
+            {
+                return;
+            }
+
+            casts.Remove(id);
+            Statuses.Clear(player, "vc_cast");
+            SkillAudit.Fail(player, pending.Skill, string.IsNullOrEmpty(message) ? "cancelled" : message);
+            if (!string.IsNullOrEmpty(message))
+            {
+                EffectVisuals.Say(player, message);
+            }
+        }
+
+        private static void CompleteCast(long id)
+        {
+            PendingCast cast;
+            if (!casts.TryGetValue(id, out cast))
+            {
+                return;
+            }
+
+            casts.Remove(id);
+            Player player = PlayerById(id);
+            if (player != null)
+            {
+                Statuses.Clear(player, "vc_cast");
+            }
+
+            if (player == null || player.IsDead() || cast.Skill == null)
+            {
+                return;
+            }
+
+            delivering = true;
+            try
+            {
+                Use(player, cast.Skill, cast.KeepArg);
+            }
+            finally
+            {
+                delivering = false;
+            }
+        }
+
+        private static void ToggleLight(Player player, SkillDef skill)
+        {
+            long id = player.GetPlayerID();
+            GameObject existing;
+            if (lights.TryGetValue(id, out existing) && existing != null)
+            {
+                Object.Destroy(existing);
+                lights.Remove(id);
+                lightUntil.Remove(id);
+                Statuses.Clear(player, "vc_light");
+                Accept();
+                return;
+            }
+
+            int level = Progress.GetLevel(player);
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            float seconds = 60f * (1f + level);
+            GameObject go = new GameObject("vc-light");
+            go.transform.SetParent(player.transform, false);
+            go.transform.localPosition = new Vector3(0.8f, 1.6f, 0f);
+            Light light = go.AddComponent<Light>();
+            float span = Mathf.Clamp01((level - 1) / 79f);
+            light.color = EffectVisuals.ColorOf(skill.Arg);
+            light.range = Mathf.Lerp(skill.A, skill.A * 2.4f, span);
+            light.intensity = Mathf.Lerp(1.3f, 3f, span);
+            lights[id] = go;
+            lightUntil[id] = Time.time + seconds;
+            Statuses.FromSkill(player, "vc_light", skill.Arg, seconds, 1f, skill, true);
+            EffectVisuals.Say(player, skill.Name + " for " + (1 + level) + " min.");
+            Accept();
+        }
+
+        private static Player PlayerById(long id)
+        {
+            if (GameRefs.Players == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player != null && player.GetPlayerID() == id)
+                {
+                    return player;
+                }
+            }
+
+            return null;
+        }
+
+        private static void Heal(Player player, SkillDef skill, bool petOnly)
+        {
+            float amount = HealAmount(player, skill.A);
+            Character target = Look(player, Reach(player, skill));
+            Player ally = target as Player;
+            if (!petOnly && ally != null && ally != player)
+            {
+                ally.Heal(amount, true);
+                EffectVisuals.Flash(ally.transform.position, "heal", 3f);
+                if (skill.Arg.IndexOf("pulse") >= 0)
+                {
+                    PulseHeal(ally.transform.position, amount * 0.35f, ally);
+                }
+            }
+            else if (!petOnly && skill.Arg.IndexOf("self") < 0)
+            {
+                player.Heal(amount, true);
+                EffectVisuals.Flash(player.transform.position, "heal", 3f);
+            }
+
+            Character pet = PetService.Pet(player, 0);
+            if (petOnly && pet == null)
+            {
+                EffectVisuals.Say(player, "No companion.");
+                return;
+            }
+
+            if (petOnly && pet != null)
+            {
+                pet.Heal(amount, true);
+                EffectVisuals.Flash(pet.transform.position, "heal", 3f);
+                if (skill.Arg.IndexOf("self") >= 0)
+                {
+                    player.Heal(amount * 0.35f, true);
+                }
+            }
+
+            if (skill.Arg.IndexOf("poison") >= 0)
+            {
+                CleanseOne(ally != null ? ally : player, true, false);
+            }
+
+            if (skill.Arg.IndexOf("frost") >= 0)
+            {
+                CleanseOne(ally != null ? ally : player, false, true);
+            }
+
+            Accept();
+        }
+
+        private static void SplitHeal(Player player, SkillDef skill)
+        {
+            float amount = HealAmount(player, skill.A);
+            player.Heal(amount * 0.5f, true);
+            Character pet = PetService.Pet(player, 0);
+            if (pet != null)
+            {
+                pet.Heal(amount * 0.5f, true);
+                EffectVisuals.Flash(pet.transform.position, "heal", 3f);
+            }
+
+            EffectVisuals.Flash(player.transform.position, "heal", 3f);
+            Accept();
+        }
+
+        private static void Hot(Player player, SkillDef skill)
+        {
+            Character target = Look(player, Reach(player, skill));
+            Character who = target is Player ? target : player;
+            float total = HealAmount(player, skill.A);
+            ApplyHot(who, skill, total);
+
+            if (skill.Arg.IndexOf("two") >= 0)
+            {
+                Player second = NearestPlayer(player, who as Player, 10f);
+                if (second != null)
+                {
+                    ApplyHot(second, skill, total);
+                }
+            }
+
+            if (skill.Arg.IndexOf("poison") >= 0)
+            {
+                CleanseOne(who, true, false);
+            }
+
+            EffectVisuals.Flash(who.transform.position, "heal", 3f);
+            Accept();
+        }
+
+        private static void ApplyHot(Character who, SkillDef skill, float total)
+        {
+            float perSecond = total / Mathf.Max(1f, skill.B);
+            Statuses.FromSkill(who, "vc_hot", "heal", skill.B, skill.A, skill, true, delegate (ClassStatus status)
+            {
+                status.HotPerSecond = perSecond;
+            });
+        }
+
+        private static void Bolt(Player player, SkillDef skill)
+        {
+            string element = ElementOf(player, skill);
+            float damage = HitAmount(player, skill, skill.A);
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            if (skill.Arg.IndexOf("undead") >= 0 && IsUndead(target))
+            {
+                damage *= 1.45f;
+            }
+
+            if (skill.Button == "kill")
+            {
+                ClassStatus mark = Statuses.Find(target, "vc_mark");
+                if (mark == null)
+                {
+                    EffectVisuals.Say(player, "That foe is not marked.");
+                    return;
+                }
+
+                if (mark.Token == "blunt" || mark.Token == "slash")
+                {
+                    damage *= 1f + mark.Power;
+                }
+
+                damage *= 1f + SkillMath.Stat(player, "markDamage");
+            }
+
+            ShowBolt(player, target, skill, element);
+            EffectVisuals.Hit(target, player, element, damage, true);
+            Accept();
+            if (skill.Arg.IndexOf("stun") >= 0)
+            {
+                Stagger(player, target, skill.B > 0f ? skill.B : 1.2f, skill);
+            }
+
+            if (skill.Arg.IndexOf("splash") >= 0 || skill.Arg.IndexOf("fan") >= 0)
+            {
+                EachEnemy(target.transform.position, skill.Arg.IndexOf("fan") >= 0 ? 6f : 3.5f, player, delegate (Character foe)
+                {
+                    if (foe != target)
+                    {
+                        EffectVisuals.Hit(foe, player, element, damage * 0.45f, false);
+                    }
+                });
+            }
+
+            if (skill.Arg.IndexOf("jump") >= 0)
+            {
+                Character second = null;
+                EachEnemy(target.transform.position, 8f, player, delegate (Character foe)
+                {
+                    if (foe != target && second == null)
+                    {
+                        second = foe;
+                    }
+                });
+                if (second != null)
+                {
+                    EffectVisuals.Hit(second, player, element, damage * 0.7f, true);
+                }
+            }
+        }
+
+        private static void LifeTap(Player player, SkillDef skill)
+        {
+            string element = ElementOf(player, skill);
+            float damage = HitAmount(player, skill, skill.A);
+            if (skill.Arg.IndexOf("splash") >= 0 && skill.Arg.IndexOf("taunt") >= 0)
+            {
+                EachEnemy(player.transform.position, skill.B > 0f ? skill.B : 4.5f, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, element, damage, false);
+                    PointAt(foe.GetComponent<MonsterAI>(), player);
+                });
+                player.Heal(damage * 0.35f * HealFactor(player), true);
+                PulseHeal(player.transform.position, damage * 0.15f, player);
+                EffectVisuals.Flash(player.transform.position, "heal", 4f);
+                Accept();
+                return;
+            }
+
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            EffectVisuals.Hit(target, player, element, damage, true);
+            player.Heal(damage * 0.45f * HealFactor(player), true);
+            EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
+            Accept();
+            if (SkillMath.Stat(player, "leechAlly") > 0f)
+            {
+                Player ally = NearestPlayer(player, player, 12f);
+                if (ally != null)
+                {
+                    ally.Heal(damage * SkillMath.Stat(player, "leechAlly") * 0.2f, true);
+                }
+            }
+        }
+
+        private static Vector3 BurstCenter(Player player, SkillDef skill)
+        {
+            if (!UsesEitr(skill))
+            {
+                return player.transform.position;
+            }
+
+            Aim aimed = FoeAim(player, SpellReach);
+            if (aimed.Target != null && !aimed.TooFar)
+            {
+                return aimed.Target.transform.position;
+            }
+
+            return player.transform.position + (player.GetLookDir() * 12f);
+        }
+
+        private static float StaminaFactor(Player player)
+        {
+            ClassStatus buff = Statuses.Find(player, "vc_buff");
+            if (buff == null || buff.StaminaMul <= 0f || buff.StaminaMul >= 1f)
+            {
+                return 1f;
+            }
+
+            return buff.StaminaMul;
+        }
+
+        private static void Burst(Player player, Vector3 center, SkillDef skill)
+        {
+            if (!deliveringDelay && skill.Arg != null && skill.Arg.IndexOf("delay") >= 0)
+            {
+                GameObject mark = new GameObject("vc-delay");
+                mark.transform.position = center;
+                DelayedBlast blast = mark.AddComponent<DelayedBlast>();
+                blast.OwnerId = player.GetPlayerID();
+                blast.SkillId = skill.Id;
+                blast.Center = center;
+                EffectVisuals.Flash(center, "fire", 3f);
+                Accept();
+                return;
+            }
+
+            string element = ElementOf(player, skill);
+            float damage = HitAmount(player, skill, skill.A);
+            float radius = skill.B > 0f ? skill.B : 4.5f;
+            if (!UsesEitr(skill) && radius > 5.5f)
+            {
+                radius = 5.5f;
+            }
+
+            EachEnemy(center, radius, player, delegate (Character foe)
+            {
+                float dealt = damage;
+                if ((skill.Button == "smite" || skill.Arg.IndexOf("undead") >= 0) && IsUndead(foe))
+                {
+                    dealt *= 1.45f;
+                }
+
+                EffectVisuals.Hit(foe, player, element, dealt, false);
+                if (skill.Arg.IndexOf("slow") >= 0)
+                {
+                    ApplySlow(foe, 0.6f, 4f, 0f, skill);
+                }
+            });
+            EffectVisuals.Flash(center, element, radius + 2f);
+            Accept();
+        }
+
+        private static void Slow(Player player, SkillDef skill)
+        {
+            float factor = skill.A;
+            float seconds = skill.B;
+            float cut = skill.Arg.IndexOf("cut") >= 0 ? 0.15f : 0f;
+            if (cut <= 0f && skill.Arg.IndexOf("attack") >= 0)
+            {
+                cut = 0.1f;
+            }
+
+            if (cut <= 0f && Statuses.Has(player, "vc_elite") && ClassSave.GetClassId(player) == "beastlord")
+            {
+                cut = 0.15f;
+            }
+            if (skill.Arg.IndexOf("area") >= 0 || skill.Arg.IndexOf("aggro") >= 0 || skill.Arg.IndexOf("stun") >= 0)
+            {
+                bool fear = skill.Arg.IndexOf("aggro") >= 0;
+                float radius = fear ? 12f : (UsesEitr(skill) ? 8f : 6f);
+                long id = player.GetPlayerID();
+                EachEnemy(player.transform.position, radius, player, delegate (Character foe)
+                {
+                    ApplySlow(foe, factor, seconds, cut, skill, fear ? id : 0L);
+                    if (fear)
+                    {
+                        Release(foe, id);
+                    }
+
+                    if (skill.Arg.IndexOf("stun") >= 0 && !Boss(foe))
+                    {
+                        foe.Stagger(Push(player, foe));
+                    }
+
+                    if (skill.Arg.IndexOf("frost") >= 0)
+                    {
+                        EffectVisuals.Hit(foe, player, "frost", 8f, false);
+                    }
+                });
+                if (skill.Arg.IndexOf("ally") >= 0)
+                {
+                    EachPlayer(player.transform.position, 12f, delegate (Player ally)
+                    {
+                        Statuses.FromSkill(ally, "vc_buff", "damage", 8f, 0.12f, skill, true);
+                    });
+                }
+
+                if (skill.Arg.IndexOf("stealth") >= 0)
+                {
+                    Stealth(player, skill);
+                }
+
+                if (skill.Button == "smoke")
+                {
+                    EffectVisuals.Puff(player.transform.position, seconds, radius);
+                }
+
+                EffectVisuals.Flash(player.transform.position, "slow", radius);
+                Accept();
+                return;
+            }
+
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            ApplySlow(target, factor, seconds, cut, skill);
+
+            EffectVisuals.Flash(target.transform.position, "slow", 3f);
+            Accept();
+        }
+
+        /// <summary>
+        /// Marks the struck foe and the other foes in front of the player.
+        /// </summary>
+        /// <param name="player">The player whose swing spent the arc.</param>
+        /// <param name="victim">The foe that was hit. Always marked.</param>
+        /// <param name="skill">The skill that armed the arc.</param>
+        public static void MarkArc(Player player, Character victim, SkillDef skill)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            Vector3 origin = player.transform.position;
+            Vector3 look = player.GetLookDir();
+            look.y = 0f;
+            if (look.sqrMagnitude < 0.001f)
+            {
+                look = player.transform.forward;
+                look.y = 0f;
+            }
+
+            if (look.sqrMagnitude < 0.001f)
+            {
+                look = Vector3.forward;
+            }
+
+            look.Normalize();
+            const float radius = 8f;
+            EachEnemy(origin, radius, player, delegate (Character foe)
+            {
+                if (foe != victim)
+                {
+                    Vector3 to = foe.transform.position - origin;
+                    to.y = 0f;
+                    if (to.sqrMagnitude > 0.04f && Vector3.Angle(look, to) > 75f)
+                    {
+                        return;
+                    }
+                }
+
+                Statuses.FromSkill(foe, "vc_mark", "blunt", 12f, 0.25f, skill, true);
+            });
+            if (victim != null && !victim.IsDead() && !IsFriendly(player, victim))
+            {
+                Statuses.FromSkill(victim, "vc_mark", "blunt", 12f, 0.25f, skill, true);
+            }
+        }
+
+        private static void ApplySlow(Character target, float factor, float seconds, float cut, SkillDef skill, long forgetId = 0)
+        {
+            float speed = Boss(target) ? Mathf.Lerp(factor, 1f, 0.45f) : factor;
+            Statuses.FromSkill(target, "vc_slow", "slow", seconds, 1f - factor, skill, true, delegate (ClassStatus status)
+            {
+                status.SpeedMul = speed;
+                status.DamageCut = cut;
+                if (forgetId != 0)
+                {
+                    status.ForgetId = forgetId;
+                }
+            });
+        }
+
+        private static void Stun(Player player, SkillDef skill)
+        {
+            bool moved = false;
+            if (skill.Arg.IndexOf("dash") >= 0)
+            {
+                player.transform.position += player.GetLookDir() * Mathf.Min(skill.B, 6f);
+                moved = true;
+            }
+
+            if (skill.Arg.IndexOf("arc") >= 0)
+            {
+                float radius = skill.B > 1f ? skill.B : 3.5f;
+                if (radius > 4.5f)
+                {
+                    radius = 4.5f;
+                }
+
+                EachEnemy(player.transform.position, radius, player, delegate (Character foe)
+                {
+                    Stagger(player, foe, skill.A, skill);
+                    StrikeStun(player, foe, skill);
+                });
+                Accept();
+            }
+            else
+            {
+                Aim aim = FoeAim(player, Reach(player, skill));
+                Character target = aim.TooFar ? null : aim.Target;
+                if (target == null)
+                {
+                    if (moved)
+                    {
+                        Accept();
+                    }
+                    else
+                    {
+                        EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+                    }
+
+                    return;
+                }
+
+                if (skill.Arg.IndexOf("spirit") >= 0)
+                {
+                    EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, "spirit", false);
+                }
+
+                Stagger(player, target, skill.A, skill);
+                StrikeStun(player, target, skill);
+                Accept();
+            }
+
+            if (skill.Arg.IndexOf("slow") >= 0)
+            {
+                EachEnemy(player.transform.position, 4f, player, delegate (Character foe)
+                {
+                    ApplySlow(foe, 0.7f, 4f, 0f, skill);
+                });
+            }
+
+            EffectVisuals.Flash(player.transform.position, "blunt", 4f);
+        }
+
+        private static void Stagger(Player player, Character foe, float seconds, SkillDef skill)
+        {
+            if (foe == null)
+            {
+                return;
+            }
+
+            if (Boss(foe))
+            {
+                ApplySlow(foe, 0.7f, seconds + 2f, 0f, skill);
+                return;
+            }
+
+            foe.Stagger(Push(player, foe));
+            ApplySlow(foe, 0f, Mathf.Max(0.4f, seconds), 0f, skill);
+        }
+
+        private static void StrikeStun(Player player, Character foe, SkillDef skill)
+        {
+            if (player == null || foe == null || !MeleeStun(skill))
+            {
+                return;
+            }
+
+            EffectVisuals.Hit(foe, player, "blunt", PhysicalAmount(player, StunHit), false);
+        }
+
+        private static bool MeleeStun(SkillDef skill)
+        {
+            if (skill == null || skill.Op != "stun")
+            {
+                return false;
+            }
+
+            string arg = skill.Arg ?? string.Empty;
+            return arg.IndexOf("song") < 0 && arg.IndexOf("shot") < 0 && arg.IndexOf("spirit") < 0;
+        }
+
+        private static Vector3 Push(Player player, Character foe)
+        {
+            Vector3 push = player != null ? player.transform.forward : Vector3.forward;
+            if (push.sqrMagnitude < 0.01f)
+            {
+                push = foe != null ? -foe.transform.forward : Vector3.forward;
+            }
+
+            return push.normalized;
+        }
+
+        private static void Buff(Player player, SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("empower") >= 0)
+            {
+                float healthCost = Mathf.Max(8f, player.GetMaxHealth() * 0.1f);
+                if (player.GetHealth() <= healthCost + 1f)
+                {
+                    EffectVisuals.Say(player, "Not enough health.");
+                    return;
+                }
+
+                player.UseHealth(healthCost);
+            }
+
+            float lasting = SkillMath.Lasting(player, skill);
+            Statuses.FromSkill(player, "vc_buff", "buff", lasting, skill.A, skill, true, delegate (ClassStatus status)
+            {
+                ConfigureBuff(status, player, skill, arg);
+            });
+            if (arg.IndexOf("ally") >= 0 || arg.IndexOf("two") >= 0 || arg.IndexOf("resist") >= 0)
+            {
+                string shared = BuffToken(arg);
+                float sharedPower = skill.A * SkillMath.GrowthMild(player) * 0.7f;
+                EachPlayer(player.transform.position, 12f, delegate (Player ally)
+                {
+                    if (ally != player)
+                    {
+                        Statuses.FromSkill(ally, "vc_buff", shared, lasting, sharedPower, skill, true, delegate (ClassStatus status)
+                        {
+                            ConfigureBuff(status, player, skill, arg);
+                        });
+                    }
+                });
+            }
+
+            EffectVisuals.Flash(player.transform.position, BuffToken(arg), 3f);
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        private static void ConfigureBuff(ClassStatus status, Player player, SkillDef skill, string arg)
+        {
+            if (arg.IndexOf("attackSpeed") >= 0)
+            {
+                status.Token = "haste";
+                status.Power = skill.A * SkillMath.GrowthMild(player);
+            }
+
+            if (arg.IndexOf("armor") >= 0)
+            {
+                status.ArmorAdd = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+            }
+
+            if (arg.IndexOf("stagger") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("cleave") >= 0)
+            {
+                status.StaggerMul = 0f;
+            }
+
+            if (arg.IndexOf("cleave") >= 0 || arg.IndexOf("splash") >= 0)
+            {
+                status.Cleave = 3.2f;
+            }
+
+            if (arg.IndexOf("splash") >= 0 && arg.IndexOf("pierce") >= 0)
+            {
+                status.ArmorPierce = 0.35f;
+            }
+
+            if (arg.IndexOf("stamina") >= 0)
+            {
+                status.StaminaMul = Mathf.Clamp(1f - skill.A, 0.55f, 1f);
+            }
+
+            if (arg.IndexOf("reckless") >= 0)
+            {
+                status.ArmorAdd = -12f * SkillMath.Growth(player);
+            }
+
+            if (arg.IndexOf("block") >= 0)
+            {
+                status.BlockAdd = skill.A;
+            }
+
+            if (arg.IndexOf("rune") >= 0)
+            {
+                status.Token = "damage";
+                status.Power = 0f;
+                status.RuneHits = 4;
+                status.RuneDamage = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+            }
+
+            if (arg.IndexOf("rage") >= 0)
+            {
+                status.DotElement = "slash";
+                status.DotDps = player.GetMaxHealth() * 0.012f;
+            }
+
+            if (arg.IndexOf("speed") >= 0 && arg.IndexOf("attackSpeed") < 0)
+            {
+                status.SpeedMul = 1f + (skill.A * SkillMath.GrowthMild(player));
+            }
+
+            if (arg.IndexOf("thorns") >= 0)
+            {
+                status.Thorns = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+            }
+
+            if (arg.IndexOf("reckless") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("cleave") >= 0 || arg.IndexOf("damage") >= 0 || arg.IndexOf("empower") >= 0)
+            {
+                status.Power = skill.A * SkillMath.GrowthMild(player);
+                status.Token = "damage";
+            }
+
+            if (arg.IndexOf("resist") >= 0)
+            {
+                status.Token = "shield";
+                status.ResistAdd = Mathf.Clamp(skill.A * SkillMath.GrowthMild(player), 0f, 0.6f);
+            }
+
+            if (arg.IndexOf("poisonHit") >= 0)
+            {
+                status.Token = "poison";
+                status.Power = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+            }
+        }
+
+        private static string BuffToken(string arg)
+        {
+            string token = "buff";
+            if (arg.IndexOf("attackSpeed") >= 0)
+            {
+                token = "haste";
+            }
+
+            if (arg.IndexOf("rune") >= 0)
+            {
+                token = "damage";
+            }
+
+            if (arg.IndexOf("reckless") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("cleave") >= 0 || arg.IndexOf("damage") >= 0 || arg.IndexOf("empower") >= 0)
+            {
+                token = "damage";
+            }
+
+            if (arg.IndexOf("resist") >= 0)
+            {
+                token = "shield";
+            }
+
+            return token;
+        }
+
+        private static void Shield(Player player, SkillDef skill)
+        {
+            Character target = Look(player, Reach(player, skill));
+            Character who = target is Player ? target : player;
+            float absorb = HealAmount(player, skill.A);
+            Statuses.FromSkill(who, "vc_shield", "shield", SkillMath.Lasting(player, skill), skill.A, skill, true, delegate (ClassStatus status)
+            {
+                status.Absorb = absorb;
+            });
+
+            EffectVisuals.Flash(who.transform.position, "shield", 3f);
+            Accept();
+        }
+
+        private static void Cleanse(Player player, SkillDef skill)
+        {
+            bool group = skill.Arg.IndexOf("group") >= 0;
+            EachPlayer(player.transform.position, group ? 12f : 3f, delegate (Player ally)
+            {
+                if (!group && ally != player)
+                {
+                    return;
+                }
+
+                CleanseOne(ally, skill.Arg.IndexOf("poison") >= 0, skill.Arg.IndexOf("frost") >= 0);
+                if (skill.Arg.IndexOf("regen") >= 0)
+                {
+                    Statuses.FromSkill(ally, "vc_hot", "heal", 8f, 1f, skill, true);
+                }
+
+                Statuses.FromSkill(ally, "vc_ward", "shield", skill.B, skill.A, skill, true, delegate (ClassStatus resist)
+                {
+                    resist.Token = "poison";
+                    resist.PoisonCut = skill.A;
+                });
+            });
+            EffectVisuals.Flash(player.transform.position, "heal", 4f);
+            Accept();
+        }
+
+        private static void CleanseOne(Character who, bool poison, bool frost)
+        {
+            if (who == null || who.GetSEMan() == null)
+            {
+                return;
+            }
+
+            if (poison)
+            {
+                who.GetSEMan().RemoveStatusEffect("Poison".GetStableHashCode(), false);
+            }
+
+            if (frost)
+            {
+                who.GetSEMan().RemoveStatusEffect("Frost".GetStableHashCode(), false);
+            }
+
+        }
+
+        private static void Root(Player player, SkillDef skill)
+        {
+            if (skill.Button == "trap")
+            {
+                GameObject trap = new GameObject("vc-trap");
+                trap.transform.position = TrapPoint(player);
+                RootTrap planted = trap.AddComponent<RootTrap>();
+                planted.OwnerId = player.GetPlayerID();
+                planted.SkillId = skill.Id;
+                planted.Seconds = Mathf.Max(8f, skill.C);
+                planted.RootFor = skill.B + 2f;
+                ShowTrap(trap);
+                Light light = trap.AddComponent<Light>();
+                light.color = new Color(1f, 0.72f, 0.42f);
+                light.range = 1.8f;
+                light.intensity = 0.4f;
+                light.shadows = LightShadows.None;
+                EffectVisuals.Say(player, skill.Name + ".");
+                Accept();
+                return;
+            }
+
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            if (UsesEitr(skill) && !ArrowSkill(skill))
+            {
+                EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, "staff_greenroots_projectile", false);
+            }
+
+            ApplySlow(target, Boss(target) ? 0.55f : skill.A, skill.B + 2f, 0f, skill);
+            if (skill.Arg.IndexOf("slash") >= 0)
+            {
+                EffectVisuals.Hit(target, player, "slash", HitAmount(player, skill, 20f), true);
+            }
+
+            if (skill.Arg.IndexOf("two") >= 0)
+            {
+                Character extra = null;
+                EachEnemy(target.transform.position, 6f, player, delegate (Character foe)
+                {
+                    if (foe != target && extra == null)
+                    {
+                        extra = foe;
+                    }
+                });
+                if (extra != null)
+                {
+                    ApplySlow(extra, skill.A, skill.B + 2f, 0f, skill);
+                }
+            }
+
+            EffectVisuals.Flash(target.transform.position, "green", 3f);
+            Accept();
+        }
+
+        private static void Mark(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            string mark = skill.Arg.IndexOf("bow") >= 0 ? "bow" : skill.Arg.IndexOf("spell") >= 0 ? "spell" : skill.Arg.IndexOf("dot") >= 0 ? "dot" : "blunt";
+            Statuses.FromSkill(target, "vc_mark", mark, SkillMath.Lasting(player, skill), skill.A * SkillMath.Power(player) * SkillMath.GrowthMild(player), skill, true);
+
+            EffectVisuals.Flash(target.transform.position, "gold", 3f);
+            Accept();
+        }
+
+        private static void Summon(Player player, SkillDef skill, int slot)
+        {
+            string prefab = PrefabOf(skill.Arg);
+            string element = ElementOf(player, skill);
+            bool bleed = skill.Arg.IndexOf("bleed") >= 0;
+            float hp = PetAmount(player, skill.A);
+            float bonus = PetAmount(player, skill.B);
+            if (Statuses.Has(player, "vc_elite"))
+            {
+                hp *= 1.45f;
+            }
+
+            PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, LookOf(skill));
+            SkillAudit.Detail("pet " + prefab + " hp " + hp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " bonus " + bonus.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + element);
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        private static void SummonSecond(Player player, SkillDef skill)
+        {
+            PetMark[] marks = Object.FindObjectsOfType<PetMark>();
+            string first = string.Empty;
+            for (int i = 0; i < marks.Length; i++)
+            {
+                if (marks[i] != null && marks[i].OwnerId == player.GetPlayerID() && marks[i].Slot == 0)
+                {
+                    first = marks[i].PrefabName;
+                    break;
+                }
+            }
+
+            SkillDef other = null;
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef row = all[i];
+                if (row.Op == "pet" && SkillMath.Unlocked(player, row) && PrefabOf(row.Arg) != first)
+                {
+                    if (other == null || row.Level > other.Level)
+                    {
+                        other = row;
+                    }
+                }
+            }
+
+            if (other == null)
+            {
+                EffectVisuals.Say(player, "You need two different undead.");
+                return;
+            }
+
+            Summon(player, other, 1);
+        }
+
+        private class GolemCall
+        {
+            public long OwnerId;
+            public int PetId;
+            public float Next;
+            public float Until;
+            public float Damage;
+        }
+
+        private const float GolemTauntBase = 16f;
+        private const float GolemTauntCha = 0.01f;
+        private const float GolemTauntSeconds = 10f;
+        private static readonly List<GolemCall> golemCalls = new List<GolemCall>();
+
+        private static void BeginGolemTaunt(Player player, Character pet, float damage)
+        {
+            long owner = player.GetPlayerID();
+            for (int i = golemCalls.Count - 1; i >= 0; i--)
+            {
+                if (golemCalls[i].OwnerId == owner)
+                {
+                    golemCalls.RemoveAt(i);
+                }
+            }
+
+            float now = Time.time;
+            GolemCall call = new GolemCall();
+            call.OwnerId = owner;
+            call.PetId = pet.GetInstanceID();
+            call.Next = now + 2f;
+            call.Until = now + GolemTauntSeconds;
+            call.Damage = damage;
+            golemCalls.Add(call);
+            Taunt(player, GolemTauntBase, pet, GolemTauntCha);
+        }
+
+        /// <summary>
+        /// Repeats an earth elemental's taunt for ten seconds, then slams that area.
+        /// </summary>
+        public static void TickGolemTaunts()
+        {
+            if (golemCalls.Count == 0)
+            {
+                return;
+            }
+
+            float now = Time.time;
+            for (int i = golemCalls.Count - 1; i >= 0; i--)
+            {
+                GolemCall call = golemCalls[i];
+                Player player = PlayerById(call.OwnerId);
+                Character pet = player != null ? PetService.Pet(player, 0) : null;
+                if (player == null || player.IsDead() || pet == null || pet.IsDead() || pet.GetInstanceID() != call.PetId)
+                {
+                    golemCalls.RemoveAt(i);
+                    continue;
+                }
+
+                if (now >= call.Until)
+                {
+                    GolemBash(player, pet, call.Damage);
+                    golemCalls.RemoveAt(i);
+                    continue;
+                }
+
+                if (now < call.Next)
+                {
+                    continue;
+                }
+
+                Taunt(player, GolemTauntBase, pet, GolemTauntCha);
+                call.Next = now + 2f;
+            }
+        }
+
+        private static void GolemBash(Player player, Character pet, float damage)
+        {
+            Vector3 at = pet.transform.position;
+            float reach = GolemTauntBase * (1f + (Progress.AttributePoints(player, "cha") * GolemTauntCha));
+            EachEnemy(at, reach, player, delegate (Character foe)
+            {
+                EffectVisuals.Hit(foe, player, "blunt", damage, true);
+            });
+            EffectVisuals.Impact(at, "blunt");
+            PlayNamed(at + Vector3.up, ManifestSound("blunt"));
+        }
+
+        private class PetOrder
+        {
+            public long OwnerId;
+            public int PetId;
+            public Character Target;
+            public float Next;
+        }
+
+        private static readonly List<PetOrder> petOrders = new List<PetOrder>();
+
+        private static void Command(Player player, SkillDef skill)
+        {
+            Character pet = PetService.Pet(player, 0);
+            if (pet == null || pet.IsDead())
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            MonsterAI ai = pet.GetComponent<MonsterAI>();
+            if (ai == null)
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            long owner = player.GetPlayerID();
+            for (int i = petOrders.Count - 1; i >= 0; i--)
+            {
+                if (petOrders[i].OwnerId == owner)
+                {
+                    petOrders.RemoveAt(i);
+                }
+            }
+
+            PetOrder order = new PetOrder();
+            order.OwnerId = owner;
+            order.PetId = pet.GetInstanceID();
+            order.Target = target;
+            order.Next = Time.time + 2f;
+            petOrders.Add(order);
+            SendPet(ai, target);
+            EffectVisuals.Flash(target.transform.position + Vector3.up, "gold", 3f);
+            EffectVisuals.Say(player, "Attack.");
+            Accept();
+        }
+
+        /// <summary>
+        /// Keeps a commanded elemental chasing the foe it was sent after.
+        /// </summary>
+        public static void TickPetOrders()
+        {
+            if (petOrders.Count == 0)
+            {
+                return;
+            }
+
+            float now = Time.time;
+            for (int i = petOrders.Count - 1; i >= 0; i--)
+            {
+                PetOrder order = petOrders[i];
+                Player player = PlayerById(order.OwnerId);
+                Character pet = player != null ? PetService.Pet(player, 0) : null;
+                if (player == null || player.IsDead() || pet == null || pet.IsDead() || pet.GetInstanceID() != order.PetId)
+                {
+                    petOrders.RemoveAt(i);
+                    continue;
+                }
+
+                MonsterAI ai = pet.GetComponent<MonsterAI>();
+                if (order.Target == null || order.Target.IsDead())
+                {
+                    DropFocus(ai);
+                    petOrders.RemoveAt(i);
+                    continue;
+                }
+
+                if (now < order.Next)
+                {
+                    continue;
+                }
+
+                SendPet(ai, order.Target);
+                order.Next = now + 2f;
+            }
+        }
+
+        private static void SendPet(MonsterAI ai, Character target)
+        {
+            if (ai == null || target == null)
+            {
+                return;
+            }
+
+            ai.SetAggravated(true, BaseAI.AggravatedReason.Damage);
+            PointAt(ai, target);
+        }
+
+        private static void Manifest(Player player, SkillDef skill)
+        {
+            Character pet = PetService.Pet(player, 0);
+            if (pet == null)
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            string element = "blunt";
+            PetMark mark = pet.GetComponent<PetMark>();
+            if (mark != null)
+            {
+                string typed = PetService.ElementalType(mark.Look);
+                if (!string.IsNullOrEmpty(typed))
+                {
+                    element = typed;
+                }
+                else if (!string.IsNullOrEmpty(mark.Element))
+                {
+                    element = mark.Element;
+                }
+            }
+
+            float radius = skill.B > 1f ? skill.B : 6f;
+            if (radius > 8f)
+            {
+                radius = 8f;
+            }
+
+            Vector3 at = pet.transform.position;
+            string shot = element == "blunt" ? "MaceIron" : element;
+            EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), at + (Vector3.up * 1.2f), shot, element == "blunt");
+            EffectVisuals.Ring(at, shot, element == "blunt", radius);
+            EffectVisuals.Impact(at, element);
+            PlayNamed(at + Vector3.up, ManifestSound(element));
+
+            float amount = SpellAmount(player, skill.A);
+            if (element == "blunt")
+            {
+                BeginGolemTaunt(player, pet, amount);
+                EffectVisuals.HoldLight(pet.transform, at, element, 1.5f, radius + 2f);
+                Accept();
+                return;
+            }
+
+            if (element == "lightning")
+            {
+                EachEnemy(at, radius, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, "lightning", amount, false);
+                    Stagger(player, foe, 1.2f, skill);
+                });
+                EffectVisuals.HoldLight(null, at, element, 1.5f, radius + 2f);
+                Accept();
+                return;
+            }
+
+            if (element == "fire")
+            {
+                EachEnemy(at, radius, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, "fire", amount, false);
+                    ApplyBurn(foe, player, amount * 5f);
+                });
+                EffectVisuals.HoldLight(null, at, element, 5f, radius + 2f);
+            }
+            else
+            {
+                EachEnemy(at, radius, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, "frost", amount, false);
+                    ApplySlow(foe, 0.55f, 6f, 0f, skill);
+                });
+                EffectVisuals.HoldLight(null, at, element, 6f, radius + 2f);
+            }
+
+            Accept();
+        }
+
+        // The game's burn lasts 5 seconds and spends this total across those ticks.
+        private static void ApplyBurn(Character target, Character attacker, float amount)
+        {
+            if (target == null || amount <= 0f)
+            {
+                return;
+            }
+
+            HitData hit = new HitData();
+            HitData.DamageTypes types = hit.m_damage;
+            types.m_fire = amount;
+            hit.m_damage = types;
+            hit.m_point = target.transform.position + Vector3.up;
+            hit.m_dir = Vector3.forward;
+            hit.m_toolTier = 99;
+            hit.m_statusEffectHash = 4242;
+            if (attacker != null)
+            {
+                hit.SetAttacker(attacker);
+            }
+
+            target.Damage(hit);
+        }
+
+        private static string ManifestSound(string element)
+        {
+            if (element == "lightning")
+            {
+                return "sfx_staff_lightning_fire";
+            }
+
+            if (element == "frost")
+            {
+                return "sfx_icestaff_start";
+            }
+
+            if (element == "fire")
+            {
+                return "sfx_firestaff_launch";
+            }
+
+            if (ZNetScene.instance != null && ZNetScene.instance.GetPrefab("sfx_golem_attack") != null)
+            {
+                return "sfx_golem_attack";
+            }
+
+            return "sfx_club_swing";
+        }
+
+        private static void PlayNamed(Vector3 point, string name)
+        {
+            if (ZNetScene.instance == null || string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(name);
+            if (prefab == null)
+            {
+                return;
+            }
+
+            EffectList list = new EffectList();
+            EffectList.EffectData data = new EffectList.EffectData();
+            data.m_prefab = prefab;
+            data.m_enabled = true;
+            list.m_effectPrefabs = new EffectList.EffectData[] { data };
+            list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None);
+        }
+
+        private static void Explode(Player player, SkillDef skill)
+        {
+            Character pet = PetService.Pet(player, 0);
+            Vector3 pos = pet != null ? pet.transform.position : player.transform.position + player.transform.forward;
+            string element = "fire";
+            PetMark mark = pet != null ? pet.GetComponent<PetMark>() : null;
+            if (mark != null)
+            {
+                string typed = PetService.ElementalType(mark.Look);
+                if (!string.IsNullOrEmpty(typed))
+                {
+                    element = typed;
+                }
+                else if (!string.IsNullOrEmpty(mark.Element))
+                {
+                    element = mark.Element;
+                }
+            }
+
+            if (pet == null || ZNetScene.instance == null)
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            EachEnemy(pos, skill.B, player, delegate (Character foe)
+            {
+                EffectVisuals.Hit(foe, player, element, SpellAmount(player, skill.A), false);
+            });
+            EffectVisuals.Flash(pos, element, skill.B + 2f);
+            ZNetScene.instance.Destroy(pet.gameObject);
+            Accept();
+        }
+
+        private static void Cocoon(Player player, SkillDef skill)
+        {
+            Character pet = PetService.Pet(player, 0);
+            if (pet == null || pet.IsDead())
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            float share = skill.A > 0.01f && skill.A < 1f ? skill.A : 0.5f;
+            Statuses.FromSkill(player, "vc_bond", "shield", SkillMath.Lasting(player, skill), share, skill, true, delegate (ClassStatus status)
+            {
+                status.Share = share;
+            });
+
+            EffectVisuals.Flash(player.transform.position, "shield", 4f);
+            Accept();
+        }
+
+        private static void Feign(Player player, SkillDef skill)
+        {
+            float lie = skill.B > 0f ? skill.B : 4f;
+            long id = player.GetPlayerID();
+            EachEnemy(player.transform.position, 18f, player, delegate (Character foe)
+            {
+                Release(foe, id);
+                Statuses.FromSkill(foe, "vc_forget", "slow", FeignForgetSeconds, 1f, skill, false, delegate (ClassStatus status)
+                {
+                    status.ForgetId = id;
+                });
+            });
+            player.StopMovement();
+            player.SetVelocity(Vector3.zero);
+            if (!player.StartEmote("rest", false))
+            {
+                player.SetCrouch(true);
+            }
+
+            Statuses.FromSkill(player, "vc_feign", "slow", lie, 1f, skill, true, delegate (ClassStatus status)
+            {
+                status.SpeedMul = 0f;
+                status.NoiseMul = 0f;
+            });
+
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        private static void Release(Character foe, long playerId)
+        {
+            if (foe == null)
+            {
+                return;
+            }
+
+            MonsterAI monster = foe.GetComponent<MonsterAI>();
+            bool ours = monster == null;
+            if (monster != null)
+            {
+                Character current = monster.GetTargetCreature();
+                Player aimed = current as Player;
+                ours = aimed != null && aimed.GetPlayerID() == playerId;
+            }
+
+            if (!ours)
+            {
+                return;
+            }
+
+            DropFocus(foe.GetComponent<BaseAI>());
+        }
+
+        /// <summary>
+        /// True when this creature should not see or hear that character.
+        /// Terror, Death Peace, and stealth set this. A later hit from that player ends it.
+        /// </summary>
+        /// <param name="viewer">The creature looking or listening.</param>
+        /// <param name="target">The character they might notice.</param>
+        /// <returns>True when the skill still hides the target from this creature.</returns>
+        public static bool Lost(Character viewer, Character target)
+        {
+            Player player = target as Player;
+            if (viewer == null || player == null)
+            {
+                return false;
+            }
+
+            if (Statuses.Has(player, "vc_stealth"))
+            {
+                return true;
+            }
+
+            if (Statuses.Has(player, "vc_feign") && Vector3.Distance(viewer.transform.position, player.transform.position) <= 18f)
+            {
+                return true;
+            }
+
+            long id = player.GetPlayerID();
+            ClassStatus forget = Statuses.Find(viewer, "vc_forget");
+            if (forget != null && forget.ForgetId == id)
+            {
+                return true;
+            }
+
+            ClassStatus slow = Statuses.Find(viewer, "vc_slow");
+            return slow != null && slow.ForgetId == id;
+        }
+
+        /// <summary>
+        /// A hit from the player ends the hide on that foe, and standing up to swing ends the lie.
+        /// </summary>
+        /// <param name="attacker">The player who landed the hit.</param>
+        /// <param name="victim">The character who was hit.</param>
+        public static void Notice(Player attacker, Character victim)
+        {
+            if (attacker == null || victim == null)
+            {
+                return;
+            }
+
+            long id = attacker.GetPlayerID();
+            ClassStatus forget = Statuses.Find(victim, "vc_forget");
+            if (forget != null && forget.ForgetId == id)
+            {
+                Statuses.Clear(victim, "vc_forget");
+            }
+
+            ClassStatus slow = Statuses.Find(victim, "vc_slow");
+            if (slow != null && slow.ForgetId == id)
+            {
+                slow.ForgetId = 0;
+            }
+
+            if (Statuses.Has(attacker, "vc_feign"))
+            {
+                Statuses.Clear(attacker, "vc_feign");
+            }
+        }
+
+        /// <summary>
+        /// Drops this creature's target when that target is a player it has lost.
+        /// </summary>
+        /// <param name="ai">The creature that just updated.</param>
+        public static void Calm(BaseAI ai)
+        {
+            if (ai == null)
+            {
+                return;
+            }
+
+            Character self = ai.GetComponent<Character>();
+            MonsterAI monster = ai as MonsterAI;
+            if (monster != null)
+            {
+                if (Lost(self, monster.GetTargetCreature()))
+                {
+                    DropFocus(monster);
+                }
+
+                return;
+            }
+
+            if (GameRefs.Players == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (Lost(self, player))
+                {
+                    DropFocus(ai);
+                    return;
+                }
+            }
+        }
+
+        private static FieldInfo targetField;
+        private static FieldInfo staticField;
+        private static FieldInfo alertField;
+        private static bool fieldsBound;
+        private static bool dropWarned;
+
+        /// <summary>
+        /// Clears this creature's target and alert.
+        /// The game's own setters are private, and calling them throws inside creature FixedUpdate, which skips the player's movement for that frame.
+        /// </summary>
+        /// <param name="ai">The creature that should lose interest. Null is ignored.</param>
+        public static void DropFocus(BaseAI ai)
+        {
+            if (ai == null)
+            {
+                return;
+            }
+
+            BindFocusFields();
+            try
+            {
+                if (alertField != null)
+                {
+                    alertField.SetValue(ai, false);
+                }
+
+                MonsterAI monster = ai as MonsterAI;
+                if (monster == null)
+                {
+                    return;
+                }
+
+                if (targetField != null)
+                {
+                    targetField.SetValue(monster, null);
+                }
+
+                if (staticField != null)
+                {
+                    staticField.SetValue(monster, null);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                if (!dropWarned)
+                {
+                    dropWarned = true;
+                    Debug.LogWarning("Valheim Classes could not drop a target: " + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Points a monster at a creature.
+        /// Uses the target field because <c>MonsterAI.SetTarget</c> is private in the live game.
+        /// </summary>
+        /// <param name="monster">The monster whose target changes. Null is ignored.</param>
+        /// <param name="target">The creature it should chase.</param>
+        public static void PointAt(MonsterAI monster, Character target)
+        {
+            if (monster == null || target == null)
+            {
+                return;
+            }
+
+            BindFocusFields();
+            try
+            {
+                if (targetField != null)
+                {
+                    targetField.SetValue(monster, target);
+                }
+
+                if (alertField != null)
+                {
+                    alertField.SetValue(monster, true);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                if (!dropWarned)
+                {
+                    dropWarned = true;
+                    Debug.LogWarning("Valheim Classes could not aim a monster: " + ex.Message);
+                }
+            }
+        }
+
+        private static void BindFocusFields()
+        {
+            if (fieldsBound)
+            {
+                return;
+            }
+
+            fieldsBound = true;
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            targetField = typeof(MonsterAI).GetField("m_targetCreature", flags);
+            staticField = typeof(MonsterAI).GetField("m_targetStatic", flags);
+            alertField = typeof(BaseAI).GetField("m_alerted", flags);
+        }
+
+        private static void Shape(Player player, SkillDef skill)
+        {
+            string form = FormOf(skill.Arg);
+            ClassStatus current = Statuses.Find(player, "vc_shape");
+            float healthBefore = player.GetHealth();
+            float maxBefore = player.GetMaxHealth();
+            if (current != null && current.DotElement == form)
+            {
+                Statuses.Clear(player, "vc_shape");
+                ShapeBody.Clear(player);
+                FitHealth(player, healthBefore, maxBefore);
+                EffectVisuals.Say(player, "You return to yourself.");
+                waive = true;
+                Accept();
+                return;
+            }
+
+            player.HideHandItems(true, true);
+            ShapeBody.Apply(player, form);
+            float grown = SkillMath.Growth(player);
+            float mild = SkillMath.GrowthMild(player);
+            float armor = 20f * SkillMath.Power(player) * grown;
+            float bearHealth = 40f * grown;
+            float loxHealth = 100f * grown;
+            float loxCarry = 150f * grown;
+            float poison = Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * mild);
+            Statuses.FromSkill(player, "vc_shape", "pet", 99999f, 1f, skill, false, delegate (ClassStatus status)
+            {
+                status.DotElement = form;
+                if (form == "wolf" || form == "avatar")
+                {
+                    status.SpeedMul = 1.18f;
+                }
+
+                if (form == "bear" || form == "avatar")
+                {
+                    status.ArmorAdd = armor;
+                    status.HealthAdd += bearHealth;
+                    status.PoisonCut = poison;
+                }
+
+                if (form == "lox" || form == "avatar")
+                {
+                    status.HealthAdd += loxHealth;
+                    status.CarryAdd = loxCarry;
+                }
+
+                if (form == "avatar")
+                {
+                    status.BonusHit = skill.A * SkillMath.Power(player) * grown;
+                }
+            });
+            FitHealth(player, healthBefore, maxBefore);
+            CancelCast(player, null);
+
+            if (form == "avatar")
+            {
+                float perSecond = HealAmount(player, skill.A) / 10f;
+                EachPlayer(player.transform.position, 12f, delegate (Player ally)
+                {
+                    Statuses.FromSkill(ally, "vc_hot", "heal", 10f, perSecond, skill, true, delegate (ClassStatus hot)
+                    {
+                        hot.HotPerSecond = perSecond;
+                    });
+                });
+            }
+
+            EffectVisuals.Say(player, skill.Name + ".");
+            EffectVisuals.Flash(player.transform.position, "green", 4f);
+            Accept();
+        }
+
+        /// <summary>
+        /// Moves current health by the same amount max health just changed, and clamps it to the new max.
+        /// </summary>
+        /// <param name="player">The player who just entered or left a form.</param>
+        /// <param name="healthBefore">Current health before the form status changed.</param>
+        /// <param name="maxBefore">Max health before the form status changed.</param>
+        private static void FitHealth(Player player, float healthBefore, float maxBefore)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            float maxNow = player.GetMaxHealth();
+            float health = healthBefore + (maxNow - maxBefore);
+            if (health > maxNow)
+            {
+                health = maxNow;
+            }
+
+            if (health < 1f)
+            {
+                health = 1f;
+            }
+
+            if (Mathf.Abs(health - player.GetHealth()) > 0.5f)
+            {
+                player.SetHealth(health);
+            }
+        }
+
+        private static void Sleep(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            if (Boss(target))
+            {
+                ApplySlow(target, 0.75f, 2f, 0f, skill);
+            }
+            else
+            {
+                Statuses.FromSkill(target, "vc_sleep", "slow", skill.A, 1f, skill, true, delegate (ClassStatus status)
+                {
+                    status.SpeedMul = 0f;
+                });
+            }
+
+            EffectVisuals.Flash(target.transform.position, "violet", 3f);
+            Accept();
+        }
+
+        private static void Meditate(Player player, SkillDef skill)
+        {
+            if (player.GetVelocity().magnitude > 0.4f)
+            {
+                EffectVisuals.Say(player, "Stand still.");
+                return;
+            }
+
+            player.AddEitr(skill.A);
+            SkillAudit.Detail("eitr +" + skill.A.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            EffectVisuals.Flash(player.transform.position, "blue", 3f);
+            Accept();
+        }
+
+        private static void Blink(Player player, SkillDef skill)
+        {
+            Vector3 from = player.transform.position;
+            Vector3 to = from + (player.GetLookDir() * skill.A);
+            player.TeleportTo(to, player.transform.rotation, false);
+            SkillAudit.Detail("blink " + skill.A.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "m");
+            if (skill.Arg.IndexOf("frost") >= 0)
+            {
+                EachEnemy(from, 4f, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, "frost", SpellAmount(player, skill.B), false);
+                });
+                EffectVisuals.Flash(from, "frost", 4f);
+            }
+
+            EffectVisuals.Flash(to, "blue", 3f);
+            Accept();
+        }
+
+        private static void Recall(Player player)
+        {
+            if (Game.instance == null)
+            {
+                return;
+            }
+
+            PlayerProfile profile = Game.instance.GetPlayerProfile();
+            if (profile == null || !profile.HaveCustomSpawnPoint())
+            {
+                EffectVisuals.Say(player, "You have no spawn bed.");
+                return;
+            }
+
+            player.TeleportTo(profile.GetCustomSpawnPoint(), player.transform.rotation, true);
+            SkillAudit.Detail("recall to spawn");
+            Accept();
+        }
+
+        private static void Triad(Player player, SkillDef skill)
+        {
+            Aim aim = FoeAim(player, Reach(player, skill));
+            if (aim.TooFar)
+            {
+                EffectVisuals.Say(player, "Target too far.");
+                return;
+            }
+
+            Vector3 pos = aim.Target != null ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
+            float damage = SpellAmount(player, skill.A);
+            if (skill.Arg.IndexOf("penetrate") >= 0)
+            {
+                damage *= 1.25f;
+            }
+
+            string[] elements = { "frost", "fire", "lightning" };
+            Vector3 from = player.transform.position + (Vector3.up * 1.2f);
+            for (int i = 0; i < elements.Length; i++)
+            {
+                EffectVisuals.ShowShot(from, pos + Vector3.up, elements[i], false);
+            }
+
+            for (int i = 0; i < elements.Length; i++)
+            {
+                EachEnemy(pos, skill.B, player, delegate (Character foe)
+                {
+                    EffectVisuals.Hit(foe, player, elements[i], damage, false);
+                });
+                EffectVisuals.Flash(pos, elements[i], skill.B);
+            }
+
+            Accept();
+        }
+
+        private static void Totem(Player player, SkillDef skill)
+        {
+            GameObject go = new GameObject("vc-totem");
+            go.transform.position = player.transform.position + player.transform.forward;
+            TotemPulse pulse = go.AddComponent<TotemPulse>();
+            pulse.OwnerId = player.GetPlayerID();
+            pulse.SkillId = skill.Id;
+            float lasting = SkillMath.Lasting(player, skill);
+            pulse.Seconds = lasting;
+            pulse.Radius = skill.A;
+            Light light = go.AddComponent<Light>();
+            light.color = EffectVisuals.ColorOf("green");
+            light.range = skill.A;
+            Object.Destroy(go, lasting);
+            Accept();
+        }
+
+        private static void Dot(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            string element = ElementOf(player, skill);
+            if (!ArrowSkill(skill) && (element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit"))
+            {
+                EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element, false);
+            }
+
+            float dot = HitAmount(player, skill, skill.A);
+            bool chill = skill.Arg.IndexOf("slow") >= 0;
+            Statuses.FromSkill(target, "vc_dot", element, skill.B, skill.A, skill, true, delegate (ClassStatus status)
+            {
+                status.DotElement = element;
+                status.DotDps = dot;
+                status.CasterId = player.GetPlayerID();
+                if (chill)
+                {
+                    status.SpeedMul = 0.8f;
+                }
+            });
+
+            EffectVisuals.Flash(target.transform.position, element, 3f);
+            Accept();
+        }
+
+        private static void Detonate(Player player, SkillDef skill)
+        {
+            bool found = false;
+            Character[] all = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                ClassStatus dot = Statuses.Find(all[i], "vc_dot");
+                if (dot == null || all[i] == player)
+                {
+                    continue;
+                }
+
+                found = true;
+                EffectVisuals.Hit(all[i], player, "frost", SpellAmount(player, skill.A + dot.DotDps * 2f), true);
+                if (skill.Arg.IndexOf("curse") >= 0)
+                {
+                    Statuses.FromSkill(all[i], "vc_mark", "dot", 12f, 0.3f, skill, true);
+                }
+
+                Statuses.Clear(all[i], "vc_dot");
+            }
+
+            if (!found)
+            {
+                EffectVisuals.Say(player, "Nothing to detonate.");
+                return;
+            }
+
+            Accept();
+        }
+
+        private static void Bond(Player player, SkillDef skill)
+        {
+            Player ally = Look(player, Reach(player, skill)) as Player;
+            if (ally == null || ally == player)
+            {
+                EffectVisuals.Say(player, "Look at an ally.");
+                return;
+            }
+
+            string source = SaveSync.Read(player, "ValheimClasses.BondSource");
+            string allyId = ally.GetPlayerID().ToString();
+            if (skill.Arg.IndexOf("self") >= 0 || string.IsNullOrEmpty(source))
+            {
+                SaveSync.Write(player, "ValheimClasses.BondSource", allyId);
+                SaveSync.Write(player, "ValheimClasses.BondDest", player.GetPlayerID().ToString());
+            }
+            else if (source == allyId)
+            {
+                SaveSync.Write(player, "ValheimClasses.BondDest", player.GetPlayerID().ToString());
+            }
+            else
+            {
+                SaveSync.Write(player, "ValheimClasses.BondDest", allyId);
+            }
+
+            SaveSync.Write(player, "ValheimClasses.BondShare", skill.A.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            EffectVisuals.Say(player, skill.Name + ".");
+            EffectVisuals.Flash(ally.transform.position, "violet", 3f);
+            Accept();
+        }
+
+        private static void Decoy(Player player, SkillDef skill)
+        {
+            PetService.Request(player, "Skeleton", 40f + skill.A, 4f, "blunt", 1, false, true);
+            Character pet = PetService.Pet(player, 1);
+            if (pet != null)
+            {
+                Taunt(player, 10f, pet);
+                DecoyLife life = pet.gameObject.AddComponent<DecoyLife>();
+                life.Seconds = Mathf.Max(4f, skill.B);
+            }
+
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        private static void Charm(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            ApplySlow(target, Boss(target) ? 0.6f : 0f, 6f + skill.B, 0f, skill);
+            if (!Boss(target))
+            {
+                string prefab = target.gameObject.name.Replace("(Clone)", string.Empty).Trim();
+                PetService.Request(player, prefab, target.GetMaxHealth() * 0.5f, 8f, "slash", 1, false, true);
+            }
+            EffectVisuals.Flash(target.transform.position, "violet", 4f);
+            Accept();
+        }
+
+        private static void Howl(Player player, SkillDef skill)
+        {
+            Character pet = PetService.Pet(player, 0);
+            Character source = pet != null ? pet : player;
+            Taunt(player, skill.A, source);
+            EffectVisuals.Flash(source.transform.position, "orange", 5f);
+            Accept();
+        }
+
+        private static void Song(Player player, SkillDef skill)
+        {
+            long id = player.GetPlayerID();
+            float ready;
+            if (singReady.TryGetValue(id, out ready) && Time.time < ready)
+            {
+                EffectVisuals.Say(player, "The next song is not ready.");
+                return;
+            }
+
+            List<Tune> list = SongsOf(player);
+            PruneTunes(player, list);
+            float now = Time.time;
+            float duration = SkillMath.SongSeconds(player, skill);
+            Tune existing = null;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].SkillId == skill.Id)
+                {
+                    existing = list[i];
+                    break;
+                }
+            }
+
+            if (existing != null)
+            {
+                existing.SungAt = now;
+                existing.EndsAt = now + duration;
+            }
+            else
+            {
+                if (list.Count >= SongCap)
+                {
+                    int oldest = 0;
+                    for (int i = 1; i < list.Count; i++)
+                    {
+                        if (list[i].SungAt < list[oldest].SungAt)
+                        {
+                            oldest = i;
+                        }
+                    }
+
+                    EndTune(player, list[oldest]);
+                    list.RemoveAt(oldest);
+                }
+
+                list.Add(new Tune
+                {
+                    SkillId = skill.Id,
+                    Button = skill.Button,
+                    SungAt = now,
+                    EndsAt = now + duration
+                });
+                SkillMath.NoteSong(player, skill.Id, true);
+            }
+
+            float wait = SkillMath.SongWait(player, skill);
+            singReady[id] = now + wait;
+            singWait[id] = wait;
+            Tune sung = existing;
+            if (sung == null)
+            {
+                sung = list[list.Count - 1];
+            }
+
+            ApplyTune(player, sung, false);
+            EffectVisuals.Say(player, skill.Name + ".");
+            EffectVisuals.Flash(player.transform.position, "song", 4f);
+            Accept();
+        }
+
+        private sealed class Tune
+        {
+            public string SkillId;
+            public string Button;
+            public float SungAt;
+            public float EndsAt;
+        }
+
+        private static List<Tune> SongsOf(Player player)
+        {
+            long id = player.GetPlayerID();
+            List<Tune> list;
+            if (!tunes.TryGetValue(id, out list))
+            {
+                list = new List<Tune>(SongCap);
+                tunes[id] = list;
+            }
+
+            return list;
+        }
+
+        private static void PruneTunes(Player player, List<Tune> list)
+        {
+            float now = Time.time;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i].EndsAt > now)
+                {
+                    continue;
+                }
+
+                EndTune(player, list[i]);
+                list.RemoveAt(i);
+            }
+        }
+
+        private static void EndTune(Player bard, Tune tune)
+        {
+            if (tune == null)
+            {
+                return;
+            }
+
+            SkillMath.NoteSong(bard, tune.SkillId, false);
+            ClearSongIcon(tune.Button);
+        }
+
+        private static void StopSongs(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            List<Tune> list;
+            if (tunes.TryGetValue(id, out list))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    EndTune(player, list[i]);
+                }
+
+                list.Clear();
+            }
+
+            singReady.Remove(id);
+            singWait.Remove(id);
+            SkillMath.ClearSongRamps(player);
+            SaveSync.Write(player, SongKey, string.Empty);
+            if (GameRefs.Players == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Statuses.Clear(GameRefs.Players[i], "vc_song");
+            }
+        }
+
+        private static void ClearSongIcon(string button)
+        {
+            if (string.IsNullOrEmpty(button) || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            string name = "vc_song_" + button;
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Statuses.Clear(GameRefs.Players[i], name);
+            }
+        }
+
+        private static Tune NewestTune(Player player)
+        {
+            List<Tune> list;
+            if (player == null || !tunes.TryGetValue(player.GetPlayerID(), out list) || list.Count == 0)
+            {
+                return null;
+            }
+
+            PruneTunes(player, list);
+            Tune best = null;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (best == null || list[i].SungAt >= best.SungAt)
+                {
+                    best = list[i];
+                }
+            }
+
+            return best;
+        }
+
+        private static SkillDef SongById(Player player, string skillId)
+        {
+            if (player == null || string.IsNullOrEmpty(skillId))
+            {
+                return null;
+            }
+
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Id == skillId && SkillMath.Unlocked(player, all[i]))
+                {
+                    return SkillMath.Effective(player, all[i]);
+                }
+            }
+
+            return null;
+        }
+
+        private static float SongLockFraction(Player player)
+        {
+            long id = player.GetPlayerID();
+            float until;
+            float wait;
+            if (!singReady.TryGetValue(id, out until) || !singWait.TryGetValue(id, out wait) || wait <= 0.05f)
+            {
+                return 0f;
+            }
+
+            float left = until - Time.time;
+            if (left <= 0f)
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp01(left / wait);
+        }
+
+        private static void ApplyTune(Player player, Tune tune, bool resources)
+        {
+            if (player == null || tune == null)
+            {
+                return;
+            }
+
+            SkillDef song = SongById(player, tune.SkillId);
+            if (song == null)
+            {
+                return;
+            }
+
+            float amount = SkillMath.SongValue(player, song);
+            float left = Mathf.Max(0.5f, tune.EndsAt - Time.time);
+            string status = "vc_song_" + tune.Button;
+            GiveSong(player, player, song, status, left, amount, resources);
+            if (GameRefs.Players != null)
+            {
+                for (int i = 0; i < GameRefs.Players.Count; i++)
+                {
+                    Player ally = GameRefs.Players[i];
+                    if (ally == null || ally == player || ally.IsDead())
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Distance(ally.transform.position, player.transform.position) > 20f)
+                    {
+                        continue;
+                    }
+
+                    GiveSong(player, ally, song, status, left, amount, resources);
+                }
+            }
+
+            if (!resources || song.Arg == null || song.Arg.IndexOf("slow") < 0)
+            {
+                return;
+            }
+
+            songNear.Clear();
+            Character.GetCharactersInRange(player.transform.position, 16f, songNear);
+            bool cutAttack = song.Arg.IndexOf("attack") >= 0;
+            for (int i = 0; i < songNear.Count; i++)
+            {
+                Character foe = songNear[i];
+                if (foe == null || foe is Player || foe.IsTamed() || foe.IsDead())
+                {
+                    continue;
+                }
+
+                Statuses.FromSkill(foe, "vc_slow", "slow", 2.5f, 1f - amount, song, false, delegate (ClassStatus slow)
+                {
+                    slow.SpeedMul = amount;
+                    if (cutAttack)
+                    {
+                        slow.DamageCut = 0.08f;
+                    }
+                });
+            }
+        }
+
+        private static void GiveSong(Player bard, Player ally, SkillDef song, string status, float left, float amount, bool resources)
+        {
+            Statuses.FromSkill(ally, status, "song", left, amount, song, true, delegate (ClassStatus row)
+            {
+                BindSong(row, song, amount, bard);
+            });
+            if (!resources || song.Arg == null)
+            {
+                return;
+            }
+
+            if (song.Arg.IndexOf("regen") >= 0)
+            {
+                ally.Heal(amount, false);
+            }
+
+            if (song.Arg.IndexOf("stamina") >= 0)
+            {
+                ally.AddStamina(amount);
+            }
+        }
+
+        private static void BindSong(ClassStatus status, SkillDef song, float amount, Player bard)
+        {
+            if (song.Arg != null && song.Arg.IndexOf("armor") >= 0)
+            {
+                status.ArmorAdd = amount;
+            }
+
+            if (song.Arg != null && song.Arg.IndexOf("stagger") >= 0)
+            {
+                float cut = Statuses.Has(bard, "vc_aria") ? 0.5f : 0.25f;
+                status.StaggerMul = Mathf.Lerp(1f, 1f - cut, SkillMath.SongRamp(bard, song));
+            }
+        }
+
+        private static void Leap(Player player, SkillDef skill)
+        {
+            Vector3 land = player.transform.position + (player.GetLookDir() * skill.A);
+            player.TeleportTo(land, player.transform.rotation, false);
+            EachEnemy(land, 3.5f, player, delegate (Character foe)
+            {
+                EffectVisuals.Hit(foe, player, "slash", PhysicalAmount(player, skill.B), false);
+            });
+            Accept();
+            if (skill.Arg.IndexOf("burst") >= 0)
+            {
+                EffectVisuals.Flash(land, "slash", 5f);
+            }
+        }
+
+        private static void Stealth(Player player, SkillDef skill)
+        {
+            if (skill.Arg.IndexOf("still") >= 0 && player.GetVelocity().magnitude > 0.3f)
+            {
+                EffectVisuals.Say(player, "Be still.");
+                return;
+            }
+
+            float seconds = Mathf.Max(4f, skill.B);
+            Statuses.FromSkill(player, "vc_stealth", "slow", seconds, 1f, skill, true, delegate (ClassStatus status)
+            {
+                status.NoiseMul = 0f;
+                if (skill.A > 0f)
+                {
+                    status.SpeedMul = 1f + skill.A;
+                }
+            });
+            long id = player.GetPlayerID();
+            EachEnemy(player.transform.position, 28f, player, delegate (Character foe)
+            {
+                Release(foe, id);
+            });
+            EffectVisuals.Say(player, "You slip from sight.");
+            Accept();
+        }
+
+        private static void Intercept(Player player, SkillDef skill)
+        {
+            Player ally = NearestPlayer(player, player, skill.A);
+            Vector3 dest = ally != null ? ally.transform.position + ally.transform.forward : player.transform.position + (player.GetLookDir() * 6f);
+            player.TeleportTo(dest, player.transform.rotation, false);
+            Statuses.FromSkill(player, "vc_buff", "armor", skill.B, 1f, skill, true, delegate (ClassStatus status)
+            {
+                status.ArmorAdd = 20f;
+            });
+
+            EffectVisuals.Flash(dest, "gold", 3f);
+            Accept();
+        }
+
+        /// <summary>
+        /// Turns nearby foes onto one creature.
+        /// </summary>
+        /// <param name="caster">The player whose charisma widens the call.</param>
+        /// <param name="radius">How far the call reaches before charisma.</param>
+        /// <param name="source">The creature the foes should attack.</param>
+        public static void Taunt(Player caster, float radius, Character source)
+        {
+            Taunt(caster, radius, source, 0.002f);
+        }
+
+        /// <summary>
+        /// Turns nearby foes onto one creature.
+        /// </summary>
+        /// <param name="caster">The player whose charisma widens the call.</param>
+        /// <param name="radius">How far the call reaches before charisma.</param>
+        /// <param name="source">The creature the foes should attack.</param>
+        /// <param name="chaPerPoint">How much of the radius each charisma point adds, as a fraction of the base.</param>
+        public static void Taunt(Player caster, float radius, Character source, float chaPerPoint)
+        {
+            if (source == null)
+            {
+                return;
+            }
+
+            float reach = radius * (1f + (Progress.AttributePoints(caster, "cha") * chaPerPoint));
+            EachEnemy(source.transform.position, reach, caster, delegate (Character foe)
+            {
+                MonsterAI ai = foe.GetComponent<MonsterAI>();
+                if (ai != null)
+                {
+                    ai.SetAggravated(true, BaseAI.AggravatedReason.Damage);
+                    PointAt(ai, source);
+                }
+            });
+            EffectVisuals.Flash(source.transform.position, "orange", reach);
+        }
+
+        private static void Accept()
+        {
+            accepted = true;
+        }
+
+        private static void Finish(Player player, SkillDef skill)
+        {
+            bool ok = accepted;
+            float stamina = 0f;
+            float eitr = 0f;
+            if (ok && !waive && player != null)
+            {
+                float staminaBefore = player.GetStamina();
+                float eitrBefore = player.GetEitr();
+                Spend(player, skill);
+                Arm(player, skill);
+                PlayCast(player, skill);
+                PlaySwing(player, skill);
+                stamina = staminaBefore - player.GetStamina();
+                eitr = eitrBefore - player.GetEitr();
+            }
+
+            float cooldown = ok ? CooldownOf(player, skill) : 0f;
+            accepted = false;
+            waive = false;
+            SkillAudit.Close(player, skill, ok, stamina, eitr, cooldown);
+        }
+
+        /// <summary>
+        /// How much of the cooldown is still left, from 1 just after use down to 0 when it is ready.
+        /// </summary>
+        /// <param name="player">The player who used the skill.</param>
+        /// <param name="skill">The row shown on the bar.</param>
+        /// <returns>0 when the skill can be used again.</returns>
+        public static float CooldownFraction(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return 0f;
+            }
+
+            if (skill.Op == "song")
+            {
+                return SongLockFraction(player);
+            }
+
+            float total = CooldownOf(player, skill);
+            if (total <= 0f)
+            {
+                return 0f;
+            }
+
+            float until;
+            if (!readyAt.TryGetValue(CooldownKey(player, skill), out until))
+            {
+                return 0f;
+            }
+
+            float left = until - Time.time;
+            if (left <= 0f)
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp01(left / total);
+        }
+
+        /// <summary>
+        /// True when an animal form is up and this skill is not the button that drops it.
+        /// Wolf, bear, lox, and avatar each leave only their own button.
+        /// </summary>
+        /// <param name="player">The player who might be shaped.</param>
+        /// <param name="skill">The skill they tried to use.</param>
+        /// <returns>True when the form blocks this skill.</returns>
+        public static bool BlockedByForm(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return false;
+            }
+
+            ClassStatus shape = Statuses.Find(player, "vc_shape");
+            if (shape == null)
+            {
+                return false;
+            }
+
+            return skill.Button != shape.DotElement;
+        }
+
+        /// <summary>
+        /// True when the skill can land from where the player is looking.
+        /// Self buffs, songs, and auras stay true. A primed arrow does not need a looked-at target.
+        /// </summary>
+        /// <param name="player">The player aiming the skill.</param>
+        /// <param name="skill">The row shown on the bar.</param>
+        /// <returns>False when the skill needs a target and none is in reach.</returns>
+        public static bool HasTarget(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null || !NeedsAim(skill))
+            {
+                return true;
+            }
+
+            if (skill.Op == "healpet")
+            {
+                return PetService.Pet(player, 0) != null;
+            }
+
+            if (skill.Op == "bond")
+            {
+                return NearestPlayer(player, player, Reach(player, skill)) != null;
+            }
+
+            Aim aim = BarAim(player, Reach(player, skill));
+            return aim.Target != null && !aim.TooFar;
+        }
+
+        private static bool NeedsAim(SkillDef skill)
+        {
+            if (ArrowSkill(skill))
+            {
+                return false;
+            }
+
+            string arg = skill.Arg ?? string.Empty;
+            switch (skill.Op)
+            {
+                case "bolt":
+                case "mark":
+                case "dot":
+                case "sleep":
+                case "charm":
+                case "healpet":
+                case "bond":
+                case "command":
+                    return true;
+                case "root":
+                    return skill.Button != "trap";
+                case "lifetap":
+                    return arg.IndexOf("splash") < 0;
+                case "slow":
+                    return arg.IndexOf("area") < 0 && arg.IndexOf("aggro") < 0 && arg.IndexOf("stun") < 0;
+                case "stun":
+                    return arg.IndexOf("arc") < 0 && arg.IndexOf("dash") < 0;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Hover lines for each number on the skill, at the player's current level.
+        /// </summary>
+        /// <param name="skill">The row under the pointer.</param>
+        /// <returns>Empty when the skill has no number.</returns>
+        public static string ValueLine(SkillDef skill)
+        {
+            if (skill == null)
+            {
+                return string.Empty;
+            }
+
+            List<string> lines = new List<string>();
+            Player player = Player.m_localPlayer;
+            if (skill.Op == "stats")
+            {
+                AddStatLines(lines, player, skill);
+            }
+            else
+            {
+                AddEffectLines(lines, player, skill);
+            }
+
+            if (lines.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            return string.Join("\n", lines.ToArray());
+        }
+
+        /// <summary>
+        /// Short hover line for what the skill spends, how long a spell takes to cast, and how long it takes to use again.
+        /// </summary>
+        /// <param name="skill">The row under the pointer.</param>
+        /// <returns>Empty when the skill is free, instant, and has no cooldown.</returns>
+        public static string CostLine(SkillDef skill)
+        {
+            if (skill == null || skill.Op == "stats")
+            {
+                return string.Empty;
+            }
+
+            Player player = Player.m_localPlayer;
+            string resource = ResourceLabel(skill);
+            if (!NoResource(skill))
+            {
+                float nowCost = ResourceCost(player, skill);
+                string kind = UsesEitr(skill) ? "eitr" : "stamina";
+                resource = nowCost.ToString("0") + " " + kind;
+            }
+
+            float cd = CooldownOf(player, skill);
+            float castNow = CastSeconds(player, skill);
+            string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
+            if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            string line = resource;
+            if (castLabel.Length > 0)
+            {
+                line = line.Length == 0 ? castLabel : line + ", " + castLabel;
+            }
+
+            if (cd > 0f)
+            {
+                string cdLabel = cd.ToString("0") + "s";
+                line = line.Length == 0 ? cdLabel : line + ", " + cdLabel;
+            }
+
+            return line;
+        }
+
+        private static string Seconds(float seconds)
+        {
+            if (seconds >= 10f || Mathf.Abs(seconds - Mathf.Round(seconds)) < 0.05f)
+            {
+                return Mathf.Round(seconds).ToString("0");
+            }
+
+            return seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // Learned level sets the base. Each level after that shaves 0.03s, and the cast never drops under 0.35s.
+        private static float CastSeconds(Player player, SkillDef skill)
+        {
+            int level = player != null ? Progress.GetLevel(player) : skill.Level;
+            return CastSeconds(level, skill);
+        }
+
+        private static float CastSeconds(int level, SkillDef skill)
+        {
+            if (skill != null && skill.Op == "pet" && skill.ClassId == "magician")
+            {
+                return SummonSeconds(level, skill);
+            }
+
+            if (!IsSpell(skill) && !FormCast(skill))
+            {
+                return 0f;
+            }
+
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            float baseTime = 0.8f + (skill.Level * 0.04f);
+            float past = Mathf.Max(0f, level - skill.Level);
+            return Mathf.Max(0.35f, baseTime - (past * 0.03f));
+        }
+
+        // An elemental takes 15s at the level it is learned, and 5s at level 80.
+        private static float SummonSeconds(int level, SkillDef skill)
+        {
+            int learned = skill.Level < 1 ? 1 : skill.Level;
+            if (learned >= 80)
+            {
+                return 5f;
+            }
+
+            if (level < learned)
+            {
+                level = learned;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            float span = (level - learned) / (float)(80 - learned);
+            return Mathf.Lerp(15f, 5f, span);
+        }
+
+        private static void AddStatLines(List<string> lines, Player player, SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            string[] parts = arg.Split(';');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int eq = parts[i].IndexOf('=');
+                if (eq <= 0)
+                {
+                    continue;
+                }
+
+                string key = parts[i].Substring(0, eq);
+                float value;
+                if (!float.TryParse(parts[i].Substring(eq + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value))
+                {
+                    continue;
+                }
+
+                if (SkipStat(key, value))
+                {
+                    continue;
+                }
+
+                if (key == "safeFall")
+                {
+                    AddPair(lines, "Fall damage", value, player == null ? value : SkillMath.FallTaken(player));
+                    continue;
+                }
+
+                if (key == "assassinate")
+                {
+                    AddPair(lines, "Chance", value, value);
+                    continue;
+                }
+
+                AddPair(lines, Words(key), value, SkillMath.Scale(player, key, value));
+            }
+        }
+
+        private static bool SkipStat(string key, float value)
+        {
+            if (Mathf.Abs(value - 1f) > 0.001f && Mathf.Abs(value) > 0.001f)
+            {
+                return false;
+            }
+
+            return key == "need" || key == "reprise" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "leechTwo" || key == "clarityDrain" || key == "lowAt";
+        }
+
+        private static void AddEffectLines(List<string> lines, Player player, SkillDef skill)
+        {
+            string op = skill.Op;
+            string arg = skill.Arg ?? string.Empty;
+            string form = FormOf(skill.Arg);
+            switch (op)
+            {
+                case "bolt":
+                case "lifetap":
+                case "dot":
+                    AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    break;
+                case "burst":
+                case "explode":
+                case "detonate":
+                case "triad":
+                    float damage = NowHit(player, skill, skill.A);
+                    if (op == "triad" && arg.IndexOf("penetrate") >= 0)
+                    {
+                        damage *= 1.25f;
+                    }
+
+                    AddPair(lines, "Damage", skill.A, damage);
+                    break;
+                case "heal":
+                case "healpet":
+                case "healsplit":
+                    AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
+                    break;
+                case "hot":
+                    AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
+                    AddPair(lines, "Seconds", skill.B, skill.B);
+                    break;
+                case "shield":
+                    AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A));
+                    AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    break;
+                case "cleanse":
+                    if (skill.A > 0f)
+                    {
+                        AddPair(lines, "Poison ward", skill.A, skill.A);
+                    }
+
+                    break;
+                case "buff":
+                    AddBuffLines(lines, player, skill, arg);
+                    break;
+                case "slow":
+                    AddPair(lines, "Foe speed", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.B, skill.B);
+                    if (arg.IndexOf("cut") >= 0 || arg.IndexOf("attack") >= 0)
+                    {
+                        float cut = arg.IndexOf("cut") >= 0 ? 0.15f : 0.1f;
+                        AddPair(lines, "Damage cut", cut, cut);
+                    }
+
+                    break;
+                case "command":
+                    AddPair(lines, "Reach", Reach(player, skill), Reach(player, skill));
+                    break;
+                case "manifest":
+                    AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    AddPair(lines, "Reach", skill.B, skill.B);
+                    float call = player == null ? GolemTauntBase : GolemTauntBase * (1f + (Progress.AttributePoints(player, "cha") * GolemTauntCha));
+                    AddPair(lines, "Call", GolemTauntBase, call);
+                    break;
+                case "stun":
+                    if (MeleeStun(skill))
+                    {
+                        AddPair(lines, "Damage", StunHit, player == null ? StunHit : PhysicalAmount(player, StunHit));
+                    }
+
+                    break;
+                case "sleep":
+                    break;
+                case "trueshot":
+                    AddPair(lines, "Crit", 1f + skill.A, 1f + skill.A);
+                    break;
+                case "assassinate":
+                    AddPair(lines, "Chance", skill.A, skill.A);
+                    break;
+                case "pickpocket":
+                    AddPair(lines, "Chance", skill.A, player == null ? skill.A : PickChance(player, skill));
+                    break;
+                case "root":
+                    AddPair(lines, "Foe speed", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.B + 2f, skill.B + 2f);
+                    break;
+                case "taunt":
+                case "howl":
+                    AddPair(lines, "Reach", skill.A, NowReach(player, skill.A));
+                    if (skill.B > 0f)
+                    {
+                        AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    }
+
+                    break;
+                case "pet":
+                case "pet2":
+                    AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A));
+                    if (skill.B > 0f)
+                    {
+                        AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B));
+                    }
+
+                    break;
+                case "song":
+                    lines.Add("Seconds " + Number(player == null ? SkillMath.SongBaseSeconds : SkillMath.SongSeconds(player, skill)));
+                    if (arg.IndexOf("mist") < 0)
+                    {
+                        float sung = player == null ? skill.A : SkillMath.SongValue(player, skill);
+                        string songLabel = arg.IndexOf("slow") >= 0 && arg.IndexOf("speed") < 0 ? "Foe speed" : SongLabel(arg);
+                        AddPair(lines, songLabel, skill.A, sung);
+                        if (arg.IndexOf("fire") >= 0 && arg.IndexOf("pierce") >= 0)
+                        {
+                            AddPair(lines, "Pierce ward", skill.A, sung);
+                        }
+                    }
+
+                    if (arg.IndexOf("stagger") >= 0)
+                    {
+                        float cut = player != null && Statuses.Has(player, "vc_aria") ? 0.5f : 0.25f;
+                        AddPair(lines, "Stagger", cut, cut);
+                    }
+
+                    break;
+                case "light":
+                    AddPair(lines, "Range", skill.A, NowLight(player, skill.A));
+                    AddPair(lines, "Minutes", 1f + skill.Level, 1f + (player == null ? skill.Level : Progress.GetLevel(player)));
+                    break;
+                case "shape":
+                    AddShapeLines(lines, player, skill, form);
+                    break;
+                case "mark":
+                    AddPair(lines, "Mark", skill.A, player == null ? skill.A : skill.A * SkillMath.Power(player) * SkillMath.GrowthMild(player));
+                    AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    break;
+                case "leap":
+                    AddPair(lines, "Distance", skill.A, skill.A);
+                    if (skill.B > 0f)
+                    {
+                        AddPair(lines, "Damage", skill.B, player == null ? skill.B : PhysicalAmount(player, skill.B));
+                    }
+
+                    break;
+                case "blink":
+                    AddPair(lines, "Distance", skill.A, skill.A);
+                    if (skill.B > 0f)
+                    {
+                        AddPair(lines, "Damage", skill.B, NowHit(player, skill, skill.B));
+                    }
+
+                    break;
+                case "raise":
+                    AddPair(lines, "Health", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.B, skill.B);
+                    break;
+                case "aria":
+                case "meditate":
+                    AddPair(lines, op == "meditate" ? "Eitr" : "Seconds", skill.A, skill.A);
+                    break;
+                case "cannibalize":
+                    AddPair(lines, "Health", skill.A, skill.A);
+                    AddPair(lines, "Eitr", skill.B, skill.B);
+                    break;
+                case "totem":
+                    AddPair(lines, "Reach", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    break;
+                case "decoy":
+                    AddPair(lines, "Health", 40f + skill.A, player == null ? 40f + skill.A : Mathf.Max(20f, (40f + skill.A) * PetService.HealthScale(Progress.GetLevel(player))));
+                    AddPair(lines, "Seconds", Mathf.Max(4f, skill.B), Mathf.Max(4f, skill.B));
+                    break;
+                case "elite":
+                    if (arg.IndexOf("dots") >= 0)
+                    {
+                        AddPair(lines, "Dots", 2f, 2f);
+                    }
+                    else if (skill.A > 0f && skill.A < 1f)
+                    {
+                        AddPair(lines, arg.IndexOf("sta") >= 0 ? "Damage cut" : "Eitr cost", skill.A, skill.A);
+                    }
+
+                    break;
+                case "bond":
+                    AddPair(lines, "Share", skill.A, skill.A);
+                    break;
+                case "feign":
+                case "stealth":
+                    AddPair(lines, "Seconds", Mathf.Max(op == "stealth" ? 4f : 0f, skill.B), Mathf.Max(op == "stealth" ? 4f : 0f, skill.B));
+                    if (op == "stealth" && skill.A > 0.001f)
+                    {
+                        AddPair(lines, "Speed", skill.A, skill.A);
+                    }
+
+                    break;
+                case "intercept":
+                    AddPair(lines, "Reach", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.B, skill.B);
+                    break;
+                case "cocoon":
+                    AddPair(lines, "Share", skill.A > 0.01f && skill.A < 1f ? skill.A : 0.5f, skill.A > 0.01f && skill.A < 1f ? skill.A : 0.5f);
+                    AddPair(lines, "Seconds", 0f, player == null ? SkillMath.Lasting(null, skill) : SkillMath.Lasting(player, skill));
+                    break;
+                case "charm":
+                    AddPair(lines, "Seconds", 6f + skill.B, 6f + skill.B);
+                    break;
+                default:
+                    if (Mathf.Abs(skill.A) > 0.001f)
+                    {
+                        AddPair(lines, "Value", skill.A, skill.A);
+                    }
+
+                    break;
+            }
+        }
+
+        private static void AddBuffLines(List<string> lines, Player player, SkillDef skill, string arg)
+        {
+            float mild = player == null ? 1f : SkillMath.GrowthMild(player);
+            float grown = player == null ? 1f : SkillMath.Power(player) * SkillMath.Growth(player);
+            if (arg.IndexOf("armor") >= 0)
+            {
+                AddPair(lines, "Armor", skill.A, skill.A * grown);
+            }
+
+            if (arg.IndexOf("attackSpeed") >= 0)
+            {
+                AddPair(lines, "Attack speed", skill.A, skill.A * mild);
+            }
+
+            if (arg.IndexOf("resist") >= 0)
+            {
+                AddPair(lines, "Resist", skill.A, Mathf.Min(0.6f, skill.A * mild));
+            }
+
+            if (arg.IndexOf("thorns") >= 0)
+            {
+                AddPair(lines, "Thorns", skill.A, skill.A * grown);
+            }
+
+            if (arg.IndexOf("speed") >= 0 && arg.IndexOf("attackSpeed") < 0)
+            {
+                AddPair(lines, "Speed", skill.A, skill.A * mild);
+            }
+
+            if (arg.IndexOf("rune") >= 0)
+            {
+                AddPair(lines, "Rune", skill.A, skill.A * grown);
+            }
+
+            if (arg.IndexOf("poisonHit") >= 0)
+            {
+                AddPair(lines, "Poison", skill.A, skill.A * grown);
+            }
+
+            if (arg.IndexOf("block") >= 0)
+            {
+                AddPair(lines, "Block", skill.A, skill.A);
+            }
+
+            if (arg.IndexOf("stamina") >= 0)
+            {
+                AddPair(lines, "Stamina cost", 1f - skill.A, Mathf.Clamp(1f - skill.A, 0.55f, 1f));
+            }
+
+            if (arg.IndexOf("damage") >= 0 || arg.IndexOf("empower") >= 0 || arg.IndexOf("cleave") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("reckless") >= 0)
+            {
+                AddPair(lines, "Damage", skill.A, skill.A * mild);
+            }
+
+            if (arg.IndexOf("reckless") >= 0)
+            {
+                float armor = player == null ? 1f : SkillMath.Growth(player);
+                AddPair(lines, "Armor", -12f, -12f * armor);
+            }
+
+            if (lines.Count == 0 && Mathf.Abs(skill.A) > 0.001f)
+            {
+                AddPair(lines, "Value", skill.A, skill.A);
+            }
+
+            if (skill.B > 0.01f)
+            {
+                AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+            }
+        }
+
+        private static void AddShapeLines(List<string> lines, Player player, SkillDef skill, string form)
+        {
+            float grown = player == null ? 1f : SkillMath.Power(player) * SkillMath.Growth(player);
+            float levelGrowth = player == null ? 1f : SkillMath.Growth(player);
+            if (form == "wolf" || form == "avatar")
+            {
+                AddPair(lines, "Speed", 0.18f, 0.18f);
+            }
+
+            if (form == "bear" || form == "avatar")
+            {
+                AddPair(lines, "Armor", 20f, 20f * grown);
+            }
+
+            if (form == "bear")
+            {
+                AddPair(lines, "Health", 40f, 40f * levelGrowth);
+            }
+
+            if (form == "bear" || form == "avatar")
+            {
+                float cut = player == null ? 0.3f : Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * SkillMath.GrowthMild(player));
+                AddPair(lines, "Poison", 0.3f, cut);
+            }
+
+            if (form == "lox")
+            {
+                AddPair(lines, "Health", 100f, 100f * levelGrowth);
+            }
+
+            if (form == "avatar")
+            {
+                AddPair(lines, "Health", 140f, 140f * levelGrowth);
+            }
+
+            if (form == "lox" || form == "avatar")
+            {
+                AddPair(lines, "Carry", 150f, 150f * levelGrowth);
+            }
+
+            if (form == "avatar")
+            {
+                AddPair(lines, "Heal", skill.A / 10f, NowHeal(player, skill.A) / 10f);
+                float bonus = player == null ? skill.A : skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+                AddPair(lines, "Damage", skill.A, bonus);
+            }
+        }
+
+        private static void AddPair(List<string> lines, string label, float baseValue, float now)
+        {
+            if ((label == "Seconds" || label == "Minutes") && Mathf.Abs(baseValue - now) < 0.05f)
+            {
+                return;
+            }
+
+            if (label == "Seconds" && now >= 60f)
+            {
+                lines.Add("Minutes " + Number(now / 60f));
+                return;
+            }
+
+            bool percent = Mathf.Abs(baseValue) > 0.001f && Mathf.Abs(baseValue) < 1f;
+            string shown = percent ? Percent(now) : Number(now);
+            lines.Add(label + " " + shown);
+        }
+
+        private static string Number(float value)
+        {
+            float abs = Mathf.Abs(value);
+            if (abs >= 10f)
+            {
+                return Mathf.Round(value).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static string Percent(float value)
+        {
+            return Mathf.Round(value * 100f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string Words(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return "Value";
+            }
+
+            System.Text.StringBuilder built = new System.Text.StringBuilder();
+            built.Append(char.ToUpperInvariant(key[0]));
+            for (int i = 1; i < key.Length; i++)
+            {
+                char letter = key[i];
+                if (char.IsUpper(letter))
+                {
+                    built.Append(' ');
+                    built.Append(char.ToLowerInvariant(letter));
+                }
+                else
+                {
+                    built.Append(letter);
+                }
+            }
+
+            return built.ToString();
+        }
+
+        private static string SongLabel(string arg)
+        {
+            if (arg.IndexOf("speed") >= 0 || arg.IndexOf("slow") >= 0)
+            {
+                return "Speed";
+            }
+
+            if (arg.IndexOf("stamina") >= 0)
+            {
+                return "Stamina";
+            }
+
+            if (arg.IndexOf("regen") >= 0)
+            {
+                return "Regen";
+            }
+
+            if (arg.IndexOf("attack") >= 0)
+            {
+                return "Attack speed";
+            }
+
+            if (arg.IndexOf("armor") >= 0)
+            {
+                return "Armor";
+            }
+
+            if (arg.IndexOf("frost") >= 0)
+            {
+                return "Frost ward";
+            }
+
+            if (arg.IndexOf("poison") >= 0)
+            {
+                return "Poison ward";
+            }
+
+            if (arg.IndexOf("fire") >= 0)
+            {
+                return "Fire ward";
+            }
+
+            if (arg.IndexOf("resist") >= 0)
+            {
+                return "Resist";
+            }
+
+            return "Song";
+        }
+
+        private static float NowHit(Player player, SkillDef skill, float amount)
+        {
+            if (player == null)
+            {
+                return amount;
+            }
+
+            if (!UsesEitr(skill) && IsPhysicalElement(FirstElement(skill)))
+            {
+                return PhysicalDrain(player, skill, amount);
+            }
+
+            return SpellAmount(player, amount);
+        }
+
+        private static float NowHeal(Player player, float amount)
+        {
+            return player == null ? amount : HealAmount(player, amount);
+        }
+
+        private static float NowReach(Player player, float radius)
+        {
+            if (player == null)
+            {
+                return radius;
+            }
+
+            return radius * (1f + (Progress.AttributePoints(player, "cha") * 0.002f));
+        }
+
+        private static float NowPetHealth(Player player, float amount)
+        {
+            if (player == null)
+            {
+                return amount;
+            }
+
+            int level = Progress.GetLevel(player);
+            return Mathf.Max(20f, PetAmount(player, amount) * PetService.HealthScale(level));
+        }
+
+        private static float NowPetDamage(Player player, float amount)
+        {
+            if (player == null)
+            {
+                return amount;
+            }
+
+            return PetAmount(player, amount) * PetService.DamageScale(Progress.GetLevel(player));
+        }
+
+        private static float NowLight(Player player, float range)
+        {
+            int level = player == null ? 1 : Progress.GetLevel(player);
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            float span = Mathf.Clamp01((level - 1) / 79f);
+            return Mathf.Lerp(range, range * 2.4f, span);
+        }
+
+        private static string FirstElement(SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            string[] parts = arg.Split(':');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (IsElement(parts[i]))
+                {
+                    return parts[i];
+                }
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// True when this press enters a form. Dropping the form you are already in stays instant.
+        /// </summary>
+        /// <param name="player">The player who pressed the form.</param>
+        /// <param name="skill">The form skill.</param>
+        /// <returns>True when the press should channel.</returns>
+        private static bool FormEntry(Player player, SkillDef skill)
+        {
+            if (player == null || !FormCast(skill))
+            {
+                return false;
+            }
+
+            ClassStatus current = Statuses.Find(player, "vc_shape");
+            if (current == null)
+            {
+                return true;
+            }
+
+            return current.DotElement != FormOf(skill.Arg);
+        }
+
+        private static bool FormCast(SkillDef skill)
+        {
+            return skill != null && skill.Op == "shape";
+        }
+
+        private static bool IsSpell(SkillDef skill)
+        {
+            if (skill == null || ArrowSkill(skill))
+            {
+                return false;
+            }
+
+            string op = skill.Op;
+            if (op == "song" || op == "light" || op == "aria" || op == "stats" || op == "raise" || op == "meditate")
+            {
+                return false;
+            }
+
+            return UsesEitr(skill);
+        }
+
+        private static bool Ready(Player player, SkillDef skill)
+        {
+            float cd = CooldownOf(player, skill);
+            if (cd <= 0f)
+            {
+                return true;
+            }
+
+            float until;
+            return !readyAt.TryGetValue(CooldownKey(player, skill), out until) || Time.time >= until;
+        }
+
+        private static void Arm(Player player, SkillDef skill)
+        {
+            float cd = CooldownOf(player, skill);
+            if (cd <= 0f)
+            {
+                return;
+            }
+
+            readyAt[CooldownKey(player, skill)] = Time.time + cd;
+        }
+
+        private static string CooldownKey(Player player, SkillDef skill)
+        {
+            return player.GetPlayerID().ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + skill.Button;
+        }
+
+        private static bool Afford(Player player, SkillDef skill)
+        {
+            if (NoResource(skill))
+            {
+                return true;
+            }
+
+            float cost = ResourceCost(player, skill);
+            if (UsesEitr(skill))
+            {
+                if (!player.HaveEitr(cost))
+                {
+                    EffectVisuals.Say(player, "Not enough eitr.");
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (!player.HaveStamina(cost * StaminaFactor(player)))
+            {
+                EffectVisuals.Say(player, "Not enough stamina.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void Spend(Player player, SkillDef skill)
+        {
+            if (NoResource(skill))
+            {
+                return;
+            }
+
+            float cost = ResourceCost(player, skill);
+            if (UsesEitr(skill))
+            {
+                player.UseEitr(cost);
+                return;
+            }
+
+            player.UseStamina(cost);
+        }
+
+        private static bool NoResource(SkillDef skill)
+        {
+            string op = skill.Op;
+            string arg = skill.Arg ?? string.Empty;
+            if (op == "song" || op == "light" || op == "aria" || op == "meditate" || op == "cannibalize" || op == "command")
+            {
+                return true;
+            }
+
+            if (op == "stun" && arg.IndexOf("song") >= 0)
+            {
+                return true;
+            }
+
+            if (arg.IndexOf("empower") >= 0)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool UsesEitr(SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("eitr") >= 0)
+            {
+                return true;
+            }
+
+            if (arg.IndexOf("sta") >= 0 || NoResource(skill))
+            {
+                return false;
+            }
+
+            switch (skill.Op)
+            {
+                case "bolt":
+                case "heal":
+                case "healpet":
+                case "hot":
+                case "lifetap":
+                case "dot":
+                case "triad":
+                case "sleep":
+                case "charm":
+                case "cleanse":
+                case "shield":
+                case "blink":
+                case "recall":
+                case "raise":
+                case "totem":
+                case "detonate":
+                case "cocoon":
+                case "explode":
+                case "elite":
+                case "decoy":
+                case "bond":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static string ResourceLabel(SkillDef skill)
+        {
+            if (NoResource(skill))
+            {
+                if (skill.Op == "cannibalize")
+                {
+                    return skill.A.ToString("0") + " health";
+                }
+
+                if ((skill.Arg ?? string.Empty).IndexOf("empower") >= 0)
+                {
+                    return "10% health";
+                }
+
+                return string.Empty;
+            }
+
+            float cost = ResourceCost(null, skill);
+            string kind = UsesEitr(skill) ? "eitr" : "stamina";
+            return cost.ToString("0") + " " + kind;
+        }
+
+        private static float ResourceCost(Player player, SkillDef skill)
+        {
+            string op = skill.Op;
+            float power = skill.A;
+            float cost = 14f;
+            if (op == "stun")
+            {
+                cost = 12f + (power * 3f);
+            }
+            else if (op == "slow")
+            {
+                float depth = power < 1f ? 1f - power : 0.35f;
+                cost = 10f + (depth * 16f);
+                if ((skill.Arg ?? string.Empty).IndexOf("area") >= 0)
+                {
+                    cost += 4f;
+                }
+            }
+            else if (op == "heal" || op == "hot" || op == "healsplit" || op == "healpet")
+            {
+                cost = 8f + (power * 0.12f);
+            }
+            else if (op == "cleanse")
+            {
+                cost = 14f;
+            }
+            else if (op == "buff" || op == "shield" || op == "cocoon")
+            {
+                cost = power >= 8f ? 12f + (power * 0.15f) : 14f;
+            }
+            else if (op == "bolt" || op == "lifetap" || op == "burst" || op == "dot" || op == "triad" || op == "explode" || op == "detonate")
+            {
+                float basis = op == "dot" ? power * 2f : power;
+                cost = 10f + (basis * 0.22f);
+                if (op == "triad")
+                {
+                    cost *= 1.45f;
+                }
+            }
+            else if (op == "leap")
+            {
+                cost = 18f + (skill.B * 0.15f);
+            }
+            else if (op == "pet" || op == "pet2")
+            {
+                cost = 14f + (power * 0.04f);
+            }
+            else if (op == "raise" || op == "recall")
+            {
+                cost = 22f;
+            }
+            else if (op == "charm" || op == "sleep")
+            {
+                cost = 18f;
+            }
+            else if (op == "blink")
+            {
+                cost = 12f;
+            }
+            else if (op == "assassinate" || op == "trueshot")
+            {
+                cost = 18f;
+            }
+            else if (op == "pickpocket")
+            {
+                cost = 12f;
+            }
+
+            if (cost < 8f)
+            {
+                cost = 8f;
+            }
+
+            if (cost > 40f)
+            {
+                cost = 40f;
+            }
+
+            if (player != null && skill.Op == "bolt" && UsesEitr(skill))
+            {
+                cost *= EitrCut(player);
+            }
+
+            return cost;
+        }
+
+        // One elite row carries the old orb discount. A leftover vc_orb from the previous build still counts.
+        private static float EitrCut(Player player)
+        {
+            if (Statuses.Has(player, "vc_orb"))
+            {
+                return 0.5f;
+            }
+
+            ClassStatus elite = Statuses.Find(player, "vc_elite");
+            if (elite != null && elite.CostMul > 0f && elite.CostMul < 1f)
+            {
+                return elite.CostMul;
+            }
+
+            return 1f;
+        }
+
+        private static float CooldownOf(Player player, SkillDef skill)
+        {
+            string op = skill.Op;
+            string arg = skill.Arg ?? string.Empty;
+            if (op == "song" || op == "light")
+            {
+                return 0f;
+            }
+
+            if (op == "aria")
+            {
+                return Mathf.Max(20f, skill.A * 2.5f);
+            }
+
+            if (op == "cannibalize")
+            {
+                return 12f;
+            }
+
+            if (op == "meditate")
+            {
+                return 4f;
+            }
+
+            if (op == "stun" && arg.IndexOf("song") >= 0)
+            {
+                return 10f;
+            }
+
+            float cd = skill.Button == "cloak" ? CloakCooldown(player, skill) : skill.C;
+            if ((op == "lifetap" || op == "bolt" || op == "burst") && skill.A >= 45f)
+            {
+                float floor = 12f + ((skill.A - 40f) * 0.28f);
+                if (cd < floor)
+                {
+                    cd = floor;
+                }
+            }
+
+            if (op == "stun" && cd < 8f)
+            {
+                cd = 8f;
+            }
+
+            if (op == "triad" && cd < 22f)
+            {
+                cd = 22f;
+            }
+
+            return cd;
+        }
+
+        /// <summary>
+        /// Cloak starts at sixty seconds when it is learned and falls to the catalog cooldown at level 80.
+        /// </summary>
+        /// <param name="player">The rogue. Null uses the starting cooldown.</param>
+        /// <param name="skill">The cloak row. Its catalog cooldown is the level 80 value.</param>
+        /// <returns>The cooldown in seconds.</returns>
+        private static float CloakCooldown(Player player, SkillDef skill)
+        {
+            const float start = 60f;
+            float end = skill.C;
+            if (player == null)
+            {
+                return start;
+            }
+
+            int level = Progress.GetLevel(player);
+            int learned = skill.Level;
+            if (learned < 1)
+            {
+                learned = 1;
+            }
+
+            if (level <= learned || learned >= 80)
+            {
+                return start;
+            }
+
+            if (level >= 80)
+            {
+                return end;
+            }
+
+            float span = (level - learned) / (float)(80 - learned);
+            return Mathf.Lerp(start, end, span);
+        }
+
+        /// <summary>
+        /// Pick Pocket chance. A fifth when it is learned, and certain at level 80.
+        /// </summary>
+        /// <param name="player">The rogue. Null uses the starting chance.</param>
+        /// <param name="skill">The pick pocket row. Its catalog chance is the starting value.</param>
+        /// <returns>The chance, from 0 to 1.</returns>
+        private static float PickChance(Player player, SkillDef skill)
+        {
+            float start = skill != null && skill.A > 0f ? skill.A : 0.2f;
+            const float end = 1f;
+            if (player == null || skill == null)
+            {
+                return start;
+            }
+
+            int level = Progress.GetLevel(player);
+            int learned = skill.Level;
+            if (learned < 1)
+            {
+                learned = 1;
+            }
+
+            if (level <= learned || learned >= 80)
+            {
+                return start;
+            }
+
+            if (level >= 80)
+            {
+                return end;
+            }
+
+            float span = (level - learned) / (float)(80 - learned);
+            return Mathf.Lerp(start, end, span);
+        }
+
+        private static void ShowBolt(Player player, Character target, SkillDef skill, string element)
+        {
+            if (ArrowSkill(skill) || element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit")
+            {
+                return;
+            }
+
+            string prefab = null;
+            bool spin = false;
+            if (skill.Button == "thrown")
+            {
+                prefab = AxeBody(player);
+                spin = true;
+            }
+            else if (UsesEitr(skill) && element == "pierce")
+            {
+                prefab = "ancientbarkspear_projectile";
+            }
+            else if (UsesEitr(skill) && element == "blunt")
+            {
+                prefab = "staff_clusterbombstaff_splinter_projectile";
+            }
+
+            if (prefab == null)
+            {
+                return;
+            }
+
+            EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, prefab, spin);
+        }
+
+        private static string AxeBody(Player player)
+        {
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon != null && weapon.m_dropPrefab != null && !string.IsNullOrEmpty(weapon.m_dropPrefab.name))
+            {
+                return weapon.m_dropPrefab.name;
+            }
+
+            return "AxeIron";
+        }
+
+        private static float Reach(Player player, SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("shot") >= 0 || arg.IndexOf("bow") >= 0)
+            {
+                return BowReach;
+            }
+
+            if (skill.Button == "thrown")
+            {
+                return ThrowReach;
+            }
+
+            if (skill.Op == "command")
+            {
+                return skill.B > 1f ? skill.B : SpellReach;
+            }
+
+            if (!UsesEitr(skill))
+            {
+                if (skill.Op == "slow" || skill.Op == "mark" || skill.Op == "root")
+                {
+                    return ShortReach;
+                }
+
+                if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond")
+                {
+                    return ShortReach;
+                }
+
+                if (skill.Op == "stun" && arg.IndexOf("song") >= 0)
+                {
+                    return ShortReach;
+                }
+
+                return TouchReach;
+            }
+
+            if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond")
+            {
+                return AidReach;
+            }
+
+            if (skill.Op == "stun")
+            {
+                return ShortReach;
+            }
+
+            return SpellReach;
+        }
+
+        private static float HitAmount(Player player, SkillDef skill, float amount)
+        {
+            if (!UsesEitr(skill) && IsPhysicalElement(ElementOf(player, skill)))
+            {
+                return PhysicalDrain(player, skill, amount);
+            }
+
+            return SpellAmount(player, amount);
+        }
+
+        /// <summary>
+        /// Physical hits use strength. A drain or a dot also picks up the class spell bonus.
+        /// </summary>
+        /// <param name="player">The character dealing the hit.</param>
+        /// <param name="skill">The skill being measured.</param>
+        /// <param name="amount">The catalog number.</param>
+        /// <returns>The hit after strength, and spell power when this row is a drain or a dot.</returns>
+        private static float PhysicalDrain(Player player, SkillDef skill, float amount)
+        {
+            float physical = PhysicalAmount(player, amount);
+            if (skill != null && (skill.Op == "lifetap" || skill.Op == "dot"))
+            {
+                physical *= 1f + SkillMath.Stat(player, "spell");
+            }
+
+            return physical;
+        }
+
+        private static float PhysicalAmount(Player player, float amount)
+        {
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + (Progress.AttributePoints(player, "str") * 0.003f));
+        }
+
+        private static bool IsPhysicalElement(string element)
+        {
+            return element == "blunt" || element == "slash" || element == "pierce";
+        }
+
+        /// <summary>
+        /// True for the undead faction and the named undead bosses that use another faction.
+        /// </summary>
+        /// <param name="character">The creature being hit.</param>
+        /// <returns>True when undead bonuses should apply.</returns>
+        public static bool IsUndead(Character character)
+        {
+            if (character == null)
+            {
+                return false;
+            }
+
+            if (character.GetFaction() == Character.Faction.Undead)
+            {
+                return true;
+            }
+
+            string name = character.gameObject.name.ToLowerInvariant();
+            return name.IndexOf("skeleton") >= 0 || name.IndexOf("draugr") >= 0 || name.IndexOf("wraith") >= 0 || name.IndexOf("ghost") >= 0 || name.IndexOf("bonemass") >= 0;
+        }
+
+        private static List<SkillDef> Choices(Player player, string button)
+        {
+            List<SkillDef> list = new List<SkillDef>();
+            HashSet<string> seen = new HashSet<string>();
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            string classId = ClassSave.GetClassId(player);
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId != classId || skill.Button != button || !SkillMath.Unlocked(player, skill))
+                {
+                    continue;
+                }
+
+                string key = skill.Op + ":" + PrefabOf(skill.Arg) + ":" + FormOf(skill.Arg);
+                if (seen.Contains(key))
+                {
+                    continue;
+                }
+
+                seen.Add(key);
+                list.Add(SkillMath.Effective(player, skill));
+            }
+
+            return list;
+        }
+
+        private static float SpellAmount(Player player, float amount)
+        {
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + SkillMath.Stat(player, "spell")) * (1f + (Progress.AttributePoints(player, "int") * 0.003f));
+        }
+
+        private static float HealFactor(Player player)
+        {
+            return (1f + SkillMath.Stat(player, "healPower")) * (1f + (Progress.AttributePoints(player, "wis") * 0.004f));
+        }
+
+        private static float HealAmount(Player player, float amount)
+        {
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * HealFactor(player);
+        }
+
+        private static float PetAmount(Player player, float amount)
+        {
+            return amount * SkillMath.Power(player) * (1f + (Progress.AttributePoints(player, "cha") * 0.003f));
+        }
+
+        private static string ElementOf(Player player, SkillDef skill)
+        {
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("swap") >= 0)
+            {
+                string last;
+                boltElement.TryGetValue(player.GetPlayerID(), out last);
+                string next = last == "fire" ? "frost" : "fire";
+                boltElement[player.GetPlayerID()] = next;
+                return next;
+            }
+
+            string[] parts = arg.Split(':');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (IsElement(parts[i]))
+                {
+                    return parts[i];
+                }
+            }
+
+            return "blunt";
+        }
+
+        private static bool IsElement(string value)
+        {
+            return value == "blunt" || value == "slash" || value == "pierce" || value == "fire" || value == "frost" || value == "lightning" || value == "poison" || value == "spirit";
+        }
+
+        private static string LookOf(SkillDef skill)
+        {
+            if (skill == null || skill.ClassId != "magician" || skill.Op != "pet")
+            {
+                return string.Empty;
+            }
+
+            if (skill.Button == "air" || skill.Button == "water" || skill.Button == "fire" || skill.Button == "earth" || skill.Button == "gair" || skill.Button == "gwater" || skill.Button == "gfire" || skill.Button == "gearth")
+            {
+                return skill.Button;
+            }
+
+            return string.Empty;
+        }
+
+        private static string PrefabOf(string arg)
+        {
+            if (string.IsNullOrEmpty(arg))
+            {
+                return "Wolf";
+            }
+
+            string first = arg.Split(':')[0];
+            if (IsElement(first) || first == "sta" || first == "eitr" || first == "bleed")
+            {
+                return "Wolf";
+            }
+
+            return first;
+        }
+
+        private static string FormOf(string arg)
+        {
+            if (string.IsNullOrEmpty(arg))
+            {
+                return string.Empty;
+            }
+
+            return arg.Split(':')[0];
+        }
+
+        private struct Aim
+        {
+            public Character Target;
+            public bool TooFar;
+        }
+
+        /// <summary>
+        /// Locks a hostile skill onto the foe under the crosshair, or says why it missed.
+        /// </summary>
+        /// <param name="player">The player casting.</param>
+        /// <param name="skill">The skill being aimed.</param>
+        /// <param name="target">The foe in reach, when the cast can land.</param>
+        /// <returns>True when a foe is close enough to hit.</returns>
+        private static bool Acquire(Player player, SkillDef skill, out Character target)
+        {
+            Aim aim = FoeAim(player, Reach(player, skill));
+            if (aim.Target != null && !aim.TooFar)
+            {
+                target = aim.Target;
+                return true;
+            }
+
+            target = null;
+            EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+            return false;
+        }
+
+        private struct HeldAim
+        {
+            public Aim Value;
+            public float Until;
+        }
+
+        /// <summary>
+        /// The bar tint reuses one aim for a quarter second. A cast still aims fresh.
+        /// </summary>
+        private static Aim BarAim(Player player, float range)
+        {
+            int key = AimKey(player, range);
+            HeldAim held;
+            if (barAim.TryGetValue(key, out held) && Time.time < held.Until)
+            {
+                return held.Value;
+            }
+
+            Aim aim = FoeAim(player, range);
+            held.Value = aim;
+            held.Until = Time.time + 0.25f;
+            barAim[key] = held;
+            if (barAim.Count > 24)
+            {
+                barAim.Clear();
+                barAim[key] = held;
+            }
+
+            return aim;
+        }
+
+        private static int AimKey(Player player, float range)
+        {
+            int id = player != null ? player.GetInstanceID() : 0;
+            return (id * 397) ^ (int)(range * 10f);
+        }
+
+        private static Aim FoeAim(Player player, float range)
+        {
+            if (foeFrame != Time.frameCount)
+            {
+                foeCache.Clear();
+                foeFrame = Time.frameCount;
+            }
+
+            int key = AimKey(player, range);
+            Aim cached;
+            if (foeCache.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            Aim aim = AimFoe(player, range);
+            foeCache[key] = aim;
+            return aim;
+        }
+
+        private static Aim AimFoe(Player player, float range)
+        {
+            Aim aim = new Aim();
+            if (player == null)
+            {
+                return aim;
+            }
+
+            float dist = Mathf.Max(range + 12f, 20f);
+            RaycastHit[] hits = Physics.SphereCastAll(player.GetEyePoint(), 0.35f, player.GetLookDir(), dist);
+            System.Array.Sort(hits, delegate (RaycastHit a, RaycastHit b)
+            {
+                return a.distance.CompareTo(b.distance);
+            });
+            Character foe = null;
+            float foeDist = 0f;
+            float wall = -1f;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                RaycastHit hit = hits[i];
+                if (hit.collider == null || hit.collider.isTrigger)
+                {
+                    continue;
+                }
+
+                Character character = hit.collider.GetComponentInParent<Character>();
+                if (character != null)
+                {
+                    if (character == player || character.IsDead() || IsFriendly(player, character))
+                    {
+                        continue;
+                    }
+
+                    foe = character;
+                    foeDist = hit.distance;
+                    break;
+                }
+
+                if (IgnoredSolid(hit, player) || hit.collider.transform.IsChildOf(player.transform))
+                {
+                    continue;
+                }
+
+                if (wall < 0f)
+                {
+                    wall = hit.distance;
+                }
+            }
+
+            if (foe == null || (wall >= 0f && wall + 1.25f < foeDist))
+            {
+                return aim;
+            }
+
+            float body = Vector3.Distance(player.transform.position, foe.transform.position);
+            aim.Target = foe;
+            aim.TooFar = foeDist > range || body > range + 2.25f;
+            return aim;
+        }
+
+        private static bool IgnoredSolid(RaycastHit hit, Player player)
+        {
+            if (hit.collider == null || hit.collider.isTrigger)
+            {
+                return true;
+            }
+
+            if (hit.collider.GetComponent<Heightmap>() != null || hit.collider is TerrainCollider)
+            {
+                return true;
+            }
+
+            if (hit.collider.GetComponentInParent<Player>() == player)
+            {
+                return true;
+            }
+
+            string name = hit.collider.name;
+            if (string.IsNullOrEmpty(name) && hit.collider.gameObject != null)
+            {
+                name = hit.collider.gameObject.name;
+            }
+
+            return name != null && name.ToLowerInvariant().Contains("water");
+        }
+
+        private static Character Look(Player player, float range)
+        {
+            if (lookFrame != Time.frameCount)
+            {
+                lookCache.Clear();
+                lookFrame = Time.frameCount;
+            }
+
+            int key = AimKey(player, range);
+            Character cached;
+            if (lookCache.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            RaycastHit[] hits = Physics.SphereCastAll(player.GetEyePoint(), 0.4f, player.GetLookDir(), range);
+            Character best = null;
+            float bestDist = range;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Character character = hits[i].collider.GetComponentInParent<Character>();
+                if (character == null || character == player || character.IsDead())
+                {
+                    continue;
+                }
+
+                float body = Vector3.Distance(player.transform.position, character.transform.position);
+                if (hits[i].distance > range || body > range + 2.25f)
+                {
+                    continue;
+                }
+
+                if (hits[i].distance < bestDist)
+                {
+                    best = character;
+                    bestDist = hits[i].distance;
+                }
+            }
+
+            lookCache[key] = best;
+            return best;
+        }
+
+        private static void EachEnemy(Vector3 pos, float radius, Player owner, System.Action<Character> action)
+        {
+            Character[] all = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character character = all[i];
+                if (character == null || character.IsDead() || IsFriendly(owner, character))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(pos, character.transform.position) <= radius)
+                {
+                    action(character);
+                }
+            }
+        }
+
+        private static void EachPlayer(Vector3 pos, float radius, System.Action<Player> action)
+        {
+            if (GameRefs.Players == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player != null && !player.IsDead() && Vector3.Distance(pos, player.transform.position) <= radius)
+                {
+                    action(player);
+                }
+            }
+        }
+
+        private static void PulseHeal(Vector3 pos, float amount, Player except)
+        {
+            EachPlayer(pos, 8f, delegate (Player ally)
+            {
+                if (ally != except)
+                {
+                    ally.Heal(amount, true);
+                }
+            });
+        }
+
+        private static Player NearestPlayer(Player from, Player except, float range)
+        {
+            Player best = null;
+            float bestDist = range;
+            if (GameRefs.Players == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player == null || player == except || player.IsDead())
+                {
+                    continue;
+                }
+
+                float dist = Vector3.Distance(from.transform.position, player.transform.position);
+                if (dist < bestDist)
+                {
+                    best = player;
+                    bestDist = dist;
+                }
+            }
+
+            return best;
+        }
+
+        private static void PickPocket(Player player, SkillDef skill)
+        {
+            Aim aim = FoeAim(player, Reach(player, skill));
+            if (aim.Target == null || aim.TooFar)
+            {
+                EffectVisuals.Say(player, aim.TooFar ? "Too far away to steal." : "No one near enough to steal from.");
+                return;
+            }
+
+            Character target = aim.Target;
+            if (!(target is Humanoid) || target.IsPlayer() || IsFriendly(player, target))
+            {
+                EffectVisuals.Say(player, "There is nothing on that one you can steal.");
+                return;
+            }
+
+            int tier = Experience.TierOf(target);
+            int stars = target.GetLevel();
+            if (stars < 1)
+            {
+                stars = 1;
+            }
+
+            if (!PocketOpen(target))
+            {
+                EffectVisuals.Say(player, "Nothing left to steal.");
+                return;
+            }
+
+            float chance = PickChance(player, skill);
+            if (UnityEngine.Random.value >= chance)
+            {
+                MissPocket(player, target, tier, stars);
+                Accept();
+                return;
+            }
+
+            PocketFind found = RollPocket(target, tier, stars);
+            if (!GiveItem(player, found.Prefab, found.Count))
+            {
+                EffectVisuals.Say(player, "You have no room to carry the take.");
+                return;
+            }
+
+            RememberPurse(target, 0);
+            SkillAudit.Detail(found.Prefab + " x" + found.Count + " tier " + tier + " stars " + stars);
+            EffectVisuals.Say(player, found.Said);
+            Accept();
+        }
+
+        private static void MissPocket(Player player, Character target, int tier, int stars)
+        {
+            bool hidden = Statuses.Has(player, "vc_stealth");
+            if (hidden)
+            {
+                Statuses.Clear(player, "vc_stealth");
+                Alert(target, player);
+            }
+
+            bool drawn = InFight(player) && UnityEngine.Random.value < 0.5f;
+            if (drawn)
+            {
+                Alert(target, player);
+                EachEnemy(player.transform.position, 10f, player, delegate (Character foe)
+                {
+                    if (foe != target)
+                    {
+                        Alert(foe, player);
+                    }
+                });
+            }
+
+            if (hidden)
+            {
+                EffectVisuals.Say(player, "You are caught.");
+            }
+            else if (drawn)
+            {
+                EffectVisuals.Say(player, "You are caught, and they turn on you.");
+            }
+            else
+            {
+                EffectVisuals.Say(player, "You come away with nothing.");
+            }
+
+            SkillAudit.Detail((hidden ? "seen" : "miss") + (drawn ? " aggro" : "") + " tier " + tier + " stars " + stars);
+        }
+
+        private static void Alert(Character foe, Player player)
+        {
+            if (foe == null)
+            {
+                return;
+            }
+
+            BaseAI ai = foe.GetComponent<BaseAI>();
+            if (ai == null)
+            {
+                return;
+            }
+
+            ai.SetAggravated(true, BaseAI.AggravatedReason.Damage);
+            MonsterAI monster = ai as MonsterAI;
+            if (monster != null)
+            {
+                PointAt(monster, player);
+            }
+        }
+
+        private struct PocketFind
+        {
+            public string Prefab;
+            public string Said;
+            public int Count;
+            public int Cost;
+        }
+
+        private class PocketRow
+        {
+            public string Prefab;
+            public string Label;
+            public int Min;
+            public int Max;
+            public float Chance;
+            public bool ScaleAmount;
+            public float Weight;
+        }
+
+        // One handful. A surtling core still fits. A chest, an egg, a bar, or a piece of ore does not.
+        private const float PocketWeight = 5f;
+
+        private static List<PocketRow>[] biomePockets;
+        private static bool pocketsReady;
+
+        private static PocketFind RollPocket(Character target, int tier, int stars)
+        {
+            EnsurePockets();
+            List<PocketRow> rows = biomePockets != null && tier >= 1 && tier <= 8 ? biomePockets[tier] : null;
+            HashSet<string> own = OwnDrops(target);
+            if (rows == null || rows.Count == 0)
+            {
+                return NamedTake("Stone", 1);
+            }
+
+            float rareWant = Mathf.Lerp(0.15f, 0.85f, (Mathf.Clamp(tier, 1, 8) - 1) / 7f);
+            rareWant += (stars - 1) * 0.08f;
+            if (rareWant > 0.95f)
+            {
+                rareWant = 0.95f;
+            }
+
+            float total = 0f;
+            float[] weights = new float[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                PocketRow row = rows[i];
+                float common = Mathf.Max(0.05f, row.Chance);
+                float rare = Mathf.Max(0.05f, 1f - row.Chance);
+                float weight = Mathf.Lerp(common, rare, rareWant);
+                if (own.Contains(row.Prefab))
+                {
+                    weight *= 4f;
+                }
+
+                weights[i] = weight;
+                total += weight;
+            }
+
+            float roll = UnityEngine.Random.value * total;
+            int pick = rows.Count - 1;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                roll -= weights[i];
+                if (roll <= 0f)
+                {
+                    pick = i;
+                    break;
+                }
+            }
+
+            PocketRow chosen = rows[pick];
+            int min = chosen.Min < 1 ? 1 : chosen.Min;
+            int max = chosen.Max < min ? min : chosen.Max;
+            if (chosen.ScaleAmount)
+            {
+                max *= stars < 1 ? 1 : stars;
+            }
+
+            int cap = chosen.Weight > 0f ? (int)(PocketWeight / chosen.Weight) : max;
+            if (cap < 1)
+            {
+                cap = 1;
+            }
+
+            if (max > cap)
+            {
+                max = cap;
+            }
+
+            if (min > max)
+            {
+                min = max;
+            }
+
+            PocketFind found = NamedTake(chosen.Prefab, UnityEngine.Random.Range(min, max + 1));
+            if (!string.IsNullOrEmpty(chosen.Label))
+            {
+                found.Said = StolenLine(chosen.Label, found.Count);
+            }
+
+            return found;
+        }
+
+        private static void EnsurePockets()
+        {
+            if (pocketsReady || ZNetScene.instance == null || ZNetScene.instance.m_prefabs == null)
+            {
+                return;
+            }
+
+            biomePockets = new List<PocketRow>[9];
+            for (int tier = 1; tier <= 8; tier++)
+            {
+                biomePockets[tier] = new List<PocketRow>();
+            }
+
+            List<GameObject> prefabs = ZNetScene.instance.m_prefabs;
+            for (int i = 0; i < prefabs.Count; i++)
+            {
+                GameObject body = prefabs[i];
+                if (body == null)
+                {
+                    continue;
+                }
+
+                Character creature = body.GetComponent<Character>();
+                CharacterDrop drops = body.GetComponent<CharacterDrop>();
+                int tier;
+                if (creature == null || drops == null || drops.m_drops == null || !Experience.TryTier(creature, out tier))
+                {
+                    continue;
+                }
+
+                for (int d = 0; d < drops.m_drops.Count; d++)
+                {
+                    CharacterDrop.Drop drop = drops.m_drops[d];
+                    if (drop == null || drop.m_prefab == null || drop.m_onePerPlayer)
+                    {
+                        continue;
+                    }
+
+                    string name = drop.m_prefab.name;
+                    if (name.IndexOf("Trophy") >= 0)
+                    {
+                        continue;
+                    }
+
+                    float weight;
+                    if (!Pocketable(drop.m_prefab, out weight))
+                    {
+                        continue;
+                    }
+
+                    PocketRow row = FindRow(biomePockets[tier], name);
+                    float chance = drop.m_chance <= 0f ? 1f : drop.m_chance;
+                    if (row == null)
+                    {
+                        row = new PocketRow();
+                        row.Prefab = name;
+                        row.Label = ItemLabel(drop.m_prefab);
+                        row.Min = drop.m_amountMin;
+                        row.Max = drop.m_amountMax;
+                        row.Chance = chance;
+                        row.ScaleAmount = drop.m_levelMultiplier && !drop.m_levelMultiplierNotAmount;
+                        row.Weight = weight;
+                        biomePockets[tier].Add(row);
+                        continue;
+                    }
+
+                    if (chance > row.Chance)
+                    {
+                        row.Chance = chance;
+                    }
+
+                    if (drop.m_amountMin < row.Min)
+                    {
+                        row.Min = drop.m_amountMin;
+                    }
+
+                    if (drop.m_amountMax > row.Max)
+                    {
+                        row.Max = drop.m_amountMax;
+                    }
+
+                    if (drop.m_levelMultiplier && !drop.m_levelMultiplierNotAmount)
+                    {
+                        row.ScaleAmount = true;
+                    }
+                }
+            }
+
+            pocketsReady = true;
+        }
+
+        private static PocketRow FindRow(List<PocketRow> rows, string name)
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Prefab == name)
+                {
+                    return rows[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static HashSet<string> OwnDrops(Character target)
+        {
+            HashSet<string> names = new HashSet<string>();
+            if (target == null)
+            {
+                return names;
+            }
+
+            CharacterDrop drops = target.GetComponent<CharacterDrop>();
+            if (drops == null || drops.m_drops == null)
+            {
+                return names;
+            }
+
+            for (int i = 0; i < drops.m_drops.Count; i++)
+            {
+                CharacterDrop.Drop drop = drops.m_drops[i];
+                if (drop == null || drop.m_prefab == null || drop.m_onePerPlayer || drop.m_prefab.name.IndexOf("Trophy") >= 0 || !Pocketable(drop.m_prefab, out _))
+                {
+                    continue;
+                }
+
+                names.Add(drop.m_prefab.name);
+            }
+
+            return names;
+        }
+
+        // Quest pieces, anything that will not teleport, and a piece heavier than one handful stay out.
+        private static bool Pocketable(GameObject prefab, out float weight)
+        {
+            weight = 0f;
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            ItemDrop item = prefab.GetComponent<ItemDrop>();
+            if (item == null || item.m_itemData == null || item.m_itemData.m_shared == null)
+            {
+                return false;
+            }
+
+            ItemDrop.ItemData.SharedData shared = item.m_itemData.m_shared;
+            if (shared.m_questItem || !shared.m_teleportable || shared.m_weight > PocketWeight)
+            {
+                return false;
+            }
+
+            weight = shared.m_weight;
+            return true;
+        }
+
+        private static string ItemLabel(GameObject prefab)
+        {
+            if (prefab == null)
+            {
+                return "something";
+            }
+
+            ItemDrop item = prefab.GetComponent<ItemDrop>();
+            if (item != null && item.m_itemData != null && item.m_itemData.m_shared != null && Localization.instance != null)
+            {
+                string label = Localization.instance.Localize(item.m_itemData.m_shared.m_name);
+                if (!string.IsNullOrEmpty(label))
+                {
+                    return label;
+                }
+            }
+
+            return prefab.name;
+        }
+
+        private static string StolenLine(string name, int count)
+        {
+            if (count <= 1)
+            {
+                return "You've stolen " + name + ".";
+            }
+
+            return "You've stolen " + count + " " + name + ".";
+        }
+
+        private static PocketFind NamedTake(string prefab, int count)
+        {
+            if (count < 1)
+            {
+                count = 1;
+            }
+
+            PocketFind found = new PocketFind();
+            found.Prefab = prefab;
+            found.Count = count;
+            found.Said = StolenLine(prefab, count);
+            return found;
+        }
+
+        private static bool GiveItem(Player player, string name, int amount)
+        {
+            if (player == null || amount <= 0 || string.IsNullOrEmpty(name) || ObjectDB.instance == null)
+            {
+                return false;
+            }
+
+            GameObject prefab = ObjectDB.instance.GetItemPrefab(name);
+            if (prefab == null || player.GetInventory() == null)
+            {
+                return false;
+            }
+
+            return player.GetInventory().AddItem(prefab, amount);
+        }
+
+        private static readonly Dictionary<ZDOID, int> purses = new Dictionary<ZDOID, int>();
+        private static readonly Dictionary<int, int> localPurses = new Dictionary<int, int>();
+
+        private static bool PocketOpen(Character target)
+        {
+            ZDOID id = PurseId(target);
+            if (!id.IsNone() && purses.ContainsKey(id))
+            {
+                return false;
+            }
+
+            if (id.IsNone() && localPurses.ContainsKey(target.GetInstanceID()))
+            {
+                return false;
+            }
+
+            ZDO zdo = ZdoOf(target);
+            if (zdo != null && zdo.GetInt("vc_pocket", -1) >= 0)
+            {
+                RememberPurse(target, 0);
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void RememberPurse(Character target, int left)
+        {
+            if (left < 0)
+            {
+                left = 0;
+            }
+
+            ZDOID id = PurseId(target);
+            if (!id.IsNone())
+            {
+                purses[id] = left;
+            }
+            else
+            {
+                localPurses[target.GetInstanceID()] = left;
+            }
+
+            ZDO zdo = ZdoOf(target);
+            if (zdo != null)
+            {
+                zdo.Set("vc_pocket", left);
+            }
+        }
+
+        private static ZDOID PurseId(Character target)
+        {
+            ZDO zdo = ZdoOf(target);
+            return zdo != null ? zdo.m_uid : ZDOID.None;
+        }
+
+        private static ZDO ZdoOf(Character target)
+        {
+            if (target == null)
+            {
+                return null;
+            }
+
+            ZNetView view = target.GetComponent<ZNetView>();
+            return view != null && view.IsValid() ? view.GetZDO() : null;
+        }
+
+        /// <summary>
+        /// True when this player is swinging or a foe already has them as a target.
+        /// Cloak is the approach, so it stays shut once a fight has started.
+        /// </summary>
+        /// <param name="player">The player trying to cloak.</param>
+        /// <returns>True when a fight is already underway.</returns>
+        private static bool InFight(Player player)
+        {
+            if (player.InAttack())
+            {
+                return true;
+            }
+
+            Character[] all = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character character = all[i];
+                if (character == null || character == player || character.IsDead() || IsFriendly(player, character))
+                {
+                    continue;
+                }
+
+                BaseAI ai = character.GetComponent<BaseAI>();
+                if (ai != null && ai.GetTargetCreature() == player)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsFriendly(Player owner, Character character)
+        {
+            if (character == null)
+            {
+                return true;
+            }
+
+            if (character is Player)
+            {
+                return true;
+            }
+
+            if (character.IsTamed())
+            {
+                return true;
+            }
+
+            return character.GetFaction() == Character.Faction.Players;
+        }
+
+        private struct Nock
+        {
+            public long PlayerId;
+            public float Pierce;
+            public float Poison;
+            public float RootFactor;
+            public float RootSeconds;
+            public float StunSeconds;
+            public float Crit;
+            public float Mark;
+            public bool Splash;
+            public bool MarkLine;
+            public bool Special;
+            public SkillDef Skill;
+        }
+
+        /// <summary>
+        /// Writes a primed arrow's damage onto the hit the bow projectile copies.
+        /// </summary>
+        /// <param name="player">The player who fired. Other characters are ignored.</param>
+        /// <param name="weapon">The weapon that fired. Only a bow consumes the prime.</param>
+        /// <param name="hitData">The hit copied onto the projectile.</param>
+        public static void BakeArrow(Player player, ItemDrop.ItemData weapon, HitData hitData)
+        {
+            hasBaking = false;
+            if (player == null || hitData == null || !IsBowWeapon(weapon))
+            {
+                return;
+            }
+
+            Nock nock;
+            if (!nocks.TryGetValue(player.GetPlayerID(), out nock))
+            {
+                return;
+            }
+
+            nocks.Remove(player.GetPlayerID());
+            Statuses.Clear(player, "vc_nock");
+            HitData.DamageTypes types = hitData.m_damage;
+            types.m_pierce += nock.Pierce;
+            types.m_poison += nock.Poison;
+            hitData.m_damage = types;
+            if (nock.Crit > 1f)
+            {
+                hitData.ApplyModifier(nock.Crit);
+            }
+
+            if (nock.Special)
+            {
+                baking = nock;
+                hasBaking = true;
+            }
+        }
+
+        /// <summary>
+        /// Keeps root, stun, splash, and mark on this arrow until it lands.
+        /// </summary>
+        /// <param name="projectile">The projectile that was just fired.</param>
+        public static void TagArrow(Projectile projectile)
+        {
+            if (!hasBaking || projectile == null)
+            {
+                hasBaking = false;
+                return;
+            }
+
+            flyingNocks[projectile.GetInstanceID()] = baking;
+            hasBaking = false;
+        }
+
+        /// <summary>
+        /// Applies the part of a primed arrow that is not damage on the hit itself.
+        /// </summary>
+        /// <param name="projectile">The arrow that hit.</param>
+        /// <param name="collider">The collider that stopped the arrow.</param>
+        /// <param name="hitPoint">Where the arrow landed.</param>
+        public static void DeliverArrow(Projectile projectile, Collider collider, Vector3 hitPoint)
+        {
+            if (projectile == null)
+            {
+                return;
+            }
+
+            int id = projectile.GetInstanceID();
+            Nock nock;
+            if (!flyingNocks.TryGetValue(id, out nock))
+            {
+                return;
+            }
+
+            flyingNocks.Remove(id);
+            if (collider == null)
+            {
+                return;
+            }
+
+            Character target = collider.GetComponentInParent<Character>();
+            if (target == null || target.IsDead())
+            {
+                return;
+            }
+
+            Player player = PlayerById(nock.PlayerId);
+            if (IsFriendly(player, target))
+            {
+                return;
+            }
+
+            if (nock.Splash && nock.Pierce > 0f)
+            {
+                EachEnemy(target.transform.position, 3.5f, player, delegate (Character foe)
+                {
+                    if (foe != target)
+                    {
+                        EffectVisuals.Hit(foe, player, "pierce", nock.Pierce * 0.45f, false);
+                    }
+                });
+            }
+
+            if (nock.RootSeconds > 0f)
+            {
+                ApplySlow(target, nock.RootFactor, nock.RootSeconds, 0f, nock.Skill);
+            }
+
+            if (nock.StunSeconds > 0f && player != null)
+            {
+                Stagger(player, target, nock.StunSeconds, nock.Skill);
+            }
+
+            if (nock.Mark > 0f)
+            {
+                MarkBow(target, nock.Mark, nock.Skill);
+                if (nock.MarkLine && player != null)
+                {
+                    MarkAlong(player, hitPoint, nock.Mark, target, nock.Skill);
+                }
+            }
+        }
+
+        private static void ArmArrow(Player player, SkillDef skill)
+        {
+            Nock nock = new Nock();
+            nock.PlayerId = player.GetPlayerID();
+            nock.Skill = skill;
+            string arg = skill.Arg ?? string.Empty;
+            if (skill.Op == "trueshot")
+            {
+                nock.Crit = 1f + skill.A;
+                nock.Mark = 0.25f * SkillMath.Power(player) * SkillMath.GrowthMild(player);
+                nock.MarkLine = arg.IndexOf("line") >= 0;
+                SkillAudit.Detail("next shot crit " + nock.Crit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " mark " + nock.Mark.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else if (arg.IndexOf("poison") >= 0 || skill.Op == "dot")
+            {
+                nock.Poison = HitAmount(player, skill, skill.A) * Mathf.Max(1f, skill.B);
+            }
+            else if (skill.Op == "root")
+            {
+                nock.RootFactor = skill.A;
+                nock.RootSeconds = skill.B + 2f;
+            }
+            else if (skill.Op == "stun")
+            {
+                nock.StunSeconds = skill.A;
+            }
+            else
+            {
+                nock.Pierce = HitAmount(player, skill, skill.A);
+                nock.Splash = arg.IndexOf("splash") >= 0;
+            }
+
+            nock.Special = nock.Splash || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f;
+            nocks[player.GetPlayerID()] = nock;
+            Statuses.FromSkill(player, "vc_nock", "bow", 180f, 1f, skill, false);
+            EffectVisuals.Say(player, "The next shot is ready.");
+            Accept();
+        }
+
+        private static bool ArrowSkill(SkillDef skill)
+        {
+            if (skill.Op == "trueshot")
+            {
+                return true;
+            }
+
+            string arg = skill.Arg ?? string.Empty;
+            return arg.IndexOf("shot") >= 0;
+        }
+
+        private static bool HoldingBow(Player player)
+        {
+            return WeaponKind(player) == "bow";
+        }
+
+        private static bool HoldingAxe(Player player)
+        {
+            return WeaponKind(player) == "axe";
+        }
+
+        private static string WeaponKind(Player player)
+        {
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return string.Empty;
+            }
+
+            if (weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Bow)
+            {
+                return "bow";
+            }
+
+            Skills.SkillType kind = weapon.m_shared.m_skillType;
+            if (kind == Skills.SkillType.Bows || kind == Skills.SkillType.Crossbows)
+            {
+                return "bow";
+            }
+
+            if (kind == Skills.SkillType.Axes)
+            {
+                return "axe";
+            }
+
+            return string.Empty;
+        }
+
+        private static bool IsBowWeapon(ItemDrop.ItemData weapon)
+        {
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return false;
+            }
+
+            if (weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Bow)
+            {
+                return true;
+            }
+
+            Skills.SkillType kind = weapon.m_shared.m_skillType;
+            return kind == Skills.SkillType.Bows || kind == Skills.SkillType.Crossbows;
+        }
+
+        private static void MarkBow(Character target, float power, SkillDef skill)
+        {
+            Statuses.FromSkill(target, "vc_mark", "bow", 16f, power, skill, true);
+        }
+
+        private static void MarkAlong(Player player, Vector3 hitPoint, float power, Character already, SkillDef skill)
+        {
+            Vector3 from = player.transform.position + Vector3.up;
+            Character[] all = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == already || foe.IsDead() || IsFriendly(player, foe))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(player.transform.position, foe.transform.position) > BowReach)
+                {
+                    continue;
+                }
+
+                if (SegmentDistance(foe.transform.position + Vector3.up, from, hitPoint) <= 2.5f)
+                {
+                    MarkBow(foe, power, skill);
+                }
+            }
+        }
+
+        private static float SegmentDistance(Vector3 point, Vector3 from, Vector3 to)
+        {
+            Vector3 line = to - from;
+            float length = line.sqrMagnitude;
+            if (length < 0.01f)
+            {
+                return Vector3.Distance(point, from);
+            }
+
+            float along = Mathf.Clamp01(Vector3.Dot(point - from, line) / length);
+            return Vector3.Distance(point, from + (line * along));
+        }
+
+        /// <summary>
+        /// Plays the equipped weapon's basic attack clip for a physical skill.
+        /// The trigger alone does not start a weapon hit, so the skill's own damage is the only hit.
+        /// </summary>
+        /// <param name="player">The player who just landed the skill.</param>
+        /// <param name="skill">The skill that was accepted.</param>
+        private static void PlaySwing(Player player, SkillDef skill)
+        {
+            if (player == null || !PhysicalAttack(skill))
+            {
+                return;
+            }
+
+            ZSyncAnimation anim = player.GetZAnim();
+            Attack attack = SwingAttack(player, skill);
+            if (anim == null || attack == null || string.IsNullOrEmpty(attack.m_attackAnimation))
+            {
+                return;
+            }
+
+            player.transform.rotation = player.GetLookYaw();
+            anim.SetTrigger(SwingTrigger(attack));
+        }
+
+        private static bool PhysicalAttack(SkillDef skill)
+        {
+            if (skill == null || ArrowSkill(skill))
+            {
+                return false;
+            }
+
+            string arg = skill.Arg ?? string.Empty;
+            if (arg.IndexOf("shot") >= 0)
+            {
+                return false;
+            }
+
+            string op = skill.Op;
+            if (op == "leap")
+            {
+                return true;
+            }
+
+            if (op == "stun")
+            {
+                return arg.IndexOf("song") < 0 && arg.IndexOf("spirit") < 0;
+            }
+
+            if (UsesEitr(skill))
+            {
+                return false;
+            }
+
+            return op == "bolt" || op == "lifetap" || op == "burst";
+        }
+
+        private static Attack SwingAttack(Player player, SkillDef skill)
+        {
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (IsBowWeapon(weapon))
+            {
+                ItemDrop fists = player.m_unarmedWeapon;
+                weapon = fists != null ? fists.m_itemData : null;
+            }
+
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return null;
+            }
+
+            Attack thrown = weapon.m_shared.m_secondaryAttack;
+            if (skill.Button == "thrown" && thrown != null && !string.IsNullOrEmpty(thrown.m_attackAnimation))
+            {
+                return thrown;
+            }
+
+            return weapon.m_shared.m_attack;
+        }
+
+        private static string SwingTrigger(Attack attack)
+        {
+            if (attack.m_attackChainLevels > 1)
+            {
+                return attack.m_attackAnimation + "0";
+            }
+
+            if (attack.m_attackRandomAnimations >= 2)
+            {
+                int roll = Random.Range(0, attack.m_attackRandomAnimations);
+                return attack.m_attackAnimation + roll.ToString();
+            }
+
+            return attack.m_attackAnimation;
+        }
+
+        private static void PlayCast(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            string sound = SoundFor(skill);
+            if (string.IsNullOrEmpty(sound))
+            {
+                return;
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(sound);
+            if (prefab == null)
+            {
+                return;
+            }
+
+            EffectList list = new EffectList();
+            EffectList.EffectData data = new EffectList.EffectData();
+            data.m_prefab = prefab;
+            data.m_enabled = true;
+            list.m_effectPrefabs = new EffectList.EffectData[] { data };
+            list.Create(player.GetEyePoint(), Quaternion.identity, player.transform, 1f, -1, ZDOID.None);
+        }
+
+        private static string SoundFor(SkillDef skill)
+        {
+            if (ArrowSkill(skill))
+            {
+                return "sfx_bow_draw";
+            }
+
+            if (skill.Button == "thrown")
+            {
+                return "sfx_axe_swing";
+            }
+
+            string op = skill.Op;
+            string arg = skill.Arg ?? string.Empty;
+            if (op == "heal" || op == "hot" || op == "healpet" || op == "healsplit" || op == "cleanse")
+            {
+                return "sfx_Potion_health_Start";
+            }
+
+            if (op == "song" || op == "aria")
+            {
+                return "sfx_staff_elder_cast";
+            }
+
+            if (op == "light")
+            {
+                return "sfx_demister_start";
+            }
+
+            if (op == "pet" || op == "pet2")
+            {
+                return "sfx_spawn";
+            }
+
+            if (op == "pickpocket")
+            {
+                return null;
+            }
+
+            if (op == "leap" || op == "blink" || op == "stealth" || op == "feign")
+            {
+                return op == "leap" ? "sfx_jump" : "sfx_dodge";
+            }
+
+            if (op == "shield" || op == "cocoon")
+            {
+                return "sfx_stafffrostorbs_shield_spawn";
+            }
+
+            if (arg.IndexOf("lightning") >= 0)
+            {
+                return "sfx_staff_lightning_fire";
+            }
+
+            if (arg.IndexOf("frost") >= 0)
+            {
+                return "sfx_icestaff_start";
+            }
+
+            if (arg.IndexOf("fire") >= 0)
+            {
+                return "sfx_firestaff_launch";
+            }
+
+            if (arg.IndexOf("poison") >= 0)
+            {
+                return "sfx_Poison_Start";
+            }
+
+            if (arg.IndexOf("spirit") >= 0)
+            {
+                return "sfx_greydwarf_shaman_attack";
+            }
+
+            if (op == "root")
+            {
+                return "sfx_staff_elder_root_swing";
+            }
+
+            if (arg.IndexOf("slash") >= 0)
+            {
+                return "sfx_sword_swing";
+            }
+
+            if (arg.IndexOf("pierce") >= 0)
+            {
+                return "sfx_spear_throw";
+            }
+
+            if (arg.IndexOf("blunt") >= 0 || op == "stun" || op == "burst" || op == "taunt")
+            {
+                return "sfx_club_swing";
+            }
+
+            return "sfx_staff_elder_cast";
+        }
+
+        private sealed class DelayedBlast : MonoBehaviour
+        {
+            public long OwnerId;
+            public string SkillId;
+            public Vector3 Center;
+            private float age;
+
+            private void Update()
+            {
+                age += Time.deltaTime;
+                if (age < 1.6f)
+                {
+                    return;
+                }
+
+                Player owner = null;
+                if (GameRefs.Players != null)
+                {
+                    for (int i = 0; i < GameRefs.Players.Count; i++)
+                    {
+                        if (GameRefs.Players[i] != null && GameRefs.Players[i].GetPlayerID() == OwnerId)
+                        {
+                            owner = GameRefs.Players[i];
+                            break;
+                        }
+                    }
+                }
+
+                SkillDef skill = SkillCatalog.Find(SkillId);
+                if (owner != null && skill != null)
+                {
+                    deliveringDelay = true;
+                    Burst(owner, Center, skill);
+                    deliveringDelay = false;
+                }
+
+                Object.Destroy(gameObject);
+            }
+        }
+
+        private static Vector3 TrapPoint(Player player)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(player.GetLookDir(), Vector3.up);
+            if (flat.sqrMagnitude < 0.04f)
+            {
+                flat = player.transform.forward;
+            }
+
+            flat.Normalize();
+            Vector3 origin = player.transform.position + (flat * 2.4f) + (Vector3.up * 1.6f);
+            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 5f);
+            float best = float.MaxValue;
+            Vector3 landed = player.transform.position + (flat * 2.4f);
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider body = hits[i].collider;
+                if (body == null || body.transform.IsChildOf(player.transform))
+                {
+                    continue;
+                }
+
+                if (hits[i].distance < best)
+                {
+                    best = hits[i].distance;
+                    landed = hits[i].point;
+                    found = true;
+                }
+            }
+
+            if (!found)
+            {
+                landed.y = player.transform.position.y;
+            }
+
+            return landed + (Vector3.up * 0.05f);
+        }
+
+        /// <summary>
+        /// Foothold snare: a rope noose, two pegs, and a spring stick. The trigger area stays larger than the loop.
+        /// </summary>
+        private static void ShowTrap(GameObject trap)
+        {
+            Material wood = TrapMaterial(false);
+            Material cord = TrapMaterial(true);
+            Color bark = new Color(0.36f, 0.2f, 0.08f);
+            Color rope = new Color(0.62f, 0.46f, 0.24f);
+            const int count = 10;
+            float radius = 0.46f;
+            float chord = 2f * radius * Mathf.Sin(Mathf.PI / count);
+            for (int i = 0; i < count; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / count;
+                float a1 = (i + 1) * Mathf.PI * 2f / count;
+                float lift = 0.035f + ((i % 2) * 0.012f);
+                Vector3 p0 = new Vector3(Mathf.Cos(a0) * radius, lift, Mathf.Sin(a0) * radius);
+                Vector3 p1 = new Vector3(Mathf.Cos(a1) * radius, lift, Mathf.Sin(a1) * radius);
+                PlaceStem(trap, (p0 + p1) * 0.5f, p1 - p0, 0.05f, chord * 1.15f, cord, rope);
+            }
+
+            PlaceStem(trap, new Vector3(0f, 0.07f, 0f), Vector3.right, 0.03f, radius * 1.65f, wood, bark);
+            PlaceStem(trap, new Vector3(-0.68f, 0.16f, 0.02f), new Vector3(0.16f, 0.32f, 0f), 0.07f, 0.36f, wood, bark);
+            PlaceStem(trap, new Vector3(0.68f, 0.16f, 0.02f), new Vector3(-0.16f, 0.32f, 0f), 0.07f, 0.36f, wood, bark);
+
+            Vector3 foot = new Vector3(0f, 0f, -0.72f);
+            Vector3 knee = new Vector3(0f, 0.46f, -0.34f);
+            Vector3 tip = new Vector3(0f, 0.52f, 0.02f);
+            if (!TrySpring(trap, foot, tip))
+            {
+                PlaceStem(trap, (foot + knee) * 0.5f, knee - foot, 0.06f, Vector3.Distance(foot, knee), wood, bark);
+                PlaceStem(trap, (knee + tip) * 0.5f, tip - knee, 0.045f, Vector3.Distance(knee, tip), wood, bark);
+            }
+
+            Vector3 hitch = new Vector3(0f, 0.05f, -radius);
+            PlaceStem(trap, (tip + hitch) * 0.5f, hitch - tip, 0.018f, Vector3.Distance(tip, hitch), cord, rope);
+            PlaceStem(trap, new Vector3(0.14f, 0.05f, 0.12f), new Vector3(0.65f, 0.02f, 0.35f), 0.022f, 0.32f, wood, bark);
+            PlaceStem(trap, new Vector3(-0.12f, 0.045f, -0.08f), new Vector3(-0.25f, 0.01f, 0.7f), 0.02f, 0.26f, wood, bark);
+        }
+
+        private static bool TrySpring(GameObject trap, Vector3 foot, Vector3 tip)
+        {
+            if (ZNetScene.instance == null)
+            {
+                return false;
+            }
+
+            string[] names = { "Beech_Sapling", "FirTree_Sapling", "PineTree_Sapling" };
+            GameObject prefab = null;
+            for (int i = 0; i < names.Length; i++)
+            {
+                prefab = ZNetScene.instance.GetPrefab(names[i]);
+                if (prefab != null)
+                {
+                    break;
+                }
+            }
+
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            GameObject hold = new GameObject("vc-hold");
+            hold.SetActive(false);
+            GameObject copy = Object.Instantiate(prefab, hold.transform);
+            copy.name = "vc-spring";
+            Component[] parts = copy.GetComponentsInChildren<Component>(true);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Component part = parts[i];
+                if (part == null
+                    || part is Transform
+                    || part is MeshFilter
+                    || part is MeshRenderer
+                    || part is SkinnedMeshRenderer)
+                {
+                    continue;
+                }
+
+                Object.DestroyImmediate(part);
+            }
+
+            copy.transform.SetParent(trap.transform, false);
+            Object.Destroy(hold);
+            copy.transform.localPosition = foot;
+            Vector3 along = tip - foot;
+            if (along.sqrMagnitude > 0.0001f)
+            {
+                copy.transform.localRotation = Quaternion.FromToRotation(Vector3.up, along.normalized);
+            }
+
+            copy.transform.localScale = new Vector3(0.62f, 0.78f, 0.62f);
+            return true;
+        }
+
+        private static void PlaceStem(GameObject trap, Vector3 pos, Vector3 along, float thick, float length, Material mat, Color fallback)
+        {
+            if (length < 0.02f)
+            {
+                return;
+            }
+
+            GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Collider body = piece.GetComponent<Collider>();
+            if (body != null)
+            {
+                Object.Destroy(body);
+            }
+
+            piece.transform.SetParent(trap.transform, false);
+            piece.transform.localPosition = pos;
+            if (along.sqrMagnitude > 0.0001f)
+            {
+                piece.transform.localRotation = Quaternion.FromToRotation(Vector3.up, along.normalized);
+            }
+
+            piece.transform.localScale = new Vector3(thick, length * 0.5f, thick);
+            Renderer renderer = piece.GetComponent<Renderer>();
+            if (renderer == null)
+            {
+                return;
+            }
+
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+            if (mat != null)
+            {
+                renderer.sharedMaterial = mat;
+                return;
+            }
+
+            PaintTrap(renderer, fallback);
+        }
+
+        private static Material trapWood;
+        private static Material trapCord;
+        private static Shader trapShader;
+        private static Texture2D trapWhite;
+
+        private static Material TrapMaterial(bool cord)
+        {
+            if (trapWood == null && ZNetScene.instance != null)
+            {
+                GameObject wood = ZNetScene.instance.GetPrefab("Wood");
+                Renderer sourceRenderer = wood == null ? null : wood.GetComponentInChildren<Renderer>(true);
+                Material source = sourceRenderer == null ? null : sourceRenderer.sharedMaterial;
+                if (source != null)
+                {
+                    trapWood = new Material(source);
+                    trapWood.name = "vc-trap-wood";
+                    trapCord = new Material(source);
+                    trapCord.name = "vc-trap-cord";
+                    if (trapCord.HasProperty("_Color"))
+                    {
+                        Color tint = trapCord.GetColor("_Color");
+                        trapCord.SetColor("_Color", new Color(
+                            Mathf.Clamp01((tint.r * 0.75f) + 0.28f),
+                            Mathf.Clamp01((tint.g * 0.65f) + 0.2f),
+                            Mathf.Clamp01((tint.b * 0.45f) + 0.1f)));
+                    }
+                }
+            }
+
+            return cord ? trapCord : trapWood;
+        }
+
+        private static void PaintTrap(Renderer renderer, Color color)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            if (trapShader == null)
+            {
+                trapShader = Shader.Find("Custom/Piece");
+                if (trapShader == null)
+                {
+                    trapShader = Shader.Find("Custom/Creature");
+                }
+            }
+
+            if (trapShader == null)
+            {
+                return;
+            }
+
+            if (trapWhite == null)
+            {
+                trapWhite = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                trapWhite.SetPixel(0, 0, Color.white);
+                trapWhite.Apply();
+            }
+
+            Material mat = new Material(trapShader);
+            mat.name = "vc-trap";
+            mat.color = color;
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", color);
+            }
+
+            if (mat.HasProperty("_MainTex"))
+            {
+                mat.SetTexture("_MainTex", trapWhite);
+            }
+
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.SetColor("_EmissionColor", Color.black);
+            }
+
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", 0f);
+            }
+
+            if (mat.HasProperty("_Glossiness"))
+            {
+                mat.SetFloat("_Glossiness", 0.04f);
+            }
+
+            renderer.sharedMaterial = mat;
+        }
+
+        private sealed class RootTrap : MonoBehaviour
+        {
+            public long OwnerId;
+            public string SkillId;
+            public float Seconds = 12f;
+            public float RootFor = 5f;
+            private float age;
+            private float scan;
+            private readonly List<Character> near = new List<Character>();
+
+            private void Update()
+            {
+                age += Time.deltaTime;
+                if (age >= Seconds)
+                {
+                    Object.Destroy(gameObject);
+                    return;
+                }
+
+                scan += Time.deltaTime;
+                if (scan < 0.25f)
+                {
+                    return;
+                }
+
+                scan = 0f;
+                Player owner = null;
+                if (GameRefs.Players != null)
+                {
+                    for (int i = 0; i < GameRefs.Players.Count; i++)
+                    {
+                        if (GameRefs.Players[i] != null && GameRefs.Players[i].GetPlayerID() == OwnerId)
+                        {
+                            owner = GameRefs.Players[i];
+                            break;
+                        }
+                    }
+                }
+
+                if (owner == null)
+                {
+                    return;
+                }
+
+                SkillDef skill = SkillCatalog.Find(SkillId);
+                near.Clear();
+                Character.GetCharactersInRange(transform.position, 2.4f, near);
+                Character caught = null;
+                for (int i = 0; i < near.Count; i++)
+                {
+                    Character foe = near[i];
+                    if (foe == null || foe == owner || foe is Player || foe.IsTamed() || foe.IsDead())
+                    {
+                        continue;
+                    }
+
+                    caught = foe;
+                    break;
+                }
+
+                if (caught == null || skill == null)
+                {
+                    return;
+                }
+
+                ApplySlow(caught, Boss(caught) ? 0.55f : skill.A, RootFor, 0f, skill);
+                EffectVisuals.Flash(transform.position, "green", 3f);
+                Object.Destroy(gameObject);
+            }
+        }
+
+        private sealed class DecoyLife : MonoBehaviour
+        {
+            public float Seconds = 8f;
+            private float age;
+
+            private void Update()
+            {
+                age += Time.deltaTime;
+                if (age < Seconds)
+                {
+                    return;
+                }
+
+                if (ZNetScene.instance != null)
+                {
+                    ZNetScene.instance.Destroy(gameObject);
+                    return;
+                }
+
+                Object.Destroy(gameObject);
+            }
+        }
+
+        public static bool Boss(Character character)
+        {
+            if (character == null)
+            {
+                return false;
+            }
+
+            string name = character.gameObject.name.ToLowerInvariant();
+            return name.IndexOf("eikthyr") >= 0 || name.IndexOf("gd_king") >= 0 || name.IndexOf("bonemass") >= 0 || name.IndexOf("dragon") >= 0 || name.IndexOf("goblinking") >= 0 || name.IndexOf("seekerqueen") >= 0 || name.IndexOf("fader") >= 0;
+        }
+    }
+
+    /// <summary>
+    /// Pulses heal or slow around a placed totem.
+    /// </summary>
+    public class TotemPulse : MonoBehaviour
+    {
+        public long OwnerId;
+        public string SkillId;
+        public float Seconds = 12f;
+        public float Radius = 8f;
+        private float age;
+        private float tick;
+
+        private void Update()
+        {
+            age += Time.deltaTime;
+            tick += Time.deltaTime;
+            if (age >= Seconds)
+            {
+                Object.Destroy(gameObject);
+                return;
+            }
+
+            if (tick < 2f || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            tick = 0f;
+            Player owner = null;
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                if (GameRefs.Players[i] != null && GameRefs.Players[i].GetPlayerID() == OwnerId)
+                {
+                    owner = GameRefs.Players[i];
+                    break;
+                }
+            }
+
+            if (owner == null)
+            {
+                return;
+            }
+
+            if ((Mathf.FloorToInt(age) % 4) == 0)
+            {
+                Character[] all = Object.FindObjectsOfType<Character>();
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] == null || all[i] is Player || all[i].IsTamed())
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Distance(transform.position, all[i].transform.position) <= Radius)
+                    {
+                        SkillDef totem = SkillCatalog.Find(SkillId);
+                        Statuses.FromSkill(all[i], "vc_slow", "slow", 3f, 0.3f, totem, true, delegate (ClassStatus status)
+                        {
+                            status.SpeedMul = 0.7f;
+                        });
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < GameRefs.Players.Count; i++)
+                {
+                    Player player = GameRefs.Players[i];
+                    if (player != null && Vector3.Distance(transform.position, player.transform.position) <= Radius)
+                    {
+                        player.Heal(6f, true);
+                    }
+                }
+            }
+        }
+    }
+}

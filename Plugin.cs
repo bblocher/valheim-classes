@@ -1,0 +1,85 @@
+using BepInEx;
+using BepInEx.Configuration;
+using HarmonyLib;
+using Jotunn.Managers;
+using Jotunn.Utils;
+using UnityEngine;
+using ValheimClasses.Gameplay;
+using ValheimClasses.UI;
+
+namespace ValheimClasses
+{
+    [BepInPlugin(Guid, Name, Version)]
+    [BepInDependency(Jotunn.Main.ModGuid)]
+    [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
+    public class ValheimClassesPlugin : BaseUnityPlugin
+    {
+        public const string Guid = "com.bbloc.valheimclasses";
+        public const string Name = "Valheim Classes";
+        public const string Version = "0.2.72";
+
+        private ConfigEntry<KeyboardShortcut> openBook;
+        private ConfigEntry<KeyboardShortcut> swapKey;
+        private ConfigEntry<bool> auditLog;
+        private ClassBook book;
+        private SkillBar bar;
+        private XpBar xpBar;
+        private Harmony harmony;
+
+        private void Awake()
+        {
+            openBook = Config.Bind("Input", "OpenBook", new KeyboardShortcut(KeyCode.F8), "Open the class book.");
+            swapKey = Config.Bind("Input", "SwapBar", new KeyboardShortcut(KeyCode.BackQuote), "Tilde swaps the item bar and the skill bar.");
+            auditLog = Config.Bind("Debug", "AuditLog", true, "Write each skill's applied numbers to LogOutput.log. Filter on VC.");
+            SkillAudit.Enabled = auditLog.Value;
+            SkillAudit.Bind(Logger);
+            book = new ClassBook(Logger);
+            bar = new SkillBar();
+            xpBar = new XpBar();
+            harmony = new Harmony(Guid);
+            harmony.PatchAll(typeof(ValheimClassesPlugin).Assembly);
+            Logger.LogInfo(Name + " " + Version + " loaded.");
+        }
+
+        private void Update()
+        {
+            WorldTicker.Tick();
+            if (GUIManager.IsHeadless())
+            {
+                return;
+            }
+
+            EffectVisuals.Tick();
+            if (Player.m_localPlayer != null)
+            {
+                Sense.Tick(Player.m_localPlayer);
+            }
+
+            if (openBook.Value.IsDown())
+            {
+                book.Toggle();
+            }
+
+            if (swapKey.Value.IsDown() && !book.IsOpen && SkillBar.AcceptingKeys())
+            {
+                bar.ToggleSwap();
+            }
+
+            bar.Tick(book.IsOpen);
+            xpBar.Tick();
+        }
+
+        private void OnDestroy()
+        {
+            if (book != null)
+            {
+                book.Close();
+            }
+
+            if (harmony != null)
+            {
+                harmony.UnpatchSelf();
+            }
+        }
+    }
+}

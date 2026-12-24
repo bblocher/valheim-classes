@@ -1,0 +1,641 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Colored flashes and simple status icons. Flipbook effects can replace these later.
+    /// </summary>
+    public static class EffectVisuals
+    {
+        private static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
+        private static readonly List<FlyingBolt> flying = new List<FlyingBolt>();
+        private static GameObject smokePrefab;
+        private static bool smokeSought;
+
+        private struct FlyingBolt
+        {
+            public GameObject Go;
+            public Vector3 To;
+            public float Speed;
+            public bool Spin;
+        }
+
+        /// <summary>
+        /// Campfire smoke puffs at the cast point. They are the game's own smoke mesh, not a particle quad.
+        /// A made-up particle shader draws as magenta squares in this build. The puffs are not parented to the player.
+        /// </summary>
+        /// <param name="point">World position under the caster.</param>
+        /// <param name="seconds">How long the cloud lasts.</param>
+        /// <param name="radius">How wide the slow reaches. The cloud stays tighter than that.</param>
+        public static void Puff(Vector3 point, float seconds, float radius)
+        {
+            GameObject prefab = SmokePrefab();
+            if (prefab == null)
+            {
+                return;
+            }
+
+            if (seconds < 1f)
+            {
+                seconds = 1f;
+            }
+
+            float spread = 1.6f;
+            if (radius > 0f)
+            {
+                spread = Mathf.Clamp(radius * 0.18f, 1.4f, 2.6f);
+            }
+
+            int count = 14;
+            for (int i = 0; i < count; i++)
+            {
+                float ang = i * (360f / count) * Mathf.Deg2Rad;
+                float reach = i < 4 ? 0.35f : spread * UnityEngine.Random.Range(0.4f, 1f);
+                Vector3 at = point + new Vector3(Mathf.Cos(ang) * reach, 0.2f, Mathf.Sin(ang) * reach);
+                GameObject puff = Object.Instantiate(prefab, at, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+                puff.name = "vc-smoke";
+                puff.transform.localScale = Vector3.one * UnityEngine.Random.Range(1.8f, 2.8f);
+                Collider[] cols = puff.GetComponentsInChildren<Collider>(true);
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    Object.DestroyImmediate(cols[c]);
+                }
+
+                Smoke smoke = puff.GetComponent<Smoke>();
+                if (smoke == null)
+                {
+                    Object.Destroy(puff, seconds);
+                    continue;
+                }
+
+                smoke.m_ttl = seconds;
+                if (smoke.m_fadetime < 0.5f)
+                {
+                    smoke.m_fadetime = 1.5f;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The puff a campfire spawns. Taken from the fire pit, then the bonfire, then the hearth.
+        /// </summary>
+        /// <returns>The smoke prefab, or null when none of those pieces are loaded.</returns>
+        private static GameObject SmokePrefab()
+        {
+            if (smokeSought)
+            {
+                return smokePrefab;
+            }
+
+            smokeSought = true;
+            if (ZNetScene.instance == null)
+            {
+                smokeSought = false;
+                return null;
+            }
+
+            string[] donors = { "fire_pit", "bonfire", "hearth" };
+            for (int i = 0; i < donors.Length; i++)
+            {
+                GameObject piece = ZNetScene.instance.GetPrefab(donors[i]);
+                if (piece == null)
+                {
+                    continue;
+                }
+
+                SmokeSpawner spawner = piece.GetComponentInChildren<SmokeSpawner>(true);
+                if (spawner != null && spawner.m_smokePrefab != null)
+                {
+                    smokePrefab = spawner.m_smokePrefab;
+                    return smokePrefab;
+                }
+            }
+
+            Debug.LogWarning("Valheim Classes could not find campfire smoke.");
+            return null;
+        }
+
+        /// <summary>
+        /// Sends five of the element's real projectiles out from a point. Earth throws mace heads.
+        /// </summary>
+        /// <param name="origin">Center, usually the elemental's feet.</param>
+        /// <param name="kind">An element name, or a vanilla item prefab such as MaceIron.</param>
+        /// <param name="spin">True when the bodies should tumble.</param>
+        /// <param name="radius">How far the bodies fly.</param>
+        public static void Ring(Vector3 origin, string kind, bool spin, float radius)
+        {
+            float reach = radius > 1f ? radius : 4f;
+            Vector3 chest = origin + (Vector3.up * 1.1f);
+            const int count = 5;
+            for (int i = 0; i < count; i++)
+            {
+                float ang = i * (360f / count) * Mathf.Deg2Rad;
+                Vector3 end = origin + new Vector3(Mathf.Cos(ang) * reach, 0.4f, Mathf.Sin(ang) * reach);
+                ShowShot(chest, end, kind, spin);
+            }
+        }
+
+        /// <summary>
+        /// Plays the game's own hit effect for an element. Earth uses an iron sledge slam. A light is the fallback.
+        /// </summary>
+        /// <param name="point">World position of the hit.</param>
+        /// <param name="element">fire, frost, lightning, or blunt.</param>
+        public static void Impact(Vector3 point, string element)
+        {
+            if (ZNetScene.instance == null)
+            {
+                Flash(point, element, 5f);
+                return;
+            }
+
+            if (element == "blunt")
+            {
+                if (PlayAttackHit("SledgeIron", point) || PlayAttackHit("MaceIron", point))
+                {
+                    return;
+                }
+
+                Flash(point, element, 5f);
+                return;
+            }
+
+            string name = ShotPrefab(element);
+            GameObject prefab = ZNetScene.instance.GetPrefab(name);
+            Projectile shot = prefab != null ? prefab.GetComponent<Projectile>() : null;
+            if (shot != null && shot.m_hitEffects != null && shot.m_hitEffects.m_effectPrefabs != null && shot.m_hitEffects.m_effectPrefabs.Length > 0)
+            {
+                shot.m_hitEffects.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                return;
+            }
+
+            Flash(point, element, 5f);
+        }
+
+        /// <summary>
+        /// A colored light that stays for the effect. Parent it to a bracing elemental so the light follows.
+        /// </summary>
+        /// <param name="parent">The elemental, or null for a light left on the ground.</param>
+        /// <param name="point">World position used when there is no parent.</param>
+        /// <param name="token">Color name, usually the element.</param>
+        /// <param name="seconds">How long the light stays.</param>
+        /// <param name="range">Light radius.</param>
+        public static void HoldLight(Transform parent, Vector3 point, string token, float seconds, float range)
+        {
+            if (seconds < 0.3f)
+            {
+                seconds = 0.3f;
+            }
+
+            GameObject go = new GameObject("vc-manifest");
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+            }
+            else
+            {
+                go.transform.position = point + Vector3.up;
+            }
+
+            Light light = go.AddComponent<Light>();
+            light.color = ColorOf(token);
+            light.range = range > 1f ? range : 4f;
+            light.intensity = 2.4f;
+            UnityEngine.Object.Destroy(go, seconds);
+        }
+
+        private static bool PlayAttackHit(string itemName, Vector3 point)
+        {
+            if (ZNetScene.instance == null)
+            {
+                return false;
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(itemName);
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            ItemDrop item = prefab.GetComponent<ItemDrop>();
+            if (item == null || item.m_itemData == null || item.m_itemData.m_shared == null || item.m_itemData.m_shared.m_attack == null)
+            {
+                return false;
+            }
+
+            EffectList fx = item.m_itemData.m_shared.m_attack.m_hitEffect;
+            if (fx == null || fx.m_effectPrefabs == null || fx.m_effectPrefabs.Length == 0)
+            {
+                return false;
+            }
+
+            fx.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None);
+            return true;
+        }
+
+        public static void Flash(Vector3 point, string token, float range)
+        {
+            GameObject go = new GameObject("vc-flash");
+            go.transform.position = point;
+            Light light = go.AddComponent<Light>();
+            light.color = ColorOf(token);
+            light.range = range;
+            light.intensity = 3.5f;
+            Object.Destroy(go, 0.35f);
+        }
+
+        public static GameObject AttachGlow(Character character, string token)
+        {
+            if (character == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-glow");
+            go.transform.SetParent(character.transform, false);
+            go.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+            Light light = go.AddComponent<Light>();
+            light.color = ColorOf(token);
+            light.range = 3.5f;
+            light.intensity = 1.1f;
+            return go;
+        }
+
+        /// <summary>
+        /// Moves spell bolts that are still in the air. Call once a frame while a player is in game.
+        /// </summary>
+        public static void Tick()
+        {
+            for (int i = flying.Count - 1; i >= 0; i--)
+            {
+                FlyingBolt bolt = flying[i];
+                if (bolt.Go == null)
+                {
+                    flying.RemoveAt(i);
+                    continue;
+                }
+
+                if (bolt.Spin)
+                {
+                    bolt.Go.transform.Rotate(900f * Time.deltaTime, 420f * Time.deltaTime, 0f, Space.Self);
+                }
+
+                bolt.Go.transform.position = Vector3.MoveTowards(bolt.Go.transform.position, bolt.To, bolt.Speed * Time.deltaTime);
+                if (Vector3.Distance(bolt.Go.transform.position, bolt.To) <= 0.3f)
+                {
+                    UnityEngine.Object.Destroy(bolt.Go);
+                    flying.RemoveAt(i);
+                }
+            }
+        }
+
+        public static void Hit(Character target, Character attacker, string element, float amount, bool flash)
+        {
+            if (target == null || amount <= 0f || target == attacker)
+            {
+                return;
+            }
+
+            HitData hit = new HitData();
+            // Spirit, fire, and poison never reach the instant hit. Valheim peels them off and
+            // tries a damage-over-time, and meadows creatures are immune to spirit, so the
+            // first caster spells only flashed. Frost is peeled into armor as well. Put the
+            // resisted amount on the plain damage field, which is applied immediately.
+            if (IsSpellElement(element))
+            {
+                HitData.DamageTypes types = hit.m_damage;
+                types.m_damage += amount * ElementFactor(target, element);
+                hit.m_damage = types;
+                if (flash && attacker != null)
+                {
+                    Launch(attacker.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element);
+                }
+            }
+            else
+            {
+                ApplyElement(hit, element, amount);
+            }
+
+            hit.m_point = target.transform.position + Vector3.up;
+            hit.m_dir = (target.transform.position - (attacker != null ? attacker.transform.position : target.transform.position)).normalized;
+            if (hit.m_dir.sqrMagnitude < 0.01f)
+            {
+                hit.m_dir = Vector3.forward;
+            }
+
+            hit.m_toolTier = 99;
+            hit.m_statusEffectHash = 4242;
+            hit.m_radius = 0f;
+            hit.m_healthReturn = 0f;
+            if (attacker != null)
+            {
+                hit.SetAttacker(attacker);
+            }
+
+            if (flash)
+            {
+                Flash(target.transform.position + Vector3.up, element, 4f);
+            }
+
+            target.Damage(hit);
+        }
+
+        private static bool IsSpellElement(string element)
+        {
+            return element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit";
+        }
+
+        /// <summary>
+        /// Valheim's resist table. Immune and Ignore still deal the full hit, because a class
+        /// spell that those flags would erase is the starter bolt of several classes.
+        /// </summary>
+        private static float ElementFactor(Character target, string element)
+        {
+            HitData.DamageModifiers mods = target.m_damageModifiers;
+            HitData.DamageModifier mod;
+            switch (element)
+            {
+                case "fire":
+                    mod = mods.m_fire;
+                    break;
+                case "frost":
+                    mod = mods.m_frost;
+                    break;
+                case "lightning":
+                    mod = mods.m_lightning;
+                    break;
+                case "poison":
+                    mod = mods.m_poison;
+                    break;
+                case "spirit":
+                    mod = mods.m_spirit;
+                    break;
+                default:
+                    return 1f;
+            }
+
+            switch (mod)
+            {
+                case HitData.DamageModifier.Resistant:
+                    return 0.5f;
+                case HitData.DamageModifier.SlightlyResistant:
+                    return 0.75f;
+                case HitData.DamageModifier.VeryResistant:
+                    return 0.25f;
+                case HitData.DamageModifier.Weak:
+                    return 1.5f;
+                case HitData.DamageModifier.SlightlyWeak:
+                    return 1.25f;
+                case HitData.DamageModifier.VeryWeak:
+                    return 2f;
+                default:
+                    return 1f;
+            }
+        }
+
+        /// <summary>
+        /// Flies a visible projectile from one point to another. Damage stays on the hit.
+        /// </summary>
+        /// <param name="from">Start, usually the caster's chest.</param>
+        /// <param name="to">End, usually the target's chest.</param>
+        /// <param name="kind">An element name, or a vanilla prefab name such as AxeIron.</param>
+        /// <param name="spin">True when the body should tumble, as a thrown axe does.</param>
+        public static void ShowShot(Vector3 from, Vector3 to, string kind, bool spin)
+        {
+            if (string.IsNullOrEmpty(kind))
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("vc-shot");
+            go.transform.position = from;
+            Vector3 dir = to - from;
+            if (!spin && dir.sqrMagnitude > 0.01f)
+            {
+                go.transform.rotation = Quaternion.LookRotation(dir.normalized);
+            }
+
+            string prefab = ShotPrefab(kind);
+            bool body = Attach(prefab, go.transform);
+            if (IsSpellElement(kind) || !body)
+            {
+                Light light = go.AddComponent<Light>();
+                light.color = ColorOf(kind);
+                light.range = 4f;
+                light.intensity = body ? 3f : 5f;
+            }
+
+            float distance = Vector3.Distance(from, to);
+            flying.Add(new FlyingBolt
+            {
+                Go = go,
+                To = to,
+                Speed = Mathf.Max(9f, distance / 0.4f),
+                Spin = spin
+            });
+        }
+
+        private static void Launch(Vector3 from, Vector3 to, string element)
+        {
+            ShowShot(from, to, element, false);
+        }
+
+        private static string ShotPrefab(string kind)
+        {
+            switch (kind)
+            {
+                case "fire":
+                    return "staff_fireball_projectile";
+                case "frost":
+                    return "staff_iceshard_projectile";
+                case "lightning":
+                    return "staff_lightning_projectile";
+                case "poison":
+                    return "staff_greenroots_projectile";
+                case "spirit":
+                    return "staff_skeleton_projectile";
+                default:
+                    return kind;
+            }
+        }
+
+        private static bool Attach(string prefabName, Transform parent)
+        {
+            if (ZNetScene.instance == null || string.IsNullOrEmpty(prefabName))
+            {
+                return false;
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(prefabName);
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            GameObject hold = new GameObject("vc-hold");
+            hold.SetActive(false);
+            GameObject copy = Object.Instantiate(prefab, hold.transform);
+            copy.name = "vc-body";
+            Component[] parts = copy.GetComponentsInChildren<Component>(true);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Component part = parts[i];
+                if (part == null
+                    || part is Transform
+                    || part is MeshFilter
+                    || part is MeshRenderer
+                    || part is ParticleSystem
+                    || part is ParticleSystemRenderer
+                    || part is TrailRenderer
+                    || part is Light)
+                {
+                    continue;
+                }
+
+                Object.DestroyImmediate(part);
+            }
+
+            MeshRenderer[] meshes = copy.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                meshes[i].enabled = true;
+            }
+
+            copy.transform.SetParent(parent, false);
+            copy.transform.localPosition = Vector3.zero;
+            copy.transform.localRotation = Quaternion.identity;
+            Object.Destroy(hold);
+            return true;
+        }
+
+        public static void ApplyElement(HitData hit, string element, float amount)
+        {
+            if (hit == null)
+            {
+                return;
+            }
+
+            switch (element)
+            {
+                case "slash":
+                    hit.m_damage.m_slash += amount;
+                    break;
+                case "pierce":
+                    hit.m_damage.m_pierce += amount;
+                    break;
+                case "fire":
+                    hit.m_damage.m_fire += amount;
+                    break;
+                case "frost":
+                    hit.m_damage.m_frost += amount;
+                    break;
+                case "lightning":
+                    hit.m_damage.m_lightning += amount;
+                    break;
+                case "poison":
+                    hit.m_damage.m_poison += amount;
+                    break;
+                case "spirit":
+                    hit.m_damage.m_spirit += amount;
+                    break;
+                default:
+                    hit.m_damage.m_blunt += amount;
+                    break;
+            }
+        }
+
+        public static Sprite Icon(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                token = "buff";
+            }
+
+            Sprite sprite;
+            if (icons.TryGetValue(token, out sprite))
+            {
+                return sprite;
+            }
+
+            Texture2D tex = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+            Color color = ColorOf(token);
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            for (int y = 0; y < 32; y++)
+            {
+                for (int x = 0; x < 32; x++)
+                {
+                    float dx = x - 15.5f;
+                    float dy = y - 15.5f;
+                    bool inside = (dx * dx) + (dy * dy) < 190f && (dx * dx) + (dy * dy) > 40f;
+                    if (token == "heal" || token == "regen")
+                    {
+                        inside = Mathf.Abs(dx) < 4f || Mathf.Abs(dy) < 4f;
+                    }
+                    else if (token == "slow" || token == "root")
+                    {
+                        inside = y > 6 && y < 12 && Mathf.Abs(dx) < 12f;
+                    }
+
+                    tex.SetPixel(x, y, inside ? color : clear);
+                }
+            }
+
+            tex.Apply();
+            sprite = Sprite.Create(tex, new Rect(0f, 0f, 32f, 32f), new Vector2(0.5f, 0.5f), 32f);
+            icons[token] = sprite;
+            return sprite;
+        }
+
+        public static Color ColorOf(string token)
+        {
+            switch (token)
+            {
+                case "fire":
+                case "orange":
+                    return new Color(1f, 0.45f, 0.1f);
+                case "frost":
+                case "blue":
+                    return new Color(0.45f, 0.8f, 1f);
+                case "lightning":
+                    return new Color(0.85f, 0.85f, 0.3f);
+                case "poison":
+                case "green":
+                    return new Color(0.3f, 0.85f, 0.35f);
+                case "spirit":
+                case "gold":
+                    return new Color(1f, 0.85f, 0.4f);
+                case "violet":
+                case "dot":
+                    return new Color(0.65f, 0.35f, 0.9f);
+                case "heal":
+                case "regen":
+                    return new Color(0.4f, 1f, 0.55f);
+                case "slow":
+                    return new Color(0.55f, 0.7f, 1f);
+                case "blunt":
+                    return new Color(0.72f, 0.66f, 0.55f);
+                case "shield":
+                case "armor":
+                    return new Color(0.75f, 0.75f, 0.85f);
+                case "song":
+                    return new Color(1f, 0.7f, 0.85f);
+                case "pet":
+                    return new Color(0.9f, 0.6f, 0.3f);
+                case "white":
+                    return Color.white;
+                default:
+                    return new Color(0.95f, 0.85f, 0.55f);
+            }
+        }
+
+        public static void Say(Player player, string text)
+        {
+            SkillAudit.Heard(text);
+            if (player != null && player == Player.m_localPlayer)
+            {
+                player.Message(MessageHud.MessageType.Center, text);
+            }
+        }
+    }
+}

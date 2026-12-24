@@ -1,0 +1,185 @@
+# Shaman
+shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies, and an eitr pool.|watch|stats|0|0|0|damageAura=0.06;healthAura=12;eitr=35|0
+shaman|2|Shock|Active|A short spirit bolt.|shock|bolt|16|0|8|spirit:eitr|1
+shaman|5|Spirit Flame|Toggle|A spirit flame circles you.|light|light|7|0|0|orange|1
+shaman|7|Malaise|Active|Slow one foe's movement.|malaise|slow|0.65|8|12|eitr|1
+shaman|12|Heal|Active|A heal.|heal|heal|30|0|10|eitr|1
+shaman|20|Haste|Aura|Attack speed for you and nearby allies.|haste|stats|0|0|0|attackSpeed=0.1;hasteAura=0.1|0
+shaman|24|Venom|Active|A poison over time.|venom|dot|5|10|12|poison:eitr|1
+shaman|29|Cannibalize|Active|Spend health to restore eitr.|canni|cannibalize|18|25|0|sta|1
+shaman|34|Fleet Spirit|Active|You and nearby allies move faster for a short time.|fleet|buff|0.12|12|12|speed:eitr:ally|1
+shaman|38|Poison Ward|Aura|Group poison resist.|ward|stats|0|0|0|poisonAura=0.35|0
+shaman|46|Disease|Active|A damage-over-time that also slows.|disease|dot|6|10|14|poison:eitr:slow|1
+shaman|50|Cure|Active|Cures your poison.|cure|cleanse|0.3|8|12|eitr:poison|1
+shaman|54|Totem|Active|A totem that pulses slow or heal.|totem|totem|12|24|16|eitr|1
+shaman|63|Ancestral Guard|Active|A large resist buff on the group.|guard|buff|0.3|28|18|resist:eitr|1
+shaman|68|Glacier|Active|A frost bolt.|glacier|bolt|36|0|14|frost:eitr|1
+shaman|72|Elemental Weapon|Aura|Ally weapons gain frost or lightning.|weapon|stats|0|0|0|weaponFrost=6|0
+shaman|80|Torpor|Upgrade|Malaise becomes a long slow that also cuts attack speed.|malaise|slow|0.35|18|18|eitr:area:cut:attack|0
+# Wizard
+wizard|1|Evocation|Passive|More eitr and spell damage, less health.|evocation|stats|0|0|0|eitr=45;spell=0.15;healthMul=0.8|0
+wizard|2|Bolt|Active|A hard single-target hit.|bolt|bolt|32|0|10|frost:eitr|1
+wizard|5|Spark|Toggle|A spark circles you.|light|light|6|0|0|blue|1
+wizard|12|Concussion|Active|A bolt that stuns briefly.|concussion|bolt|22|1.2|12|blunt:eitr:stun|1
+wizard|17|Hex|Active|The target takes more damage from your spells.|hex|mark|0.25|20|12|spell:eitr|1
+wizard|22|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+wizard|26|Blink|Active|A short teleport forward.|blink|blink|8|0|10|eitr|1
+wizard|31|Blizzard|Active|A frost ground blast.|blizzard|burst|36|6|18|frost:eitr|1
+wizard|36|Meteor|Active|A delayed fire blast.|meteor|burst|50|4.5|20|fire:eitr:delay|1
+wizard|41|Winter Focus|Passive|Freezing cuts your eitr regen less.|winter|stats|0|0|0|frost=0.2;eitrRegen=0.15|0
+wizard|46|Glass Ward|Passive|You take less fire and less pierce.|glass|stats|0|0|0|fire=0.25;pierce=0.2|0
+wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|25|eitr|1
+wizard|56|Lightning|Active|A lightning strike.|lightning|bolt|60|0|18|lightning:eitr|1
+wizard|60|Harvest|Passive|Kills restore eitr.|harvest|stats|0|0|0|killEitr=15|0
+wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad|40|4|28|eitr|1
+wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
+wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0
+# Magician
+magician|1|Elemental Pact|Passive|More eitr, a little spell damage, and less health.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
+magician|2|Bolt|Active|A bolt.|bolt|bolt|22|0|8|frost:eitr|1
+magician|5|Mote|Toggle|A mote of light circles you.|light|light|6|0|0|white|1
+magician|10|Earth Elemental|Pet|A permanent earth elemental. Its attacks are blunt. Recast replaces it.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
+magician|12|Command|Active|Your elemental attacks the foe you look at.|command|command|0|28|2|-|1
+magician|20|Water Elemental|Pet|A permanent water elemental. Its attacks deal frost damage. Recast replaces it.|water|pet|140|9|12|BlobFrost:frost:eitr|1
+magician|23|Mend Companion|Active|Heal the elemental.|mend|healpet|40|0|10|eitr|1
+magician|28|Elemental Projection|Active|Uses your current elemental. Earth calls nearby enemies, then slams them. Water slows enemies near it and hits them with frost. Air stuns them and hits them with lightning. Fire burns them.|manifest|manifest|16|6|16|eitr|1
+magician|30|Air Elemental|Pet|A permanent air elemental. Its attacks deal lightning damage. Recast replaces it.|air|pet|100|12|14|Wraith:lightning:eitr|1
+magician|33|Mire Shell|Passive|You and the elemental take less poison.|mire|stats|0|0|0|poison=0.35|0
+magician|38|Unbind|Active|Your elemental explodes and dies.|burnout|explode|40|5|16|eitr|1
+magician|40|Fire Elemental|Pet|A permanent fire elemental. Its attacks deal fire damage. Recast replaces it.|fire|pet|80|16|16|Surtling:fire:eitr|1
+magician|49|Winter Shell|Passive|You and the elemental take less frost damage.|winter|stats|0|0|0|frost=0.3|0
+magician|50|Greater Earth|Pet|A stronger earth elemental. Its attacks are blunt. Recast replaces it.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1
+magician|54|Elemental Sight|Aura|You and nearby allies can see through the mist.|sight|stats|0|0|0|mist=1|0
+magician|59|Elemental Bond|Active|Half of the damage you take hits your elemental.|cocoon|cocoon|0.5|8|18|eitr|1
+magician|60|Greater Water|Pet|A stronger water elemental. Its attacks deal frost damage. Recast replaces it.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1
+magician|64|Ash Shield|Aura|You and the elemental take less fire.|ash|stats|0|0|0|fire=0.45|0
+magician|70|Greater Air|Pet|A stronger air elemental. Its attacks deal lightning damage. Recast replaces it.|gair|pet|125|15|14|Wraith:lightning:eitr|1
+magician|80|Greater Fire|Pet|A stronger fire elemental. Its attacks deal fire damage. Recast replaces it.|gfire|pet|100|20|16|Surtling:fire:eitr|1
+magician|80|Orb of Mastery|Active|Your elemental gets stronger until it dies, and your bolts cost less eitr.|orb|elite|0.5|0|20|eitr|1
+# Enchanter
+enchanter|1|Beguile|Aura|Eitr regeneration for you, a little for nearby allies, and an eitr pool.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
+enchanter|2|Spike|Active|A short spirit hit.|spike|bolt|16|0|8|spirit:eitr|1
+enchanter|5|Glimmer|Toggle|A glimmer circles you.|light|light|6|0|0|violet|1
+enchanter|8|Mesmerize|Active|One foe sleeps until hurt. Bosses slow for a moment.|mes|sleep|6|0|14|eitr|1
+enchanter|11|Languid|Active|One foe moves slower.|languid|slow|0.7|8|10|eitr|1
+enchanter|14|Clarity|Aura|Restores eitr and stamina for the group.|clarity|stats|0|0|0|staminaRegen=0.12;eitrRegen=0.1|0
+enchanter|20|Rune|Active|The next several weapon hits deal bonus physical damage.|rune|buff|8|20|12|rune:eitr|1
+enchanter|26|Haste|Aura|Group attack speed.|haste|stats|0|0|0|attackSpeed=0.08;hasteAura=0.08|0
+enchanter|32|Color Flux|Active|A slow that also cuts attack speed.|flux|slow|0.6|8|14|eitr:attack|1
+enchanter|38|Mire Mind|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
+enchanter|41|Boon|Active|A heal over time on you or an ally.|boon|hot|24|10|12|eitr|1
+enchanter|44|Crowd|Active|Nearby foes move and attack slower.|crowd|slow|0.55|8|16|eitr:area:attack|1
+enchanter|50|Winter Mind|Passive|Freezing cuts your eitr regen less.|winter|stats|0|0|0|frost=0.2;eitrRegen=0.12|0
+enchanter|56|Brilliance|Aura|Nearby allies gain a larger eitr and stamina pool.|brilliance|stats|0|0|0|eitrAuraPool=20;staminaAuraPool=20|0
+enchanter|62|Veil|Passive|You take less pierce and less fire.|veil|stats|0|0|0|pierce=0.2;fire=0.25|0
+enchanter|68|Decoy|Active|A copy of you taunts, then pops.|decoy|decoy|30|8|16|eitr|1
+enchanter|74|Entrance|Active|A foe is rooted and a friendly copy fights for you. A boss is slowed.|entrance|charm|12|0|24|eitr|1
+enchanter|80|Grand Entrance|Upgrade|The boss slow lasts longer.|entrance|charm|16|8|24|eitr:boss|0
+# Necromancer
+necromancer|1|Deathly|Passive|More health, stronger drains and dots, and an eitr pool.|deathly|stats|0|0|0|health=20;spell=0.1;eitr=40|0
+necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
+necromancer|5|Grave Candle|Toggle|A grave candle circles you.|light|light|6|0|0|green|1
+necromancer|11|Plague|Active|A poison dot.|plague|dot|5|12|12|poison:eitr|1
+necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4|20|12|dot:eitr|1
+necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
+necromancer|25|Skeleton|Pet|A permanent skeleton. Recast replaces it.|summon|pet|80|8|14|Skeleton:pierce:eitr|1
+necromancer|30|Draugr|Pet|A permanent draugr. It clubs and chills.|summon|pet|110|10|14|Draugr:frost:eitr|0
+necromancer|34|Invoke Death|Active|Detonate your dots. Poison-immune foes take the burst as frost.|invoke|detonate|20|4|16|eitr|1
+necromancer|39|Soul Bond|Active|Bond one ally. A quarter of the damage they take hits the ally you choose.|bond|bond|0.25|0|16|eitr|1
+necromancer|43|Cold Bone|Passive|You weather freezing better.|cold|stats|0|0|0|frost=0.3|0
+necromancer|48|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierce=0.25|0
+necromancer|52|Ghoul|Pet|A permanent ghoul. It leaps and bleeds.|summon|pet|140|14|16|Draugr_Elite:bleed:eitr|0
+necromancer|57|Harm Touch|Active|One heavy physical hit that also heals you.|harm|lifetap|80|0|8|blunt:sta|1
+necromancer|62|Bone Golem|Pet|A heavy blunt undead.|summon|pet|240|18|18|StoneGolem:blunt:eitr|0
+necromancer|66|Ash Bone|Passive|A stronger personal fire ward.|ash|stats|0|0|0|fire=0.45|0
+necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wraith:spirit:splash:eitr|0
+necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
+necromancer|80|Shadowed Soul|Active|Dots tick twice as fast, and both undead stay elite until they die.|shadow|elite|1|0|24|eitr:dots|1
+# Paladin
+paladin|1|Oath|Passive|More block, extra damage to undead, a little stamina when you block, and a small eitr pool.|oath|stats|0|0|0|block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|2|Swing|Active|A short blunt hit.|swing|bolt|18|0|8|blunt:sta|1
+paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
+paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
+paladin|13|Bash|Active|A short stun.|bash|stun|1.4|0|10|sta|1
+paladin|18|Rebuke|Active|A holy burst, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1
+paladin|24|Lay on Hands|Active|A large heal.|hands|heal|80|0|16|eitr|1
+paladin|33|Aura|Aura|Group armor.|aura|stats|0|0|0|armorAura=8|0
+paladin|37|Symbol|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1
+paladin|42|Holy Weapon|Passive|Hits deal more damage to undead.|holy|stats|0|0|0|undead=0.15|0
+paladin|47|Guard|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1
+paladin|52|Cleanse|Active|A poison cure.|cleanse|cleanse|0.3|8|12|eitr:poison|1
+paladin|56|Root|Active|Hold one foe. Bosses slow.|root|root|0.2|4|12|eitr|1
+paladin|61|Divine Strength|Active|Damage and block together.|strength|buff|0.2|16|14|damage:block:sta|1
+paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
+paladin|70|Resurrection|Active|Hold at a fallen ally. A longer channel, less health, and no skill refund.|raise|raise|0.45|7|20|eitr|1
+paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a physical shock.|aegis|stats|0|0|0|armorAura=12;shock=18|0
+# Shadow Knight
+shadowknight|1|Hate|Passive|More health. A small lifetap on your hits.|hate|stats|0|0|0|health=30;hitLeech=4|0
+shadowknight|2|Strike|Active|A short slash.|strike|bolt|18|0|8|slash:sta|1
+shadowknight|3|Harm Touch|Active|A heavy physical hit that heals you.|harm|lifetap|55|0|6|blunt:sta|1
+shadowknight|11|Snare|Active|A movement slow.|snare|slow|0.6|6|10|sta|1
+shadowknight|15|Siphon|Active|A smaller physical drain.|siphon|lifetap|28|0|10|blunt:sta|1
+shadowknight|18|Blood Pact|Passive|Your lifetap also heals the nearest ally for a smaller amount.|pact|stats|0|0|0|leechAlly=0.4|0
+shadowknight|22|Terror|Active|Nearby foes lose you and move slower.|terror|slow|0.55|6|12|sta:aggro|1
+shadowknight|26|Dark Empowerment|Active|Spend health to raise your damage.|empower|buff|0.25|18|14|empower:sta|1
+shadowknight|34|Blood Link|Active|A quarter of one ally's damage hits you.|link|bond|0.25|0|8|sta:self|1
+shadowknight|38|Disease|Active|A poison that clings to one foe.|disease|dot|5|10|12|poison:sta|1
+shadowknight|42|Dread|Passive|More armor, and you weather freezing better.|dread|stats|0|0|0|armor=12;frost=0.25|0
+shadowknight|49|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierce=0.25|0
+shadowknight|54|Dread Sight|Active|The target takes more physical damage.|sight|mark|0.2|16|10|blunt:sta|1
+shadowknight|57|Unholy Blade|Passive|Foes you hit take more physical damage.|unholy|stats|0|0|0|markOnHit=0.1|0
+shadowknight|65|Cinder Pact|Passive|You take less fire.|cinder|stats|0|0|0|fire=0.3|0
+shadowknight|72|Death Peace|Active|Drop aggro and lie still.|peace|feign|0|3|8|sta|1
+shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes everything nearby, taunts them, and splashes the heal to allies.|harm|lifetap|55|6|10|blunt:sta:splash:taunt:ally|0
+# Ranger
+ranger|1|Hunt|Passive|Bows hit harder. Nearby creatures ping at a short range.|hunt|stats|0|0|0|bow=0.15;ping=12|0
+ranger|2|Shot|Active|A bow shot.|shot|bolt|16|0|8|pierce:sta:shot|1
+ranger|5|Poison Arrow|Active|A poisoned shot.|poison|dot|5|10|10|poison:sta:shot|1
+ranger|9|Snare|Active|A slow.|snare|slow|0.6|6|8|sta|1
+ranger|17|Bind Shot|Active|A bow hit roots briefly. Bosses slow.|bind|root|0.2|3|12|sta:shot|1
+ranger|21|Volley|Active|The shot also hits foes beside the target.|volley|bolt|22|0|12|pierce:sta:shot:splash|1
+ranger|25|Hunter's Mark|Active|The target takes more damage from bows.|mark|mark|0.25|24|10|bow:sta|1
+ranger|33|Field Heal|Active|A small heal over time on you or an ally.|field|hot|24|8|12|sta|1
+ranger|40|Animal Companion|Pet|A permanent animal. It focuses your mark.|animal|pet|90|8|10|Wolf:sta|1
+ranger|44|Mend Companion|Active|Heal your animal.|mend|healpet|30|0|12|sta|1
+ranger|48|Winter Cloak|Passive|You weather freezing better.|winter|stats|0|0|0|frost=0.3|0
+ranger|52|Jolt|Active|A shot that stuns briefly.|jolt|stun|1.2|0|12|sta:shot|1
+ranger|56|Trueshot|Active|The next shot is a heavy crit and applies Hunter's Mark.|true|trueshot|0.5|0|14|sta|1
+ranger|64|Camouflage|Active|Stand still, and nearby foes lose sight of you.|camo|stealth|0|8|8|sta:still|1
+ranger|72|Track|Aura|You and nearby allies see creatures through the mist.|track|stats|0|0|0|mist=1;ping=28|0
+ranger|76|Evasion|Active|A short burst of speed.|evasion|buff|0.2|6|10|speed:sta|1
+ranger|80|Earthcaller|Upgrade|The next shot marks every foe it passes. Your animal and allied bows hit them harder.|true|trueshot|0.8|0|16|sta:slash:line|0
+# Bard
+bard|1|Selo's|Song|Group move speed. It grows as you level.|selo|song|0.09|0|0|speed|1
+bard|2|Stab|Active|A short pierce.|stab|bolt|14|0|8|pierce:sta|1
+bard|4|Verse|Song|The group regains stamina.|verse|song|3|0|0|stamina|1
+bard|8|Hymn|Song|A small group regeneration.|hymn|song|2|0|0|regen|1
+bard|12|Sonic|Active|A short stun in an arc. The song keeps playing.|sonic|stun|1.2|4|0|song:arc|1
+bard|15|Chant of Battle|Song|A little group damage.|chant|song|0.08|0|0|damage|1
+bard|19|War March|Song|The group swings faster.|march|song|0.08|0|0|attack|1
+bard|23|Elemental Rhyme|Song|A small resist song.|rhyme|song|0.12|0|0|resist|1
+bard|27|Warmth|Song|The group weathers freezing better.|warmth|song|0.22|0|0|frost|1
+bard|30|Dissonance|Active|A short stun. The song keeps playing.|dissonance|stun|1.2|4|0|song|1
+bard|37|Anthem of the Mire|Song|Group poison resist.|anthem|song|0.3|0|0|poison|1
+bard|44|Largo|Song|Foes in the song's reach move slower.|largo|song|0.75|0|0|slow|1
+bard|51|Plains Hymn|Song|Fire resist and pierce resist.|plains|song|0.22|0|0|fire:pierce|1
+bard|58|Reprise|Passive|The next song comes sooner, and it starts at full strength.|reprise|stats|0|0|0|reprise=1|0
+bard|73|Resilience|Song|Armor and stagger resistance.|resilience|song|14|0|0|armor:stagger|1
+bard|80|Aria|Active|For a short time, every song you are playing is doubled.|aria|aria|12|0|0|song|1
+# Beastlord
+beastlord|1|Warder|Pet|A permanent wolf. Recast replaces it.|warder|pet|70|7|8|Wolf:sta|1
+beastlord|2|Claw|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
+beastlord|8|Malaise|Active|A slow. Spends stamina.|malaise|slow|0.7|6|10|sta|1
+beastlord|15|Mend|Active|A small heal split between you and the warder. Spends stamina.|mend|healsplit|28|0|12|sta|1
+beastlord|19|Feral Haste|Active|You swing faster for a short time.|haste|buff|0.15|12|12|attackSpeed:sta|1
+beastlord|23|Pack|Aura|While the warder is alive, nearby allies deal more damage.|pack|stats|0|0|0|damageAura=0.08;need=pet|0
+beastlord|30|Feral Strike|Passive|Your hits and the warder's hits apply a bleed.|feral|stats|0|0|0|bleed=3|0
+beastlord|37|Savage|Passive|You and the warder both hit harder while you share a target.|savage|stats|0|0|0|focus=0.12;need=pet|0
+beastlord|41|Hide|Active|Nearby foes lose sight of you.|hide|stealth|0|6|10|sta|1
+beastlord|44|Howl|Active|The warder taunts briefly.|howl|howl|8|4|12|sta|1
+beastlord|51|Winter Bond|Passive|You and the warder weather freezing better.|winter|stats|0|0|0|frost=0.3|0
+beastlord|58|Peel|Passive|While the warder is alive, you take less pierce.|peel|stats|0|0|0|pierce=0.25;need=pet|0
+beastlord|62|Savage Roar|Active|Nearby foes slow, and some are stunned.|roar|slow|0.6|5|14|sta:stun|1
+beastlord|66|Cinder Bond|Passive|You and the warder take less fire.|cinder|stats|0|0|0|fire=0.3|0
+beastlord|73|Spirit Bond|Passive|If the warder dies, you heal and burst. If you drop low, the warder taunts.|spirit|stats|0|0|0|petDeath=40;petSave=1|0
+beastlord|80|Savage Lord|Upgrade|The warder becomes elite until it dies, and your slow also cuts enemy damage.|lord|elite|0.15|0|12|sta|1

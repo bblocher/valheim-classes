@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Once-a-second upkeep for songs, pets, rescue, and the owner's saved data.
+    /// </summary>
+    public static class WorldTicker
+    {
+        private static float wait;
+        private static bool xpRegistered;
+        private static int dummySweeps;
+        private static int quietHeal;
+
+        public static void Tick()
+        {
+            SkillCast.TickLights();
+            SkillCast.TickCasts();
+            Statuses.Flush();
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                PassiveHooks.RearmAll();
+            }
+            if (!xpRegistered && ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.Register<int>("VC_XP", OnXp);
+                PetService.Register();
+                xpRegistered = true;
+            }
+
+            wait += Time.deltaTime;
+            if (wait < 1f)
+            {
+                return;
+            }
+
+            wait = 0f;
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            if (Player.m_localPlayer != null)
+            {
+                SaveSync.PushAll(Player.m_localPlayer);
+            }
+
+            if (dummySweeps < 120)
+            {
+                dummySweeps++;
+                RemoveDummyClones();
+            }
+
+            Rescue.Tick();
+            SkillCast.TickGolemTaunts();
+            SkillCast.TickPetOrders();
+            PetService.SweepLegacy();
+            Fieldwork.TickSmelters();
+            quietHeal++;
+            bool quiet = quietHeal >= 2;
+            if (quiet)
+            {
+                quietHeal = 0;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player == null || player.IsDead())
+                {
+                    continue;
+                }
+
+                if (quiet)
+                {
+                    player.Heal(1f, false);
+                }
+
+                PetService.Leash(player);
+                SkillCast.PulseSongs(player);
+                if (SkillMath.Aura(player, "hasteAura") > 0f)
+                {
+                    Statuses.FromSkill(player, "vc_haste", "haste", 3f, SkillMath.Aura(player, "hasteAura"), HasteSkill(player), false);
+                }
+
+                if (SkillMath.Stat(player, "regen") > 0f || SkillMath.Aura(player, "regenAura") > 0f)
+                {
+                    player.Heal(SkillMath.Stat(player, "regen") + SkillMath.Aura(player, "regenAura"), false);
+                }
+
+                if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
+                {
+                    float low = SkillMath.Stat(player, "lowRegen");
+                    if (low > 0f)
+                    {
+                        player.Heal(low, false);
+                    }
+
+                    if (SkillMath.Stat(player, "petSave") > 0f && PassiveHooks.TauntDue(player))
+                    {
+                        Character pet = PetService.Pet(player, 0);
+                        if (pet != null)
+                        {
+                            SkillCast.Taunt(player, 10f, pet);
+                            PassiveHooks.MarkTaunt(player);
+                        }
+                    }
+                }
+
+                if (player != Player.m_localPlayer && player.IsBlocking())
+                {
+                    float back = SkillMath.Stat(player, "blockStam");
+                    if (back > 0f)
+                    {
+                        player.AddStamina(back);
+                    }
+                }
+            }
+        }
+
+        private static void RemoveDummyClones()
+        {
+            if (ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            Player[] found = UnityEngine.Object.FindObjectsOfType<Player>();
+            for (int i = 0; i < found.Length; i++)
+            {
+                Player player = found[i];
+                if (player == null || player == Player.m_localPlayer)
+                {
+                    continue;
+                }
+
+                string name = player.GetPlayerName();
+                string hover = player.GetHoverName();
+                bool dummy = string.Equals(name, "Dummy", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(hover, "Dummy", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(player.m_name, "Dummy", StringComparison.OrdinalIgnoreCase);
+                if (!dummy)
+                {
+                    continue;
+                }
+
+                ZNetScene.instance.Destroy(player.gameObject);
+            }
+        }
+
+        private static SkillDef HasteSkill(Player player)
+        {
+            SkillDef best = null;
+            float bestValue = 0f;
+            ConsiderHaste(player, ref best, ref bestValue);
+            if (GameRefs.Players == null)
+            {
+                return best;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player other = GameRefs.Players[i];
+                if (other == null || other == player || GameRefs.IsDummy(other))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(other.transform.position, player.transform.position) > 20f)
+                {
+                    continue;
+                }
+
+                ConsiderHaste(other, ref best, ref bestValue);
+            }
+
+            return best;
+        }
+
+        private static void ConsiderHaste(Player who, ref SkillDef best, ref float bestValue)
+        {
+            float value = SkillMath.Stat(who, "hasteAura");
+            if (value <= bestValue)
+            {
+                return;
+            }
+
+            SkillDef skill = SkillMath.Best(who, "haste");
+            if (skill == null || skill.Op != "stats")
+            {
+                return;
+            }
+
+            best = skill;
+            bestValue = value;
+        }
+
+        private static void OnXp(long sender, int amount)
+        {
+            if (Player.m_localPlayer != null)
+            {
+                Progress.AddKillXp(Player.m_localPlayer, amount);
+            }
+        }
+
+    }
+}

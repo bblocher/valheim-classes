@@ -1,0 +1,1219 @@
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+    public static class DamagePatch
+    {
+        public static void Prefix(Character __instance, HitData hit)
+        {
+            SkillAudit.BeginDamage(__instance, hit);
+            if (hit == null || __instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            Character source = hit.GetAttacker();
+            Player tagged = source as Player;
+            if (tagged != null)
+            {
+                SkillAudit.TagAttacker(tagged);
+            }
+            else if (source != null && (source.GetComponent<PetMark>() != null || source.GetComponentInParent<PetMark>() != null))
+            {
+                SkillAudit.TagPet(source);
+            }
+            if (source != null)
+            {
+                ClassStatus slow = Statuses.Find(source, "vc_slow");
+                if (slow != null && slow.DamageCut > 0f)
+                {
+                    hit.ApplyModifier(1f - Mathf.Clamp(slow.DamageCut, 0f, 0.75f));
+                }
+            }
+
+            ClassStatus brace = Statuses.Find(__instance, "vc_brace");
+            if (brace != null && brace.DamageCut > 0f)
+            {
+                hit.ApplyModifier(1f - Mathf.Clamp(brace.DamageCut, 0f, 0.6f));
+            }
+
+            if (Statuses.Has(__instance, "vc_sleep"))
+            {
+                Statuses.Clear(__instance, "vc_sleep");
+            }
+
+            Player caster = __instance as Player;
+            if (caster != null && hit.GetTotalDamage() > 0.5f)
+            {
+                SkillCast.Interrupt(caster);
+                Statuses.Clear(caster, "vc_stealth");
+            }
+
+            Player attacker = source as Player;
+            if (attacker != null)
+            {
+                if (hit.GetTotalDamage() > 0.5f)
+                {
+                    SkillCast.Notice(attacker, __instance);
+                }
+
+                ApplyUndead(attacker, __instance, hit);
+            }
+
+            if (hit.m_statusEffectHash == 4242)
+            {
+                if (attacker != null && hit.GetTotalDamage() > 0.5f)
+                {
+                    Statuses.Clear(attacker, "vc_stealth");
+                }
+
+                return;
+            }
+
+            Player victim = __instance as Player;
+            if (victim != null)
+            {
+                Resist(attacker, victim, hit);
+                ShareDamage(victim, hit);
+                ApplyThorns(victim, source, hit);
+            }
+            else
+            {
+                PetResist(attacker, __instance, hit);
+            }
+
+            if (attacker == null)
+            {
+                PetHit(hit, __instance);
+                return;
+            }
+
+            PassiveHooks.NoteFocus(attacker, __instance);
+            if (hit.m_toolTier != 99)
+            {
+                PassiveHooks.RearmAmbush(attacker);
+                if (PassiveHooks.ConsumeAmbush(attacker))
+                {
+                    float ambush = SkillMath.Stat(attacker, "ambush");
+                    if (ambush > 0f)
+                    {
+                        hit.ApplyModifier(1f + ambush);
+                    }
+
+                    Statuses.FromSkill(__instance, "vc_mark", "blunt", 12f, SkillMath.Scale(attacker, "mark", 0.2f), SkillMath.Best(attacker, "expose"), true);
+                }
+
+                if (hit.GetTotalDamage() > 0.5f)
+                {
+                    Statuses.Clear(attacker, "vc_stealth");
+                }
+
+                ScaleWeapon(attacker, hit);
+                PierceArmor(attacker, __instance, hit);
+                NextStrike(attacker, __instance, hit);
+                Cleave(attacker, __instance, hit);
+                ApplyBleed(attacker, __instance);
+            }
+
+            float marked = SkillMath.Stat(attacker, "markOnHit");
+            if (marked > 0f)
+            {
+                Statuses.FromSkill(__instance, "vc_mark", "blunt", 8f, marked, SkillMath.Best(attacker, "unholy"), false);
+            }
+
+            ApplyMark(attacker, __instance, hit);
+            ApplyAuras(attacker, __instance, hit);
+            if (SkillMath.Stat(attacker, "hitLeech") > 0f && hit.m_toolTier != 99)
+            {
+                attacker.Heal(SkillMath.Stat(attacker, "hitLeech"), true);
+            }
+        }
+
+        public static void Postfix(Character __instance, HitData hit)
+        {
+            SkillAudit.EndDamage(__instance, hit);
+            if (__instance == null || !__instance.IsDead())
+            {
+                return;
+            }
+
+            PetMark mark = __instance.GetComponent<PetMark>();
+            if (mark == null)
+            {
+                return;
+            }
+
+            Player owner = null;
+            if (GameRefs.Players != null)
+            {
+                for (int i = 0; i < GameRefs.Players.Count; i++)
+                {
+                    Player player = GameRefs.Players[i];
+                    if (player != null && player.GetPlayerID() == mark.OwnerId)
+                    {
+                        owner = player;
+                        break;
+                    }
+                }
+            }
+
+            PetService.OnCompanionDied(owner);
+        }
+
+        private static void ApplyUndead(Player attacker, Character victim, HitData hit)
+        {
+            float bonus = SkillMath.Stat(attacker, "undead");
+            if (bonus <= 0f || !SkillCast.IsUndead(victim))
+            {
+                return;
+            }
+
+            hit.ApplyModifier(1f + bonus);
+        }
+
+        private static void Cleave(Player attacker, Character victim, HitData hit)
+        {
+            ClassStatus buff = Statuses.Find(attacker, "vc_buff");
+            if (buff == null || buff.Cleave <= 0f)
+            {
+                return;
+            }
+
+            float splash = hit.GetTotalDamage() * 0.4f;
+            if (splash <= 1f)
+            {
+                return;
+            }
+
+            Character[] all = UnityEngine.Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == victim || foe == attacker || foe.IsDead() || foe is Player || foe.IsTamed())
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(foe.transform.position, victim.transform.position) > buff.Cleave)
+                {
+                    continue;
+                }
+
+                EffectVisuals.Hit(foe, attacker, "slash", splash, false);
+            }
+        }
+
+        private static void Resist(Player attacker, Player victim, HitData hit)
+        {
+            bool blocking = victim.IsBlocking();
+            float songResist = SongAmount(victim, "resist");
+            float pen = attacker != null ? Mathf.Clamp(SkillMath.Stat(attacker, "penetrate"), 0f, 1f) : 0f;
+            float poisonBefore = hit.m_damage.m_poison;
+            Cut(ref hit.m_damage.m_poison, (blocking ? SkillMath.Stat(victim, "blockPoison") : SkillMath.Stat(victim, "poison")) + SkillMath.Aura(victim, "poisonAura") + SongAmount(victim, "poison") + songResist);
+            ClassStatus ward = Statuses.Find(victim, "vc_ward");
+            if (ward != null && ward.PoisonCut > 0f)
+            {
+                Cut(ref hit.m_damage.m_poison, ward.PoisonCut);
+            }
+
+            ClassStatus shape = Statuses.Find(victim, "vc_shape");
+            if (shape != null && shape.PoisonCut > 0f)
+            {
+                Cut(ref hit.m_damage.m_poison, shape.PoisonCut);
+            }
+
+            Restore(ref hit.m_damage.m_poison, poisonBefore, pen);
+            float frostBefore = hit.m_damage.m_frost;
+            Cut(ref hit.m_damage.m_frost, SkillMath.Aura(victim, "frostAura") + SkillMath.Stat(victim, "frost") + SongAmount(victim, "frost") + songResist + PassiveHooks.WolfAura(victim, "formFrost", false));
+            Restore(ref hit.m_damage.m_frost, frostBefore, pen);
+            float fireBefore = hit.m_damage.m_fire;
+            Cut(ref hit.m_damage.m_fire, SkillMath.Aura(victim, "fireAura") + SkillMath.Stat(victim, "fire") + SongAmount(victim, "fire") + songResist);
+            Restore(ref hit.m_damage.m_fire, fireBefore, pen);
+            float shockBefore = hit.m_damage.m_lightning;
+            Cut(ref hit.m_damage.m_lightning, songResist);
+            Restore(ref hit.m_damage.m_lightning, shockBefore, pen);
+            Cut(ref hit.m_damage.m_pierce, SkillMath.Aura(victim, "pierceAura") + SkillMath.Stat(victim, "pierce") + SongAmount(victim, "pierce"));
+            ClassStatus guard = Statuses.Find(victim, "vc_buff");
+            if (guard != null && guard.ResistAdd > 0f)
+            {
+                hit.ApplyModifier(1f - Mathf.Clamp(guard.ResistAdd, 0f, 0.75f));
+            }
+
+            if (SkillMath.Stat(victim, "dodge") > 0f && Random.value < SkillMath.Stat(victim, "dodge"))
+            {
+                hit.ApplyModifier(0f);
+            }
+        }
+
+        private static void PetResist(Player attacker, Character victim, HitData hit)
+        {
+            if (victim == null)
+            {
+                return;
+            }
+
+            PetMark mark = victim.GetComponent<PetMark>();
+            if (mark == null)
+            {
+                return;
+            }
+
+            Player owner = PetService.Owner(victim);
+            if (owner == null)
+            {
+                return;
+            }
+
+            string classId = ClassSave.GetClassId(owner);
+            float pen = attacker != null ? Mathf.Clamp(SkillMath.Stat(attacker, "penetrate"), 0f, 1f) : 0f;
+            if (classId == "magician")
+            {
+                float before = hit.m_damage.m_poison;
+                Cut(ref hit.m_damage.m_poison, SkillMath.Stat(owner, "poison"));
+                Restore(ref hit.m_damage.m_poison, before, pen);
+            }
+
+            if (classId == "magician" || classId == "beastlord")
+            {
+                float frostBefore = hit.m_damage.m_frost;
+                float fireBefore = hit.m_damage.m_fire;
+                Cut(ref hit.m_damage.m_frost, SkillMath.Stat(owner, "frost"));
+                Cut(ref hit.m_damage.m_fire, SkillMath.Stat(owner, "fire"));
+                Restore(ref hit.m_damage.m_frost, frostBefore, pen);
+                Restore(ref hit.m_damage.m_fire, fireBefore, pen);
+            }
+        }
+
+        private static void Restore(ref float damage, float before, float penetrate)
+        {
+            if (penetrate <= 0f || damage >= before)
+            {
+                return;
+            }
+
+            damage += penetrate * (before - damage);
+        }
+
+        private static void ApplyThorns(Player victim, Character attacker, HitData hit)
+        {
+            if (victim == null || attacker == null || attacker == victim || hit.GetTotalDamage() <= 0.5f)
+            {
+                return;
+            }
+
+            float thorns = SkillMath.Stat(victim, "thorns");
+            if (thorns > 0f)
+            {
+                EffectVisuals.Hit(attacker, victim, "blunt", thorns, false);
+            }
+        }
+
+        private static void ApplyBleed(Player owner, Character victim)
+        {
+            if (owner == null || victim == null || victim == owner)
+            {
+                return;
+            }
+
+            float bleed = SkillMath.Stat(owner, "bleed");
+            if (bleed <= 0f)
+            {
+                return;
+            }
+
+            Statuses.FromSkill(victim, "vc_bleed", "slash", 4f, bleed, SkillMath.Best(owner, "feral"), false, delegate (ClassStatus status)
+            {
+                status.DotElement = "slash";
+                status.DotDps = bleed;
+            });
+        }
+
+        private static void Cut(ref float damage, float resist)
+        {
+            if (damage <= 0f || resist <= 0f)
+            {
+                return;
+            }
+
+            damage *= 1f - Mathf.Clamp(resist, 0f, 0.75f);
+        }
+
+        private static void ScaleWeapon(Player attacker, HitData hit)
+        {
+            string skill = hit.m_skill.ToString();
+            float str = 1f + (Progress.AttributePoints(attacker, "str") * 0.003f);
+            float dex = 1f + (Progress.AttributePoints(attacker, "dex") * 0.003f);
+            float mul = 1f;
+            if (skill == "Bows" || skill == "Crossbows" || skill == "Knives")
+            {
+                mul *= dex;
+            }
+            else if (!hit.m_ranged)
+            {
+                mul *= str;
+            }
+
+            if (skill == "Bows" || skill == "Crossbows")
+            {
+                mul *= 1f + SkillMath.Stat(attacker, "bow");
+            }
+
+            if (skill == "Axes")
+            {
+                mul *= 1f + SkillMath.Stat(attacker, "axe");
+            }
+
+            if (skill == "Unarmed" || skill == "Clubs")
+            {
+                mul *= 1f + SkillMath.Stat(attacker, "unarmed") + SkillMath.Stat(attacker, "clubs");
+            }
+
+            float lowAt = SkillMath.Stat(attacker, "lowAt");
+            if (lowAt <= 0f)
+            {
+                lowAt = 0.5f;
+            }
+
+            if (attacker.GetHealth() / Mathf.Max(1f, attacker.GetMaxHealth()) < lowAt)
+            {
+                mul *= 1f + SkillMath.Stat(attacker, "lowHp");
+            }
+
+            ClassStatus buff = Statuses.Find(attacker, "vc_buff");
+            if (buff != null && buff.Token == "damage")
+            {
+                mul *= 1f + buff.Power;
+            }
+
+            ClassStatus cry = Statuses.Find(attacker, "vc_warcry");
+            if (cry != null && cry.Power > 0f)
+            {
+                mul *= 1f + cry.Power;
+            }
+
+            ClassStatus shape = Statuses.Find(attacker, "vc_shape");
+            if (shape != null && shape.HitMul > 0f)
+            {
+                mul *= 1f + shape.HitMul;
+            }
+
+            hit.m_damage.m_blunt *= mul * (1f + SkillMath.Stat(attacker, "blunt"));
+            hit.m_damage.m_slash *= mul * (1f + SkillMath.Stat(attacker, "slash"));
+            hit.m_damage.m_pierce *= mul;
+            if (shape != null && shape.DotElement == "avatar" && shape.BonusHit > 0f)
+            {
+                AddLargest(hit, shape.BonusHit);
+            }
+
+            if (buff != null)
+            {
+                hit.m_damage.m_blunt += buff.TakeRune();
+            }
+
+            float weaponFrost = SkillMath.Aura(attacker, "weaponFrost");
+            if (weaponFrost > 0f)
+            {
+                if (Random.value < 0.5f)
+                {
+                    hit.m_damage.m_frost += weaponFrost;
+                }
+                else
+                {
+                    hit.m_damage.m_lightning += weaponFrost;
+                }
+            }
+            else
+            {
+                hit.m_damage.m_fire += SkillMath.Stat(attacker, "arrowFire");
+            }
+
+            hit.m_damage.m_frost += SkillMath.Stat(attacker, "arrowFrost");
+
+            if (buff != null && buff.Token == "poison" && buff.Power > 0f)
+            {
+                hit.m_damage.m_poison += buff.Power;
+            }
+        }
+
+        private static void PierceArmor(Player attacker, Character victim, HitData hit)
+        {
+            ClassStatus buff = Statuses.Find(attacker, "vc_buff");
+            if (buff == null || buff.ArmorPierce <= 0f || victim == null)
+            {
+                return;
+            }
+
+            hit.m_damage.m_pierce += victim.GetBodyArmor() * buff.ArmorPierce;
+        }
+
+        private static void NextStrike(Player attacker, Character victim, HitData hit)
+        {
+            if (Behind(attacker, victim))
+            {
+                float back = SkillMath.Stat(attacker, "backstab");
+                if (Statuses.Find(victim, "vc_mark") != null)
+                {
+                    back += SkillMath.Stat(attacker, "backstabMark");
+                }
+
+                if (back > 0f)
+                {
+                    hit.ApplyModifier(1f + back);
+                }
+
+                if (SkillMath.Stat(attacker, "backstabHeal") > 0f)
+                {
+                    attacker.Heal(SkillMath.Stat(attacker, "backstabHeal"), true);
+                }
+
+                float chance = SkillMath.Stat(attacker, "assassinate");
+                if (chance > 0f && victim != null)
+                {
+                    int stars = Mathf.Max(1, victim.GetLevel());
+                    hit.ApplyModifier(1f / stars);
+                    if (!SkillCast.Boss(victim) && UnityEngine.Random.value < chance / stars)
+                    {
+                        victim.SetHealth(1f);
+                        hit.m_damage.m_slash += victim.GetMaxHealth();
+                    }
+                }
+            }
+
+            string next = SaveSync.Read(attacker, "ValheimClasses.Next");
+            if (string.IsNullOrEmpty(next))
+            {
+                return;
+            }
+
+            bool arrow = next == "true" || next == "line";
+            if (arrow && hit.m_skill != Skills.SkillType.Bows && hit.m_skill != Skills.SkillType.Crossbows)
+            {
+                return;
+            }
+
+            if ((next == "kill" || next == "arc") && !Behind(attacker, victim))
+            {
+                return;
+            }
+
+            SkillDef armed = SkillCatalog.Find(SaveSync.Read(attacker, "ValheimClasses.NextSkill"));
+            SaveSync.Write(attacker, "ValheimClasses.Next", string.Empty);
+            SaveSync.Write(attacker, "ValheimClasses.NextSkill", string.Empty);
+            if (next == "arc")
+            {
+                SkillCast.MarkArc(attacker, victim, armed);
+                return;
+            }
+
+            if (next == "kill")
+            {
+                return;
+            }
+
+            if (next == "true" || next == "line")
+            {
+                hit.ApplyModifier(1.5f);
+                Statuses.FromSkill(victim, "vc_mark", "bow", 16f, 0.3f, armed, true);
+            }
+        }
+
+        private static void ApplyMark(Player attacker, Character victim, HitData hit)
+        {
+            ApplyExecute(attacker, victim, hit);
+            ClassStatus mark = Statuses.Find(victim, "vc_mark");
+            if (mark == null)
+            {
+                return;
+            }
+
+            bool spell = hit.m_toolTier == 99;
+            bool bow = hit.m_ranged || mark.Token == "bow";
+            if (mark.Token == "spell" && spell)
+            {
+                hit.ApplyModifier(1f + mark.Power);
+            }
+            else if (mark.Token == "bow" && bow)
+            {
+                hit.ApplyModifier(1f + mark.Power);
+            }
+            else if (mark.Token == "dot" && spell)
+            {
+                hit.ApplyModifier(1f + (mark.Power * 0.5f));
+            }
+            else if (mark.Token == "blunt" || mark.Token == "slash")
+            {
+                hit.ApplyModifier(1f + mark.Power);
+            }
+
+            hit.ApplyModifier(1f + SkillMath.Stat(attacker, "markDamage"));
+        }
+
+        private static void ApplyExecute(Player attacker, Character victim, HitData hit)
+        {
+            if (attacker == null || victim == null || hit.m_toolTier == 99)
+            {
+                return;
+            }
+
+            float execute = SkillMath.Stat(attacker, "execute");
+            if (execute <= 0f || victim.GetHealth() / Mathf.Max(1f, victim.GetMaxHealth()) >= 0.2f)
+            {
+                return;
+            }
+
+            hit.m_damage.m_slash *= 1f + execute;
+        }
+
+        private static void ApplyAuras(Player attacker, Character victim, HitData hit)
+        {
+            float aura = SkillMath.Aura(attacker, "damageAura");
+            aura += SongAmount(attacker, "damage");
+            if (aura > 0f)
+            {
+                hit.ApplyModifier(1f + aura);
+            }
+
+            Character pet = PetService.Pet(attacker, 0);
+            if (pet != null)
+            {
+                MonsterAI ai = pet.GetComponent<MonsterAI>();
+                if (ai != null && ai.GetTargetCreature() == victim)
+                {
+                    hit.ApplyModifier(1f + SkillMath.Stat(attacker, "focus"));
+                }
+            }
+        }
+
+        internal static float SongAmount(Player listener, string key)
+        {
+            float best = 0f;
+            if (GameRefs.Players == null)
+            {
+                return 0f;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player bard = GameRefs.Players[i];
+                if (bard == null || Vector3.Distance(bard.transform.position, listener.transform.position) > 20f)
+                {
+                    continue;
+                }
+
+                best = Mathf.Max(best, SkillCast.BestSongValue(bard, key));
+            }
+
+            return best;
+        }
+
+        private static void AddLargest(HitData hit, float bonus)
+        {
+            if (hit.m_damage.m_slash >= hit.m_damage.m_blunt && hit.m_damage.m_slash >= hit.m_damage.m_pierce)
+            {
+                hit.m_damage.m_slash += bonus;
+                return;
+            }
+
+            if (hit.m_damage.m_blunt >= hit.m_damage.m_pierce)
+            {
+                hit.m_damage.m_blunt += bonus;
+                return;
+            }
+
+            hit.m_damage.m_pierce += bonus;
+        }
+
+        private static void PetHit(HitData hit, Character victim)
+        {
+            Character attacker = hit.GetAttacker();
+            if (attacker == null)
+            {
+                return;
+            }
+
+            PetMark mark = attacker.GetComponent<PetMark>();
+            if (mark == null)
+            {
+                return;
+            }
+
+            float scale = 1f;
+            Player owner = PetService.Owner(attacker);
+            if (owner != null)
+            {
+                scale = PetService.DamageScale(Progress.GetLevel(owner));
+            }
+
+            if (mark.Elite)
+            {
+                scale *= 1.45f;
+            }
+
+            if (owner != null && PassiveHooks.RecentFocus(owner, victim))
+            {
+                scale *= 1f + SkillMath.Stat(owner, "focus");
+            }
+
+            hit.ApplyModifier(scale);
+            float bonus = (mark.BaseBonus > 0f ? mark.BaseBonus : mark.Bonus) * scale;
+            string elemental = PetService.ElementalType(mark.Look);
+            if (!string.IsNullOrEmpty(elemental))
+            {
+                // The body keeps its hit, but chop, pickaxe, and every other type are dropped.
+                HitData.DamageTypes damage = hit.m_damage;
+                float kept = damage.m_damage + damage.m_blunt + damage.m_slash + damage.m_pierce + damage.m_fire + damage.m_frost + damage.m_lightning + damage.m_poison + damage.m_spirit;
+                damage.m_damage = 0f;
+                damage.m_blunt = 0f;
+                damage.m_slash = 0f;
+                damage.m_pierce = 0f;
+                damage.m_chop = 0f;
+                damage.m_pickaxe = 0f;
+                damage.m_fire = 0f;
+                damage.m_frost = 0f;
+                damage.m_lightning = 0f;
+                damage.m_poison = 0f;
+                damage.m_spirit = 0f;
+                hit.m_damage = damage;
+                EffectVisuals.ApplyElement(hit, elemental, kept + bonus);
+            }
+            else
+            {
+                EffectVisuals.ApplyElement(hit, mark.Element, bonus);
+                if (mark.Bleed)
+                {
+                    hit.m_damage.m_slash += bonus * 0.4f;
+                }
+            }
+
+            ApplyBleed(owner, victim);
+        }
+
+        private static void ShareDamage(Player victim, HitData hit)
+        {
+            if (GameRefs.Players == null)
+            {
+                return;
+            }
+
+            float total = hit.GetTotalDamage();
+            if (total <= 0f)
+            {
+                return;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player caster = GameRefs.Players[i];
+                if (caster == null)
+                {
+                    continue;
+                }
+
+                if (SkillMath.Stat(caster, "exemplar") > 0f && caster != victim && Vector3.Distance(caster.transform.position, victim.transform.position) < 16f)
+                {
+                    float share = Mathf.Clamp(SkillMath.Stat(caster, "exemplar"), 0f, 0.5f);
+                    hit.ApplyModifier(1f - share);
+                    caster.UseHealth(total * share);
+                }
+
+                string source = SaveSync.Read(caster, "ValheimClasses.BondSource");
+                if (source != victim.GetPlayerID().ToString())
+                {
+                    continue;
+                }
+
+                float bond;
+                if (!float.TryParse(SaveSync.Read(caster, "ValheimClasses.BondShare"), out bond))
+                {
+                    continue;
+                }
+
+                long destId;
+                if (!long.TryParse(SaveSync.Read(caster, "ValheimClasses.BondDest"), out destId))
+                {
+                    continue;
+                }
+
+                Player dest = null;
+                for (int j = 0; j < GameRefs.Players.Count; j++)
+                {
+                    if (GameRefs.Players[j] != null && GameRefs.Players[j].GetPlayerID() == destId)
+                    {
+                        dest = GameRefs.Players[j];
+                        break;
+                    }
+                }
+
+                if (dest == null)
+                {
+                    continue;
+                }
+
+                hit.ApplyModifier(1f - bond);
+                dest.UseHealth(total * bond);
+            }
+        }
+
+        private static bool Behind(Character attacker, Character victim)
+        {
+            if (attacker == null || victim == null)
+            {
+                return false;
+            }
+
+            Vector3 toAttacker = (attacker.transform.position - victim.transform.position).normalized;
+            return Vector3.Dot(victim.transform.forward, toAttacker) < -0.25f;
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.OnDeath))]
+    public static class DeathGate
+    {
+        public static bool Prefix(Character __instance)
+        {
+            Player player = __instance as Player;
+            if (player == null)
+            {
+                return true;
+            }
+
+            return !Rescue.TryIntercept(player);
+        }
+    }
+
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
+    public static class BlockPatch
+    {
+        public static void Prefix(Humanoid __instance, HitData hit)
+        {
+            Player player = __instance as Player;
+            if (player == null || hit == null)
+            {
+                return;
+            }
+
+            float block = SkillMath.Stat(player, "block");
+            ClassStatus blockBuff = Statuses.Find(player, "vc_buff");
+            if (blockBuff != null)
+            {
+                block += blockBuff.BlockAdd;
+            }
+
+            if (block > 0f)
+            {
+                hit.ApplyModifier(1f - Mathf.Clamp(block, 0f, 0.5f));
+            }
+        }
+
+        public static void Postfix(Humanoid __instance, bool __result)
+        {
+            Player player = __instance as Player;
+            if (player == null || !__result)
+            {
+                return;
+            }
+
+            player.AddStamina(SkillMath.Stat(player, "brace"));
+            PassiveHooks.Warcry(player);
+            float shock = SkillMath.Stat(player, "shock");
+            if (shock > 0f)
+            {
+                Character[] all = UnityEngine.Object.FindObjectsOfType<Character>();
+                for (int i = 0; i < all.Length; i++)
+                {
+                    Character foe = all[i];
+                    if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed())
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Distance(foe.transform.position, player.transform.position) > 4.5f)
+                    {
+                        continue;
+                    }
+
+                    EffectVisuals.Hit(foe, player, "blunt", shock, false);
+                }
+
+                EffectVisuals.Flash(player.transform.position, "blunt", 4f);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.GetBodyArmor))]
+    public static class ArmorPatch
+    {
+        public static void Postfix(Character __instance, ref float __result)
+        {
+            Player player = __instance as Player;
+            if (player == null || GameRefs.IsDummy(player))
+            {
+                return;
+            }
+
+            __result += SkillMath.Stat(player, "armor");
+            __result += SkillMath.Aura(player, "armorAura");
+            __result += BlockArmor(player);
+            if (PassiveHooks.NearWolf(player))
+            {
+                __result += SkillMath.Stat(player, "formArmor");
+            }
+            if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
+            {
+                __result += SkillMath.Stat(player, "lastStand");
+            }
+
+            if (Statuses.Has(player, "vc_challenge"))
+            {
+                __result += SkillMath.Stat(player, "challengeArmor");
+            }
+
+            ClassStatus shape = Statuses.Find(player, "vc_shape");
+            if (shape != null)
+            {
+                __result += shape.ArmorAdd;
+            }
+
+            ClassStatus buff = Statuses.Find(player, "vc_buff");
+            if (buff != null)
+            {
+                __result += buff.ArmorAdd;
+            }
+
+            if (__result < 0f)
+            {
+                __result = 0f;
+            }
+        }
+
+        private static float BlockArmor(Player listener)
+        {
+            float best = 0f;
+            if (listener == null || GameRefs.Players == null)
+            {
+                return 0f;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player other = GameRefs.Players[i];
+                if (other == null || GameRefs.IsDummy(other) || !other.IsBlocking())
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(other.transform.position, listener.transform.position) > 20f)
+                {
+                    continue;
+                }
+
+                best = Mathf.Max(best, SkillMath.Stat(other, "blockArmor"));
+            }
+
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// Lowers stamina spent while Inner Focus is up.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.UseStamina))]
+    public static class StaminaCostPatch
+    {
+        /// <summary>
+        /// Multiplies the stamina cost by the active buff factor.
+        /// </summary>
+        /// <param name="__instance">The player spending stamina.</param>
+        /// <param name="v">The stamina cost about to be spent.</param>
+        public static void Prefix(Player __instance, ref float v)
+        {
+            ClassStatus buff = Statuses.Find(__instance, "vc_buff");
+            if (buff == null || buff.StaminaMul <= 0f || buff.StaminaMul >= 1f)
+            {
+                return;
+            }
+
+            v *= buff.StaminaMul;
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), nameof(Player.Update))]
+    public static class AttackSpeedPatch
+    {
+        public static void Postfix(Player __instance)
+        {
+            if (__instance == null || __instance != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            if (__instance.IsBlocking() && ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                float back = SkillMath.Stat(__instance, "blockStam");
+                if (back > 0f)
+                {
+                    __instance.AddStamina(back * Time.deltaTime);
+                }
+            }
+
+            Animator animator = GameRefs.AnimatorOf(__instance);
+            if (animator == null)
+            {
+                return;
+            }
+
+            float speed = 1f;
+            if (__instance.InAttack())
+            {
+                float haste = Mathf.Max(SkillMath.Stat(__instance, "attackSpeed"), SkillMath.Aura(__instance, "hasteAura"));
+                float dex = Progress.AttributePoints(__instance, "dex") * 0.0025f;
+                ClassStatus shape = Statuses.Find(__instance, "vc_shape");
+                float form = shape != null && shape.Token == "damage" ? shape.Power : 0f;
+                ClassStatus hasteBuff = Statuses.Find(__instance, "vc_buff");
+                float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
+                speed += haste + dex + form + flurry + DamagePatch.SongAmount(__instance, "attack");
+                float lowAt = SkillMath.Stat(__instance, "lowAt");
+                if (lowAt <= 0f)
+                {
+                    lowAt = 0.5f;
+                }
+
+                if (__instance.GetHealth() / Mathf.Max(1f, __instance.GetMaxHealth()) < lowAt)
+                {
+                    speed += SkillMath.Stat(__instance, "lowHp");
+                }
+            }
+
+            if (Mathf.Abs(animator.speed - speed) > 0.02f)
+            {
+                animator.speed = speed;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Destructible), nameof(Destructible.Damage))]
+    public static class GatherPatch
+    {
+        public static void Prefix(HitData hit)
+        {
+            if (hit == null)
+            {
+                return;
+            }
+
+            Player player = hit.GetAttacker() as Player;
+            if (player == null)
+            {
+                return;
+            }
+
+            if (hit.m_damage.m_chop > 0f)
+            {
+                int rank = Progress.SecondaryRank(player, "woodsman");
+                hit.m_damage.m_chop *= 1f + (rank * 0.03f);
+                player.AddStamina(rank * 0.4f);
+            }
+
+            if (hit.m_damage.m_pickaxe > 0f)
+            {
+                int rank = Progress.SecondaryRank(player, "prospector");
+                hit.m_damage.m_pickaxe *= 1f + (rank * 0.03f);
+                player.AddStamina(rank * 0.4f);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Bed), nameof(Bed.Interact))]
+    public static class RestPatch
+    {
+        public static void Postfix(Humanoid human, bool __result)
+        {
+            if (!__result)
+            {
+                return;
+            }
+
+            Rescue.ClearCheat(human as Player);
+        }
+    }
+
+    /// <summary>
+    /// Terror and Death Peace hide the caster from a creature that has already lost them.
+    /// </summary>
+    [HarmonyPatch(typeof(BaseAI), nameof(BaseAI.CanSeeTarget), typeof(Character))]
+    public static class LostSightPatch
+    {
+        /// <summary>
+        /// Blocks sight of a player this creature has lost.
+        /// </summary>
+        /// <param name="__instance">The creature looking.</param>
+        /// <param name="target">The character in front of it.</param>
+        /// <param name="__result">False when the skill still hides the target.</param>
+        /// <returns>False when the original sight check should be skipped.</returns>
+        public static bool Prefix(BaseAI __instance, Character target, ref bool __result)
+        {
+            Character self = __instance != null ? __instance.GetComponent<Character>() : null;
+            if (!SkillCast.Lost(self, target))
+            {
+                return true;
+            }
+
+            __result = false;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Same hide as <see cref="LostSightPatch"/>, for hearing.
+    /// </summary>
+    [HarmonyPatch(typeof(BaseAI), nameof(BaseAI.CanHearTarget), typeof(Character))]
+    public static class LostHearPatch
+    {
+        /// <summary>
+        /// Blocks hearing a player this creature has lost.
+        /// </summary>
+        /// <param name="__instance">The creature listening.</param>
+        /// <param name="target">The character it might hear.</param>
+        /// <param name="__result">False when the skill still hides the target.</param>
+        /// <returns>False when the original hearing check should be skipped.</returns>
+        public static bool Prefix(BaseAI __instance, Character target, ref bool __result)
+        {
+            Character self = __instance != null ? __instance.GetComponent<Character>() : null;
+            if (!SkillCast.Lost(self, target))
+            {
+                return true;
+            }
+
+            __result = false;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Drops a search result that is a player this creature has lost.
+    /// </summary>
+    [HarmonyPatch(typeof(BaseAI), nameof(BaseAI.FindEnemy))]
+    public static class LostFindPatch
+    {
+        /// <summary>
+        /// Clears a found enemy when that enemy is still hidden from this creature.
+        /// </summary>
+        /// <param name="__instance">The creature searching.</param>
+        /// <param name="__result">The enemy it found. Set to null when that enemy is hidden.</param>
+        public static void Postfix(BaseAI __instance, ref Character __result)
+        {
+            Character self = __instance != null ? __instance.GetComponent<Character>() : null;
+            if (SkillCast.Lost(self, __result))
+            {
+                __result = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Clears a target the creature picked up again after Terror or Death Peace.
+    /// </summary>
+    [HarmonyPatch(typeof(MonsterAI), nameof(MonsterAI.UpdateAI))]
+    public static class LostMonsterPatch
+    {
+        /// <summary>
+        /// Drops the player again when this creature should still have lost them.
+        /// </summary>
+        /// <param name="__instance">The creature that just thought.</param>
+        public static void Postfix(MonsterAI __instance)
+        {
+            SkillCast.Calm(__instance);
+        }
+    }
+
+    /// <summary>
+    /// Boars and deer use this AI. They have no character target, only an alert.
+    /// </summary>
+    [HarmonyPatch(typeof(AnimalAI), nameof(AnimalAI.UpdateAI))]
+    public static class LostAnimalPatch
+    {
+        /// <summary>
+        /// Clears the alert when a nearby player is still hidden from this animal.
+        /// </summary>
+        /// <param name="__instance">The animal that just thought.</param>
+        public static void Postfix(AnimalAI __instance)
+        {
+            SkillCast.Calm(__instance);
+        }
+    }
+
+    /// <summary>
+    /// Keeps Death Peace on the ground until the lie ends or a hit lands.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.UpdateEmote))]
+    public static class FeignEmotePatch
+    {
+        /// <summary>
+        /// Holds the rest pose still for the lie.
+        /// </summary>
+        /// <param name="__instance">The player updating an emote.</param>
+        public static void Prefix(Player __instance)
+        {
+            if (__instance == null || !Statuses.Has(__instance, "vc_feign"))
+            {
+                return;
+            }
+
+            __instance.SetVelocity(Vector3.zero);
+        }
+
+        /// <summary>
+        /// Starts the rest pose again when the lie is up and the emote is not playing.
+        /// </summary>
+        /// <param name="__instance">The player who just updated an emote.</param>
+        public static void Postfix(Player __instance)
+        {
+            if (__instance == null || __instance.InEmote() || __instance.InAttack() || !Statuses.Has(__instance, "vc_feign"))
+            {
+                return;
+            }
+
+            __instance.StartEmote("rest", false);
+        }
+    }
+
+    /// <summary>
+    /// Crouch fallback when the rest pose cannot start.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.UpdateCrouch))]
+    public static class FeignCrouchPatch
+    {
+        /// <summary>
+        /// Holds crouch for the lie when the rest emote is not playing.
+        /// </summary>
+        /// <param name="__instance">The player updating crouch from the keys.</param>
+        public static void Postfix(Player __instance)
+        {
+            if (__instance == null)
+            {
+                return;
+            }
+
+            if (Statuses.Has(__instance, "vc_stealth"))
+            {
+                ClassStatus hidden = Statuses.Find(__instance, "vc_stealth");
+                if (hidden != null && hidden.SpeedMul > 1f)
+                {
+                    return;
+                }
+
+                __instance.SetCrouch(true);
+                return;
+            }
+
+            if (Statuses.Has(__instance, "vc_feign") && !__instance.InEmote())
+            {
+                __instance.SetCrouch(true);
+            }
+        }
+    }
+}
