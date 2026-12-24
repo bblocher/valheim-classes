@@ -330,9 +330,14 @@ namespace ValheimClasses.UI
                 bool aimed = skill == null || SkillCast.HasTarget(player, skill);
                 if (icon != null)
                 {
+                    bool noShield = skill != null && skill.ClassId == "paladin" && skill.Button == "bash" && !aimed;
                     if (formed)
                     {
                         icon.color = new Color(0.32f, 0.32f, 0.32f, 0.85f);
+                    }
+                    else if (noShield)
+                    {
+                        icon.color = new Color(0.9f, 0.55f, 0.55f, 1f);
                     }
                     else if (fraction > 0f)
                     {

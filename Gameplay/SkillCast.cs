@@ -3770,6 +3770,11 @@ namespace ValheimClasses.Gameplay
         /// <returns>False when the skill needs a target and none is in reach.</returns>
         public static bool HasTarget(Player player, SkillDef skill)
         {
+            if (player != null && skill != null && skill.ClassId == "paladin" && skill.Button == "bash" && !HoldingShield(player))
+            {
+                return false;
+            }
+
             if (player == null || skill == null || !NeedsAim(skill))
             {
                 return true;
