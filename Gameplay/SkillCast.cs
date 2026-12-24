@@ -202,6 +202,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "paladin" && skill.Button == "bash" && !HoldingShield(player))
+            {
+                SkillAudit.Fail(player, skill, "need a shield");
+                EffectVisuals.Say(player, "You need a shield.");
+                return;
+            }
+
             if (skill.Button == "cloak" && InFight(player))
             {
                 SkillAudit.Fail(player, skill, "in combat");
@@ -3885,6 +3892,11 @@ namespace ValheimClasses.Gameplay
                 case "lifetap":
                 case "dot":
                     AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    if (MeleeWeaponSkill(skill))
+                    {
+                        AddPair(lines, "Reach", MeleeWeaponReach(player), MeleeWeaponReach(player));
+                    }
+
                     break;
                 case "burst":
                 case "explode":
@@ -3944,6 +3956,11 @@ namespace ValheimClasses.Gameplay
                     if (MeleeStun(skill))
                     {
                         AddPair(lines, "Damage", StunHit, player == null ? StunHit : PhysicalAmount(player, StunHit));
+                    }
+
+                    if (MeleeWeaponSkill(skill))
+                    {
+                        AddPair(lines, "Reach", MeleeWeaponReach(player), MeleeWeaponReach(player));
                     }
 
                     break;
@@ -4909,6 +4926,11 @@ namespace ValheimClasses.Gameplay
         private static float Reach(Player player, SkillDef skill)
         {
             string arg = skill.Arg ?? string.Empty;
+            if (MeleeWeaponSkill(skill))
+            {
+                return MeleeWeaponReach(player);
+            }
+
             if (arg.IndexOf("shot") >= 0 || arg.IndexOf("bow") >= 0)
             {
                 return BowReach;
@@ -6166,6 +6188,57 @@ namespace ValheimClasses.Gameplay
         private static bool HoldingAxe(Player player)
         {
             return WeaponKind(player) == "axe";
+        }
+
+        private static bool MeleeWeaponSkill(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "paladin" && (skill.Button == "swing" || skill.Button == "bash");
+        }
+
+        // The equipped weapon's own swing. Bows and very long attacks stay at a mace's reach.
+        private static float MeleeWeaponReach(Player player)
+        {
+            const float melee = 2.5f;
+            if (player == null)
+            {
+                return melee;
+            }
+
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || weapon.m_shared == null || weapon.m_shared.m_attack == null)
+            {
+                return melee;
+            }
+
+            if (weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Bow)
+            {
+                return melee;
+            }
+
+            Skills.SkillType kind = weapon.m_shared.m_skillType;
+            if (kind == Skills.SkillType.Bows || kind == Skills.SkillType.Crossbows)
+            {
+                return melee;
+            }
+
+            float range = weapon.m_shared.m_attack.m_attackRange;
+            if (range < 2f || range > 4f)
+            {
+                return melee;
+            }
+
+            return range;
+        }
+
+        private static bool HoldingShield(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            ItemDrop.ItemData left = player.LeftItem;
+            return left != null && left.m_shared != null && left.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
         }
 
         private static string WeaponKind(Player player)
