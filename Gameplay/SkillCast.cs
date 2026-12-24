@@ -5115,6 +5115,11 @@ namespace ValheimClasses.Gameplay
             {
                 prefab = "ancientbarkspear_projectile";
             }
+            else if (UsesEitr(skill) && element == "blunt" && skill.Button == "earthbolt")
+            {
+                prefab = "Stone";
+                spin = true;
+            }
             else if (UsesEitr(skill) && element == "blunt")
             {
                 prefab = "staff_clusterbombstaff_splinter_projectile";
