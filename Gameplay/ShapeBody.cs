@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 
 namespace ValheimClasses.Gameplay
@@ -23,6 +24,10 @@ namespace ValheimClasses.Gameplay
         private bool attackIsBool;
         private bool wasAttacking;
         private string firedTrigger = string.Empty;
+        private bool flightOn;
+        private static readonly AccessTools.FieldRef<Character, Rigidbody> bodyRef = AccessTools.FieldRefAccess<Character, Rigidbody>("m_body");
+        private static readonly AccessTools.FieldRef<Character, float> groundRef = AccessTools.FieldRefAccess<Character, float>("m_lastGroundTouch");
+        private static readonly AccessTools.FieldRef<Character, float> altitudeRef = AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
 
         /// <summary>
         /// Puts the form's creature mesh on the player. A missing prefab leaves the human body visible.
@@ -130,6 +135,100 @@ namespace ValheimClasses.Gameplay
             DriveAnimator();
         }
 
+        /// <summary>
+        /// Runs Drake Form flight after the game's own movement step, so walking does not overwrite it.
+        /// </summary>
+        /// <param name="__instance">The character the game just moved.</param>
+        [HarmonyPatch(typeof(Character), "CustomFixedUpdate")]
+        private static class DrakeFlightPatch
+        {
+            /// <summary>
+            /// Flies the local player while Drake Form is up.
+            /// </summary>
+            /// <param name="__instance">The character the game just moved.</param>
+            private static void Postfix(Character __instance)
+            {
+                Player local = Player.m_localPlayer;
+                if (local == null || __instance != local)
+                {
+                    return;
+                }
+
+                ShapeBody[] bodies = local.GetComponentsInChildren<ShapeBody>(true);
+                for (int i = 0; i < bodies.Length; i++)
+                {
+                    ShapeBody body = bodies[i];
+                    if (body != null && !body.restored && body.form == "drake" && body.player == local)
+                    {
+                        body.Fly();
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Drake Form flight. Gravity is off and the drake hovers. While you move, you travel along your look direction,
+        /// so looking up climbs and looking down descends. Speed comes from the form's own speed bonus.
+        /// </summary>
+        private void Fly()
+        {
+            if (player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            Rigidbody body = bodyRef(player);
+            if (body == null)
+            {
+                return;
+            }
+
+            flightOn = true;
+            body.useGravity = false;
+            groundRef(player) = 0f;
+            altitudeRef(player) = player.transform.position.y;
+            Vector3 move = player.GetMoveDir();
+            Vector3 want = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f && !player.InAttack())
+            {
+                Vector3 look = player.GetLookDir();
+                Vector3 flatLook = look;
+                flatLook.y = 0f;
+                Vector3 flatMove = move;
+                flatMove.y = 0f;
+                bool backward = flatLook.sqrMagnitude > 0.001f && Vector3.Dot(flatMove.normalized, flatLook.normalized) < -0.3f;
+                Vector3 dir = backward ? -look : look;
+                if (flatMove.sqrMagnitude > 0.001f && Mathf.Abs(Vector3.Dot(flatMove.normalized, flatLook.normalized)) < 0.7f)
+                {
+                    dir = flatMove.normalized;
+                }
+
+                float speed = player.m_runSpeed * 2f;
+                want = dir.normalized * speed * Mathf.Clamp01(move.magnitude);
+            }
+
+            body.linearVelocity = Vector3.Lerp(body.linearVelocity, want, 0.2f);
+        }
+
+        /// <summary>
+        /// Ends Drake Form flight and gives gravity back.
+        /// </summary>
+        private void StopFlight()
+        {
+            if (!flightOn || player == null)
+            {
+                flightOn = false;
+                return;
+            }
+
+            flightOn = false;
+            Rigidbody body = bodyRef(player);
+            if (body != null)
+            {
+                body.useGravity = true;
+            }
+        }
+
         private void LateUpdate()
         {
             if (restored || player == null)
@@ -143,6 +242,7 @@ namespace ValheimClasses.Gameplay
 
         private void OnDestroy()
         {
+            StopFlight();
             RestoreHuman();
         }
 
@@ -279,9 +379,10 @@ namespace ValheimClasses.Gameplay
                 SetFloat(anim, "forward_speed", forward);
                 SetFloat(anim, "sideway_speed", side);
                 SetFloat(anim, "turn_speed", 0f);
-                SetBool(anim, "onGround", true);
+                bool drake = form == "drake";
+                SetBool(anim, "onGround", !drake);
                 SetBool(anim, "inWater", false);
-                SetBool(anim, "flying", false);
+                SetBool(anim, "flying", drake);
                 SetBool(anim, "encumbered", false);
             }
 

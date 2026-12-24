@@ -283,6 +283,61 @@ namespace ValheimClasses.Gameplay
             return best;
         }
 
+        private static float nextPetStride;
+
+        /// <summary>
+        /// Gives pets and tamed creatures near a wolf-form druid with Pack Stride that druid's speed bonus.
+        /// The bonus is a short status that is refreshed while they stay near, and it ends soon after they leave.
+        /// </summary>
+        public static void PetStride()
+        {
+            if (Time.time < nextPetStride || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            nextPetStride = Time.time + 0.5f;
+            Character[] all = UnityEngine.Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character creature = all[i];
+                if (creature == null || creature is Player || creature.IsDead())
+                {
+                    continue;
+                }
+
+                if (creature.GetComponent<PetMark>() == null && !creature.IsTamed())
+                {
+                    continue;
+                }
+
+                float best = 0f;
+                for (int j = 0; j < GameRefs.Players.Count; j++)
+                {
+                    Player druid = GameRefs.Players[j];
+                    if (druid == null || GameRefs.IsDummy(druid) || !InWolf(druid))
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Distance(druid.transform.position, creature.transform.position) > 12f)
+                    {
+                        continue;
+                    }
+
+                    best = Mathf.Max(best, SkillMath.Stat(druid, "formSpeed"));
+                }
+
+                if (best > 0f)
+                {
+                    Statuses.Apply(creature, "vc_stride", "speed", 1.5f, best, null, "Pack Stride", false, delegate (ClassStatus status)
+                    {
+                        status.SpeedMul = 1f + best;
+                    });
+                }
+            }
+        }
+
         /// <summary>
         /// The player who owns this status manager. The character field on it is private.
         /// </summary>

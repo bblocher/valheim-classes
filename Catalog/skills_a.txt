@@ -110,7 +110,7 @@ druid|35|Lox Form|Active|Shape into a lox. A lot more health, and you can carry 
 druid|38|Nature Spirit|Pet|A random nature animal that fights for 30 seconds, then despawns.|spirit|pet|70|6|10|nature:eitr|1
 druid|44|Bear Form|Active|Shape into a bear. More health and armor, and you take less poison.|bear|shape|20|0|8|bear:sta|1
 druid|48|Barkskin|Active|A damage shield on you or an ally.|bark|shield|30|20|14|eitr|1
-druid|50|Pack Stride|Aura|Allies near your wolf form gain speed and frost resist.|pack|stats|0|0|0|formSpeed=0.1;formFrost=0.25|0
+druid|50|Pack Stride|Aura|Players and pets near your wolf form move faster.|pack|stats|0|0|0|formSpeed=0.3|0
 druid|56|Drake Form|Active|Shape into a drake. No extra health.|drake|shape|0.15|4|8|drake:sta|1
 druid|62|Stormhide|Passive|More armor while Pack Stride is on you.|storm|stats|0|0|0|formArmor=12|0
 druid|80|Nature's Avatar|Active|Every form at once, plus physical damage and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1

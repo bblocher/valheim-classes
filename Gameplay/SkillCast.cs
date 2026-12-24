@@ -2123,7 +2123,7 @@ namespace ValheimClasses.Gameplay
                 status.SpeedMul = 1f;
                 status.DamageCut = 0.25f;
             });
-            Release(target, id);
+            SkillCast.DropFocus(target.GetComponent<BaseAI>());
             if (IsUndead(target))
             {
                 EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), true);
@@ -3046,7 +3046,12 @@ namespace ValheimClasses.Gameplay
                 status.DotElement = form;
                 if (form == "wolf" || form == "avatar")
                 {
-                    status.SpeedMul = 1.18f;
+                    status.SpeedMul = 1.3f;
+                }
+
+                if (form == "drake")
+                {
+                    status.SpeedMul = 2f;
                 }
 
                 if (form == "bear" || form == "avatar")
@@ -4573,7 +4578,12 @@ namespace ValheimClasses.Gameplay
             float levelGrowth = player == null ? 1f : SkillMath.Growth(player);
             if (form == "wolf" || form == "avatar")
             {
-                AddPair(lines, "Speed", 0.18f, 0.18f);
+                AddPair(lines, "Speed", 0.3f, 0.3f);
+            }
+
+            if (form == "drake")
+            {
+                AddPair(lines, "Speed", 1f, 1f);
             }
 
             if (form == "bear" || form == "avatar")
