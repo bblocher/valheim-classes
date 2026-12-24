@@ -3023,7 +3023,7 @@ namespace ValheimClasses.Gameplay
                 return 4f;
             }
 
-            return 8f;
+            return form == "drake" ? 0f : 8f;
         }
 
         /// <summary>
@@ -4669,7 +4669,12 @@ namespace ValheimClasses.Gameplay
                 AddPair(lines, "Carry", 600f, player == null ? 600f : LoxCarry(Progress.GetLevel(player)));
             }
 
-            if (form != "avatar")
+            if (form == "drake")
+            {
+                AddPair(lines, "Damage", DrakeBreath.Damage(null), DrakeBreath.Damage(player));
+            }
+
+            if (form != "avatar" && form != "drake")
             {
                 float claws = FormClawDamage(form);
                 AddPair(lines, "Damage", claws, claws * grown);

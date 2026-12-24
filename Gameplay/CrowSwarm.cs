@@ -12,7 +12,7 @@ namespace ValheimClasses.Gameplay
     public static class CrowSwarm
     {
         private const string Key = "vc_crow";
-        private const float Life = 20f;
+        private const float Life = 10f;
         private const float FindRange = 20f;
         private const float Speed = 13f;
         private const float StunSeconds = 1f;

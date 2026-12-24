@@ -102,6 +102,11 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (prefabName == "Eikthyr" && prefab.name == "Eikthyr")
+            {
+                fitAt = Time.time + 0.25f;
+            }
+
             HideHuman();
             return true;
         }
@@ -167,9 +172,9 @@ namespace ValheimClasses.Gameplay
             }
 
             bool climbing = player == Player.m_localPlayer && DrakeControls.Climb(player) > 0f;
-            nextFlap = Time.time + (climbing ? 0.55f : 0.8f);
+            nextFlap = Time.time + (climbing ? 1.3f : 1.8f);
             wings.pitch = Random.Range(0.92f, 1.08f);
-            wings.PlayOneShot(DrakeControls.Flap(), 0.7f);
+            wings.PlayOneShot(DrakeControls.Flap(), 0.25f);
         }
 
         /// <summary>
@@ -287,6 +292,7 @@ namespace ValheimClasses.Gameplay
 
             HoldHidden();
             player.HideHandItems(true, true);
+            FitAvatar();
         }
 
         private void OnDestroy()
@@ -313,8 +319,8 @@ namespace ValheimClasses.Gameplay
                     scale = 0.85f;
                     break;
                 case "avatar":
-                    prefabName = "Bjorn";
-                    scale = 0.95f;
+                    prefabName = "Eikthyr";
+                    scale = 0.6f;
                     break;
                 default:
                     prefabName = "Wolf";
@@ -351,6 +357,70 @@ namespace ValheimClasses.Gameplay
             }
 
             return copy.GetComponentInChildren<Renderer>() != null;
+        }
+
+        private const float AvatarHeight = 3.2f;
+        private float biteUntil;
+        private float fitAt;
+
+        /// <summary>
+        /// Plays the form's attack animation for an attack the game itself does not run.
+        /// </summary>
+        /// <param name="player">The shaped player.</param>
+        public static void Bite(Player player)
+        {
+            ShapeBody body = player == null ? null : player.GetComponentInChildren<ShapeBody>();
+            if (body != null)
+            {
+                body.biteUntil = Time.time + 0.4f;
+            }
+        }
+
+        // Sizes the avatar from its posed mesh and stands its hooves on the ground, once the animator has settled.
+        private void FitAvatar()
+        {
+            if (fitAt <= 0f || Time.time < fitAt || restored || player == null)
+            {
+                return;
+            }
+
+            fitAt = 0f;
+            Transform mesh = transform.Find("vc-shape-mesh");
+            if (mesh == null)
+            {
+                return;
+            }
+
+            SkinnedMeshRenderer[] skins = mesh.GetComponentsInChildren<SkinnedMeshRenderer>();
+            bool found = false;
+            Bounds all = new Bounds();
+            for (int i = 0; i < skins.Length; i++)
+            {
+                if (!skins[i].enabled)
+                {
+                    continue;
+                }
+
+                if (!found)
+                {
+                    all = skins[i].bounds;
+                    found = true;
+                }
+                else
+                {
+                    all.Encapsulate(skins[i].bounds);
+                }
+            }
+
+            if (!found || all.size.y < 0.1f)
+            {
+                return;
+            }
+
+            float factor = AvatarHeight / all.size.y;
+            float foot = all.min.y - mesh.position.y;
+            mesh.localScale *= factor;
+            mesh.localPosition = new Vector3(0f, -foot * factor, 0f);
         }
 
         /// <summary>
@@ -392,7 +462,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            bool swinging = player.InAttack();
+            bool swinging = player.InAttack() || Time.time < biteUntil;
             Vector3 velocity = player.GetVelocity();
             velocity.y = 0f;
             float forward = swinging ? 0f : Vector3.Dot(velocity, player.transform.forward);
@@ -460,19 +530,25 @@ namespace ValheimClasses.Gameplay
             }
 
             Humanoid body = prefab.GetComponentInChildren<Humanoid>(true);
-            if (body == null || body.m_unarmedWeapon == null || body.m_unarmedWeapon.m_itemData == null)
+            if (body == null)
             {
                 return;
             }
 
-            ItemDrop.ItemData item = body.m_unarmedWeapon.m_itemData;
-            if (item.m_shared == null || item.m_shared.m_attack == null)
+            // The drake animates its spit. A creature with no unarmed weapon, such as Eikthyr, uses its first item.
+            Attack attack = form == "drake" ? DrakeBreath.FrostAttack() : null;
+            ItemDrop weapon = body.m_unarmedWeapon;
+            if (weapon == null && body.m_defaultItems != null && body.m_defaultItems.Length > 0 && body.m_defaultItems[0] != null)
             {
-                return;
+                weapon = body.m_defaultItems[0].GetComponent<ItemDrop>();
             }
 
-            Attack attack = item.m_shared.m_attack;
-            if (string.IsNullOrEmpty(attack.m_attackAnimation))
+            if (attack == null && weapon != null && weapon.m_itemData != null && weapon.m_itemData.m_shared != null)
+            {
+                attack = weapon.m_itemData.m_shared.m_attack;
+            }
+
+            if (attack == null || string.IsNullOrEmpty(attack.m_attackAnimation))
             {
                 return;
             }
