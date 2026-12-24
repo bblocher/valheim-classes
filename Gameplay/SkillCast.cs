@@ -1940,7 +1940,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Removes every damage-over-time and harmful status debuff from one character.
+        /// Removes every damage-over-time and harmful status debuff from one character, except freezing, smoke, cold, and tarred.
         /// Beneficial effects stay: Rested, Resting, Shelter, CampFire, Corpse Run, food, meads, equipment effects, forsaken powers, and class buffs.
         /// Self-inflicted berserker drawbacks (Reckless, Kerasian Rage) and Downed stay too.
         /// </summary>
@@ -1977,7 +1977,12 @@ namespace ValheimClasses.Gameplay
 
         private static readonly string[] VanillaDebuffs = new string[]
         {
-            "Poison", "Burning", "Spirit", "Smoked", "Frost", "Lightning", "Freezing", "Cold", "Wet", "Tared"
+            "Poison", "Burning", "Spirit", "Frost", "Lightning", "Wet"
+        };
+
+        private static readonly string[] KeptDebuffs = new string[]
+        {
+            "Smoked", "Freezing", "Cold", "Tared"
         };
 
         private static readonly string[] ClassDebuffs = new string[]
@@ -2002,6 +2007,16 @@ namespace ValheimClasses.Gameplay
             }
 
             int hash = effect.NameHash();
+
+            // Freezing, smoke, cold, and tarred stay.
+            for (int i = 0; i < KeptDebuffs.Length; i++)
+            {
+                if (hash == KeptDebuffs[i].GetStableHashCode())
+                {
+                    return false;
+                }
+            }
+
             for (int i = 0; i < VanillaDebuffs.Length; i++)
             {
                 if (hash == VanillaDebuffs[i].GetStableHashCode())
@@ -2010,7 +2025,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (effect is SE_Poison || effect is SE_Burning || effect is SE_Smoke || effect is SE_Frost || effect is SE_Harpooned || effect is SE_Puke)
+            if (effect is SE_Poison || effect is SE_Burning || effect is SE_Frost || effect is SE_Harpooned || effect is SE_Puke)
             {
                 return true;
             }
