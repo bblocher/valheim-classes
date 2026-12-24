@@ -136,7 +136,7 @@ namespace ValheimClasses.Gameplay
                 player.AddStamina(delta * 0.6f);
                 RefreshStamina(player, delta * 0.6f);
             }
-            else if (id == "int" && delta > 0)
+            else if (id == "wis" && delta > 0)
             {
                 player.AddEitr(delta);
                 RefreshEitr(player, delta);
@@ -153,7 +153,7 @@ namespace ValheimClasses.Gameplay
         private static readonly MethodInfo setMaxEitr = AccessTools.Method(typeof(Player), "SetMaxEitr", new[] { typeof(float), typeof(bool) });
 
         /// <summary>
-        /// Rewrites the stored eitr max so the intelligence point is included.
+        /// Rewrites the stored eitr max so the wisdom point is included.
         /// SetMaxEitr is private in the live game, so a direct call throws and the attribute sheet never redraws.
         /// </summary>
         /// <param name="player">The player whose eitr max is refreshing.</param>
@@ -239,15 +239,15 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Folds intelligence and the class eitr portion into the stored max.
+    /// Folds wisdom and the class eitr portion into the stored max.
     /// Without this, the food tick clamps eitr back to food and it counts up again.
-    /// The class portion is one cast of the most expensive spell already unlocked. Food and intelligence still add.
+    /// The class portion is one cast of the most expensive spell already unlocked. Food and wisdom still add.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.SetMaxEitr))]
     public static class MaxEitrPatch
     {
         /// <summary>
-        /// Adds intelligence and the class eitr portion to the food total before it is stored.
+        /// Adds wisdom and the class eitr portion to the food total before it is stored.
         /// </summary>
         /// <param name="__instance">The player whose eitr max is refreshing.</param>
         /// <param name="eitr">Eitr from food only.</param>
@@ -262,7 +262,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Eitr added on top of food: 1 per intelligence, plus the class portion.
+        /// Eitr added on top of food: 1 per wisdom, plus the class portion.
         /// A class with an eitr spell gets exactly one cast of its most expensive unlocked spell.
         /// Before any of those spells are learned, that portion is zero. Class stats and eitr auras cannot raise or lower it.
         /// A class with no eitr spell keeps its stat and aura.
@@ -275,7 +275,7 @@ namespace ValheimClasses.Gameplay
             float fromClass = SkillCast.CastsWithEitr(classId)
                 ? SkillCast.MostExpensiveEitr(player)
                 : SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
-            return Progress.AttributePoints(player, "int") + fromClass;
+            return Progress.AttributePoints(player, "wis") + fromClass;
         }
     }
 

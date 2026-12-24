@@ -19,7 +19,7 @@ Test in level order. (P) skills stay off the bar.
 11. **Boon, level 41.** `vclevel 41`. `vchp 50`. Use Boon. `vcalle`, `vchp ally 50`, look at the ally, and use it again. A heal over time on you or an ally.
 12. **Crowd, level 44.** `vclevel 44`. `spawn Greyling 3`. Use Crowd. Nearby foes should move and attack slower.
 13. **Winter Mind (P), level 50.** `vclevel 50`. `heal`. `vchit frost 40`. You should take less frost than at `vclevel 49`. `vcstatus Cold`. Being cold should cut your eitr regen less. `vcstatus clear` after.
-14. **Brilliance (P), level 56.** `vclevel 56`. `vcalle`. Nearby allies should have a larger stamina pool than at `vclevel 55`. A magic class's eitr from class skills stays at one cast of the most expensive spell it already has. Food and intelligence still add.
+14. **Brilliance (P), level 56.** `vclevel 56`. `vcalle`. Nearby allies should have a larger stamina pool than at `vclevel 55`. A magic class's eitr from class skills stays at one cast of the most expensive spell it already has. Food and wisdom still add.
 15. **Veil (P), level 62.** `vclevel 62`. `heal`. `vchit pierce 40`, then `heal` and `vchit fire 40`. You should take less pierce and less fire than at `vclevel 61`.
 16. **Decoy, level 68.** `vclevel 68`. `spawn Greyling 3`. Use Decoy. A copy of you should taunt, then pop.
 17. **Entrance, level 74.** `vclevel 74`. `spawn Greyling`. Use Entrance. A normal foe should be rooted and a friendly copy should fight for you. `spawn Eikthyr` and use it again. A boss should be slowed.

@@ -39,9 +39,9 @@ namespace ValheimClasses.Catalog
                 case "agi":
                     return "+" + Num(points * 0.08f) + "% move, +" + Num(points * 0.6f) + " stamina";
                 case "int":
-                    return "+" + Num(points * 0.3f) + "% spells, +" + points + " eitr";
+                    return "+" + Num(points * 0.3f) + "% spells and heals";
                 case "wis":
-                    return "+" + Num(points * 0.4f) + "% heals";
+                    return "+" + points + " eitr";
                 case "cha":
                     return "+" + Num(points * 0.3f) + "% songs and pets";
                 default:
@@ -61,8 +61,8 @@ namespace ValheimClasses.Catalog
                 case "con": return "Each point adds 1.2 health.";
                 case "dex": return "Attacks are faster. Bows, crossbows, and knives hit harder.";
                 case "agi": return "You move faster and your stamina pool is larger.";
-                case "int": return "Spells hit harder and your eitr pool is larger.";
-                case "wis": return "Heals and wards are stronger.";
+                case "int": return "Magic damage and healing are stronger.";
+                case "wis": return "Each point adds 1 eitr.";
                 case "cha": return "Songs, pets, and threat are stronger.";
                 default: return string.Empty;
             }

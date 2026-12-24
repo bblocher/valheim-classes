@@ -1408,7 +1408,7 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Hit(foe, player, element, damage, false);
                     PointAt(foe.GetComponent<MonsterAI>(), player);
                 });
-                player.Heal(damage * 0.35f * HealFactor(player), true);
+                player.Heal(damage * 0.35f * HealPower(player), true);
                 PulseHeal(player.transform.position, damage * 0.15f, player);
                 EffectVisuals.Flash(player.transform.position, "heal", 4f);
                 Accept();
@@ -1432,7 +1432,7 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                player.Heal(damage * 0.45f * HealFactor(player), true);
+                player.Heal(damage * 0.45f * HealPower(player), true);
                 if (leech > 0f)
                 {
                     Player ally = NearestPlayer(player, player, 12f);
@@ -5318,12 +5318,32 @@ namespace ValheimClasses.Gameplay
 
         private static float SpellAmount(Player player, float amount)
         {
-            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + SkillMath.Stat(player, "spell")) * (1f + (Progress.AttributePoints(player, "int") * 0.003f));
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + SkillMath.Stat(player, "spell")) * MagicPoints(player);
+        }
+
+        /// <summary>
+        /// Intelligence on a magic hit or a heal. One rate for both, so a point does not count twice.
+        /// </summary>
+        /// <param name="player">The caster. Null is no bonus.</param>
+        /// <returns>1 at zero intelligence, then 0.3% more per point.</returns>
+        private static float MagicPoints(Player player)
+        {
+            if (player == null)
+            {
+                return 1f;
+            }
+
+            return 1f + (Progress.AttributePoints(player, "int") * 0.003f);
+        }
+
+        private static float HealPower(Player player)
+        {
+            return 1f + SkillMath.Stat(player, "healPower");
         }
 
         private static float HealFactor(Player player)
         {
-            return (1f + SkillMath.Stat(player, "healPower")) * (1f + (Progress.AttributePoints(player, "wis") * 0.004f));
+            return HealPower(player) * MagicPoints(player);
         }
 
         private static float HealAmount(Player player, float amount)
