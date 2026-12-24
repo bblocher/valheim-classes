@@ -209,6 +209,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "paladin" && skill.Button == "bash" && !player.IsBlocking())
+            {
+                SkillAudit.Fail(player, skill, "not blocking");
+                EffectVisuals.Say(player, "Shield Bash can only be used while blocking.");
+                return;
+            }
+
             if (DivineSmite(skill) && !SmiteTarget(player, skill))
             {
                 return;
@@ -3989,7 +3996,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>False when the skill needs a target and none is in reach.</returns>
         public static bool HasTarget(Player player, SkillDef skill)
         {
-            if (player != null && skill != null && skill.ClassId == "paladin" && skill.Button == "bash" && !HoldingShield(player))
+            if (player != null && skill != null && skill.ClassId == "paladin" && skill.Button == "bash" && (!HoldingShield(player) || !player.IsBlocking()))
             {
                 return false;
             }

@@ -871,8 +871,9 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
     public static class BlockPatch
     {
-        public static void Prefix(Humanoid __instance, HitData hit)
+        public static void Prefix(Humanoid __instance, HitData hit, out float __state)
         {
+            __state = hit != null ? hit.GetTotalDamage() : 0f;
             Player player = __instance as Player;
             if (player == null || hit == null)
             {
@@ -892,7 +893,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        public static void Postfix(Humanoid __instance, bool __result)
+        public static void Postfix(Humanoid __instance, bool __result, float __state)
         {
             Player player = __instance as Player;
             if (player == null || !__result)
@@ -902,7 +903,7 @@ namespace ValheimClasses.Gameplay
 
             player.AddStamina(SkillMath.Stat(player, "brace"));
             PassiveHooks.Warcry(player);
-            float shock = SkillMath.Stat(player, "shock");
+            float shock = SkillMath.Stat(player, "shock") > 0f ? __state * 0.25f : 0f;
             if (shock > 0f)
             {
                 Character[] all = UnityEngine.Object.FindObjectsOfType<Character>();
