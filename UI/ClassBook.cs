@@ -744,13 +744,18 @@ namespace ValheimClasses.UI
 
                 AddRow("-", -360f, y, 48f, () =>
                 {
-                    int remove = AttributeStep(Progress.AttributePoints(player, id));
-                    if (remove > 0 && Progress.TrySpendAttribute(player, id, -remove))
+                    try
                     {
-                        AttributeSpend.Apply(player, id, -remove);
+                        int remove = AttributeStep(Progress.AttributePoints(player, id));
+                        if (remove > 0 && Progress.TrySpendAttribute(player, id, -remove))
+                        {
+                            AttributeSpend.Apply(player, id, -remove);
+                        }
                     }
-
-                    Refresh();
+                    finally
+                    {
+                        Refresh();
+                    }
                 });
                 GameObject row = AddRow(label, 0f, y, 620f, 52f, null);
                 Text text = row.GetComponentInChildren<Text>();
@@ -763,15 +768,20 @@ namespace ValheimClasses.UI
                 Watch(row, AttributeCatalog.Name(tipId) + "\n" + AttributeCatalog.Tip(tipId));
                 AddRow("+", 360f, y, 48f, () =>
                 {
-                    int room = 100 - Progress.AttributePoints(player, id);
-                    int have = Progress.UnspentAttributes(player);
-                    int add = AttributeStep(room < have ? room : have);
-                    if (add > 0 && Progress.TrySpendAttribute(player, id, add))
+                    try
                     {
-                        AttributeSpend.Apply(player, id, add);
+                        int room = 100 - Progress.AttributePoints(player, id);
+                        int have = Progress.UnspentAttributes(player);
+                        int add = AttributeStep(room < have ? room : have);
+                        if (add > 0 && Progress.TrySpendAttribute(player, id, add))
+                        {
+                            AttributeSpend.Apply(player, id, add);
+                        }
                     }
-
-                    Refresh();
+                    finally
+                    {
+                        Refresh();
+                    }
                 });
             }
         }

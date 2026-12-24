@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
@@ -149,11 +150,22 @@ namespace ValheimClasses.Gameplay
             player.SetMaxStamina(Mathf.Max(0f, food), false);
         }
 
+        private static readonly MethodInfo setMaxEitr = AccessTools.Method(typeof(Player), "SetMaxEitr", new[] { typeof(float), typeof(bool) });
+
+        /// <summary>
+        /// Rewrites the stored eitr max so the intelligence point is included.
+        /// SetMaxEitr is private in the live game, so a direct call throws and the attribute sheet never redraws.
+        /// </summary>
+        /// <param name="player">The player whose eitr max is refreshing.</param>
+        /// <param name="added">Eitr just granted by the new points.</param>
         private static void RefreshEitr(Player player, float added)
         {
             float bonus = MaxEitrPatch.Bonus(player);
             float food = player.GetMaxEitr() - bonus + added;
-            player.SetMaxEitr(Mathf.Max(0f, food), false);
+            if (setMaxEitr != null)
+            {
+                setMaxEitr.Invoke(player, new object[] { Mathf.Max(0f, food), false });
+            }
         }
     }
 
