@@ -338,6 +338,9 @@ namespace ValheimClasses.Gameplay
                 case "mark":
                     Mark(player, skill);
                     break;
+                case "crows":
+                    Crows(player, skill);
+                    break;
                 case "pet":
                     Summon(player, skill, 0);
                     break;
@@ -1877,7 +1880,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("thorns") >= 0)
             {
-                status.Thorns = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+                status.Thorns = ThornsShare(Progress.GetLevel(player));
             }
 
             if (arg.IndexOf("reckless") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("cleave") >= 0 || arg.IndexOf("damage") >= 0 || arg.IndexOf("empower") >= 0)
@@ -1939,6 +1942,7 @@ namespace ValheimClasses.Gameplay
             Statuses.FromSkill(who, "vc_shield", "shield", SkillMath.Lasting(player, skill), skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.Absorb = absorb;
+                status.FaithGlow = skill.ClassId == "paladin" && skill.Button == "guard";
             });
 
             EffectVisuals.Flash(who.transform.position, "shield", 3f);
@@ -3022,6 +3026,47 @@ namespace ValheimClasses.Gameplay
             return 8f;
         }
 
+        /// <summary>
+        /// Lox Form's extra carry weight: 600 when it is learned and 1200 at level 80.
+        /// </summary>
+        /// <param name="level">The druid's level.</param>
+        /// <returns>The added carry weight.</returns>
+        private static float LoxCarry(int level)
+        {
+            return Mathf.Lerp(600f, 1200f, Mathf.Clamp01((level - 35) / 45f));
+        }
+
+        /// <summary>
+        /// The share of incoming physical damage Thorns returns: 10% when it is learned and 25% at level 80.
+        /// </summary>
+        /// <param name="level">The caster's level.</param>
+        /// <returns>A share from 0.10 to 0.25.</returns>
+        private static float ThornsShare(int level)
+        {
+            return Mathf.Lerp(0.1f, 0.25f, Mathf.Clamp01((level - 20) / 60f));
+        }
+
+        private static void Crows(Player player, SkillDef skill)
+        {
+            int count = CrowSwarm.Count(Progress.GetLevel(player), skill.Level);
+            if (CrowSwarm.Summon(player, count, PhysicalAmount(player, skill.A)))
+            {
+                EffectVisuals.Say(player, skill.Name + ".");
+                Accept();
+            }
+        }
+
+        /// <summary>
+        /// A short stun on one foe. Bosses are only slowed.
+        /// </summary>
+        /// <param name="player">The player causing the stun.</param>
+        /// <param name="foe">The foe to stun.</param>
+        /// <param name="seconds">How long the stun lasts.</param>
+        internal static void QuickStun(Player player, Character foe, float seconds)
+        {
+            Stagger(player, foe, seconds, null);
+        }
+
         private static void Shape(Player player, SkillDef skill)
         {
             string form = FormOf(skill.Arg);
@@ -3046,7 +3091,7 @@ namespace ValheimClasses.Gameplay
             float armor = 20f * SkillMath.Power(player) * grown;
             float bearHealth = 40f * grown;
             float loxHealth = 100f * grown;
-            float loxCarry = 150f * grown;
+            float loxCarry = LoxCarry(Progress.GetLevel(player));
             float poison = Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * mild);
             Statuses.FromSkill(player, "vc_shape", "pet", 99999f, 1f, skill, false, delegate (ClassStatus status)
             {
@@ -4529,7 +4574,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("thorns") >= 0)
             {
-                AddPair(lines, "Thorns", skill.A, skill.A * grown);
+                AddPair(lines, "Thorns", 0.1f, player == null ? 0.1f : ThornsShare(Progress.GetLevel(player)));
             }
 
             if (arg.IndexOf("speed") >= 0 && arg.IndexOf("attackSpeed") < 0)
@@ -4621,7 +4666,7 @@ namespace ValheimClasses.Gameplay
 
             if (form == "lox" || form == "avatar")
             {
-                AddPair(lines, "Carry", 150f, 150f * levelGrowth);
+                AddPair(lines, "Carry", 600f, player == null ? 600f : LoxCarry(Progress.GetLevel(player)));
             }
 
             if (form != "avatar")

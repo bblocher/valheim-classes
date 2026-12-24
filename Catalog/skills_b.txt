@@ -103,9 +103,9 @@ paladin|13|Shield Bash|Active|A short stun at melee reach. You need a shield.|ba
 paladin|18|Divine Smite|Active|A holy burst at melee reach, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1
 paladin|24|Lay on Hands|Active|A large heal.|hands|heal|80|0|16|eitr|1
 paladin|33|Aura Of Protection|Aura|Increases the armor of you and nearby allies.|aura|stats|0|0|0|armorAura=8|0
-paladin|37|Symbol|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1
+paladin|37|Bless|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1
 paladin|42|Holy Weapon|Passive|Hits deal more damage to undead.|holy|stats|0|0|0|undead=0.15|0
-paladin|47|Guard|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1
+paladin|47|Shield Of Faith|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1
 paladin|52|Cleanse|Active|A poison cure.|cleanse|cleanse|0.3|8|12|eitr:poison|1
 paladin|56|Divine Light|Active|A blinding light on one foe. Undead take slight damage.|root|root|0.2|4|12|eitr|1
 paladin|61|Channel Divinity|Active|Damage and block together.|strength|buff|0.2|16|14|damage:block:sta|1

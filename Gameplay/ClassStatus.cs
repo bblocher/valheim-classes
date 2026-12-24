@@ -89,6 +89,13 @@ namespace ValheimClasses.Gameplay
         private float tick;
         private GameObject glow;
         private GameObject halo;
+
+        /// <summary>
+        /// True when this row wraps the character in Shield Of Faith's low golden glow.
+        /// </summary>
+        public bool FaithGlow;
+
+        private GameObject faith;
         private static bool sharing;
 
         /// <summary>
@@ -137,14 +144,56 @@ namespace ValheimClasses.Gameplay
                 m_icon = EffectVisuals.Icon(Token);
             }
 
-            if (glow == null && Power > 0f && Token != "attr")
+            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow)
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
             }
 
-            if (halo == null && Halo)
+            SyncGlows();
+        }
+
+        // Rows such as heals and shields are shared between skills, so the special glows follow the current flags.
+        private void SyncGlows()
+        {
+            float left = m_ttl - m_time;
+            bool ending = m_ttl > 0f && left < 1.2f;
+            halo = Sync(halo, Halo, ending, true);
+            faith = Sync(faith, FaithGlow, ending, false);
+            if (FaithGlow && glow != null)
             {
-                halo = EffectVisuals.AttachHalo(character);
+                Object.Destroy(glow);
+                glow = null;
+            }
+        }
+
+        private GameObject Sync(GameObject current, bool wanted, bool ending, bool ring)
+        {
+            if (!wanted)
+            {
+                Release(current);
+                return null;
+            }
+
+            if (current == null)
+            {
+                current = ring ? EffectVisuals.AttachHalo(m_character) : EffectVisuals.AttachFaithGlow(m_character);
+            }
+
+            SoftGlow soft = current == null ? null : current.GetComponent<SoftGlow>();
+            if (soft != null)
+            {
+                soft.Ending = ending;
+            }
+
+            return current;
+        }
+
+        private static void Release(GameObject effect)
+        {
+            SoftGlow soft = effect == null ? null : effect.GetComponent<SoftGlow>();
+            if (soft != null)
+            {
+                soft.Release();
             }
         }
 
@@ -165,10 +214,16 @@ namespace ValheimClasses.Gameplay
                 glow = null;
             }
 
-            if (halo != null)
+            Release(halo);
+            halo = null;
+            Release(faith);
+            faith = null;
+
+            // Losing Pack Strength's health takes the added health back.
+            if (name == PackStrength.Status && HealthAdd > 0f && m_character != null && !m_character.IsDead())
             {
-                Object.Destroy(halo);
-                halo = null;
+                m_character.SetHealth(Mathf.Max(1f, m_character.GetHealth() - HealthAdd));
+                HealthAdd = 0f;
             }
 
             base.Stop();
@@ -177,6 +232,11 @@ namespace ValheimClasses.Gameplay
         public override void UpdateStatusEffect(float dt)
         {
             base.UpdateStatusEffect(dt);
+            if (m_character != null)
+            {
+                SyncGlows();
+            }
+
             if (m_character != null && HotPerSecond > 0f && !m_character.IsDead())
             {
                 m_character.Heal(HotPerSecond * dt, false);
@@ -290,6 +350,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Thorns answers the physical damage that arrived, before a ward or a shared hit reduces it.
+            float physical = hit.m_damage.m_blunt + hit.m_damage.m_slash + hit.m_damage.m_pierce;
+
             if (name == "vc_feign" && hit.GetTotalDamage() > 0.5f)
             {
                 m_ttl = 0.05f;
@@ -335,9 +398,9 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (Thorns > 0f && attacker != null && attacker != m_character)
+            if (Thorns > 0f && physical > 0f && attacker != null && attacker != m_character)
             {
-                EffectVisuals.Hit(attacker, m_character, "spirit", Thorns, false);
+                EffectVisuals.Hit(attacker, m_character, "pierce", physical * Thorns, false);
             }
         }
 
@@ -449,9 +512,9 @@ namespace ValheimClasses.Gameplay
                 Line(text, "Ward " + Whole(Absorb));
             }
 
-            if (Thorns > 0.05f)
+            if (Thorns > 0.001f)
             {
-                Line(text, "Thorns " + Signed(Thorns));
+                Line(text, "Thorns " + Whole(Thorns * 100f) + "%");
             }
 
             if (HotPerSecond > 0.05f)

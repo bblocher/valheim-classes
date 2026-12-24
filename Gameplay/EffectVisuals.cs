@@ -274,7 +274,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// A gold ring that floats over the character's head until it is destroyed.
+        /// A translucent gold ring with a soft glow that floats over the character's head. It fades in and breathes.
         /// </summary>
         /// <param name="character">The character who wears the halo.</param>
         /// <returns>The halo object, or null when there is no character.</returns>
@@ -295,34 +295,68 @@ namespace ValheimClasses.Gameplay
             }
 
             go.transform.localPosition = new Vector3(0f, top, 0f);
+            Ring(go, 0.32f, 0.05f, new Color(1f, 0.84f, 0.35f, 0.8f));
+            GameObject soft = new GameObject("vc-halo-soft");
+            soft.transform.SetParent(go.transform, false);
+            Ring(soft, 0.32f, 0.18f, new Color(1f, 0.88f, 0.45f, 0.22f));
+            Light light = go.AddComponent<Light>();
+            light.color = new Color(1f, 0.84f, 0.35f, 1f);
+            light.range = 3f;
+            light.intensity = 1.3f;
+            go.AddComponent<SoftGlow>().Begin();
+            return go;
+        }
+
+        /// <summary>
+        /// Shield Of Faith's glow: a dim gold light and faint rings low around the character's body.
+        /// </summary>
+        /// <param name="character">The shielded character.</param>
+        /// <returns>The glow object, or null when there is no character.</returns>
+        public static GameObject AttachFaithGlow(Character character)
+        {
+            if (character == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-faith");
+            go.transform.SetParent(character.transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+            Light light = go.AddComponent<Light>();
+            light.color = new Color(1f, 0.8f, 0.3f, 1f);
+            light.range = 2.8f;
+            light.intensity = 0.9f;
+            GameObject ring = new GameObject("vc-faith-ring");
+            ring.transform.SetParent(go.transform, false);
+            ring.transform.localPosition = new Vector3(0f, -0.45f, 0f);
+            Ring(ring, 0.55f, 0.14f, new Color(1f, 0.82f, 0.3f, 0.25f));
+            go.AddComponent<SoftGlow>().Begin();
+            return go;
+        }
+
+        private static void Ring(GameObject go, float radius, float width, Color color)
+        {
             LineRenderer line = go.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
             line.loop = true;
             const int points = 32;
             line.positionCount = points;
-            const float radius = 0.32f;
             for (int i = 0; i < points; i++)
             {
                 float ang = i * (360f / points) * Mathf.Deg2Rad;
                 line.SetPosition(i, new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius));
             }
 
-            line.startWidth = 0.05f;
-            line.endWidth = 0.05f;
+            line.startWidth = width;
+            line.endWidth = width;
             Shader shader = Shader.Find("Sprites/Default");
             if (shader != null)
             {
                 line.material = new Material(shader);
             }
 
-            Color gold = new Color(1f, 0.84f, 0.35f, 1f);
-            line.startColor = gold;
-            line.endColor = gold;
-            Light light = go.AddComponent<Light>();
-            light.color = gold;
-            light.range = 2.5f;
-            light.intensity = 1.2f;
-            return go;
+            line.startColor = color;
+            line.endColor = color;
         }
 
         /// <summary>

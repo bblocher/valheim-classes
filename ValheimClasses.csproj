@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.33</Version>
+    <Version>0.3.34</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -38,6 +38,14 @@
   <Target Name="DoNotCopyGameAssemblies" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The wing flap uses Unity audio, which is built against the game's netstandard 2.1, not the 2.0 facade. -->
+  <Target Name="UseGameNetStandard" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)' == 'netstandard'" />
+      <ReferencePath Include="$(VALHEIM_INSTALL)\valheim_Data\Managed\netstandard.dll" />
     </ItemGroup>
   </Target>
 

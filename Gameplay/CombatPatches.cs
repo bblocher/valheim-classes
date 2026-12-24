@@ -236,7 +236,7 @@ namespace ValheimClasses.Gameplay
 
             Restore(ref hit.m_damage.m_poison, poisonBefore, pen);
             float frostBefore = hit.m_damage.m_frost;
-            Cut(ref hit.m_damage.m_frost, SkillMath.Aura(victim, "frostAura") + SkillMath.Stat(victim, "frost") + SongAmount(victim, "frost") + songResist + PassiveHooks.WolfAura(victim, "formFrost", false) + (shell == "frost" ? shellCut : 0f));
+            Cut(ref hit.m_damage.m_frost, SkillMath.Aura(victim, "frostAura") + SkillMath.Stat(victim, "frost") + SongAmount(victim, "frost") + songResist + (shell == "frost" ? shellCut : 0f));
             Restore(ref hit.m_damage.m_frost, frostBefore, pen);
             float fireBefore = hit.m_damage.m_fire;
             Cut(ref hit.m_damage.m_fire, SkillMath.Aura(victim, "fireAura") + SkillMath.Stat(victim, "fire") + SongAmount(victim, "fire") + songResist + (shell == "fire" ? shellCut : 0f));
@@ -266,6 +266,13 @@ namespace ValheimClasses.Gameplay
             if (victim == null)
             {
                 return;
+            }
+
+            // Creatures have no body armor in the game, so Pack Strength's armor is applied to the hit itself.
+            ClassStatus pack = Statuses.Find(victim, PackStrength.Status);
+            if (pack != null && pack.ArmorAdd > 0f)
+            {
+                hit.ApplyArmor(pack.ArmorAdd);
             }
 
             PetMark mark = victim.GetComponent<PetMark>();
@@ -942,10 +949,6 @@ namespace ValheimClasses.Gameplay
             __result += SkillMath.Stat(player, "armor");
             __result += SkillMath.Aura(player, "armorAura");
             __result += BlockArmor(player);
-            if (PassiveHooks.NearWolf(player))
-            {
-                __result += SkillMath.Stat(player, "formArmor");
-            }
             if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
             {
                 __result += SkillMath.Stat(player, "lastStand");
@@ -1125,6 +1128,12 @@ namespace ValheimClasses.Gameplay
                     form += shape.Power;
                 }
             }
+            ClassStatus pack = Statuses.Find(player, PackStrength.Status);
+            if (pack != null)
+            {
+                form += pack.AttackSpeedAdd;
+            }
+
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
             float bonus = haste + dex + form + flurry + DamagePatch.SongAmount(player, "attack");

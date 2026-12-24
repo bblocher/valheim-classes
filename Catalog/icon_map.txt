@@ -58,7 +58,7 @@ druid|lox|lox
 druid|ember|triad
 druid|spirit|ghost
 druid|pack|boot
-druid|storm|armor
+druid|storm|crow
 druid|drake|wing
 druid|avatar|crown
 enchanter|beguile|violet

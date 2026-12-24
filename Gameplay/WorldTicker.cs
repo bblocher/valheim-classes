@@ -19,7 +19,7 @@ namespace ValheimClasses.Gameplay
         public static void Tick()
         {
             SkillCast.TickLights();
-            PassiveHooks.PetStride();
+            PackStrength.Tick();
             SkillCast.TickCasts();
             Statuses.Flush();
             if (ZNet.instance != null && ZNet.instance.IsServer())

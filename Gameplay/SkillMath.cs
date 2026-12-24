@@ -850,7 +850,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool Raw(string key)
         {
-            return key == "need" || key == "lowAt" || key == "lowHp" || key == "healthMul" || key == "reprise" || key == "leechTwo" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "clarityDrain" || key == "assassinate" || key == "safeFall";
+            return key == "need" || key == "lowAt" || key == "lowHp" || key == "healthMul" || key == "reprise" || key == "leechTwo" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "clarityDrain" || key == "assassinate" || key == "safeFall" || key == "wolfAttackSpeed" || key == "bearHealth";
         }
 
         private static void Augment(Player player, Dictionary<string, float> map, float power)

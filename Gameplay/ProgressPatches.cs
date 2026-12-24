@@ -71,7 +71,18 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(Character __instance, ref float __result)
         {
             Player player = __instance as Player;
-            if (player == null || GameRefs.IsDummy(player))
+            if (player == null)
+            {
+                ClassStatus petPack = Statuses.Find(__instance, PackStrength.Status);
+                if (petPack != null)
+                {
+                    __result += petPack.HealthAdd;
+                }
+
+                return;
+            }
+
+            if (GameRefs.IsDummy(player))
             {
                 return;
             }
@@ -83,6 +94,12 @@ namespace ValheimClasses.Gameplay
             if (shape != null)
             {
                 __result += shape.HealthAdd;
+            }
+
+            ClassStatus pack = Statuses.Find(player, PackStrength.Status);
+            if (pack != null)
+            {
+                __result += pack.HealthAdd;
             }
             float mul = SkillMath.Stat(player, "healthMul");
             if (mul > 0f)
@@ -326,7 +343,6 @@ namespace ValheimClasses.Gameplay
                 extra += SkillMath.Stat(player, "sneak");
             }
 
-            extra += PassiveHooks.WolfAura(player, "formSpeed", false);
             result *= 1f + (Progress.AttributePoints(player, "agi") * 0.0008f) + extra;
             if (player.IsRiding())
             {

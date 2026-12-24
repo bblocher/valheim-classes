@@ -133,6 +133,43 @@ namespace ValheimClasses.Gameplay
 
             missing = 0f;
             DriveAnimator();
+            if (form == "drake")
+            {
+                BeatWings();
+            }
+        }
+
+        private AudioSource wings;
+        private float nextFlap;
+
+        private void BeatWings()
+        {
+            if (Time.time < nextFlap)
+            {
+                return;
+            }
+
+            if (wings == null)
+            {
+                wings = gameObject.AddComponent<AudioSource>();
+                wings.playOnAwake = false;
+                wings.spatialBlend = 1f;
+                wings.minDistance = 4f;
+                wings.maxDistance = 30f;
+                if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+                {
+                    UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                    if (groups.Length > 0)
+                    {
+                        wings.outputAudioMixerGroup = groups[0];
+                    }
+                }
+            }
+
+            bool climbing = player == Player.m_localPlayer && DrakeControls.Climb(player) > 0f;
+            nextFlap = Time.time + (climbing ? 0.55f : 0.8f);
+            wings.pitch = Random.Range(0.92f, 1.08f);
+            wings.PlayOneShot(DrakeControls.Flap(), 0.7f);
         }
 
         /// <summary>
@@ -205,6 +242,18 @@ namespace ValheimClasses.Gameplay
 
                 float speed = player.m_runSpeed * 2f;
                 want = dir.normalized * speed * Mathf.Clamp01(move.magnitude);
+            }
+
+            // Jump climbs and Ctrl dives, with or without moving. They override the look direction's climb.
+            float climb = DrakeControls.Climb(player);
+            if (climb != 0f)
+            {
+                want.y = climb * player.m_runSpeed * 1.2f;
+            }
+
+            if (player.IsCrouching())
+            {
+                AccessTools.Method(typeof(Player), "SetCrouch").Invoke(player, new object[] { false });
             }
 
             body.linearVelocity = Vector3.Lerp(body.linearVelocity, want, 0.2f);
@@ -304,7 +353,11 @@ namespace ValheimClasses.Gameplay
             return copy.GetComponentInChildren<Renderer>() != null;
         }
 
-        private static void Strip(GameObject copy)
+        /// <summary>
+        /// Removes every script and collider from a creature copy, leaving only what draws it.
+        /// </summary>
+        /// <param name="copy">The inactive copy to strip.</param>
+        internal static void Strip(GameObject copy)
         {
             Component[] parts = copy.GetComponentsInChildren<Component>(true);
             for (int i = parts.Length - 1; i >= 0; i--)
