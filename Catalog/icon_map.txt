@@ -247,7 +247,7 @@ paladin|yaulp|banner
 paladin|rebuke|strike
 paladin|symbol|aura
 paladin|guard|bubble
-paladin|root|roots
+paladin|root|sun
 paladin|challenge|eye
 shadowknight|siphon|drop
 shadowknight|terror|howl

@@ -35,6 +35,12 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
+            ClassStatus blind = source != null ? Statuses.Find(source, "vc_forget") : null;
+            if (blind != null && blind.DamageCut > 0f)
+            {
+                hit.ApplyModifier(1f - Mathf.Clamp(blind.DamageCut, 0f, 0.75f));
+            }
+
             ClassStatus brace = Statuses.Find(__instance, "vc_brace");
             if (brace != null && brace.DamageCut > 0f)
             {

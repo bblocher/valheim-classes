@@ -18,7 +18,7 @@ Test in level order. (P) skills stay off the bar.
 10. **Holy Weapon (P), level 42.** `vclevel 42`. `spawn Skeleton` and `spawn Boar`. Your hits should deal more to the skeleton than Oath Of Divinity alone did at level 1.
 11. **Guard, level 47.** `vclevel 47`. Use Guard, then `vchit blunt 40`. `vcalle`, put Guard on the ally, then `vchit blunt ally 40`. A damage shield on you or an ally.
 12. **Cleanse, level 52.** `vclevel 52`. `vcstatus Poison`. Use Cleanse. The poison should clear. `vcstatus clear` if it does not.
-13. **Root, level 56.** `vclevel 56`. `spawn Greyling`. Use Root. A normal foe should be held. `spawn Eikthyr` and use it again. A boss should slow.
+13. **Divine Light, level 56.** `vclevel 56`. `spawn Greyling`. Use Divine Light. The greyling should be blinded by a flash of light, lose track of you, and hit softer for a few seconds. `spawn Skeleton` and use it again. The skeleton should also take slight damage.
 14. **Divine Strength, level 61.** `vclevel 61`. `spawn Greyling`. Use Divine Strength. Compare `vcswing` before and during it, and hold block during it. You should gain damage and block together. It spends stamina.
 15. **Challenge, level 66.** `vclevel 66`. `spawn Greyling 3`. Use Challenge. Nearby foes should turn on you. It spends stamina.
 16. **Resurrection, level 70.** `vclevel 70`. `vcalle`. `vchit blunt ally 500`. The ally should fall down. Hold Resurrection. The cast bar fills for the long channel. They should return with less health than a cleric resurrection, and the lost skill should not be refunded.

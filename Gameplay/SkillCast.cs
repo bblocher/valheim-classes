@@ -2100,8 +2100,48 @@ namespace ValheimClasses.Gameplay
 
         }
 
+        /// <summary>
+        /// Divine Light, the paladin's replacement for Root. The foe is blinded for the skill's seconds:
+        /// it loses sight of the paladin and its hits deal less. Undead also take slight damage.
+        /// </summary>
+        /// <param name="player">The paladin casting Divine Light.</param>
+        /// <param name="skill">The Divine Light row.</param>
+        private static void DivineLight(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, "spirit", false);
+            long id = player.GetPlayerID();
+            float seconds = skill.B + 2f;
+            Statuses.FromSkill(target, "vc_forget", "slow", seconds, 1f, skill, true, delegate (ClassStatus status)
+            {
+                status.ForgetId = id;
+                status.SpeedMul = 1f;
+                status.DamageCut = 0.25f;
+            });
+            Release(target, id);
+            if (IsUndead(target))
+            {
+                EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), true);
+            }
+
+            EffectVisuals.Flash(target.transform.position, "gold", 4f);
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
         private static void Root(Player player, SkillDef skill)
         {
+            if (skill.ClassId == "paladin" && skill.Button == "root")
+            {
+                DivineLight(player, skill);
+                return;
+            }
+
             if (skill.Button == "trap")
             {
                 GameObject trap = new GameObject("vc-trap");
@@ -2795,7 +2835,8 @@ namespace ValheimClasses.Gameplay
 
             long id = attacker.GetPlayerID();
             ClassStatus forget = Statuses.Find(victim, "vc_forget");
-            if (forget != null && forget.ForgetId == id)
+            // A Divine Light blind carries DamageCut and lasts its full time, even if the paladin hits the foe.
+            if (forget != null && forget.ForgetId == id && forget.DamageCut <= 0f)
             {
                 Statuses.Clear(victim, "vc_forget");
             }
@@ -4316,6 +4357,13 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Chance", skill.A, player == null ? skill.A : PickChance(player, skill));
                     break;
                 case "root":
+                    if (skill.ClassId == "paladin")
+                    {
+                        AddPair(lines, "Seconds", skill.B + 2f, skill.B + 2f);
+                        AddPair(lines, "Undead damage", 8f, player == null ? 8f : HitAmount(player, skill, 8f));
+                        break;
+                    }
+
                     AddPair(lines, "Foe speed", skill.A, skill.A);
                     AddPair(lines, "Seconds", skill.B + 2f, skill.B + 2f);
                     break;
@@ -7019,7 +7067,7 @@ namespace ValheimClasses.Gameplay
 
             if (op == "root")
             {
-                return "sfx_staff_elder_root_swing";
+                return skill.ClassId == "paladin" ? "sfx_demister_start" : "sfx_staff_elder_root_swing";
             }
 
             if (arg.IndexOf("slash") >= 0)
