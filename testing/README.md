@@ -33,7 +33,7 @@ Post in the Valheim Classes Test Server on Discord. Use the channel named for th
 - What happened
 - The `LogOutput.log` file from that session
 
-A free Discord account can attach a file up to 20 MB. If the log is larger than that, say so in the note. A reply in that channel means the note was seen. When a fix is ready, a later reply has the release link and the zip name `ValheimClasses-<version>.zip`.
+A free Discord account can attach a file up to 20 MB. If the log is larger than that, say so in the note. A reply in that channel means the note was seen. That reply may also ask for something that was missing. When a fix is ready, a later reply has the release link and the zip name `ValheimClasses-<version>.zip`.
 
 ## Console
 
