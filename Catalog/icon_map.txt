@@ -78,6 +78,9 @@ enchanter|entrance|charm
 magician|pact|ring
 magician|light|mote
 magician|bolt|icicle
+magician|earthbolt|crackground
+magician|airbolt|lightning
+magician|firebolt|meteor
 magician|command|sword
 magician|air|wing
 magician|Elemental Projection|spiral
