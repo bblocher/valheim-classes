@@ -46,6 +46,7 @@ namespace ValheimClasses.UI
                 return;
             }
 
+            Concentration.Tick(player);
             float meter = Concentration.Meter(player);
             bool show = !player.IsDead() && meter > 0f;
             root.SetActive(show);

@@ -5,20 +5,29 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Concentration spells a player currently has cast, and that player's concentration meter.
-    /// The meter starts at 0, caps at 100, and ends every concentration spell when it reaches 100.
+    /// The meter is the sum of active concentration spell values plus temporary concentration from damage.
+    /// It starts at 0, caps at 100, and ends every concentration spell when it reaches 100.
+    /// Temporary concentration falls by one point each second after 3 seconds without taking damage,
+    /// and never falls below the sum of the active concentration spells.
     /// </summary>
     public static class Concentration
     {
         /// <summary>Highest value the concentration meter can hold.</summary>
         public const float MeterMax = 100f;
 
+        private const float DecayDelay = 3f;
+        private const float DecayTick = 1f;
+
         private static readonly Dictionary<long, List<Entry>> active = new Dictionary<long, List<Entry>>();
-        private static readonly Dictionary<long, float> meter = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> spellFloor = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> temporary = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> nextDrop = new Dictionary<long, float>();
 
         private struct Entry
         {
             public string StatusName;
             public System.Action End;
+            public float MeterAdd;
         }
 
         /// <summary>
@@ -54,13 +63,10 @@ namespace ValheimClasses.Gameplay
                 active[id] = list;
             }
 
-            list.Add(new Entry { StatusName = statusName ?? string.Empty, End = end });
-            if (!meter.ContainsKey(id))
-            {
-                meter[id] = 0f;
-            }
-
-            Add(player, meterAdd);
+            float add = meterAdd > 0f ? meterAdd : 0f;
+            list.Add(new Entry { StatusName = statusName ?? string.Empty, End = end, MeterAdd = add });
+            AddFloor(id, add);
+            BreakIfFull(player);
         }
 
         /// <summary>
@@ -80,34 +86,30 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Current concentration meter, from 0 to 100.
+        /// The value is the sum of active concentration spell values plus temporary concentration.
         /// </summary>
         /// <param name="player">The player whose meter is read.</param>
-        /// <returns>The meter value, or 0 when the player is missing or not concentrating.</returns>
+        /// <returns>The meter value, or 0 when the player is missing or has no concentration.</returns>
         public static float Meter(Player player)
         {
-            if (player == null || !Any(player))
+            if (player == null)
             {
                 return 0f;
             }
 
-            float value;
-            if (!meter.TryGetValue(player.GetPlayerID(), out value))
-            {
-                return 0f;
-            }
-
-            return Mathf.Clamp(value, 0f, MeterMax);
+            return Mathf.Clamp(Total(player.GetPlayerID()), 0f, MeterMax);
         }
 
         /// <summary>
         /// Adds concentration from a hit. The gain is three times the percent of max health that the hit dealt.
-        /// Hits while the player is not concentrating do nothing.
+        /// The gain is temporary and starts falling after 3 seconds without taking damage.
+        /// Hits while the player has no concentration do nothing.
         /// </summary>
         /// <param name="player">The player who was hit.</param>
         /// <param name="damage">Health the hit actually removed.</param>
         public static void OnHit(Player player, float damage)
         {
-            if (player == null || damage <= 0f || !Any(player))
+            if (player == null || damage <= 0f || Meter(player) <= 0f)
             {
                 return;
             }
@@ -119,7 +121,85 @@ namespace ValheimClasses.Gameplay
             }
 
             float percent = (damage / max) * 100f;
-            Add(player, 3f * percent);
+            AddTemporary(player, 3f * percent);
+        }
+
+        /// <summary>
+        /// Adds a flat amount of concentration the same way a concentration spell does.
+        /// The amount stays on the meter and does not fall over time.
+        /// </summary>
+        /// <param name="player">The player whose meter gains the flat amount.</param>
+        /// <param name="amount">Flat concentration points to add.</param>
+        public static void AddFlat(Player player, float amount)
+        {
+            if (player == null || amount <= 0f)
+            {
+                return;
+            }
+
+            AddFloor(player.GetPlayerID(), amount);
+            BreakIfFull(player);
+        }
+
+        /// <summary>
+        /// Adds temporary concentration the same way damage does.
+        /// The amount starts falling after 3 seconds without taking damage.
+        /// </summary>
+        /// <param name="player">The player whose meter gains the temporary amount.</param>
+        /// <param name="amount">Temporary concentration points to add.</param>
+        public static void AddTemporary(Player player, float amount)
+        {
+            if (player == null || amount <= 0f)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            float value;
+            temporary.TryGetValue(id, out value);
+            temporary[id] = value + amount;
+            nextDrop[id] = Time.time + DecayDelay;
+            BreakIfFull(player);
+        }
+
+        /// <summary>
+        /// Lowers temporary concentration by one point for each second after 3 seconds without taking damage.
+        /// The meter does not fall below the sum of the active concentration spells.
+        /// </summary>
+        /// <param name="player">The local player whose temporary concentration may fall.</param>
+        public static void Tick(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            float temp;
+            if (!temporary.TryGetValue(id, out temp) || temp <= 0f)
+            {
+                return;
+            }
+
+            float dropAt;
+            if (!nextDrop.TryGetValue(id, out dropAt))
+            {
+                return;
+            }
+
+            while (temp > 0f && Time.time >= dropAt)
+            {
+                temp -= 1f;
+                dropAt += DecayTick;
+            }
+
+            if (temp < 0f)
+            {
+                temp = 0f;
+            }
+
+            temporary[id] = temp;
+            nextDrop[id] = dropAt;
         }
 
         /// <summary>
@@ -134,7 +214,9 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
-            meter[id] = 0f;
+            spellFloor[id] = 0f;
+            temporary[id] = 0f;
+            nextDrop.Remove(id);
             List<Entry> list;
             if (!active.TryGetValue(id, out list) || list.Count == 0)
             {
@@ -157,25 +239,38 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void Add(Player player, float amount)
+        private static void AddFloor(long id, float amount)
         {
-            if (player == null || amount <= 0f || !Any(player))
+            if (amount <= 0f)
             {
                 return;
             }
 
-            long id = player.GetPlayerID();
             float value;
-            meter.TryGetValue(id, out value);
-            value += amount;
-            if (value >= MeterMax)
+            spellFloor.TryGetValue(id, out value);
+            spellFloor[id] = value + amount;
+        }
+
+        private static float Total(long id)
+        {
+            float floor;
+            spellFloor.TryGetValue(id, out floor);
+            float temp;
+            temporary.TryGetValue(id, out temp);
+            return floor + temp;
+        }
+
+        private static void BreakIfFull(Player player)
+        {
+            if (player == null)
             {
-                meter[id] = MeterMax;
-                EndAll(player);
                 return;
             }
 
-            meter[id] = value;
+            if (Total(player.GetPlayerID()) >= MeterMax)
+            {
+                EndAll(player);
+            }
         }
     }
 }
