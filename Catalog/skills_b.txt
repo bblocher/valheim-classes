@@ -54,7 +54,7 @@ magician|59|Elemental Bond|Active|Your pet takes some of the hits meant for you.
 magician|60|Greater Water Elemental|Pet|Summon a greater Water Elemental to fight beside you.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1|100
 magician|70|Greater Air Elemental|Pet|Summon a greater Air Elemental to fight beside you.|gair|pet|125|15|14|Wraith:lightning:eitr|1|120
 magician|80|Greater Fire Elemental|Pet|Summon a greater Fire Elemental to fight beside you.|gfire|pet|100|20|16|Surtling:fire:eitr|1|150
-magician|80|Orb of Mastery|Active|Your pet gets stronger, and your bolts cost less.|orb|elite|0.5|0|20|eitr|1|100
+magician|80|Orb of Mastery|Active|Your pet gets stronger, and your bolts cost less.|orb|elite|0.5|0|20|eitr|1|150
 # Enchanter
 enchanter|1|Beguile|Aura|Eitr regeneration for you and a little for nearby allies.|beguile|stats|0|0|0|eitr=35;eitrRegen=0.2;eitrAura=0.08|0
 enchanter|2|Spike|Active|A short spirit hit.|spike|bolt|16|0|8|spirit:eitr|1
