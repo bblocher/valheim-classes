@@ -220,6 +220,7 @@ namespace ValheimClasses.Gameplay
         /// Experience for this kill. A tame or a class pet gives nothing.
         /// One biome behind pays half, then 25%, 12%, and 5%. The 5% rate still pays 1 when the cut would round away.
         /// A creature two or more biomes ahead can finish the current level and no further.
+        /// Each star adds half the creature's experience. There is no star cap.
         /// </summary>
         /// <param name="player">The player who earned the kill.</param>
         /// <param name="creature">The creature that died.</param>
@@ -255,11 +256,6 @@ namespace ValheimClasses.Gameplay
             if (stars < 1)
             {
                 stars = 1;
-            }
-
-            if (stars > 3)
-            {
-                stars = 3;
             }
 
             int raw = row.Xp * (stars + 1) / 2;
