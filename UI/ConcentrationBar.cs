@@ -5,7 +5,7 @@ using ValheimClasses.Gameplay;
 namespace ValheimClasses.UI
 {
     /// <summary>
-    /// A purple concentration meter drawn on the HUD, just to the right of the blocking bar.
+    /// A purple concentration meter drawn on the HUD, in the direct center of the crosshair.
     /// It is its own bar, not a copy of the stagger bar, so the stagger bar's hidden animation cannot hide it.
     /// The fill is the concentration meter, from 0 to 100. It is shown once any concentration has been added.
     /// When the meter reaches 100, every concentration spell the player has cast ends.
@@ -20,7 +20,7 @@ namespace ValheimClasses.UI
         private bool broke;
 
         /// <summary>
-        /// Keeps the concentration meter beside the blocking bar, shown once any concentration has been added.
+        /// Keeps the concentration meter in the direct center of the crosshair, shown once any concentration has been added.
         /// </summary>
         public void Tick()
         {
@@ -135,27 +135,10 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            RectTransform anchor = hud.m_staggerAnimator != null ? hud.m_staggerAnimator.transform as RectTransform : null;
-            if (anchor == null || !OnScreen(anchor))
-            {
-                anchor = hud.m_healthBarRoot;
-            }
-
-            if (anchor == null)
-            {
-                copy.anchoredPosition = new Vector2(40f, 120f);
-                return;
-            }
-
-            Vector3[] corners = new Vector3[4];
-            anchor.GetWorldCorners(corners);
-            Vector3 right = (corners[2] + corners[3]) * 0.5f;
-            Vector2 local;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, RectTransformUtility.WorldToScreenPoint(null, right), null, out local);
             copy.anchorMin = new Vector2(0.5f, 0.5f);
             copy.anchorMax = new Vector2(0.5f, 0.5f);
-            copy.pivot = new Vector2(0f, 0.5f);
-            copy.anchoredPosition = local + new Vector2(16f, 0f);
+            copy.pivot = new Vector2(0.5f, 0.5f);
+            copy.anchoredPosition = Vector2.zero;
             copy.localScale = Vector3.one;
             copy.localRotation = Quaternion.identity;
         }
