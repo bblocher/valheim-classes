@@ -68,6 +68,32 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Character), nameof(Character.GetMaxHealth))]
     public static class HealthPatch
     {
+        /// <summary>
+        /// Flat class health for bard and beastlord, whose level 1 skills are not passive stat rows.
+        /// </summary>
+        /// <param name="player">The player whose max health is being read.</param>
+        /// <returns>The class health bonus after level growth and armor penalty, or 0.</returns>
+        private static float MissingPassiveHealth(Player player)
+        {
+            string classId = ClassSave.GetClassId(player);
+            float basis = 0f;
+            if (classId == "bard")
+            {
+                basis = 15f;
+            }
+            else if (classId == "beastlord")
+            {
+                basis = 20f;
+            }
+
+            if (basis <= 0f)
+            {
+                return 0f;
+            }
+
+            return basis * SkillMath.Power(player) * SkillMath.Growth(player);
+        }
+
         public static void Postfix(Character __instance, ref float __result)
         {
             Player player = __instance as Player;
@@ -89,6 +115,7 @@ namespace ValheimClasses.Gameplay
 
             __result += Progress.AttributePoints(player, "con") * 1.2f;
             __result += SkillMath.Stat(player, "health");
+            __result += MissingPassiveHealth(player);
             __result += SkillMath.Aura(player, "healthAura");
             ClassStatus shape = Statuses.Find(player, "vc_shape");
             if (shape != null)

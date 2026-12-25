@@ -1,6 +1,6 @@
 # class|level|name|kind|text|button|op|a|b|c|arg|bar
 # Warrior
-warrior|1|Defender|Passive|More health and block.|defender|stats|0|0|0|health=30;block=0.12|0
+warrior|1|Defender|Passive|More health and block.|defender|stats|0|0|0|health=45;block=0.12|0
 warrior|2|Strike|Active|A short blunt hit.|strike|bolt|18|0|8|blunt:sta|1
 warrior|5|Brace|Passive|A block restores stamina.|brace|stats|0|0|0|brace=14|0
 warrior|9|Shield Wall|Passive|Blocks cover more of each hit.|shieldwall|stats|0|0|0|block=0.08|0
@@ -22,7 +22,7 @@ warrior|72|Cleave|Passive|Slash and blunt damage rise.|cleave|stats|0|0|0|slash=
 warrior|76|Discipline|Passive|Stamina returns while you keep the block up.|discipline|stats|0|0|0|blockStam=8|0
 warrior|80|Blade of War|Active|You cannot be staggered, and your swings cleave.|blade|buff|0.3|18|22|cleave:sta|1
 # Monk
-monk|1|Martial Discipline|Passive|Unarmed and clubs hit harder. You move faster.|discipline|stats|0|0|0|unarmed=0.2;clubs=0.15;speed=0.06|0
+monk|1|Martial Discipline|Passive|Unarmed and clubs hit harder. You move faster.|discipline|stats|0|0|0|health=10;unarmed=0.2;clubs=0.15;speed=0.06|0
 monk|2|Jab|Active|A short blunt hit.|jab|bolt|16|0|8|blunt:sta|1
 monk|8|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|4|8|sta|1
 monk|14|Mend|Active|A self-heal that spends stamina.|mend|heal|28|0|12|sta|1
@@ -40,7 +40,7 @@ monk|67|Still Mind|Passive|A chance to ignore one hit.|still|stats|0|0|0|dodge=0
 monk|73|Palm|Active|A physical burst around you.|palm|burst|40|4.5|16|blunt:sta|1
 monk|80|Celestial Fists|Upgrade|Flurry ignores a chunk of armor and arcs to a second foe.|flurry|buff|0.25|14|12|attackSpeed:splash:pierce:sta|0
 # Rogue
-rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|-|0
+rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|health=10|0
 rogue|2|Shiv|Active|A quick piercing attack.|shiv|bolt|16|0|8|pierce:sta|1
 rogue|5|Poison Blade|Active|Coat your blade in poison.|poison|buff|4|5|12|poisonHit:sta|1
 rogue|8|Sneaky|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
@@ -63,7 +63,7 @@ rogue|61|Cutthroat|Passive|A hit from behind hurts a marked target more.|throat|
 rogue|66|Killing Blow|Active|A hard slash on a marked target.|kill|bolt|70|0|18|slash:sta|1
 rogue|80|Assassinate|Passive|A strike from behind can kill.|finisher|stats|0|0|0|assassinate=0.04|0
 # Berserker
-berserker|1|Frenzy|Passive|Under half health you swing faster and harder. Axes hit harder.|frenzy|stats|0|0|0|lowHp=0.25;axe=0.15|0
+berserker|1|Frenzy|Passive|Under half health you swing faster and harder. Axes hit harder.|frenzy|stats|0|0|0|health=20;lowHp=0.25;axe=0.15|0
 berserker|2|Chop|Active|A short slash.|chop|bolt|18|0|8|slash:sta|1
 berserker|8|Thrown Axe|Active|Hurl an axe.|thrown|bolt|24|0|10|slash:sta|1
 berserker|14|Thick Skin|Passive|More armor, harder to stagger.|skin|stats|0|0|0|armor=12;stagger=0.1|0
@@ -81,7 +81,7 @@ berserker|67|Bloodlust|Passive|Kills heal you a little and restore stamina.|bloo
 berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap|stats|0|0|0|execute=0.25|0
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
-cleric|1|Divine Favor|Passive|More health and stronger heals.|favor|stats|0|0|0|health=25;healPower=0.2;eitr=40|0
+cleric|1|Divine Favor|Passive|More health and stronger heals.|favor|stats|0|0|0|health=35;healPower=0.2;eitr=40|0
 cleric|2|Wrath|Active|A short spirit hit.|wrath|bolt|16|0|8|spirit:eitr|1
 cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
 cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
@@ -99,7 +99,7 @@ cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of th
 cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
-druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|stats|0|0|0|regen=1.5;food=0.15;eitr=35|0
+druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|stats|0|0|0|health=15;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1

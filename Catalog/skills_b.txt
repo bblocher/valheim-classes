@@ -1,5 +1,5 @@
 # Shaman
-shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watch|stats|0|0|0|damageAura=0.06;healthAura=12;eitr=35|0
+shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watch|stats|0|0|0|health=10;damageAura=0.06;healthAura=12;eitr=35|0
 shaman|2|Shock|Active|A short spirit bolt.|shock|bolt|16|0|8|spirit:eitr|1
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you.|light|light|7|0|0|orange|1
 shaman|7|Malaise|Active|Slow one foe's movement.|malaise|slow|0.65|8|12|eitr|1
@@ -17,7 +17,7 @@ shaman|68|Glacier|Active|A frost bolt.|glacier|bolt|36|0|14|frost:eitr|1
 shaman|72|Elemental Weapon|Aura|Ally weapons gain frost or lightning.|weapon|stats|0|0|0|weaponFrost=6|0
 shaman|80|Torpor|Upgrade|Malaise becomes a long slow that also cuts attack speed.|malaise|slow|0.35|18|18|eitr:area:cut:attack|0
 # Wizard
-wizard|1|Evocation|Passive|More spell damage and less health.|evocation|stats|0|0|0|eitr=45;spell=0.15;healthMul=0.8|0
+wizard|1|Evocation|Passive|More spell damage and less health.|evocation|stats|0|0|0|eitr=45;spell=0.15|0
 wizard|2|Bolt|Active|A hard single-target hit.|bolt|bolt|32|0|10|frost:eitr|1
 wizard|5|Spark|Toggle|A spark circles you.|light|light|6|0|0|blue|1
 wizard|12|Concussion|Active|A bolt that stuns briefly.|concussion|bolt|22|1.2|12|blunt:eitr:stun|1
@@ -35,7 +35,7 @@ wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
 wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0
 # Magician
-magician|1|Elemental Pact|Passive|Your spells call upon the powers of earth, water, air and fire.|pact|stats|0|0|0|eitr=40;spell=0.08;healthMul=0.85|0
+magician|1|Elemental Pact|Passive|Your spells call upon the powers of earth, water, air and fire.|pact|stats|0|0|0|eitr=40;spell=0.08|0
 magician|2|Stone Strike|Active|A bolt of earth.|earthbolt|bolt|22|0|1|blunt:eitr|1
 magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
 magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
@@ -95,7 +95,7 @@ necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wr
 necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether, the tethered creature with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
-paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=35;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
@@ -113,7 +113,7 @@ paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
 paladin|70|Resurrection|Active|Hold at a fallen ally. A longer channel, less health, and no skill refund.|raise|raise|0.45|7|20|eitr|1
 paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a physical shock.|aegis|stats|0|0|0|armorAura=12;shock=18|0
 # Shadow Knight
-shadowknight|1|Hate|Passive|More health. A small lifetap on your hits.|hate|stats|0|0|0|health=30;hitLeech=4|0
+shadowknight|1|Hate|Passive|More health. A small lifetap on your hits.|hate|stats|0|0|0|health=45;hitLeech=4|0
 shadowknight|2|Strike|Active|A short slash.|strike|bolt|18|0|8|slash:sta|1
 shadowknight|3|Harm Touch|Active|A heavy physical hit that heals you.|harm|lifetap|55|0|6|blunt:sta|1
 shadowknight|11|Snare|Active|A movement slow.|snare|slow|0.6|6|10|sta|1
@@ -131,7 +131,7 @@ shadowknight|65|Cinder Pact|Passive|You take less fire.|cinder|stats|0|0|0|fire=
 shadowknight|72|Death Peace|Active|Drop aggro and lie still.|peace|feign|0|3|8|sta|1
 shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes everything nearby, taunts them, and splashes the heal to allies.|harm|lifetap|55|6|10|blunt:sta:splash:taunt:ally|0
 # Ranger
-ranger|1|Hunt|Passive|Bows hit harder. Nearby creatures ping at a short range.|hunt|stats|0|0|0|bow=0.15;ping=12|0
+ranger|1|Hunt|Passive|Bows hit harder. Nearby creatures ping at a short range.|hunt|stats|0|0|0|health=10;bow=0.15;ping=12|0
 ranger|2|Shot|Active|A bow shot.|shot|bolt|16|0|8|pierce:sta:shot|1
 ranger|5|Poison Arrow|Active|A poisoned shot.|poison|dot|5|10|10|poison:sta:shot|1
 ranger|9|Snare|Active|A slow.|snare|slow|0.6|6|8|sta|1
