@@ -79,11 +79,11 @@ namespace ValheimClasses.Gameplay
             float basis = 0f;
             if (classId == "bard")
             {
-                basis = 15f;
+                basis = 10f;
             }
             else if (classId == "beastlord")
             {
-                basis = 20f;
+                basis = 15f;
             }
 
             if (basis <= 0f)

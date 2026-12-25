@@ -95,7 +95,7 @@ necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wr
 necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether, the tethered creature with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
-paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=45;block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
@@ -113,7 +113,7 @@ paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
 paladin|70|Resurrection|Active|Hold at a fallen ally. A longer channel, less health, and no skill refund.|raise|raise|0.45|7|20|eitr|1
 paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a physical shock.|aegis|stats|0|0|0|armorAura=12;shock=18|0
 # Shadow Knight
-shadowknight|1|Hate|Passive|More health. A small lifetap on your hits.|hate|stats|0|0|0|health=45;hitLeech=4|0
+shadowknight|1|Hate|Passive|More health. A small lifetap on your hits.|hate|stats|0|0|0|health=20;hitLeech=4|0
 shadowknight|2|Strike|Active|A short slash.|strike|bolt|18|0|8|slash:sta|1
 shadowknight|3|Harm Touch|Active|A heavy physical hit that heals you.|harm|lifetap|55|0|6|blunt:sta|1
 shadowknight|11|Snare|Active|A movement slow.|snare|slow|0.6|6|10|sta|1
