@@ -364,6 +364,9 @@ namespace ValheimClasses.Gameplay
                     GrimPossession.Begin(player, skill);
                     Accept();
                     break;
+                case "beam":
+                    Beam(player, skill);
+                    break;
                 case "tether":
                     if (BloodTether.Begin(player, skill, Look(player, Reach(player, skill))))
                     {
@@ -3890,9 +3893,15 @@ namespace ValheimClasses.Gameplay
         private static void Blink(Player player, SkillDef skill)
         {
             Vector3 from = player.transform.position;
-            Vector3 to = from + (player.GetLookDir() * skill.A);
-            player.TeleportTo(to, player.transform.rotation, false);
-            SkillAudit.Detail("blink " + skill.A.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "m");
+            float range = BlinkStep.Range(player, skill.A);
+            Vector3 to;
+            if (!BlinkStep.FindLanding(player, range, out to) || !BlinkStep.Go(player, to))
+            {
+                EffectVisuals.Say(player, "You cannot blink there.");
+                return;
+            }
+
+            SkillAudit.Detail("blink " + Vector3.Distance(from, to).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "m of " + range.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "m");
             if (skill.Arg.IndexOf("frost") >= 0)
             {
                 EachEnemy(from, 4f, player, delegate (Character foe)
@@ -3904,6 +3913,27 @@ namespace ValheimClasses.Gameplay
 
             EffectVisuals.Flash(to, "blue", 3f);
             Accept();
+        }
+
+        private static void Beam(Player player, SkillDef skill)
+        {
+            float reach = Reach(player, skill);
+            Character target;
+            if (Acquire(player, skill, out target) && ElementalBeam.Begin(player, skill, target, ElementOf(player, skill), reach + 6f))
+            {
+                Accept();
+            }
+        }
+
+        /// <summary>
+        /// The damage one second of a concentration beam deals right now, matching its tooltip.
+        /// </summary>
+        /// <param name="player">The wizard holding the beam.</param>
+        /// <param name="skill">The beam's catalog row.</param>
+        /// <returns>The damage after level and Elemental Magic.</returns>
+        public static float BeamDamage(Player player, SkillDef skill)
+        {
+            return HitAmount(player, skill, skill.A);
         }
 
         private static void Recall(Player player)
@@ -3935,7 +3965,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 pos = aim.Target != null ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
-            float damage = SpellAmount(player, skill.A);
+            float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
             if (skill.Arg.IndexOf("penetrate") >= 0)
             {
                 damage *= 1.25f;
@@ -4858,6 +4888,7 @@ namespace ValheimClasses.Gameplay
             switch (skill.Op)
             {
                 case "bolt":
+                case "beam":
                 case "mark":
                 case "dot":
                 case "sleep":
@@ -4997,9 +5028,9 @@ namespace ValheimClasses.Gameplay
                 level = 1;
             }
 
-            // The magician bolts share one cast time, counted from the level Stone Strike is learned.
+            // The magician and wizard elemental bolts share one cast time, counted from the level Stone Strike is learned.
             int learnedAt = skill.Level;
-            if (skill.ClassId == "magician" && skill.Op == "bolt")
+            if (skill.Op == "bolt" && (skill.ClassId == "magician" || (skill.ClassId == "wizard" && (skill.Button == "earthbolt" || skill.Button == "bolt" || skill.Button == "airbolt" || skill.Button == "firebolt"))))
             {
                 learnedAt = 2;
                 if (level < learnedAt)
@@ -5117,6 +5148,9 @@ namespace ValheimClasses.Gameplay
             string form = FormOf(skill.Arg);
             switch (op)
             {
+                case "beam":
+                    AddPair(lines, "Damage per second", skill.A, NowHit(player, skill, skill.A));
+                    break;
                 case "bolt":
                 case "lifetap":
                 case "dot":
@@ -5277,7 +5311,7 @@ namespace ValheimClasses.Gameplay
 
                     break;
                 case "blink":
-                    AddPair(lines, "Distance", skill.A, skill.A);
+                    AddPair(lines, "Distance", skill.A, BlinkStep.Range(player, skill.A));
                     if (skill.B > 0f)
                     {
                         AddPair(lines, "Damage", skill.B, NowHit(player, skill, skill.B));

@@ -23,6 +23,7 @@ namespace ValheimClasses.Gameplay
             PackStrength.Tick();
             SkillCast.TickCasts();
             BloodTether.Tick();
+            ElementalBeam.Tick();
             CreatureHealthBars.Tick();
             SkillCast.TickForms();
             Statuses.Flush();

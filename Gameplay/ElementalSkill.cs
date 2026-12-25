@@ -6,7 +6,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Ties the magician's elemental spells to the vanilla Elemental Magic skill and trains that skill from elemental damage.
+    /// Ties the magician's and wizard's elemental spells to the vanilla Elemental Magic skill and trains that skill from elemental damage.
     /// </summary>
     public static class ElementalSkill
     {
@@ -42,20 +42,48 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The multiplier for one spell row. Magician bolts, projection, sacrifice, and elementals follow Elemental Magic.
+        /// The multiplier for one spell row. Magician bolts, projection, sacrifice, and elementals follow Elemental Magic,
+        /// as do the wizard's earth, frost, lightning, and fire spells.
         /// </summary>
         /// <param name="player">The caster.</param>
         /// <param name="skill">The row being measured.</param>
         /// <returns>The Elemental Magic multiplier, or 1 for every other row.</returns>
         public static float For(Player player, SkillDef skill)
         {
-            if (skill == null || skill.ClassId != "magician")
+            if (skill == null)
+            {
+                return 1f;
+            }
+
+            if (skill.ClassId == "wizard")
+            {
+                return WizardElemental(skill) ? Factor(player) : 1f;
+            }
+
+            if (skill.ClassId != "magician")
             {
                 return 1f;
             }
 
             string op = skill.Op;
             return op == "bolt" || op == "manifest" || op == "explode" || op == "pet" ? Factor(player) : 1f;
+        }
+
+        // Concussion and Hex are not elements, so they stay on level alone.
+        private static bool WizardElemental(SkillDef skill)
+        {
+            if (skill.Op == "triad" || skill.Button == "earthbolt" || skill.Button == "earthgrasp")
+            {
+                return true;
+            }
+
+            if (skill.Op != "bolt" && skill.Op != "burst" && skill.Op != "beam")
+            {
+                return false;
+            }
+
+            string arg = skill.Arg ?? string.Empty;
+            return arg.IndexOf("fire") >= 0 || arg.IndexOf("frost") >= 0 || arg.IndexOf("lightning") >= 0;
         }
 
         /// <summary>
@@ -84,7 +112,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Registers the message that tells a magician's client to train Elemental Magic.
+        /// Registers the message that tells a caster's client to train Elemental Magic.
         /// </summary>
         public static void Register()
         {
@@ -92,7 +120,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Finds the magician behind a hit that is about to land and trains their Elemental Magic.
+        /// Finds the magician or wizard behind a hit that is about to land and trains their Elemental Magic.
         /// Runs on the client that owns the creature being hit, which sees every hit on it.
         /// </summary>
         /// <param name="victim">The creature being hit.</param>
@@ -172,7 +200,8 @@ namespace ValheimClasses.Gameplay
 
         private static void Train(Player player)
         {
-            if (ClassSave.GetClassId(player) == "magician")
+            string classId = ClassSave.GetClassId(player);
+            if (classId == "magician" || classId == "wizard")
             {
                 player.RaiseSkill(Skills.SkillType.ElementalMagic, 1f);
             }

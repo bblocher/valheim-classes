@@ -445,6 +445,20 @@ namespace ValheimClasses.Gameplay
         /// <param name="flash">True when a projectile or impact flash should play.</param>
         public static void Hit(Character target, Character attacker, string element, float amount, bool flash)
         {
+            Hit(target, attacker, element, amount, flash, Skills.SkillType.None);
+        }
+
+        /// <summary>
+        /// Lands a spell hit that carries a skill type, so a hit that trains its own skill can say so.
+        /// </summary>
+        /// <param name="target">The character who takes the hit.</param>
+        /// <param name="attacker">The character who cast it. Null for a hit with no owner.</param>
+        /// <param name="element">Damage element name.</param>
+        /// <param name="amount">Hit amount before resists.</param>
+        /// <param name="flash">True when an impact flash should play.</param>
+        /// <param name="source">Skill type stored on the hit.</param>
+        public static void Hit(Character target, Character attacker, string element, float amount, bool flash, Skills.SkillType source)
+        {
             if (target == null || amount <= 0f || target == attacker)
             {
                 return;
@@ -473,6 +487,7 @@ namespace ValheimClasses.Gameplay
                 hit.m_dir = Vector3.forward;
             }
 
+            hit.m_skill = source;
             hit.m_toolTier = 99;
             hit.m_statusEffectHash = 4242;
             hit.m_radius = 0f;

@@ -221,8 +221,14 @@ wizard|meditate|lotus
 wizard|blink|portal
 wizard|blizzard|blizzard
 wizard|meteor|meteor
-wizard|winter|snow
-wizard|glass|glass
+wizard|elemresist|glowshield
+wizard|earthbolt|stone
+wizard|airbolt|lightning
+wizard|firebolt|meteor
+wizard|earthgrasp|rock
+wizard|frostray|snow
+wizard|witchbolt|chain
+wizard|immolation|flame
 wizard|evacuate|hearth
 wizard|lightning|lightning
 wizard|harvest|soul

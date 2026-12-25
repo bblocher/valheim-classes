@@ -265,7 +265,7 @@ namespace ValheimClasses.Gameplay
             Cut(ref hit.m_damage.m_fire, SkillMath.Aura(victim, "fireAura") + SkillMath.Stat(victim, "fire") + SongAmount(victim, "fire") + songResist + (shell == "fire" ? shellCut : 0f));
             Restore(ref hit.m_damage.m_fire, fireBefore, pen);
             float shockBefore = hit.m_damage.m_lightning;
-            Cut(ref hit.m_damage.m_lightning, songResist + (shell == "lightning" ? shellCut : 0f));
+            Cut(ref hit.m_damage.m_lightning, SkillMath.Stat(victim, "lightning") + songResist + (shell == "lightning" ? shellCut : 0f));
             Restore(ref hit.m_damage.m_lightning, shockBefore, pen);
             Cut(ref hit.m_damage.m_pierce, SkillMath.Aura(victim, "pierceAura") + SkillMath.Stat(victim, "pierce") + SongAmount(victim, "pierce"));
             if (shell == "physical")
