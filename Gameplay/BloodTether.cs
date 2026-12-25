@@ -88,6 +88,59 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
+
+        /// <summary>
+        /// Sacrifices the living non-player creature this caster has tethered with Blood Tether that has the lowest current health as a percentage of its max health.
+        /// </summary>
+        /// <param name="player">The necromancer whose Blood Tether stacks are searched.</param>
+        /// <param name="leftover">The sacrificed creature's remaining health.</param>
+        /// <returns>True when a tethered creature was sacrificed.</returns>
+        public static bool SacrificeLowest(Player player, out float leftover)
+        {
+            leftover = 0f;
+            if (player == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            Character chosen = null;
+            float best = 2f;
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                Stack stack = stacks[i];
+                if (stack == null || stack.CasterId != id || stack.Target == null || stack.Target is Player || stack.Target.IsDead())
+                {
+                    continue;
+                }
+
+                float max = Mathf.Max(1f, stack.Target.GetMaxHealth());
+                float ratio = Mathf.Clamp(stack.Target.GetHealth(), 0f, max) / max;
+                if (chosen == null || ratio < best)
+                {
+                    chosen = stack.Target;
+                    best = ratio;
+                }
+            }
+
+            if (chosen == null)
+            {
+                return false;
+            }
+
+            leftover = Mathf.Max(0f, chosen.GetHealth());
+            HitData hit = new HitData();
+            hit.m_damage.m_damage = Mathf.Max(leftover + 1f, chosen.GetMaxHealth() + 1f);
+            hit.m_point = chosen.transform.position;
+            chosen.Damage(hit);
+            if (!chosen.IsDead() && chosen.GetHealth() > 0f)
+            {
+                chosen.SetHealth(0f);
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Heals each concentrated Blood Tether target for 1% of its max health every second, and keeps the bloody chain between caster and target.
         /// </summary>

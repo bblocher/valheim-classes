@@ -120,7 +120,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (dead.GetComponent<GrimShade>() != null)
+            if (dead.GetComponent<GrimShade>() != null || dead.IsBoss())
             {
                 return;
             }

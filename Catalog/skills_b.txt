@@ -93,7 +93,7 @@ necromancer|62|Grim Possesion|Active|A concentration spell. A creature that dies
 necromancer|66|Ash Bone|Passive|A stronger personal fire ward.|ash|stats|0|0|0|fire=0.45|0
 necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wraith:spirit:splash:eitr|0
 necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
-necromancer|80|Shadowed Soul|Active|Dots tick twice as fast, and both undead stay elite until they die.|shadow|elite|1|0|24|eitr:dots|1
+necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether, the tethered creature with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
 paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1

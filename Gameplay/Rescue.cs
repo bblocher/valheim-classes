@@ -51,6 +51,11 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (TrySacrifice(player))
+            {
+                return true;
+            }
+
             if (TryCheat(player))
             {
                 return true;
@@ -188,6 +193,27 @@ namespace ValheimClasses.Gameplay
             target.Heal(health, true);
             EffectVisuals.Flash(target.transform.position, "gold", 6f);
             EffectVisuals.Say(target, "You are raised.");
+        }
+
+
+        private static bool TrySacrifice(Player player)
+        {
+            if (SkillMath.Stat(player, "sacrifice") <= 0f)
+            {
+                return false;
+            }
+
+            float leftover;
+            if (!BloodTether.SacrificeLowest(player, out leftover))
+            {
+                return false;
+            }
+
+            float heal = Mathf.Min(leftover, player.GetMaxHealth() * 0.75f);
+            player.SetHealth(Mathf.Max(1f, heal));
+            EffectVisuals.Flash(player.transform.position, "blood", 5f);
+            EffectVisuals.Say(player, "Sacrificial Rites.");
+            return true;
         }
 
         private static bool TryCheat(Player player)
