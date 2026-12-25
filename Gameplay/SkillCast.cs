@@ -1993,7 +1993,7 @@ namespace ValheimClasses.Gameplay
         {
             Character target = Look(player, Reach(player, skill));
             Character who = target is Player ? target : player;
-            float absorb = HealAmount(player, skill.A);
+            float absorb = HealAmount(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill);
             Statuses.FromSkill(who, "vc_shield", "shield", SkillMath.Lasting(player, skill), skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.Absorb = absorb;
@@ -4413,7 +4413,7 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Seconds", skill.B, skill.B);
                     break;
                 case "shield":
-                    AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A));
+                    AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill));
                     AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
                     break;
                 case "cleanse":

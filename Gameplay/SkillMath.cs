@@ -87,6 +87,11 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            if (skill.ClassId == "paladin" && skill.Button == "guard")
+            {
+                return 300f;
+            }
+
             if (LongBuff(skill))
             {
                 return LongSeconds(player, skill);
@@ -126,6 +131,46 @@ namespace ValheimClasses.Gameplay
             }
 
             return wait;
+        }
+
+        /// <summary>
+        /// Extra absorb on Shield Of Faith. It is 1 when the skill is learned and 5 at level 80,
+        /// so the ward grows much faster than the shared heal growth.
+        /// </summary>
+        /// <param name="player">The paladin casting Shield Of Faith. Null leaves the scale at 1.</param>
+        /// <param name="skill">The Shield Of Faith row. Other skills return 1.</param>
+        /// <returns>The multiplier applied on top of the normal ward amount.</returns>
+        public static float FaithAbsorbScale(Player player, SkillDef skill)
+        {
+            if (skill == null || skill.ClassId != "paladin" || skill.Button != "guard")
+            {
+                return 1f;
+            }
+
+            if (player == null)
+            {
+                return 1f;
+            }
+
+            int level = Progress.GetLevel(player);
+            int learned = skill.Level;
+            if (learned < 1)
+            {
+                learned = 1;
+            }
+
+            if (level <= learned)
+            {
+                return 1f;
+            }
+
+            if (level >= 80 || learned >= 80)
+            {
+                return 5f;
+            }
+
+            float span = (level - learned) / (float)(80 - learned);
+            return 1f + (4f * span);
         }
 
         private static bool LongBuff(SkillDef skill)
