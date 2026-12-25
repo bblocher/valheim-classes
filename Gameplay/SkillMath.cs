@@ -851,6 +851,11 @@ namespace ValheimClasses.Gameplay
                 return value;
             }
 
+            if (key == "rogueBleed")
+            {
+                return value * Power(player) * Growth(player);
+            }
+
             float scale = value >= 1f ? Growth(player) : GrowthMild(player);
             return value * Power(player) * scale;
         }

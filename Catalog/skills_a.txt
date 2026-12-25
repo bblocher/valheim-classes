@@ -45,7 +45,7 @@ rogue|2|Shiv|Active|A quick piercing attack.|shiv|bolt|16|0|8|pierce:sta|1
 rogue|5|Poison Blade|Active|Coat your blade in poison.|poison|buff|4|5|12|poisonHit:sta|1
 rogue|8|Sneaky|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
 rogue|10|Backstab|Active|Attacks from behind hit harder.|backstab|backstab|0.5|0|10|sta|1
-rogue|15|Bleed|Passive|Each attack has a 10% chance to cause a DOT of bleeding. The damage will be 5% of the damage done by that attack over 5 seconds.|bleed|stats|0|0|0|rogueBleed=1|0
+rogue|15|Bleed|Passive|Each attack has a 10% chance to inflict extra damage as Bleed.|bleed|stats|0|0|0|rogueBleed=0.05|0
 rogue|20|Smoke|Active|Nearby foes lose sight of you and move slower.|smoke|slow|0.55|6|12|sta:aggro|1
 rogue|21|Expose|Active|Your target takes more damage from blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
 rogue|24|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0

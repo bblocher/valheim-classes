@@ -4994,6 +4994,12 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                if (key == "rogueBleed")
+                {
+                    AddPair(lines, "Damage", value, SkillMath.Scale(player, key, value));
+                    continue;
+                }
+
                 if (key == "assassinate")
                 {
                     AddPair(lines, "Chance", value, value);
