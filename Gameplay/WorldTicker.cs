@@ -34,9 +34,11 @@ namespace ValheimClasses.Gameplay
             {
                 ZRoutedRpc.instance.Register<int>("VC_XP", OnXp);
                 PetService.Register();
+                ElementalSkill.Register();
                 xpRegistered = true;
             }
 
+            ElementalSkill.Publish(Player.m_localPlayer);
             wait += Time.deltaTime;
             if (wait < 1f)
             {

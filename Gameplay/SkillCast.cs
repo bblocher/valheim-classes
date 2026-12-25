@@ -3164,7 +3164,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), at + (Vector3.up * 1.2f), shot, element == "blunt");
             PlayNamed(at + Vector3.up, ManifestSound(element));
 
-            float amount = SpellAmount(player, skill.A);
+            float amount = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
             if (element == "blunt")
             {
                 EffectVisuals.Ring(at, shot, true, radius);
@@ -3368,7 +3368,7 @@ namespace ValheimClasses.Gameplay
 
             EachEnemy(pos, skill.B, player, delegate (Character foe)
             {
-                EffectVisuals.Hit(foe, player, element, SpellAmount(player, skill.A), false);
+                EffectVisuals.Hit(foe, player, element, SpellAmount(player, skill.A) * ElementalSkill.For(player, skill), false);
             });
             EffectVisuals.Flash(pos, element, skill.B + 2f);
             ZNetScene.instance.Destroy(pet.gameObject);
@@ -5229,10 +5229,10 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "pet":
                 case "pet2":
-                    AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A));
+                    AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, ElementalSkill.For(player, skill)));
                     if (skill.B > 0f)
                     {
-                        AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B));
+                        AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B) * ElementalSkill.For(player, skill));
                     }
 
                     break;
@@ -5604,7 +5604,7 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount);
             }
 
-            return SpellAmount(player, amount);
+            return SpellAmount(player, amount) * ElementalSkill.For(player, skill);
         }
 
         private static float NowHeal(Player player, float amount)
@@ -5622,7 +5622,7 @@ namespace ValheimClasses.Gameplay
             return radius * (1f + (Progress.AttributePoints(player, "cha") * 0.002f));
         }
 
-        private static float NowPetHealth(Player player, float amount)
+        private static float NowPetHealth(Player player, float amount, float skillScale)
         {
             if (player == null)
             {
@@ -5630,7 +5630,7 @@ namespace ValheimClasses.Gameplay
             }
 
             int level = Progress.GetLevel(player);
-            return Mathf.Max(20f, PetAmount(player, amount) * PetService.HealthScale(level));
+            return Mathf.Max(20f, PetAmount(player, amount) * PetService.HealthScale(level) * skillScale);
         }
 
         private static float NowPetDamage(Player player, float amount)
@@ -6486,7 +6486,7 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount);
             }
 
-            return SpellAmount(player, amount);
+            return SpellAmount(player, amount) * ElementalSkill.For(player, skill);
         }
 
         /// <summary>

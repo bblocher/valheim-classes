@@ -685,7 +685,7 @@ namespace ValheimClasses.Gameplay
         /// Valheim's resist table. Immune and Ignore still deal the full hit, because a class
         /// spell that those flags would erase is the starter bolt of several classes.
         /// </summary>
-        private static float ElementFactor(Character target, string element)
+        internal static float ElementFactor(Character target, string element)
         {
             HitData.DamageModifiers mods = target.m_damageModifiers;
             HitData.DamageModifier mod;

@@ -17,6 +17,7 @@ namespace ValheimClasses.Gameplay
         public float BaseHealth;
         public float BaseBonus;
         public int AppliedLevel;
+        public float AppliedSkill = 1f;
         public string Element = "blunt";
         public bool Bleed;
         public bool Elite;
@@ -83,7 +84,7 @@ namespace ValheimClasses.Gameplay
         private const string Rpc = "VC_Pet";
         private const string DismissRpc = "VC_PetDismiss";
         private const string DismissLookRpc = "VC_PetDismissLook";
-        private const string OwnerKey = "vc_owner";
+        internal const string OwnerKey = "vc_owner";
         private const string SizeKey = "vc_size";
         private const string PetLookKey = "vc_pet";
         private static readonly Dictionary<int, Vector3> remoteBaseScale = new Dictionary<int, Vector3>();
@@ -257,6 +258,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 mark.Elite = true;
+                mark.BaseHealth *= 1.45f;
                 Character character = mark.GetComponent<Character>();
                 if (character == null || character.IsDead())
                 {
@@ -689,14 +691,15 @@ namespace ValheimClasses.Gameplay
             float hpScale = HealthScale(level);
             float baseHp = hp;
             float baseBonus = bonus;
+            float skillScale = SkillScale(owner);
             float shownHp = Mathf.Max(20f, hp);
             if (scales)
             {
-                shownHp = Mathf.Max(20f, hp * hpScale);
+                shownHp = Mathf.Max(20f, hp * hpScale * skillScale);
             }
             else if (hpScale > 0.05f)
             {
-                baseHp = hp / hpScale;
+                baseHp = hp / (hpScale * skillScale);
                 float damageScale = DamageScale(level);
                 if (damageScale > 0.05f)
                 {
@@ -727,6 +730,7 @@ namespace ValheimClasses.Gameplay
             mark.BaseBonus = baseBonus;
             mark.BaseHealth = baseHp;
             mark.AppliedLevel = level < 1 ? 1 : level;
+            mark.AppliedSkill = skillScale;
             mark.Element = parts[4];
             mark.Bleed = parts[6] == "1";
             mark.Slot = slot;
@@ -1080,6 +1084,12 @@ namespace ValheimClasses.Gameplay
             return 0.50f + ((level - 1) * (2.30f / 79f));
         }
 
+        // Magician elementals follow the owner's Elemental Magic. Other class pets do not.
+        private static float SkillScale(Player owner)
+        {
+            return owner != null && ClassSave.GetClassId(owner) == "magician" ? ElementalSkill.Factor(owner) : 1f;
+        }
+
         private static void ApplyLevel(PetMark mark, Player owner, Character character)
         {
             int level = Progress.GetLevel(owner);
@@ -1091,7 +1101,7 @@ namespace ValheimClasses.Gameplay
             if (mark.BaseHealth <= 0f)
             {
                 float existing = character.GetMaxHealth();
-                float scale = HealthScale(level);
+                float scale = HealthScale(level) * SkillScale(owner);
                 mark.BaseHealth = scale > 0.05f ? existing / scale : existing;
                 if (mark.BaseBonus <= 0f)
                 {
@@ -1101,12 +1111,13 @@ namespace ValheimClasses.Gameplay
                 mark.AppliedLevel = 0;
             }
 
-            if (mark.AppliedLevel == level)
+            float skillScale = SkillScale(owner);
+            if (mark.AppliedLevel == level && Mathf.Abs(mark.AppliedSkill - skillScale) < 0.001f)
             {
                 return;
             }
 
-            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level));
+            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale);
             float fraction = 1f;
             float max = character.GetMaxHealth();
             if (max > 1f)
@@ -1117,6 +1128,7 @@ namespace ValheimClasses.Gameplay
             character.SetMaxHealth(target);
             character.SetHealth(Mathf.Max(1f, target * fraction));
             mark.AppliedLevel = level;
+            mark.AppliedSkill = skillScale;
         }
 
         private static void Pull(Player player, int slot)

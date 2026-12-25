@@ -315,7 +315,7 @@ namespace ValheimClasses.Gameplay
             if (classId == "magician")
             {
                 int level = mark.AppliedLevel > 0 ? mark.AppliedLevel : Progress.GetLevel(owner);
-                ApplyShell(hit, PetService.ElementalGuard(mark.Look), PetService.ElementalResist(mark.Look, level), pen);
+                ApplyShell(hit, PetService.ElementalGuard(mark.Look), PetService.ElementalResist(mark.Look, level) * ElementalSkill.Factor(owner), pen);
             }
 
             if (classId == "beastlord")
@@ -350,7 +350,7 @@ namespace ValheimClasses.Gameplay
             }
 
             int level = mark.AppliedLevel > 0 ? mark.AppliedLevel : Progress.GetLevel(player);
-            cut = PetService.ElementalResist(mark.Look, level);
+            cut = PetService.ElementalResist(mark.Look, level) * ElementalSkill.Factor(player);
             return PetService.ElementalGuard(mark.Look);
         }
 
@@ -735,6 +735,11 @@ namespace ValheimClasses.Gameplay
             if (owner != null)
             {
                 scale = PetService.DamageScale(Progress.GetLevel(owner));
+            }
+
+            if (owner != null && ClassSave.GetClassId(owner) == "magician")
+            {
+                scale *= ElementalSkill.Factor(owner);
             }
 
             if (mark.Elite)
