@@ -405,7 +405,7 @@ namespace ValheimClasses.UI
             int xp = Progress.GetXp(player);
             int need = Progress.XpForNextLevel(level);
             int penaltyPercent = SkillMath.Steps(player);
-            string penalty = penaltyPercent <= 0 ? string.Empty : "    Armor penalty " + penaltyPercent + "%.";
+            string penalty = penaltyPercent <= 0 ? string.Empty : "    <color=#ff4d4d>Armor penalty " + penaltyPercent + "%.</color>";
             string who = current == null ? "No class" : current.DisplayName;
             string song = SkillCast.SongLine(player);
 
