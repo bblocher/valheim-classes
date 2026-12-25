@@ -1457,7 +1457,14 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            EffectVisuals.Hit(target, player, element, damage, true);
+            if (skill.ClassId == "necromancer" && skill.Button == "harm")
+            {
+                EffectVisuals.HitHalfSpirit(target, player, damage, true);
+            }
+            else
+            {
+                EffectVisuals.Hit(target, player, element, damage, true);
+            }
             EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
             Accept();
             float leech = SkillMath.Stat(player, "leechAlly");

@@ -496,6 +496,56 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Lands a hit that is half blunt and half spirit.
+        /// The spirit half uses the same immediate damage path as other spirit spells, scaled by the target's spirit resist.
+        /// </summary>
+        /// <param name="target">The character who takes the hit.</param>
+        /// <param name="attacker">The character who cast it. Null for a hit with no owner.</param>
+        /// <param name="amount">Full hit amount before the split and before resists.</param>
+        /// <param name="flash">True when an impact flash should play.</param>
+        public static void HitHalfSpirit(Character target, Character attacker, float amount, bool flash)
+        {
+            if (target == null || amount <= 0f || target == attacker)
+            {
+                return;
+            }
+
+            float half = amount * 0.5f;
+            HitData hit = new HitData();
+            HitData.DamageTypes types = hit.m_damage;
+            types.m_blunt += half;
+            types.m_damage += half * ElementFactor(target, "spirit");
+            hit.m_damage = types;
+            hit.m_point = target.transform.position + Vector3.up;
+            hit.m_dir = (target.transform.position - (attacker != null ? attacker.transform.position : target.transform.position)).normalized;
+            if (hit.m_dir.sqrMagnitude < 0.01f)
+            {
+                hit.m_dir = Vector3.forward;
+            }
+
+            hit.m_toolTier = 99;
+            hit.m_statusEffectHash = 4242;
+            hit.m_radius = 0f;
+            hit.m_healthReturn = 0f;
+            if (attacker != null)
+            {
+                hit.SetAttacker(attacker);
+            }
+
+            if (flash && attacker != null && Hang(target, attacker, "blunt", hit))
+            {
+                return;
+            }
+
+            if (flash)
+            {
+                Flash(target.transform.position + Vector3.up, "spirit", 4f);
+            }
+
+            target.Damage(hit);
+        }
+
+        /// <summary>
         /// Runs work when the shot just fired at this character arrives.
         /// If that shot is not carrying a hit, the work runs now.
         /// </summary>

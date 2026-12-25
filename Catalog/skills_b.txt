@@ -88,7 +88,7 @@ necromancer|39|Soul Bond|Active|Bond one ally. A quarter of the damage they take
 necromancer|43|Cold Bone|Passive|You weather freezing better.|cold|stats|0|0|0|frost=0.3|0
 necromancer|48|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierce=0.25|0
 necromancer|52|Ghoul|Pet|A permanent ghoul. It leaps and bleeds.|summon|pet|140|14|16|Draugr_Elite:bleed:eitr|0
-necromancer|57|Harm Touch|Active|One heavy physical hit that also heals you.|harm|lifetap|80|0|8|blunt:sta|1
+necromancer|57|Vampiric Touch|Active|One heavy physical hit that also heals you.|harm|lifetap|80|0|8|blunt:sta|1
 necromancer|62|Grim Possesion|Active|A concentration spell. A creature that dies within 10 m is reanimated as a friendly unit and loses 1% of its max health each second.|grim|grim|40|10|18|eitr|1
 necromancer|66|Ash Bone|Passive|A stronger personal fire ward.|ash|stats|0|0|0|fire=0.45|0
 necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wraith:spirit:splash:eitr|0
