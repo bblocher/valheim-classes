@@ -1738,6 +1738,12 @@ namespace ValheimClasses.Gameplay
 
             if (skill.Button == "kill")
             {
+                if (target.GetHealthPercentage() >= 0.35f)
+                {
+                    EffectVisuals.Say(player, "That foe is not below 35% health.");
+                    return;
+                }
+
                 ClassStatus mark = Statuses.Find(target, "vc_mark");
                 if (mark == null)
                 {
@@ -1962,6 +1968,18 @@ namespace ValheimClasses.Gameplay
 
         private static void Slow(Player player, SkillDef skill)
         {
+            if (skill.Button == "smoke")
+            {
+                float fail = 0.5f * (1f - SneakFraction(player));
+                if (UnityEngine.Random.value < fail)
+                {
+                    SkillAudit.Detail("smoke failed " + fail.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                    EffectVisuals.Say(player, "Smoke failed.");
+                    Accept();
+                    return;
+                }
+            }
+
             float factor = skill.A;
             float seconds = skill.B;
             float cut = skill.Arg.IndexOf("cut") >= 0 ? 0.15f : 0f;
@@ -4291,7 +4309,16 @@ namespace ValheimClasses.Gameplay
                 status.NoiseMul = 0f;
                 if (skill.A > 0f)
                 {
-                    status.SpeedMul = 1f + skill.A;
+                    if (skill.Button == "cloak")
+                    {
+                        // Cloak speed follows the Sneak skill, from no bonus at 0 up to the catalog bonus at 100.
+                        // Keep it just above 1 so Cloak still does not force a crouch.
+                        status.SpeedMul = 1f + Mathf.Max(skill.A * SneakFraction(player), 0.001f);
+                    }
+                    else
+                    {
+                        status.SpeedMul = 1f + skill.A;
+                    }
                 }
             });
             long id = player.GetPlayerID();
@@ -6027,7 +6054,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Pick Pocket chance. A fifth when it is learned, and certain at level 80.
+        /// Pick Pocket chance. A fifth at Pick Pocket skill 0, rising evenly to certain at skill 100.
         /// </summary>
         /// <param name="player">The rogue. Null uses the starting chance.</param>
         /// <param name="skill">The pick pocket row. Its catalog chance is the starting value.</param>
@@ -6036,30 +6063,27 @@ namespace ValheimClasses.Gameplay
         {
             float start = skill != null && skill.A > 0f ? skill.A : 0.2f;
             const float end = 1f;
-            if (player == null || skill == null)
+            if (player == null)
             {
                 return start;
             }
 
-            int level = Progress.GetLevel(player);
-            int learned = skill.Level;
-            if (learned < 1)
+            return Mathf.Lerp(start, end, PickPocketSkill.Level(player) / 100f);
+        }
+
+        /// <summary>
+        /// The player's vanilla Sneak skill as a fraction from 0 to 1.
+        /// </summary>
+        /// <param name="player">The player whose Sneak skill is read. Null reads as 0.</param>
+        /// <returns>Sneak skill divided by 100, clamped to 0 through 1.</returns>
+        private static float SneakFraction(Player player)
+        {
+            if (player == null || player.GetSkills() == null)
             {
-                learned = 1;
+                return 0f;
             }
 
-            if (level <= learned || learned >= 80)
-            {
-                return start;
-            }
-
-            if (level >= 80)
-            {
-                return end;
-            }
-
-            float span = (level - learned) / (float)(80 - learned);
-            return Mathf.Lerp(start, end, span);
+            return Mathf.Clamp01(player.GetSkills().GetSkillLevel(Skills.SkillType.Sneak) / 100f);
         }
 
         private static void ShowBolt(Player player, Character target, SkillDef skill, string element)
@@ -6678,6 +6702,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float chance = PickChance(player, skill);
+            PickPocketSkill.Raise(player);
             if (UnityEngine.Random.value >= chance)
             {
                 MissPocket(player, target, tier, stars);

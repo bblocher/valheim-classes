@@ -23,6 +23,6 @@ Test in level order. (P) skills stay off the bar.
 15. **Snare Trap, level 52.** `vclevel 52`. Use Snare Trap, then `spawn Greyling` onto it. A normal foe should be rooted. `spawn Eikthyr` onto a second trap. A boss should slow instead.
 16. **Ragebringer, level 55.** `vclevel 55`. `spawn Greyling 3`. Use Ragebringer, then hit. Your next hit should mark the foes in front of you.
 17. **Opportunist (P), level 57.** `vclevel 57`. `spawn Greyling`. Mark it with Ragebringer, then hit it again. You should deal more to a foe that is already marked.
-18. **Throat (P), level 61.** `vclevel 61`. `spawn Greyling`. Mark it, `ghost` behind it, `ghost` again, and hit. A hit from behind on a marked foe should hit even harder.
+18. **Cutthroat (P), level 61.** `vclevel 61`. `spawn Greyling`. Mark it, `ghost` behind it, `ghost` again, and hit. A hit from behind on a marked foe should hit even harder.
 19. **Killing Blow, level 66.** `vclevel 66`. `spawn Greyling`. Mark it, then use Killing Blow. A heavy slash on a marked foe.
 20. **Assassinate (P), level 80.** `vclevel 80`. `spawn Greyling`. `ghost` behind a weak one, `ghost` again, and hit. A strike from behind can kill it. `spawn Draugr 1 2` and do the same from behind. A starred foe should take less of that hit. This is not a bar skill.

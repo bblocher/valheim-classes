@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.73";
+        public const string Version = "0.3.74";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -42,6 +42,7 @@ namespace ValheimClasses
             concentrationBar = new ConcentrationBar();
             harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(ValheimClassesPlugin).Assembly);
+            PickPocketSkill.Register();
             Logger.LogInfo(Name + " " + Version + " loaded.");
         }
 
