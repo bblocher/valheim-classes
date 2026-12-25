@@ -5,11 +5,23 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Counts how many armor steps the worn helm, chest, or legs sit above the class home weight.
+    /// Stacks the class-skill penalty from each worn helm, chest, or legs piece above the class home weight.
     /// </summary>
     public static class ArmorCheck
     {
         public static int Steps(Player player)
+        {
+            return PenaltyPercent(player);
+        }
+
+        /// <summary>
+        /// Class-skill penalty percent from worn helm, chest, and legs above the class home weight.
+        /// Pieces stack: a wrong head is 15%, a wrong chest is 35%, and wrong legs are 25%.
+        /// A piece at or under the home weight adds nothing. Capes do not count.
+        /// </summary>
+        /// <param name="player">The character whose worn armor is checked.</param>
+        /// <returns>The stacked penalty percent, or 0 when nothing worn is above the home weight.</returns>
+        public static int PenaltyPercent(Player player)
         {
             if (player == null)
             {
@@ -23,13 +35,13 @@ namespace ValheimClasses.Gameplay
             }
 
             int home = (int)gameClass.Armor;
-            int worn = home;
             Inventory inventory = player.GetInventory();
             if (inventory == null)
             {
                 return 0;
             }
 
+            int penalty = 0;
             foreach (ItemDrop.ItemData item in inventory.GetAllItems())
             {
                 if (item == null || !item.m_equipped || item.m_shared == null)
@@ -44,14 +56,26 @@ namespace ValheimClasses.Gameplay
                 }
 
                 int weight = WeightOf(item.m_shared.m_name);
-                if (weight > worn)
+                if (weight <= home)
                 {
-                    worn = weight;
+                    continue;
+                }
+
+                if (slot == "Helmet")
+                {
+                    penalty += 15;
+                }
+                else if (slot == "Chest")
+                {
+                    penalty += 35;
+                }
+                else
+                {
+                    penalty += 25;
                 }
             }
 
-            int steps = worn - home;
-            return steps < 0 ? 0 : steps;
+            return penalty > 100 ? 100 : penalty;
         }
 
         /// <summary>
@@ -91,7 +115,7 @@ namespace ValheimClasses.Gameplay
                 return string.Empty;
             }
 
-            string percent = steps == 1 ? "20" : steps == 2 ? "35" : "50";
+            string percent = slot == "Helmet" ? "15" : slot == "Chest" ? "35" : "25";
             return "Class skills lose " + percent + "% in this.";
         }
 

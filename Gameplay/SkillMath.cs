@@ -19,23 +19,14 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static float Power(Player player)
         {
-            int steps = ArmorCheck.Steps(player);
-            if (steps <= 0)
+            int penalty = ArmorCheck.PenaltyPercent(player);
+            if (penalty <= 0)
             {
                 return 1f;
             }
 
-            if (steps == 1)
-            {
-                return 0.8f;
-            }
-
-            if (steps == 2)
-            {
-                return 0.65f;
-            }
-
-            return 0.5f;
+            float kept = 1f - (penalty / 100f);
+            return kept < 0f ? 0f : kept;
         }
 
         /// <summary>
