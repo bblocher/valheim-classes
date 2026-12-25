@@ -97,6 +97,7 @@ namespace ValheimClasses.Catalog
                         C = Parse(parts[9]),
                         Arg = parts[10] == "-" ? string.Empty : parts[10],
                         OnBar = parts[11] == "1",
+                        Eitr = parts.Length > 12 ? Parse(parts[12]) : 0f,
                         Id = parts[0] + "." + parts[1] + "." + parts[5]
                     });
                 }

@@ -87,15 +87,15 @@ cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
 cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
 cleric|10|Sound|Active|A short stun.|sound|stun|1.4|0|12|spirit:eitr|1
 cleric|14|Blessing|Aura|Group armor.|blessing|stats|0|0|0|armorAura=8|0
-cleric|21|Smite|Active|A physical burst, heavier on undead.|smite|burst|28|4.5|14|spirit:eitr|1
-cleric|25|Renewal|Active|A heal over time on you or an ally.|renewal|hot|36|12|12|eitr|1
+cleric|21|Smite|Active|A physical burst, heavier on undead.|smite|burst|28|4.5|14|spirit:eitr|1|35
+cleric|25|Renewal|Active|A heal over time on you or an ally.|renewal|hot|36|12|12|eitr|1|40
 cleric|29|Undead Bane|Passive|Extra damage to draugr, skeletons, and similar.|bane|stats|0|0|0|undead=0.25|0
-cleric|33|Barrier|Active|A damage shield on you or an ally.|barrier|shield|36|20|14|eitr|1
-cleric|37|Antidote|Active|A group cure and a short poison resist.|antidote|cleanse|0.4|10|16|eitr:poison:group|1
+cleric|33|Barrier|Active|A damage shield on you or an ally.|barrier|shield|36|20|14|eitr|1|50
+cleric|37|Antidote|Active|A group cure and a short poison resist.|antidote|cleanse|0.4|10|16|eitr:poison:group|1|40
 cleric|45|Sanctuary|Aura|Nearby allies lose less skill if they die.|sanctuary|stats|0|0|0|skillKeep=0.25|0
-cleric|48|Judgment|Active|A spirit bolt, heavier on undead.|judgment|bolt|34|0|14|spirit:eitr:undead|1
-cleric|52|Ward|Active|A damage shield on one ally.|ward|shield|40|24|16|eitr|1
-cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of their health, and part of the skill loss comes back.|raise|raise|0.8|4|30|eitr:refund|1
+cleric|48|Judgment|Active|A spirit bolt, heavier on undead.|judgment|bolt|34|0|14|spirit:eitr:undead|1|60
+cleric|52|Ward|Active|A damage shield on one ally.|ward|shield|40|24|16|eitr|1|70
+cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of their health, and part of the skill loss comes back.|raise|raise|0.8|4|30|eitr:refund|1|120
 cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
@@ -103,16 +103,16 @@ druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
-druid|11|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr:slow|1
-druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1
-druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1
+druid|11|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr:slow|1|25
+druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1|30
+druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1|35
 druid|26|Wolf Form|Active|Take the form of a wolf.|wolf|shape|0.18|0|8|wolf:sta|1
-druid|30|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|12|eitr|1
+druid|30|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|12|eitr|1|40
 druid|35|Lox Form|Active|Take the form of a lox. More health, and you can carry more.|lox|shape|0.15|4|8|lox:sta|1
-druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1
+druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1|70
 druid|44|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:sta|1
-druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1
+druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1|60
 druid|50|Pack Stride|Aura|Allies and pets near your wolf form move faster.|pack|stats|0|0|0|formSpeed=0.3|0
 druid|56|Drake Form|Active|Take the form of a drake and fly.|drake|shape|0.15|4|8|drake:sta|1
-druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1
+druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1|110
 druid|80|Nature's Avatar|Active|Every form at once, with harder strikes and a group heal over time.|avatar|shape|30|0|20|avatar:sta|1

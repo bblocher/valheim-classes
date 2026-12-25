@@ -6055,6 +6055,8 @@ namespace ValheimClasses.Gameplay
             return cost.ToString("0") + " " + kind;
         }
 
+        private const int InnateEitrLevel = 10;
+
         /// <summary>
         /// True when this class has any eitr spell in the catalog, learned or not.
         /// Those classes take their pool from unlocked spells only. Other classes keep stat and aura eitr.
@@ -6084,12 +6086,13 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The highest eitr cost among spells this player can cast, before food, attributes, or discounts.
+        /// The highest eitr cost among spells this player has unlocked through level 10, before food, attributes, or discounts.
+        /// Spells past level 10 never raise it; wisdom and food have to cover them.
         /// A later row on the same button replaces the earlier one, so only the row the bar casts is measured.
         /// When this is above zero it is the whole class portion of the pool. Stats and auras cannot change it.
         /// </summary>
         /// <param name="player">The player whose level decides which spells are unlocked.</param>
-        /// <returns>The most expensive unlocked spell's eitr cost, or 0 when none are unlocked.</returns>
+        /// <returns>The most expensive unlocked spell's eitr cost through level 10, or 0 when there is none.</returns>
         public static float MostExpensiveEitr(Player player)
         {
             if (player == null)
@@ -6103,7 +6106,7 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
-            int level = Progress.GetLevel(player);
+            int level = Mathf.Min(Progress.GetLevel(player), InnateEitrLevel);
             List<SkillDef> skills = SkillCatalog.ForClass(classId);
             float best = 0f;
             for (int i = 0; i < skills.Count; i++)
@@ -6226,6 +6229,12 @@ namespace ValheimClasses.Gameplay
             if (cost > 40f)
             {
                 cost = 40f;
+            }
+
+            // Spells above level 10 name their own eitr price in the catalog, past the formula's cap.
+            if (skill.Eitr > 0f && UsesEitr(skill))
+            {
+                cost = skill.Eitr;
             }
 
             // The number on the skill is the number charged. A raw fraction was rounding up on the tooltip and still failing the cast.

@@ -9,6 +9,7 @@ namespace ValheimClasses.Gameplay
     /// While the stack stays concentrated, that health cost and that heal activate again every second.
     /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
     /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
+    /// Every later tick of every stack grants 0.25 more to the caster.
     /// A relatively transparent bloody chain runs from the caster to the target while the stack lasts.
     /// </summary>
     public static class BloodTether
@@ -18,6 +19,7 @@ namespace ValheimClasses.Gameplay
         private const float StartCost = 0.01f;
         private const float MaxSkillCost = 0.0025f;
         private const float HealShare = 0.01f;
+        private const float TickExperience = 0.25f;
         private const string StatusName = "vc_tether";
 
         private sealed class Stack
@@ -184,6 +186,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     HealTarget(stack);
+                    stack.Caster.RaiseSkill(Skills.SkillType.BloodMagic, TickExperience);
                     stack.NextTick += TickSeconds;
                 }
             }

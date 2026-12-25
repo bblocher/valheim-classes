@@ -15,5 +15,10 @@ namespace ValheimClasses.Catalog
         public float B { get; set; }
         public float C { get; set; }
         public string Arg { get; set; }
+
+        /// <summary>
+        /// Fixed eitr cost from the optional last catalog column, or 0 to use the cost formula.
+        /// </summary>
+        public float Eitr { get; set; }
     }
 }
