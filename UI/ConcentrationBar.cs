@@ -7,7 +7,8 @@ namespace ValheimClasses.UI
     /// <summary>
     /// A copy of the blocking stagger bar, placed slightly to its right.
     /// The fill is purple and the shield is replaced by a brain.
-    /// The fill follows the blocking stagger meter. When it reaches full, every concentration spell the player has cast ends.
+    /// The fill is the concentration meter, from 0 to 100. The bar is hidden while the player is not concentrating.
+    /// When the meter reaches 100, every concentration spell the player has cast ends.
     /// </summary>
     public sealed class ConcentrationBar
     {
@@ -17,7 +18,7 @@ namespace ValheimClasses.UI
         private bool broke;
 
         /// <summary>
-        /// Keeps the concentration bar beside the blocking bar and ends concentration spells if the bar is full.
+        /// Keeps the concentration bar beside the blocking bar, hidden unless the player is concentrating.
         /// </summary>
         public void Tick()
         {
@@ -43,10 +44,16 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            root.SetActive(player != null && !player.IsDead());
+            bool concentrating = player != null && !player.IsDead() && Concentration.Any(player);
+            root.SetActive(concentrating);
             Place(hud);
+            if (!concentrating)
+            {
+                broke = false;
+                return;
+            }
 
-            float fill = Mathf.Clamp01(player.GetStaggerPercentage());
+            float fill = Mathf.Clamp01(Concentration.Meter(player) / Concentration.MeterMax);
             if (bar != null)
             {
                 bar.SetValue(fill);

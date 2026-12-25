@@ -8,8 +8,9 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
     public static class DamagePatch
     {
-        public static void Prefix(Character __instance, HitData hit)
+        public static void Prefix(Character __instance, HitData hit, out float __state)
         {
+            __state = __instance != null ? __instance.GetHealth() : 0f;
             SkillAudit.BeginDamage(__instance, hit);
             if (hit == null || __instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
             {
@@ -139,9 +140,18 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        public static void Postfix(Character __instance, HitData hit)
+        public static void Postfix(Character __instance, HitData hit, float __state)
         {
             SkillAudit.EndDamage(__instance, hit);
+            Player hurt = __instance as Player;
+            if (hurt != null && hit != null && hit.GetAttacker() != null)
+            {
+                float lost = __state - hurt.GetHealth();
+                if (lost > 0f)
+                {
+                    Concentration.OnHit(hurt, lost);
+                }
+            }
             if (__instance == null || !__instance.IsDead())
             {
                 return;
