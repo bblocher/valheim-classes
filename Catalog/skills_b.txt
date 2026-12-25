@@ -83,8 +83,8 @@ necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4
 necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
 necromancer|25|Skeleton|Pet|A permanent skeleton. Recast replaces it.|summon|pet|80|8|14|Skeleton:pierce:eitr|1
 necromancer|30|Draugr|Pet|A permanent draugr. It clubs and chills.|summon|pet|110|10|14|Draugr:frost:eitr|0
-necromancer|34|Invoke Death|Active|Detonate your dots. Poison-immune foes take the burst as frost.|invoke|detonate|20|4|16|eitr|1
-necromancer|39|Soul Bond|Active|Bond one ally. A quarter of the damage they take hits the ally you choose.|bond|bond|0.25|0|16|eitr|1
+necromancer|39|Invoke Death|Active|Detonate your dots. Poison-immune foes take the burst as frost.|invoke|detonate|20|4|16|eitr|1
+necromancer|34|Soul Bond|Active|Bond one ally. A quarter of the damage they take hits the ally you choose.|bond|bond|0.25|0|16|eitr|1
 necromancer|43|Cold Bone|Passive|You weather freezing better.|cold|stats|0|0|0|frost=0.3|0
 necromancer|48|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierce=0.25|0
 necromancer|52|Ghoul|Pet|A permanent ghoul. It leaps and bleeds.|summon|pet|140|14|16|Draugr_Elite:bleed:eitr|0
