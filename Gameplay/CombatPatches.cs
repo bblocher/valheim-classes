@@ -850,7 +850,8 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Gives a rogue who has learned Bleed a 10% chance to bleed the creature this attack damaged.
-        /// The bleed is 5% of that hit at level 1, grows with level, and is spread over 5 seconds.
+        /// Each bleed is 15% of that hit at level 15, rising to 25% at level 80, and is spread over 15 seconds.
+        /// Up to 5 bleeds stack on one creature.
         /// Damage-over-time ticks have no attacker, so a bleed cannot start another bleed.
         /// </summary>
         /// <param name="victim">The character who was hit.</param>
@@ -892,11 +893,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float dps = dealt * portion / 5f;
-            Statuses.FromSkill(victim, "vc_roguebleed", "slash", 5f, dps, SkillMath.Best(attacker, "bleed"), true, delegate (ClassStatus status)
+            float dps = dealt * portion / ClassStatus.BleedStackSeconds;
+            Statuses.FromSkill(victim, "vc_roguebleed", "slash", ClassStatus.BleedStackSeconds, dps, SkillMath.Best(attacker, "bleed"), true, delegate (ClassStatus status)
             {
                 status.DotElement = "slash";
-                status.DotDps = dps;
+                status.AddBleedStack(dps);
             });
         }
 

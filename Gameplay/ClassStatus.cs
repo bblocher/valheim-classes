@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using ValheimClasses.Catalog;
@@ -88,6 +89,22 @@ namespace ValheimClasses.Gameplay
 
         private float tick;
         private float bleedMarkWait;
+
+        /// <summary>Most rogue Bleed stacks one creature can carry at once.</summary>
+        public const int MaxBleedStacks = 5;
+
+        /// <summary>Seconds each rogue Bleed stack lasts, and the number of one-second ticks it deals.</summary>
+        public const float BleedStackSeconds = 15f;
+
+        private List<BleedStack> bleedStacks;
+
+        private struct BleedStack
+        {
+            public float Dps;
+            public int TicksLeft;
+            public float Age;
+        }
+
         private GameObject glow;
         private GameObject halo;
 
@@ -309,6 +326,11 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
+            if (name == BleedDrips.Status)
+            {
+                AgeBleedStacks(dt);
+            }
+
             if (DotDps <= 0f || m_character == null)
             {
                 return;
@@ -323,6 +345,130 @@ namespace ValheimClasses.Gameplay
 
             tick -= interval;
             EffectVisuals.Hit(m_character, null, DotElement, DotDps, false);
+            if (name == BleedDrips.Status)
+            {
+                CountBleedTick();
+            }
+        }
+
+        /// <summary>
+        /// Adds one rogue Bleed stack that deals its own damage on each one-second tick, 15 ticks in all.
+        /// Up to 5 stacks bleed at once. A sixth stack replaces the stack with the fewest ticks left.
+        /// </summary>
+        /// <param name="dps">Damage this stack deals on each tick.</param>
+        public void AddBleedStack(float dps)
+        {
+            if (bleedStacks == null)
+            {
+                bleedStacks = new List<BleedStack>();
+            }
+
+            if (bleedStacks.Count >= MaxBleedStacks)
+            {
+                int fewest = 0;
+                for (int i = 1; i < bleedStacks.Count; i++)
+                {
+                    if (bleedStacks[i].TicksLeft < bleedStacks[fewest].TicksLeft)
+                    {
+                        fewest = i;
+                    }
+                }
+
+                bleedStacks.RemoveAt(fewest);
+            }
+
+            bleedStacks.Add(new BleedStack { Dps = dps, TicksLeft = (int)BleedStackSeconds, Age = 0f });
+            DotDps = BleedStackDps();
+        }
+
+        // Keeps the bleed row alive while any stack still has ticks, and ends it once the last stack is done.
+        private void AgeBleedStacks(float dt)
+        {
+            if (bleedStacks == null || bleedStacks.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < bleedStacks.Count; i++)
+            {
+                BleedStack stack = bleedStacks[i];
+                stack.Age += dt;
+                bleedStacks[i] = stack;
+            }
+
+            // A stalled tick clock must not keep a finished bleed alive.
+            for (int i = bleedStacks.Count - 1; i >= 0; i--)
+            {
+                if (bleedStacks[i].Age > BleedStackSeconds + 2f)
+                {
+                    bleedStacks.RemoveAt(i);
+                }
+            }
+
+            DotDps = BleedStackDps();
+            if (bleedStacks.Count == 0)
+            {
+                EndBleed();
+                return;
+            }
+
+            if (m_ttl > 0f && m_ttl - m_time < 2f)
+            {
+                m_ttl = m_time + 2f;
+            }
+        }
+
+        // Each tick, every stack pays one of its 15 ticks. A stack that has paid all 15 drops off.
+        private void CountBleedTick()
+        {
+            if (bleedStacks == null)
+            {
+                return;
+            }
+
+            for (int i = bleedStacks.Count - 1; i >= 0; i--)
+            {
+                BleedStack stack = bleedStacks[i];
+                stack.TicksLeft -= 1;
+                if (stack.TicksLeft <= 0)
+                {
+                    bleedStacks.RemoveAt(i);
+                }
+                else
+                {
+                    bleedStacks[i] = stack;
+                }
+            }
+
+            DotDps = BleedStackDps();
+            if (bleedStacks.Count == 0)
+            {
+                EndBleed();
+            }
+        }
+
+        private void EndBleed()
+        {
+            if (m_ttl > 0f)
+            {
+                m_ttl = Mathf.Min(m_ttl, m_time - 0.01f);
+            }
+        }
+
+        private float BleedStackDps()
+        {
+            float sum = 0f;
+            if (bleedStacks == null)
+            {
+                return 0f;
+            }
+
+            for (int i = 0; i < bleedStacks.Count; i++)
+            {
+                sum += bleedStacks[i].Dps;
+            }
+
+            return sum;
         }
 
         /// <summary>

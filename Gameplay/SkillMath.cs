@@ -851,9 +851,12 @@ namespace ValheimClasses.Gameplay
                 return value;
             }
 
+            // Rogue Bleed is 15% of the hit at level 15 and rises evenly to 25% at level 80.
             if (key == "rogueBleed")
             {
-                return value * Power(player) * Growth(player);
+                int bleedLevel = Progress.GetLevel(player);
+                float along = Mathf.Clamp01((bleedLevel - 15f) / 65f);
+                return Mathf.Lerp(0.15f, 0.25f, along) * Power(player);
             }
 
             float scale = value >= 1f ? Growth(player) : GrowthMild(player);
