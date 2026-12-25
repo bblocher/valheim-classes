@@ -87,6 +87,7 @@ namespace ValheimClasses.Gameplay
         public bool ShowTimer = true;
 
         private float tick;
+        private float bleedMarkWait;
         private GameObject glow;
         private GameObject halo;
 
@@ -140,6 +141,11 @@ namespace ValheimClasses.Gameplay
         public override void Setup(Character character)
         {
             base.Setup(character);
+            if (name == BleedDrips.Status)
+            {
+                BleedDrips.Mark(character, m_ttl - m_time);
+            }
+
             if (m_icon == null)
             {
                 m_icon = EffectVisuals.Icon(Token);
@@ -254,12 +260,27 @@ namespace ValheimClasses.Gameplay
                 HealthAdd = 0f;
             }
 
+            if (name == BleedDrips.Status)
+            {
+                BleedDrips.Clear(m_character);
+            }
+
             base.Stop();
         }
 
         public override void UpdateStatusEffect(float dt)
         {
             base.UpdateStatusEffect(dt);
+            if (name == BleedDrips.Status && m_character != null)
+            {
+                bleedMarkWait -= dt;
+                if (bleedMarkWait <= 0f)
+                {
+                    bleedMarkWait = 1f;
+                    BleedDrips.Mark(m_character, m_ttl - m_time);
+                }
+            }
+
             if (m_character != null)
             {
                 SyncGlows();

@@ -156,7 +156,6 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(Character __instance, HitData hit, float __state)
         {
             SkillAudit.EndDamage(__instance, hit);
-            ApplyRogueBleed(__instance, hit, __state);
             Player hurt = __instance as Player;
             if (hurt != null && hit != null && hit.GetAttacker() != null)
             {
@@ -857,9 +856,15 @@ namespace ValheimClasses.Gameplay
         /// <param name="victim">The character who was hit.</param>
         /// <param name="hit">The hit that landed. A hit with no player attacker is ignored.</param>
         /// <param name="healthBefore">The victim's health before this hit.</param>
-        private static void ApplyRogueBleed(Character victim, HitData hit, float healthBefore)
+        internal static void ApplyRogueBleed(Character victim, HitData hit, float healthBefore)
         {
-            if (victim == null || hit == null || victim.IsDead() || ZNet.instance == null || !ZNet.instance.IsServer())
+            if (victim == null || hit == null || victim.IsDead())
+            {
+                return;
+            }
+
+            ZNetView view = victim.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid() || !view.IsOwner())
             {
                 return;
             }
@@ -904,6 +909,36 @@ namespace ValheimClasses.Gameplay
 
             Vector3 toAttacker = (attacker.transform.position - victim.transform.position).normalized;
             return Vector3.Dot(victim.transform.forward, toAttacker) < -0.25f;
+        }
+    }
+
+    /// <summary>
+    /// Rolls the rogue Bleed where the hit is actually applied.
+    /// Character.Damage only sends RPC_Damage to the creature's owner, so on the attacking client the health has not changed yet when Damage returns.
+    /// RPC_Damage runs on the owner after the health is taken off, and status effects only tick on the owner.
+    /// </summary>
+    [HarmonyPatch(typeof(Character), "RPC_Damage")]
+    public static class RogueBleedDamagePatch
+    {
+        /// <summary>
+        /// Records the victim's health before the hit.
+        /// </summary>
+        /// <param name="__instance">The character being hit.</param>
+        /// <param name="__state">Health before the hit.</param>
+        public static void Prefix(Character __instance, out float __state)
+        {
+            __state = __instance != null ? __instance.GetHealth() : 0f;
+        }
+
+        /// <summary>
+        /// Gives the rogue Bleed its chance after the hit lands.
+        /// </summary>
+        /// <param name="__instance">The character that was hit.</param>
+        /// <param name="hit">The hit that was applied.</param>
+        /// <param name="__state">Health before the hit.</param>
+        public static void Postfix(Character __instance, HitData hit, float __state)
+        {
+            DamagePatch.ApplyRogueBleed(__instance, hit, __state);
         }
     }
 

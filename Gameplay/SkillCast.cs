@@ -210,6 +210,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "rogue" && skill.Button == "poison" && !HoldingSlashOrPierce(player))
+            {
+                SkillAudit.Fail(player, skill, "need a slash or pierce weapon");
+                EffectVisuals.Say(player, "You need a slash or pierce weapon equipped.");
+                return;
+            }
+
             if (skill.ClassId == "paladin" && skill.Button == "bash" && !HoldingShield(player))
             {
                 SkillAudit.Fail(player, skill, "need a shield");
@@ -7835,6 +7842,38 @@ namespace ValheimClasses.Gameplay
             }
 
             return string.Empty;
+        }
+
+        /// <summary>
+        /// True when the rogue holds a melee weapon that deals slash or pierce damage.
+        /// Empty hands, fists, bows, crossbows, and blunt weapons do not count.
+        /// </summary>
+        /// <param name="player">The rogue casting Poison Blade.</param>
+        /// <returns>True when Poison Blade can coat the equipped weapon.</returns>
+        private static bool HoldingSlashOrPierce(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return false;
+            }
+
+            if (player.m_unarmedWeapon != null && weapon == player.m_unarmedWeapon.m_itemData)
+            {
+                return false;
+            }
+
+            if (IsBowWeapon(weapon))
+            {
+                return false;
+            }
+
+            return weapon.m_shared.m_damages.m_slash > 0f || weapon.m_shared.m_damages.m_pierce > 0f;
         }
 
         private static bool IsBowWeapon(ItemDrop.ItemData weapon)

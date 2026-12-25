@@ -19,6 +19,7 @@ namespace ValheimClasses.Gameplay
         public static void Tick()
         {
             SkillCast.TickLights();
+            BleedDrips.Tick();
             PackStrength.Tick();
             SkillCast.TickCasts();
             BloodTether.Tick();
