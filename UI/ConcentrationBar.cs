@@ -6,7 +6,7 @@ namespace ValheimClasses.UI
 {
     /// <summary>
     /// A purple concentration meter drawn on the HUD, vertical, with the brain at the top.
-    /// Its length matches the blocking bar, and it sits just to the right of the bar that is visible when blocking.
+    /// Its length matches the blocking bar, and it sits just to the right of the crosshair.
     /// It is its own bar, not a copy of the stagger bar, so the stagger bar's hidden animation cannot hide it.
     /// The fill is the concentration meter, from 0 to 100. It is shown once any concentration has been added.
     /// When the meter reaches 100, every concentration spell the player has cast ends.
@@ -24,10 +24,6 @@ namespace ValheimClasses.UI
         private RectTransform back;
         private RectTransform brain;
         private bool broke;
-        private bool haveBlockPose;
-        private float cachedLength;
-        private float cachedThickness;
-        private Vector3 cachedLocal;
 
         /// <summary>
         /// Keeps the concentration meter vertical beside the blocking bar, shown once any concentration has been added.
@@ -140,8 +136,7 @@ namespace ValheimClasses.UI
         private void Place(Hud hud)
         {
             RectTransform copy = root.transform as RectTransform;
-            RectTransform parent = root.transform.parent as RectTransform;
-            if (copy == null || parent == null)
+            if (copy == null)
             {
                 return;
             }
@@ -153,69 +148,22 @@ namespace ValheimClasses.UI
             copy.localRotation = Quaternion.identity;
             root.transform.SetAsLastSibling();
 
-            RectTransform block = BlockingBar(hud);
             float length = BarWidth;
             float thickness = BarHeight;
+            RectTransform block = BlockingBar(hud);
             if (block != null)
             {
                 float rectLength = Mathf.Max(block.rect.width, block.rect.height);
                 float rectThickness = Mathf.Min(block.rect.width, block.rect.height);
-                if (rectLength >= 8f)
+                if (rectLength >= 8f && rectLength <= 400f)
                 {
                     length = rectLength;
                 }
 
-                if (rectThickness >= 4f)
+                if (rectThickness >= 4f && rectThickness <= 80f)
                 {
                     thickness = rectThickness;
                 }
-            }
-
-            Vector2 anchored = new Vector2((length * 0.5f) + BesideGap, 0f);
-            RectTransform visible = hud.m_staggerAnimator != null ? hud.m_staggerAnimator.transform as RectTransform : block;
-            if (visible == null)
-            {
-                visible = block;
-            }
-
-            if (visible != null && OnScreen(visible))
-            {
-                Vector3[] visibleCorners = new Vector3[4];
-                visible.GetWorldCorners(visibleCorners);
-                float right = float.MinValue;
-                float minY = float.MaxValue;
-                float maxY = float.MinValue;
-                for (int i = 0; i < visibleCorners.Length; i++)
-                {
-                    Vector3 point = parent.InverseTransformPoint(visibleCorners[i]);
-                    if (point.x > right)
-                    {
-                        right = point.x;
-                    }
-
-                    if (point.y < minY)
-                    {
-                        minY = point.y;
-                    }
-
-                    if (point.y > maxY)
-                    {
-                        maxY = point.y;
-                    }
-                }
-
-                Vector3 center = parent.rect.center;
-                anchored = new Vector2(right + BesideGap - center.x, ((minY + maxY) * 0.5f) - center.y);
-                cachedLength = length;
-                cachedThickness = thickness;
-                cachedLocal = new Vector3(anchored.x, anchored.y, 0f);
-                haveBlockPose = true;
-            }
-            else if (haveBlockPose)
-            {
-                length = cachedLength;
-                thickness = cachedThickness;
-                anchored = new Vector2(cachedLocal.x, cachedLocal.y);
             }
 
             float rootWidth = Mathf.Max(thickness, BrainSize);
@@ -226,7 +174,8 @@ namespace ValheimClasses.UI
                 back.sizeDelta = new Vector2(thickness, length);
             }
 
-            copy.anchoredPosition = anchored;
+            // Stay beside the crosshair. The blocking bar's live position moves off screen when it is hidden.
+            copy.anchoredPosition = new Vector2((thickness * 0.5f) + BesideGap + 28f, 0f);
         }
 
         private static RectTransform BlockingBar(Hud hud)
@@ -247,20 +196,6 @@ namespace ValheimClasses.UI
             }
 
             return null;
-        }
-
-        private static bool OnScreen(RectTransform rect)
-        {
-            if (rect == null || !rect.gameObject.activeInHierarchy)
-            {
-                return false;
-            }
-
-            Vector3[] corners = new Vector3[4];
-            rect.GetWorldCorners(corners);
-            Vector3 mid = (corners[0] + corners[2]) * 0.5f;
-            Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, mid);
-            return screen.x > 8f && screen.y > 8f && screen.x < Screen.width - 8f && screen.y < Screen.height - 8f && rect.lossyScale.sqrMagnitude > 0.0001f;
         }
 
         private static Sprite whiteSprite;
