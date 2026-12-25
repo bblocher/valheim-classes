@@ -17,6 +17,9 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, GameObject> lights = new Dictionary<long, GameObject>();
         private static readonly Dictionary<long, float> lightUntil = new Dictionary<long, float>();
         private static readonly Dictionary<string, float> readyAt = new Dictionary<string, float>();
+        private static readonly Dictionary<long, string> activeForms = new Dictionary<long, string>();
+        private static readonly Dictionary<long, float> formMissing = new Dictionary<long, float>();
+        private const float FormMissingGrace = 0.5f;
         private static readonly Dictionary<int, Character> lookCache = new Dictionary<int, Character>();
         private static readonly Dictionary<int, Aim> foeCache = new Dictionary<int, Aim>();
         private static readonly Dictionary<int, HeldAim> barAim = new Dictionary<int, HeldAim>();
@@ -813,6 +816,7 @@ namespace ValheimClasses.Gameplay
             SaveSync.Write(player, NextKey, string.Empty);
             SaveSync.Write(player, NextSkillKey, string.Empty);
 
+            EndTrackedForm(player);
             ShapeBody.Clear(player);
             Statuses.ClearClass(player);
             if (stealth)
@@ -3136,7 +3140,13 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.Say(player, "You return to yourself.");
                 waive = true;
                 Accept();
+                StartFormCooldown(player, form);
                 return;
+            }
+
+            if (current != null && !string.IsNullOrEmpty(current.DotElement) && current.DotElement != form)
+            {
+                StartFormCooldown(player, current.DotElement);
             }
 
             player.HideHandItems(true, true);
@@ -3211,6 +3221,7 @@ namespace ValheimClasses.Gameplay
 
             EffectVisuals.Say(player, skill.Name + ".");
             EffectVisuals.Flash(player.transform.position, "green", 4f);
+            RememberForm(player, form);
             Accept();
         }
 
@@ -3981,7 +3992,10 @@ namespace ValheimClasses.Gameplay
                 float staminaBefore = player.GetStamina();
                 float eitrBefore = player.GetEitr();
                 Spend(player, skill);
-                Arm(player, skill);
+                if (skill.Op != "shape")
+                {
+                    Arm(player, skill);
+                }
                 PlayCast(player, skill);
                 PlaySwing(player, skill);
                 stamina = staminaBefore - player.GetStamina();
@@ -4999,6 +5013,149 @@ namespace ValheimClasses.Gameplay
             }
 
             readyAt[CooldownKey(player, skill)] = Time.time + cd;
+        }
+
+        private static void RememberForm(Player player, string form)
+        {
+            if (player == null || string.IsNullOrEmpty(form))
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            activeForms[id] = form;
+            formMissing.Remove(id);
+        }
+
+        private static void StartFormCooldown(Player player, string form)
+        {
+            if (player == null || string.IsNullOrEmpty(form))
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            string tracked;
+            if (activeForms.TryGetValue(id, out tracked) && tracked == form)
+            {
+                activeForms.Remove(id);
+                formMissing.Remove(id);
+            }
+
+            ArmForm(player, id, form);
+        }
+
+        private static void EndTrackedForm(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            string form;
+            if (!activeForms.TryGetValue(id, out form))
+            {
+                ClassStatus shape = Statuses.Find(player, "vc_shape");
+                if (shape == null || string.IsNullOrEmpty(shape.DotElement))
+                {
+                    return;
+                }
+
+                form = shape.DotElement;
+            }
+
+            activeForms.Remove(id);
+            formMissing.Remove(id);
+            ArmForm(player, id, form);
+        }
+
+        private static void ArmForm(Player player, long id, string form)
+        {
+            SkillDef skill = FormSkill(form);
+            float cd = skill != null ? CooldownOf(player, skill) : 8f;
+            if (cd <= 0f)
+            {
+                return;
+            }
+
+            string button = skill != null ? skill.Button : form;
+            readyAt[id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + button] = Time.time + cd;
+        }
+
+        private static SkillDef FormSkill(string form)
+        {
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                SkillDef skill = all[i];
+                if (skill.ClassId == "druid" && skill.Op == "shape" && (skill.Button == form || FormOf(skill.Arg) == form))
+                {
+                    return skill;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Starts a druid form's cooldown when that form ends by death, logout, or the status dropping.
+        /// A status picture swap can hide the form for one frame, so a missing form waits a short grace first.
+        /// </summary>
+        public static void TickForms()
+        {
+            if (activeForms.Count == 0)
+            {
+                return;
+            }
+
+            List<long> ids = new List<long>(activeForms.Keys);
+            for (int i = 0; i < ids.Count; i++)
+            {
+                long id = ids[i];
+                string form;
+                if (!activeForms.TryGetValue(id, out form))
+                {
+                    continue;
+                }
+
+                Player player = PlayerById(id);
+                if (player == null || player.IsDead())
+                {
+                    activeForms.Remove(id);
+                    formMissing.Remove(id);
+                    ArmForm(player, id, form);
+                    continue;
+                }
+
+                ClassStatus shape = Statuses.Find(player, "vc_shape");
+                if (shape != null && shape.DotElement == form)
+                {
+                    formMissing.Remove(id);
+                    continue;
+                }
+
+                if (shape != null && !string.IsNullOrEmpty(shape.DotElement) && shape.DotElement != form)
+                {
+                    activeForms.Remove(id);
+                    formMissing.Remove(id);
+                    ArmForm(player, id, form);
+                    continue;
+                }
+
+                float missing;
+                formMissing.TryGetValue(id, out missing);
+                missing += Time.deltaTime;
+                if (missing < FormMissingGrace)
+                {
+                    formMissing[id] = missing;
+                    continue;
+                }
+
+                activeForms.Remove(id);
+                formMissing.Remove(id);
+                ArmForm(player, id, form);
+            }
         }
 
         private static string CooldownKey(Player player, SkillDef skill)
