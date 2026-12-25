@@ -6,7 +6,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Blood Tether: a necromancer concentration spell that spends a share of the caster's max health
     /// to heal one friendly creature for 1% of that creature's max health.
-    /// While the stack stays concentrated, that heal activates again every second.
+    /// While the stack stays concentrated, that health cost and that heal activate again every second.
     /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
     /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
     /// A relatively transparent bloody chain runs from the caster to the target while the stack lasts.
@@ -117,10 +117,41 @@ namespace ValheimClasses.Gameplay
 
                 while (Time.time >= stack.NextTick)
                 {
+                    if (!PayTick(stack))
+                    {
+                        Player caster = stack.Caster;
+                        System.Action end = stack.End;
+                        if (caster == null || end == null || !Concentration.Release(caster, end))
+                        {
+                            ClearChain(stack);
+                            stacks.Remove(stack);
+                        }
+
+                        break;
+                    }
+
                     HealTarget(stack);
                     stack.NextTick += TickSeconds;
                 }
             }
+        }
+
+
+        private static bool PayTick(Stack stack)
+        {
+            if (stack == null || stack.Caster == null || stack.Caster.IsDead())
+            {
+                return false;
+            }
+
+            float cost = stack.Caster.GetMaxHealth() * CostShare(stack.Caster);
+            if (stack.Caster.GetHealth() <= cost)
+            {
+                return false;
+            }
+
+            stack.Caster.SetHealth(stack.Caster.GetHealth() - cost);
+            return true;
         }
 
         private static void HealTarget(Stack stack)

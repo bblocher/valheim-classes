@@ -144,13 +144,6 @@ namespace ValheimClasses.Gameplay
         {
             Bar bar = new Bar();
             bar.Root = new GameObject("vc-hpbar");
-            GameObject back = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            back.name = "back";
-            Object.Destroy(back.GetComponent<Collider>());
-            back.transform.SetParent(bar.Root.transform, false);
-            back.transform.localScale = new Vector3(1.1f, 0.12f, 1f);
-            SetColor(back, new Color(0.08f, 0.08f, 0.08f, 0.85f));
-
             GameObject fill = GameObject.CreatePrimitive(PrimitiveType.Quad);
             fill.name = "fill";
             Object.Destroy(fill.GetComponent<Collider>());
@@ -165,7 +158,7 @@ namespace ValheimClasses.Gameplay
             TextMesh label = text.AddComponent<TextMesh>();
             label.anchor = TextAnchor.MiddleCenter;
             label.alignment = TextAlignment.Center;
-            label.characterSize = 0.06f;
+            label.characterSize = 0.036f;
             label.fontSize = 48;
             label.color = Color.white;
             if (font == null)
