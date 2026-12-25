@@ -27,6 +27,7 @@ namespace ValheimClasses.Gameplay
             public Character Target;
             public float NextTick;
             public GameObject Chain;
+            public System.Action End;
         }
 
         private static readonly List<Stack> stacks = new List<Stack>();
@@ -72,7 +73,7 @@ namespace ValheimClasses.Gameplay
             HealTarget(stack);
 
             Statuses.FromSkill(player, StatusName, "blood", 99999f, 1f, skill, false);
-            Concentration.Remember(player, StatusName, delegate
+            stack.End = delegate
             {
                 ClearChain(stack);
                 stacks.Remove(stack);
@@ -80,7 +81,8 @@ namespace ValheimClasses.Gameplay
                 {
                     Statuses.Clear(player, StatusName);
                 }
-            }, MeterAdd);
+            };
+            Concentration.Remember(player, StatusName, stack.End, MeterAdd);
             EffectVisuals.Flash(target.transform.position, "heal", 3f);
             EffectVisuals.Say(player, "Blood Tether.");
             return true;
@@ -95,6 +97,19 @@ namespace ValheimClasses.Gameplay
             {
                 Stack stack = stacks[i];
                 DrawChain(stack);
+                if (SummonGone(stack))
+                {
+                    Player caster = stack.Caster;
+                    System.Action end = stack.End;
+                    if (caster == null || end == null || !Concentration.Release(caster, end))
+                    {
+                        ClearChain(stack);
+                        stacks.Remove(stack);
+                    }
+
+                    continue;
+                }
+
                 if (stack.Target == null || stack.Target.IsDead())
                 {
                     continue;
@@ -248,5 +263,26 @@ namespace ValheimClasses.Gameplay
 
             return false;
         }
+
+        private static bool SummonGone(Stack stack)
+        {
+            if (stack == null)
+            {
+                return false;
+            }
+
+            if (stack.Target == null)
+            {
+                return true;
+            }
+
+            if (stack.Target is Player)
+            {
+                return false;
+            }
+
+            return stack.Target.IsDead();
+        }
+
     }
 }

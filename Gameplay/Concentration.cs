@@ -232,6 +232,76 @@ namespace ValheimClasses.Gameplay
             nextDrop[id] = dropAt;
         }
 
+
+        /// <summary>
+        /// Removes one recorded concentration spell, identified by the cleanup it registered, and subtracts that spell's flat concentration.
+        /// </summary>
+        /// <param name="player">The player who cast the concentration spell.</param>
+        /// <param name="end">The cleanup registered with that concentration spell.</param>
+        /// <returns>True when that spell was still recorded and was removed.</returns>
+        public static bool Release(Player player, System.Action end)
+        {
+            if (player == null || end == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            List<Entry> list;
+            if (!active.TryGetValue(id, out list))
+            {
+                return false;
+            }
+
+            int found = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].End == end)
+                {
+                    found = i;
+                    break;
+                }
+            }
+
+            if (found < 0)
+            {
+                return false;
+            }
+
+            Entry entry = list[found];
+            list.RemoveAt(found);
+            float floor;
+            spellFloor.TryGetValue(id, out floor);
+            floor -= entry.MeterAdd;
+            if (floor < 0f)
+            {
+                floor = 0f;
+            }
+
+            spellFloor[id] = floor;
+            bool stillNamed = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].StatusName == entry.StatusName)
+                {
+                    stillNamed = true;
+                    break;
+                }
+            }
+
+            if (!stillNamed && !string.IsNullOrEmpty(entry.StatusName))
+            {
+                Statuses.Clear(player, entry.StatusName);
+            }
+
+            if (entry.End != null)
+            {
+                entry.End();
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Ends every concentration spell this player has cast and clears the concentration meter.
         /// </summary>
