@@ -471,7 +471,9 @@ namespace ValheimClasses.Gameplay
             bool swinging = player.InAttack() || Time.time < biteUntil;
             Vector3 velocity = player.GetVelocity();
             velocity.y = 0f;
-            float forward = swinging ? 0f : Vector3.Dot(velocity, player.transform.forward);
+            // Creature walk and run clips only play for forward motion. Blocking faces the camera and moves the body backward,
+            // so drive the clip from how fast the form is moving along its facing, in either direction.
+            float forward = swinging ? 0f : Mathf.Abs(Vector3.Dot(velocity, player.transform.forward));
             float side = swinging ? 0f : Vector3.Dot(velocity, player.transform.right);
             // A chained attack can start before the last one ends, so a new attack object also counts as a new swing.
             Attack current = swinging ? attackRef(player) : null;

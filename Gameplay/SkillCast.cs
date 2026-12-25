@@ -177,6 +177,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (!delivering && DismissNatureSpirit(player, skill))
+            {
+                return;
+            }
+
             if (skill.Op == "stats")
             {
                 SkillAudit.Fail(player, skill, "passive");
@@ -684,6 +689,7 @@ namespace ValheimClasses.Gameplay
 
         public static void TickLights()
         {
+            TickNatureSpirit();
             List<long> expired = null;
             foreach (KeyValuePair<long, GameObject> pair in lights)
             {
@@ -705,7 +711,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (pair.Value.name != "vc-fireflies")
+                if (pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs")
                 {
                     pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
                 }
@@ -1087,6 +1093,123 @@ namespace ValheimClasses.Gameplay
             return DesignedLoop(pit.m_firePrefab);
         }
 
+
+        private static readonly Dictionary<long, SkillDef> natureHeld = new Dictionary<long, SkillDef>();
+        private static readonly Dictionary<long, float> natureSince = new Dictionary<long, float>();
+        private static readonly HashSet<long> natureSeen = new HashSet<long>();
+
+        private static bool NatureSpiritSkill(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "druid" && skill.Button == "spirit";
+        }
+
+        private static bool NatureSpiritHeld(Player player, SkillDef skill)
+        {
+            return player != null && NatureSpiritSkill(skill) && natureHeld.ContainsKey(player.GetPlayerID());
+        }
+
+        private static void HoldNatureSpirit(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            natureHeld[id] = skill;
+            natureSince[id] = Time.time;
+            natureSeen.Remove(id);
+        }
+
+        private static bool DismissNatureSpirit(Player player, SkillDef skill)
+        {
+            if (!NatureSpiritSkill(skill) || player == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            if (!natureHeld.ContainsKey(id) && !PetService.NatureSpiritAlive(player))
+            {
+                return false;
+            }
+
+            if (!PetService.NatureSpiritAlive(player) && natureHeld.ContainsKey(id) && !natureSeen.Contains(id))
+            {
+                // The summon is still arriving. Do not treat this click as a dismiss yet.
+                return false;
+            }
+
+            PetService.DismissLook(player, "nature");
+            SkillDef held;
+            if (!natureHeld.TryGetValue(id, out held) || held == null)
+            {
+                held = skill;
+            }
+
+            natureHeld.Remove(id);
+            natureSince.Remove(id);
+            natureSeen.Remove(id);
+            Arm(player, held);
+            EffectVisuals.Say(player, "Nature Spirit is dismissed.");
+            return true;
+        }
+
+        private static void TickNatureSpirit()
+        {
+            if (natureHeld.Count == 0)
+            {
+                return;
+            }
+
+            List<long> done = null;
+            foreach (KeyValuePair<long, SkillDef> pair in natureHeld)
+            {
+                Player owner = PlayerById(pair.Key);
+                bool alive = owner != null && PetService.NatureSpiritAlive(owner);
+                if (alive)
+                {
+                    natureSeen.Add(pair.Key);
+                    continue;
+                }
+
+                float since;
+                natureSince.TryGetValue(pair.Key, out since);
+                bool seen = natureSeen.Contains(pair.Key);
+                if (!seen && Time.time - since < 4f)
+                {
+                    continue;
+                }
+
+                if (done == null)
+                {
+                    done = new List<long>();
+                }
+
+                done.Add(pair.Key);
+            }
+
+            if (done == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < done.Count; i++)
+            {
+                long id = done[i];
+                SkillDef skill;
+                natureHeld.TryGetValue(id, out skill);
+                natureHeld.Remove(id);
+                natureSince.Remove(id);
+                natureSeen.Remove(id);
+                Player owner = PlayerById(id);
+                if (owner != null && skill != null)
+                {
+                    Arm(owner, skill);
+                }
+            }
+        }
+
         private static bool DismissSameElemental(Player player, SkillDef skill)
         {
             if (!ElementalSummon(skill))
@@ -1232,9 +1355,11 @@ namespace ValheimClasses.Gameplay
             float seconds = 60f * (1f + level);
             bool skull = skill.ClassId == "necromancer";
             bool fireflies = skill.ClassId == "druid";
-            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : "vc-light");
+            bool fireOrbs = skill.ClassId == "magician";
+            bool centered = fireflies || fireOrbs;
+            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : fireOrbs ? "vc-fire-orbs" : "vc-light");
             go.transform.SetParent(player.transform, false);
-            go.transform.localPosition = fireflies ? new Vector3(0f, 1.3f, 0f) : new Vector3(0.8f, 1.6f, 0f);
+            go.transform.localPosition = centered ? new Vector3(0f, 1.3f, 0f) : new Vector3(0.8f, 1.6f, 0f);
             if (skull)
             {
                 BuildFloatingSkull(go);
@@ -1244,11 +1369,16 @@ namespace ValheimClasses.Gameplay
             {
                 BuildFireflies(go);
             }
+
+            if (fireOrbs)
+            {
+                BuildFireOrbs(go);
+            }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
             light.color = EffectVisuals.ColorOf(skill.Arg);
             light.range = Mathf.Lerp(skill.A, skill.A * 2.4f, span);
-            light.intensity = Mathf.Lerp(1.3f, 3f, span);
+            light.intensity = Mathf.Lerp(0.65f, 1.5f, span);
             lights[id] = go;
             lightUntil[id] = Time.time + seconds;
             Statuses.FromSkill(player, "vc_light", skill.Arg, seconds, 1f, skill, true);
@@ -1357,6 +1487,73 @@ namespace ValheimClasses.Gameplay
                 transform.localPosition = new Vector3(Mathf.Cos(angle) * Radius, y, Mathf.Sin(angle) * Radius);
                 float blink = 0.65f + (0.35f * Mathf.Abs(Mathf.Sin(age * (BobSpeed * 0.8f) + Phase)));
                 transform.localScale = baseScale * blink;
+            }
+        }
+
+
+        private static Material fireOrbGlow;
+
+        /// <summary>
+        /// Adds a few small glowing fire orbs that circle the magician on the Mote light.
+        /// </summary>
+        /// <param name="root">The light object the fire orbs are built on.</param>
+        private static void BuildFireOrbs(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            if (fireOrbGlow == null)
+            {
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null)
+                {
+                    shader = Shader.Find("Custom/Piece");
+                }
+
+                if (shader != null)
+                {
+                    fireOrbGlow = new Material(shader);
+                    fireOrbGlow.name = "vc-fire-orb-glow";
+                    Color glow = new Color(1f, 0.45f, 0.12f, 1f);
+                    fireOrbGlow.color = glow;
+                    if (fireOrbGlow.HasProperty("_EmissionColor"))
+                    {
+                        fireOrbGlow.EnableKeyword("_EMISSION");
+                        fireOrbGlow.SetColor("_EmissionColor", glow * 2.5f);
+                    }
+                }
+            }
+
+            const int count = 4;
+            for (int i = 0; i < count; i++)
+            {
+                GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                orb.name = "vc-fire-orb";
+                Collider body = orb.GetComponent<Collider>();
+                if (body != null)
+                {
+                    Object.Destroy(body);
+                }
+
+                orb.transform.SetParent(root.transform, false);
+                float size = 0.09f + (0.02f * (i % 2));
+                orb.transform.localScale = new Vector3(size, size, size);
+                Renderer renderer = orb.GetComponent<Renderer>();
+                if (renderer != null && fireOrbGlow != null)
+                {
+                    renderer.sharedMaterial = fireOrbGlow;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                FireflyOrbit orbit = orb.AddComponent<FireflyOrbit>();
+                orbit.Radius = 0.7f + (0.16f * i);
+                orbit.Height = -0.2f + (0.15f * i);
+                orbit.Speed = (i % 2 == 0 ? 1f : -1f) * (60f + (15f * i));
+                orbit.Phase = i * (360f / count);
+                orbit.Bob = 0.07f + (0.025f * (i % 3));
+                orbit.BobSpeed = 2.2f + (0.4f * i);
             }
         }
 
@@ -1528,6 +1725,7 @@ namespace ValheimClasses.Gameplay
             foreach (Light light in flame.GetComponentsInChildren<Light>(true))
             {
                 light.color = green;
+                light.intensity *= 0.5f;
             }
         }
 
@@ -4423,9 +4621,14 @@ namespace ValheimClasses.Gameplay
                 float staminaBefore = player.GetStamina();
                 float eitrBefore = player.GetEitr();
                 Spend(player, skill);
-                if (skill.Op != "shape" && skill.Op != "grim")
+                if (skill.Op != "shape" && skill.Op != "grim" && !NatureSpiritSkill(skill))
                 {
                     Arm(player, skill);
+                }
+
+                if (NatureSpiritSkill(skill))
+                {
+                    HoldNatureSpirit(player, skill);
                 }
                 PlayCast(player, skill);
                 PlaySwing(player, skill);
@@ -4489,6 +4692,11 @@ namespace ValheimClasses.Gameplay
             }
 
             if (skill.Op == "grim" && GrimPossession.IsActive(player))
+            {
+                return 1f;
+            }
+
+            if (NatureSpiritHeld(player, skill))
             {
                 return 1f;
             }
@@ -5455,6 +5663,11 @@ namespace ValheimClasses.Gameplay
         private static bool Ready(Player player, SkillDef skill)
         {
             if (skill != null && skill.Op == "grim" && GrimPossession.IsActive(player))
+            {
+                return false;
+            }
+
+            if (NatureSpiritHeld(player, skill))
             {
                 return false;
             }

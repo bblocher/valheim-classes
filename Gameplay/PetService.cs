@@ -131,6 +131,67 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+
+        /// <summary>
+        /// True when this druid's Nature Spirit animal is still alive. Works on the server and on a client.
+        /// </summary>
+        /// <param name="player">The druid who summoned Nature Spirit.</param>
+        /// <returns>True when a living Nature Spirit companion belongs to this player.</returns>
+        public static bool NatureSpiritAlive(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            PetMark mark = Get(player, 0);
+            if (mark != null && mark.Look == "nature")
+            {
+                Character marked = mark.GetComponent<Character>();
+                if (marked != null && !marked.IsDead())
+                {
+                    return true;
+                }
+            }
+
+            Character[] creatures = Object.FindObjectsOfType<Character>();
+            for (int i = 0; i < creatures.Length; i++)
+            {
+                Character creature = creatures[i];
+                if (creature == null || creature is Player || creature.IsDead())
+                {
+                    continue;
+                }
+
+                ZNetView view = creature.GetComponent<ZNetView>();
+                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+                if (zdo == null || zdo.GetLong(OwnerKey, 0L) != id)
+                {
+                    continue;
+                }
+
+                PetMark pet = creature.GetComponent<PetMark>();
+                if (pet != null)
+                {
+                    if (pet.Look == "nature")
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                string prefab = creature.name ?? string.Empty;
+                if (prefab.StartsWith("Boar") || prefab.StartsWith("Wolf") || prefab.StartsWith("Neck"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static bool IsAlive(Player player)
         {
             PetMark mark = Get(player, 0);
