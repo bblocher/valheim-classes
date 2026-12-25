@@ -57,7 +57,7 @@ rogue|43|Shadow|Passive|Foes notice you later.|shadow|stats|0|0|0|sneak=0.2|0
 rogue|52|Snare Trap|Active|Place a root. Bosses are slowed.|trap|root|0.2|5|14|sta|1
 rogue|55|Ragebringer|Active|Your next hit marks the foes in front of you.|assassinate|assassinate|0.04|12|16|sta:arc|1
 rogue|57|Opportunist|Passive|You deal more damage to marked foes.|opportunist|stats|0|0|0|markDamage=0.15|0
-rogue|61|Throat|Passive|A hit from behind hurts a marked target more.|throat|stats|0|0|0|backstabMark=0.2|0
+rogue|61|Cutthroat|Passive|A hit from behind hurts a marked target more.|throat|stats|0|0|0|backstabMark=0.2|0
 rogue|66|Killing Blow|Active|A hard slash on a marked target.|kill|bolt|70|0|18|slash:sta|1
 rogue|80|Assassinate|Passive|A strike from behind can kill.|finisher|stats|0|0|0|assassinate=0.04|0
 # Berserker

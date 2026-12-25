@@ -1472,8 +1472,46 @@ namespace ValheimClasses.Gameplay
             });
         }
 
+        /// <summary>
+        /// Fan of Knives stays around the rogue when the looked-at foe is close.
+        /// When that foe is farther away, the knives land on the foe instead.
+        /// </summary>
+        /// <param name="player">The rogue throwing the knives.</param>
+        /// <param name="skill">The Fan of Knives skill.</param>
+        /// <returns>Where the knife burst lands.</returns>
+        private static Vector3 FanCenter(Player player, SkillDef skill)
+        {
+            float radius = skill.B > 0f ? skill.B : 4.5f;
+            if (radius > 5.5f)
+            {
+                radius = 5.5f;
+            }
+
+            Aim aimed = FoeAim(player, SpellReach);
+            if (aimed.Target != null)
+            {
+                float body = Vector3.Distance(player.transform.position, aimed.Target.transform.position);
+                if (body > radius)
+                {
+                    if (!aimed.TooFar)
+                    {
+                        return aimed.Target.transform.position;
+                    }
+
+                    return player.transform.position + (player.GetLookDir() * SpellReach);
+                }
+            }
+
+            return player.transform.position;
+        }
+
         private static Vector3 BurstCenter(Player player, SkillDef skill)
         {
+            if (skill.ClassId == "rogue" && skill.Button == "fan")
+            {
+                return FanCenter(player, skill);
+            }
+
             if (!UsesEitr(skill))
             {
                 return player.transform.position;
