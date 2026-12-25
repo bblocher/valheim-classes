@@ -1258,13 +1258,160 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            EnsureSkullMaterials();
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0f), new Vector3(0.28f, 0.26f, 0.24f), skullBone);
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, -0.1f, 0.04f), new Vector3(0.18f, 0.12f, 0.16f), skullBone);
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(-0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(-0.06f, 0.06f, 0.12f), new Vector3(0.045f, 0.08f, 0.035f), skullFlame);
-            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.06f, 0.12f), new Vector3(0.045f, 0.08f, 0.035f), skullFlame);
+            if (!AttachSkeletonSkull(root))
+            {
+                EnsureSkullMaterials();
+                AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0f), new Vector3(0.28f, 0.26f, 0.24f), skullBone);
+                AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, -0.1f, 0.04f), new Vector3(0.18f, 0.12f, 0.16f), skullBone);
+                AddSkullPart(root, PrimitiveType.Sphere, new Vector3(-0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
+                AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
+            }
+
+            AttachEyeFlames(root);
+        }
+
+        /// <summary>
+        /// Puts the skeleton skull trophy model on the Grave Candle light.
+        /// </summary>
+        /// <param name="root">The light object the skull is built on.</param>
+        /// <returns>True when the skeleton skull model was attached.</returns>
+        private static bool AttachSkeletonSkull(GameObject root)
+        {
+            if (root == null || ZNetScene.instance == null)
+            {
+                return false;
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab("TrophySkeleton");
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            GameObject skull = Object.Instantiate(prefab, root.transform);
+            skull.name = "vc-skeleton-skull";
+            skull.transform.localPosition = Vector3.zero;
+            skull.transform.localRotation = Quaternion.identity;
+            skull.transform.localScale = Vector3.one * 0.55f;
+            StripSkullGameplay(skull);
+            return skull.GetComponentInChildren<Renderer>(true) != null;
+        }
+
+        private static void StripSkullGameplay(GameObject skull)
+        {
+            if (skull == null)
+            {
+                return;
+            }
+
+            foreach (Collider collider in skull.GetComponentsInChildren<Collider>(true))
+            {
+                Object.Destroy(collider);
+            }
+
+            foreach (Rigidbody body in skull.GetComponentsInChildren<Rigidbody>(true))
+            {
+                Object.Destroy(body);
+            }
+
+            foreach (ZNetView view in skull.GetComponentsInChildren<ZNetView>(true))
+            {
+                Object.Destroy(view);
+            }
+
+            foreach (ItemDrop drop in skull.GetComponentsInChildren<ItemDrop>(true))
+            {
+                Object.Destroy(drop);
+            }
+        }
+
+        /// <summary>
+        /// Adds real green flame particles in the Grave Candle skull's eyes.
+        /// </summary>
+        /// <param name="root">The light object the skull is built on.</param>
+        private static void AttachEyeFlames(GameObject root)
+        {
+            GameObject source = FlameSource();
+            Vector3 left = new Vector3(-0.045f, 0.03f, 0.08f);
+            Vector3 right = new Vector3(0.045f, 0.03f, 0.08f);
+            if (source == null)
+            {
+                EnsureSkullMaterials();
+                AddSkullPart(root, PrimitiveType.Sphere, left, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
+                AddSkullPart(root, PrimitiveType.Sphere, right, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
+                return;
+            }
+
+            PlaceEyeFlame(root, source, left);
+            PlaceEyeFlame(root, source, right);
+        }
+
+        private static GameObject FlameSource()
+        {
+            if (ZNetScene.instance == null)
+            {
+                return null;
+            }
+
+            string[] names = { "piece_groundtorch", "fire_pit", "bonfire", "hearth", "piece_walltorch" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(names[i]);
+                if (prefab != null && prefab.GetComponentInChildren<ParticleSystem>(true) != null)
+                {
+                    return prefab;
+                }
+            }
+
+            return null;
+        }
+
+        private static void PlaceEyeFlame(GameObject root, GameObject source, Vector3 local)
+        {
+            ParticleSystem[] systems = source.GetComponentsInChildren<ParticleSystem>(true);
+            ParticleSystem pick = null;
+            for (int i = 0; i < systems.Length; i++)
+            {
+                if (systems[i] == null)
+                {
+                    continue;
+                }
+
+                string name = systems[i].gameObject.name.ToLowerInvariant();
+                if (name.Contains("flame") || name.Contains("fire") || name.Contains("flames"))
+                {
+                    pick = systems[i];
+                    break;
+                }
+
+                if (pick == null && !name.Contains("smoke"))
+                {
+                    pick = systems[i];
+                }
+            }
+
+            if (pick == null)
+            {
+                return;
+            }
+
+            GameObject flame = Object.Instantiate(pick.gameObject, root.transform);
+            flame.name = "vc-skull-eye-flame";
+            flame.transform.localPosition = local;
+            flame.transform.localRotation = Quaternion.identity;
+            flame.transform.localScale = Vector3.one * 0.12f;
+            Color green = new Color(0.2f, 1f, 0.25f, 1f);
+            foreach (ParticleSystem system in flame.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                ParticleSystem.MainModule main = system.main;
+                main.startColor = green;
+                system.Play();
+            }
+
+            foreach (Light light in flame.GetComponentsInChildren<Light>(true))
+            {
+                light.color = green;
+            }
         }
 
         private static void AddSkullPart(GameObject root, PrimitiveType type, Vector3 local, Vector3 scale, Material mat)

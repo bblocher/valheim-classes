@@ -353,15 +353,15 @@ namespace ValheimClasses.UI
                     }
                 }
 
-                bool concentrationSpell = skill != null && skill.Op == "grim";
-                if (concentrationSpell && fraction > 0f && icon != null && !formed)
+                bool concentrationHeld = skill != null && skill.Op == "grim" && GrimPossession.IsActive(player);
+                if (concentrationHeld && fraction > 0f && icon != null && !formed)
                 {
                     icon.color = new Color(0.45f, 0.45f, 0.45f, 1f);
                 }
 
                 if (sweep != null)
                 {
-                    sweep.enabled = !formed && !concentrationSpell && fraction > 0.02f;
+                    sweep.enabled = !formed && !concentrationHeld && fraction > 0.02f;
                     sweep.fillAmount = fraction;
                 }
             }
