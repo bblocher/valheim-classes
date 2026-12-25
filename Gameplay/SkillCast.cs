@@ -351,6 +351,13 @@ namespace ValheimClasses.Gameplay
                     GrimPossession.Begin(player, skill);
                     Accept();
                     break;
+                case "tether":
+                    if (BloodTether.Begin(player, skill, Look(player, Reach(player, skill))))
+                    {
+                        Accept();
+                    }
+
+                    break;
                 case "command":
                     Command(player, skill);
                     break;
@@ -5354,7 +5361,7 @@ namespace ValheimClasses.Gameplay
         {
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
-            if (op == "song" || op == "light" || op == "aria" || op == "meditate" || op == "cannibalize" || op == "command")
+            if (op == "song" || op == "light" || op == "aria" || op == "meditate" || op == "cannibalize" || op == "command" || op == "tether")
             {
                 return true;
             }
@@ -5842,7 +5849,7 @@ namespace ValheimClasses.Gameplay
                     return ShortReach;
                 }
 
-                if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond")
+                if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond" || skill.Op == "tether")
                 {
                     return ShortReach;
                 }
@@ -6878,6 +6885,17 @@ namespace ValheimClasses.Gameplay
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// True when the character is an ally, a tamed creature, or otherwise friendly to this player.
+        /// </summary>
+        /// <param name="owner">The player whose side is checked.</param>
+        /// <param name="character">The creature to test.</param>
+        /// <returns>True when that creature is friendly.</returns>
+        public static bool FriendlyTo(Player owner, Character character)
+        {
+            return IsFriendly(owner, character);
         }
 
         private static bool IsFriendly(Player owner, Character character)

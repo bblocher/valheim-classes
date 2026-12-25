@@ -120,7 +120,7 @@ necromancer|summon|bones
 necromancer|grim|ghost
 necromancer|invoke|explosion
 necromancer|bond|bond
-necromancer|cold|snow
+necromancer|cold|blood
 necromancer|grave|shield
 necromancer|harm|hand
 necromancer|ash|flame

@@ -1,0 +1,250 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Blood Tether: a necromancer concentration spell that spends a share of the caster's max health
+    /// to heal one friendly creature for 1% of that creature's max health over 10 seconds.
+    /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
+    /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
+    /// A relatively transparent bloody chain runs from the caster to the target while the stack lasts.
+    /// </summary>
+    public static class BloodTether
+    {
+        private const float MeterAdd = 10f;
+        private const float HealSeconds = 10f;
+        private const float StartCost = 0.01f;
+        private const float MaxSkillCost = 0.0025f;
+        private const float HealShare = 0.01f;
+        private const string StatusName = "vc_tether";
+
+        private sealed class Stack
+        {
+            public long CasterId;
+            public Player Caster;
+            public Character Target;
+            public float HealLeft;
+            public float SecondsLeft;
+            public GameObject Chain;
+        }
+
+        private static readonly List<Stack> stacks = new List<Stack>();
+
+        /// <summary>
+        /// Casts Blood Tether on the friendly creature the necromancer is looking at.
+        /// </summary>
+        /// <param name="player">The necromancer casting Blood Tether.</param>
+        /// <param name="skill">The Blood Tether skill.</param>
+        /// <param name="target">The creature under the crosshair, or null when none is.</param>
+        /// <returns>True when the tether was applied.</returns>
+        public static bool Begin(Player player, ValheimClasses.Catalog.SkillDef skill, Character target)
+        {
+            if (player == null || skill == null)
+            {
+                return false;
+            }
+
+            if (target == null || target == player || target.IsDead() || !SkillCast.FriendlyTo(player, target))
+            {
+                EffectVisuals.Say(player, "Look at a friendly creature.");
+                return false;
+            }
+
+            float cost = player.GetMaxHealth() * CostShare(player);
+            if (player.GetHealth() <= cost)
+            {
+                EffectVisuals.Say(player, "Not enough health.");
+                return false;
+            }
+
+            player.SetHealth(player.GetHealth() - cost);
+            player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+
+            Stack stack = new Stack();
+            stack.CasterId = player.GetPlayerID();
+            stack.Caster = player;
+            stack.Target = target;
+            stack.HealLeft = target.GetMaxHealth() * HealShare;
+            stack.SecondsLeft = HealSeconds;
+            stack.Chain = BuildChain();
+            stacks.Add(stack);
+            DrawChain(stack);
+
+            Statuses.FromSkill(player, StatusName, "blood", 99999f, 1f, skill, false);
+            Concentration.Remember(player, StatusName, delegate
+            {
+                ClearChain(stack);
+                stacks.Remove(stack);
+                if (!AnyStack(stack.CasterId) && player != null)
+                {
+                    Statuses.Clear(player, StatusName);
+                }
+            }, MeterAdd);
+            EffectVisuals.Flash(target.transform.position, "heal", 3f);
+            EffectVisuals.Say(player, "Blood Tether.");
+            return true;
+        }
+
+        /// <summary>
+        /// Pays out each active Blood Tether heal over its 10 seconds and keeps the bloody chain between caster and target.
+        /// </summary>
+        public static void Tick()
+        {
+            float dt = Time.deltaTime;
+            for (int i = stacks.Count - 1; i >= 0; i--)
+            {
+                Stack stack = stacks[i];
+                DrawChain(stack);
+                if (stack.SecondsLeft <= 0f || stack.HealLeft <= 0f)
+                {
+                    continue;
+                }
+
+                if (stack.Target == null || stack.Target.IsDead())
+                {
+                    stack.SecondsLeft = 0f;
+                    stack.HealLeft = 0f;
+                    continue;
+                }
+
+                float step = Mathf.Min(dt, stack.SecondsLeft);
+                float amount = stack.HealLeft * (step / stack.SecondsLeft);
+                stack.Target.Heal(amount, false);
+                stack.HealLeft -= amount;
+                stack.SecondsLeft -= step;
+            }
+        }
+
+        private static GameObject BuildChain()
+        {
+            GameObject root = new GameObject("vc-blood-tether");
+            Color blood = new Color(0.55f, 0.04f, 0.06f, 0.38f);
+            LineRenderer cord = root.AddComponent<LineRenderer>();
+            cord.useWorldSpace = true;
+            cord.positionCount = 2;
+            cord.startWidth = 0.045f;
+            cord.endWidth = 0.045f;
+            cord.startColor = blood;
+            cord.endColor = blood;
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                cord.material = new Material(shader);
+            }
+
+            return root;
+        }
+
+        private static void DrawChain(Stack stack)
+        {
+            if (stack == null || stack.Chain == null || stack.Caster == null || stack.Target == null)
+            {
+                return;
+            }
+
+            Vector3 from = stack.Caster.transform.position + (Vector3.up * 1.1f);
+            Vector3 to = stack.Target.transform.position + (Vector3.up * 1.0f);
+            LineRenderer cord = stack.Chain.GetComponent<LineRenderer>();
+            if (cord != null)
+            {
+                cord.SetPosition(0, from);
+                cord.SetPosition(1, to);
+            }
+
+            Vector3 delta = to - from;
+            float length = delta.magnitude;
+            int links = Mathf.Clamp(Mathf.RoundToInt(length / 0.42f), 1, 24);
+            while (stack.Chain.transform.childCount < links)
+            {
+                AddLink(stack.Chain.transform, stack.Chain.transform.childCount);
+            }
+
+            for (int i = 0; i < stack.Chain.transform.childCount; i++)
+            {
+                Transform link = stack.Chain.transform.GetChild(i);
+                bool show = i < links && length > 0.05f;
+                link.gameObject.SetActive(show);
+                if (!show)
+                {
+                    continue;
+                }
+
+                float t = (i + 0.5f) / links;
+                link.position = Vector3.Lerp(from, to, t);
+                Vector3 dir = delta.normalized;
+                Vector3 up = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.95f ? Vector3.right : Vector3.up;
+                Quaternion along = Quaternion.LookRotation(dir, up);
+                if ((i & 1) == 1)
+                {
+                    along *= Quaternion.Euler(0f, 0f, 90f);
+                }
+
+                link.rotation = along;
+            }
+        }
+
+        private static void AddLink(Transform parent, int index)
+        {
+            GameObject link = new GameObject("vc-blood-link");
+            link.transform.SetParent(parent, false);
+            LineRenderer ring = link.AddComponent<LineRenderer>();
+            ring.useWorldSpace = false;
+            ring.loop = true;
+            const int points = 12;
+            ring.positionCount = points;
+            float rx = (index & 1) == 0 ? 0.11f : 0.07f;
+            float ry = (index & 1) == 0 ? 0.07f : 0.11f;
+            for (int i = 0; i < points; i++)
+            {
+                float ang = i * (360f / points) * Mathf.Deg2Rad;
+                ring.SetPosition(i, new Vector3(Mathf.Cos(ang) * rx, Mathf.Sin(ang) * ry, 0f));
+            }
+
+            ring.startWidth = 0.025f;
+            ring.endWidth = 0.025f;
+            Color blood = new Color(0.62f, 0.05f, 0.07f, 0.42f);
+            ring.startColor = blood;
+            ring.endColor = blood;
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                ring.material = new Material(shader);
+            }
+        }
+
+        private static void ClearChain(Stack stack)
+        {
+            if (stack != null && stack.Chain != null)
+            {
+                Object.Destroy(stack.Chain);
+                stack.Chain = null;
+            }
+        }
+
+        private static float CostShare(Player player)
+        {
+            float level = 0f;
+            if (player.GetSkills() != null)
+            {
+                level = player.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic);
+            }
+
+            level = Mathf.Clamp(level, 0f, 100f);
+            return StartCost + ((MaxSkillCost - StartCost) * (level / 100f));
+        }
+
+        private static bool AnyStack(long casterId)
+        {
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                if (stacks[i].CasterId == casterId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
