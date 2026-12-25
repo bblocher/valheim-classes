@@ -55,7 +55,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                int weight = WeightOf(item.m_shared.m_name);
+                int weight = WeightOf(item);
                 if (weight <= home)
                 {
                     continue;
@@ -103,7 +103,7 @@ namespace ValheimClasses.Gameplay
                 return string.Empty;
             }
 
-            int weight = WeightOf(item.m_shared.m_name);
+            int weight = WeightOf(item);
             if (weight < 0)
             {
                 return string.Empty;
@@ -119,7 +119,25 @@ namespace ValheimClasses.Gameplay
             return "Class skills lose " + percent + "% in this.";
         }
 
-        private static int WeightOf(string name)
+        private static int WeightOf(ItemDrop.ItemData item)
+        {
+            if (item == null)
+            {
+                return -1;
+            }
+
+            string shared = item.m_shared != null ? item.m_shared.m_name : null;
+            string prefab = item.m_dropPrefab != null ? item.m_dropPrefab.name : null;
+            int weight = WeightOfName(shared);
+            if (weight >= 0)
+            {
+                return weight;
+            }
+
+            return WeightOfName(prefab);
+        }
+
+        private static int WeightOfName(string name)
         {
             if (string.IsNullOrEmpty(name))
             {
@@ -127,12 +145,15 @@ namespace ValheimClasses.Gameplay
             }
 
             string n = name.ToLowerInvariant();
-            if (Has(n, "rag") || Has(n, "eitrweave") || Has(n, "embla"))
+            // Shared names are localization tokens. Eitr-weave, Embla, and Caller use "mage",
+            // padded chest and legs use pcuirass and pgreaves, the wolf helmet is HelmetDrake,
+            // bear armor uses berserker, and Ask uses medium_ashlands.
+            if (Has(n, "rag") || Has(n, "eitrweave") || Has(n, "embla") || Has(n, "mage"))
             {
                 return 0;
             }
 
-            if (Has(n, "leather") || Has(n, "troll") || Has(n, "bear") || Has(n, "root") || Has(n, "fenris") || Has(n, "lox") || Has(n, "asksvin") || Has(n, "ask"))
+            if (Has(n, "leather") || Has(n, "troll") || Has(n, "bear") || Has(n, "berserker") || Has(n, "root") || Has(n, "fenris") || Has(n, "lox") || Has(n, "asksvin") || Has(n, "medium_ashlands") || Has(n, "ashlandsmedium") || Has(n, "medium_deepnorth") || Has(n, "deepnorthmedium"))
             {
                 return 1;
             }
@@ -142,7 +163,7 @@ namespace ValheimClasses.Gameplay
                 return 2;
             }
 
-            if (Has(n, "wolf") || Has(n, "padded") || Has(n, "carapace") || Has(n, "flametal"))
+            if (Has(n, "wolf") || Has(n, "drake") || Has(n, "padded") || Has(n, "pcuirass") || Has(n, "pgreaves") || Has(n, "carapace") || Has(n, "flametal") || Has(n, "heavy_deepnorth") || Has(n, "deepnorthheavy"))
             {
                 return 3;
             }
