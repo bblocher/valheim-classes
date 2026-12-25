@@ -12,6 +12,11 @@ namespace ValheimClasses.Gameplay
         {
             __state = __instance != null ? __instance.GetHealth() : 0f;
             SkillAudit.BeginDamage(__instance, hit);
+            if (EvadePassive.TryEvade(__instance, hit))
+            {
+                hit.ApplyModifier(0f);
+            }
+
             if (hit == null || __instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 return;

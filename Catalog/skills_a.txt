@@ -54,6 +54,7 @@ rogue|32|Pick Pocket|Active|Slip a hand in and take what they are carrying. Who 
 rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
 rogue|38|Fan of Knives|Active|Knives slash the foes in front of you.|fan|burst|26|4|14|slash:sta|1
 rogue|40|Cloak|Active|Slip from sight and move faster before a fight.|cloak|stealth|0.4|8|10|sta|1
+rogue|50|Evade|Passive|A 10% chance to automatically dodge an attack that would have hit you. The chance scales with your Dodge skill up to 25%.|evade|stats|0|0|0|-|0
 rogue|43|Shadow|Passive|Foes notice you later.|shadow|stats|0|0|0|sneak=0.2|0
 rogue|52|Snare Trap|Active|Place a root. Bosses are slowed.|trap|root|0.2|5|14|sta|1
 rogue|55|Ragebringer|Active|Your next hit marks the foes in front of you.|assassinate|assassinate|0.04|12|16|sta:arc|1
