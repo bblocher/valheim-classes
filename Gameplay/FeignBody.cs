@@ -16,6 +16,7 @@ namespace ValheimClasses.Gameplay
         private const float SpareSeconds = 5f;
         private const float ToppleSpeed = 1.5f;
         private const float StatusGraceSeconds = 0.5f;
+        private const float CancelGraceSeconds = 0.3f;
 
         private sealed class Lie
         {
@@ -119,6 +120,23 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Gets the local player up from Feign Death early: clears the Feign Death status, which removes the
+        /// ragdoll, draws the player model again, and ends the rest pose so normal controls return.
+        /// </summary>
+        /// <param name="player">The local player who is feigning death.</param>
+        public static void Cancel(Player player)
+        {
+            if (!Lying(player))
+            {
+                return;
+            }
+
+            Statuses.Clear(player, "vc_feign");
+            End(player);
+            player.StopEmote();
+        }
+
+        /// <summary>
         /// Ends a lie whose status is gone, and keeps every feigning player's model hidden on this client.
         /// </summary>
         public static void Tick()
@@ -137,6 +155,10 @@ namespace ValheimClasses.Gameplay
                     if (player.IsDead() || (!feigning && (lie.Seen || Time.time - lie.Started > StatusGraceSeconds)))
                     {
                         End(player);
+                    }
+                    else if (WantsUp(lie))
+                    {
+                        Cancel(player);
                     }
                     else
                     {
@@ -174,6 +196,45 @@ namespace ValheimClasses.Gameplay
             }
 
             gone.Clear();
+        }
+
+        // After a short grace, so the cast press itself never stands the player straight back up,
+        // a jump, movement input, or a mouse button gets the player up.
+        private static bool WantsUp(Lie state)
+        {
+            Player player = state.Player;
+            if (player != Player.m_localPlayer || Time.time - state.Started < CancelGraceSeconds)
+            {
+                return false;
+            }
+
+            if (!ValheimClasses.UI.SkillBar.AcceptingKeys())
+            {
+                return false;
+            }
+
+            if (MoveInput())
+            {
+                return true;
+            }
+
+            if (ZInput.GetButtonDown("Jump") || ZInput.GetButtonDown("JoyJump"))
+            {
+                return true;
+            }
+
+            return ZInput.GetMouseButtonDown(0) || ZInput.GetMouseButtonDown(1) || ZInput.GetMouseButtonDown(2);
+        }
+
+        private static bool MoveInput()
+        {
+            if (ZInput.GetButton("Forward") || ZInput.GetButton("Backward") || ZInput.GetButton("Left") || ZInput.GetButton("Right"))
+            {
+                return true;
+            }
+
+            Vector2 stick = ZInput.GetJoyLeftStick();
+            return stick.sqrMagnitude > 0.09f;
         }
 
         private static GameObject RagdollPrefab(Player player)

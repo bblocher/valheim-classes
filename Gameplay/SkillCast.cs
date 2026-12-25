@@ -152,9 +152,14 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // A limp body casts nothing until it gets up.
+            // A limp body casts nothing until it gets up. Using Feign Death again stands it up early, for free.
             if (!delivering && FeignBody.Lying(player))
             {
+                if (skill.Button == "feign")
+                {
+                    FeignBody.Cancel(player);
+                }
+
                 return;
             }
 
@@ -1934,7 +1939,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (!AttachSkeletonSkull(root))
+            GameObject skull = AttachSkeletonSkull(root);
+            if (skull == null)
             {
                 EnsureSkullMaterials();
                 AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0f), new Vector3(0.28f, 0.26f, 0.24f), skullBone);
@@ -1943,7 +1949,7 @@ namespace ValheimClasses.Gameplay
                 AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
             }
 
-            AttachEyeFlames(root);
+            AttachEyeFlames(root, skull);
         }
 
         /// <summary>
@@ -1951,17 +1957,17 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="root">The light object the skull is built on.</param>
         /// <returns>True when the skeleton skull model was attached.</returns>
-        private static bool AttachSkeletonSkull(GameObject root)
+        private static GameObject AttachSkeletonSkull(GameObject root)
         {
             if (root == null || ZNetScene.instance == null)
             {
-                return false;
+                return null;
             }
 
             GameObject prefab = ZNetScene.instance.GetPrefab("TrophySkeleton");
             if (prefab == null)
             {
-                return false;
+                return null;
             }
 
             GameObject skull = Object.Instantiate(prefab, root.transform);
@@ -1970,7 +1976,175 @@ namespace ValheimClasses.Gameplay
             skull.transform.localRotation = Quaternion.identity;
             skull.transform.localScale = Vector3.one * 0.55f;
             StripSkullGameplay(skull);
-            return skull.GetComponentInChildren<Renderer>(true) != null;
+            if (skull.GetComponentInChildren<Renderer>(true) == null)
+            {
+                Object.Destroy(skull);
+                return null;
+            }
+
+            FaceSkullForward(skull);
+            return skull;
+        }
+
+        /// <summary>
+        /// Turns the skeleton trophy skull so its face looks straight ahead along the player's forward, upright.
+        /// The trophy mesh lies face up, so the eye sockets (their own material) show which way the face points
+        /// and which way the crown is. When the mesh cannot be read, the trophy is tipped forward by 90 degrees.
+        /// </summary>
+        /// <param name="skull">The instantiated skeleton trophy.</param>
+        private static void FaceSkullForward(GameObject skull)
+        {
+            Vector3 face;
+            Vector3 crown;
+            if (!SkullAxes(skull.transform, out face, out crown))
+            {
+                skull.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                return;
+            }
+
+            // LookRotation turns +Z into the face direction and +Y toward the crown, so its inverse undoes that.
+            skull.transform.localRotation = Quaternion.Inverse(Quaternion.LookRotation(face, crown));
+        }
+
+        private static bool SkullAxes(Transform skull, out Vector3 face, out Vector3 crown)
+        {
+            face = Vector3.forward;
+            crown = Vector3.up;
+            List<Vector3> all = new List<Vector3>();
+            List<Vector3> eyes = new List<Vector3>();
+            List<Vector3> eyeNormals = new List<Vector3>();
+            try
+            {
+                foreach (Renderer renderer in skull.GetComponentsInChildren<Renderer>(true))
+                {
+                    Mesh mesh = RendererMesh(renderer);
+                    if (mesh == null || !mesh.isReadable)
+                    {
+                        continue;
+                    }
+
+                    Vector3[] vertices = mesh.vertices;
+                    Vector3[] normals = mesh.normals;
+                    Material[] materials = renderer.sharedMaterials;
+                    Matrix4x4 toSkull = skull.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+                    for (int i = 0; i < vertices.Length; i++)
+                    {
+                        all.Add(toSkull.MultiplyPoint3x4(vertices[i]));
+                    }
+
+                    for (int sub = 0; sub < mesh.subMeshCount && sub < materials.Length; sub++)
+                    {
+                        Material material = materials[sub];
+                        if (material == null || material.name.ToLowerInvariant().IndexOf("eye", System.StringComparison.Ordinal) < 0)
+                        {
+                            continue;
+                        }
+
+                        foreach (int index in mesh.GetTriangles(sub))
+                        {
+                            eyes.Add(toSkull.MultiplyPoint3x4(vertices[index]));
+                            if (normals != null && normals.Length == vertices.Length)
+                            {
+                                eyeNormals.Add(toSkull.MultiplyVector(normals[index]).normalized);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+
+            if (all.Count == 0 || eyes.Count == 0)
+            {
+                return false;
+            }
+
+            Vector3 center = Center(all);
+            Vector3 eyeCenter = Center(eyes);
+            Vector3 outward = eyeCenter - center;
+            Vector3 normal = Vector3.zero;
+            for (int i = 0; i < eyeNormals.Count; i++)
+            {
+                normal += eyeNormals[i];
+            }
+
+            // Eye surfaces look out of the face. Fall back to the offset from the skull center.
+            face = normal.sqrMagnitude > 0.01f * Mathf.Max(1, eyeNormals.Count) ? normal.normalized : outward.normalized;
+            if (face.sqrMagnitude < 0.5f)
+            {
+                return false;
+            }
+
+            if (outward.sqrMagnitude > 0.000001f && Vector3.Dot(face, outward) < 0f)
+            {
+                face = -face;
+            }
+
+            // Left-right runs between the two eye sockets: the widest spread of eye points across the face.
+            Vector3 side = Vector3.zero;
+            float widest = 0f;
+            for (int i = 0; i < eyes.Count; i++)
+            {
+                for (int j = i + 1; j < eyes.Count; j++)
+                {
+                    Vector3 d = Vector3.ProjectOnPlane(eyes[j] - eyes[i], face);
+                    if (d.sqrMagnitude > widest)
+                    {
+                        widest = d.sqrMagnitude;
+                        side = d;
+                    }
+                }
+            }
+
+            if (widest < 0.0000001f)
+            {
+                return false;
+            }
+
+            side.Normalize();
+            Vector3 up = Vector3.Cross(face, side).normalized;
+            if (up.sqrMagnitude < 0.5f)
+            {
+                return false;
+            }
+
+            // The cranium reaches farther above the eyes than the jaw hangs below them.
+            float above = 0f;
+            float below = 0f;
+            for (int i = 0; i < all.Count; i++)
+            {
+                float h = Vector3.Dot(all[i] - eyeCenter, up);
+                above = Mathf.Max(above, h);
+                below = Mathf.Max(below, -h);
+            }
+
+            crown = above >= below ? up : -up;
+            return true;
+        }
+
+        private static Mesh RendererMesh(Renderer renderer)
+        {
+            SkinnedMeshRenderer skinned = renderer as SkinnedMeshRenderer;
+            if (skinned != null)
+            {
+                return skinned.sharedMesh;
+            }
+
+            MeshFilter filter = renderer.GetComponent<MeshFilter>();
+            return filter == null ? null : filter.sharedMesh;
+        }
+
+        private static Vector3 Center(List<Vector3> points)
+        {
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < points.Count; i++)
+            {
+                sum += points[i];
+            }
+
+            return points.Count == 0 ? Vector3.zero : sum / points.Count;
         }
 
         private static void StripSkullGameplay(GameObject skull)
@@ -2002,24 +2176,142 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Adds real green flame particles in the Grave Candle skull's eyes.
+        /// Adds tiny green flames inside the Grave Candle skull's two eye sockets, parented to the skull so they turn with it.
         /// </summary>
         /// <param name="root">The light object the skull is built on.</param>
-        private static void AttachEyeFlames(GameObject root)
+        /// <param name="skull">The skeleton trophy skull, or null when the built fallback skull is used.</param>
+        private static void AttachEyeFlames(GameObject root, GameObject skull)
         {
-            GameObject source = FlameSource();
+            Transform parent = skull == null ? root.transform : skull.transform;
             Vector3 left = new Vector3(-0.045f, 0.03f, 0.08f);
             Vector3 right = new Vector3(0.045f, 0.03f, 0.08f);
+            if (skull != null && !EyeSockets(skull.transform, out left, out right))
+            {
+                // The trophy lies face up, so its sockets open toward its own +Y.
+                left = new Vector3(-0.045f, 0.08f, -0.03f);
+                right = new Vector3(0.045f, 0.08f, -0.03f);
+            }
+
+            GameObject source = FlameSource();
             if (source == null)
             {
                 EnsureSkullMaterials();
-                AddSkullPart(root, PrimitiveType.Sphere, left, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
-                AddSkullPart(root, PrimitiveType.Sphere, right, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
+                AddSkullPart(parent.gameObject, PrimitiveType.Sphere, left, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
+                AddSkullPart(parent.gameObject, PrimitiveType.Sphere, right, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
                 return;
             }
 
-            PlaceEyeFlame(root, source, left);
-            PlaceEyeFlame(root, source, right);
+            Vector3 face = Vector3.forward;
+            Vector3 crown;
+            if (skull != null && !SkullAxes(skull.transform, out face, out crown))
+            {
+                // Unreadable trophy mesh: it lies face up before the 90 degree tip.
+                face = Vector3.up;
+            }
+
+            PlaceEyeFlame(parent, source, left, face);
+            PlaceEyeFlame(parent, source, right, face);
+        }
+
+        /// <summary>
+        /// Finds the middle of each eye socket of the skeleton trophy, in the skull's own space, set slightly into the socket.
+        /// </summary>
+        /// <param name="skull">The skeleton trophy transform.</param>
+        /// <param name="left">Receives the left socket point.</param>
+        /// <param name="right">Receives the right socket point.</param>
+        /// <returns>True when both sockets were found.</returns>
+        private static bool EyeSockets(Transform skull, out Vector3 left, out Vector3 right)
+        {
+            left = Vector3.zero;
+            right = Vector3.zero;
+            List<Vector3> eyes = new List<Vector3>();
+            try
+            {
+                foreach (Renderer renderer in skull.GetComponentsInChildren<Renderer>(true))
+                {
+                    Mesh mesh = RendererMesh(renderer);
+                    if (mesh == null || !mesh.isReadable)
+                    {
+                        continue;
+                    }
+
+                    Vector3[] vertices = mesh.vertices;
+                    Material[] materials = renderer.sharedMaterials;
+                    Matrix4x4 toSkull = skull.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+                    for (int sub = 0; sub < mesh.subMeshCount && sub < materials.Length; sub++)
+                    {
+                        Material material = materials[sub];
+                        if (material == null || material.name.ToLowerInvariant().IndexOf("eye", System.StringComparison.Ordinal) < 0)
+                        {
+                            continue;
+                        }
+
+                        foreach (int index in mesh.GetTriangles(sub))
+                        {
+                            eyes.Add(toSkull.MultiplyPoint3x4(vertices[index]));
+                        }
+                    }
+                }
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+
+            if (eyes.Count < 2)
+            {
+                return false;
+            }
+
+            // Left-right is the widest spread of the eye points, whatever way the trophy mesh is authored.
+            Vector3 side = Vector3.right;
+            float widest = 0f;
+            for (int i = 0; i < eyes.Count; i++)
+            {
+                for (int j = i + 1; j < eyes.Count; j++)
+                {
+                    Vector3 d = eyes[j] - eyes[i];
+                    if (d.sqrMagnitude > widest)
+                    {
+                        widest = d.sqrMagnitude;
+                        side = d;
+                    }
+                }
+            }
+
+            if (widest < 0.0000001f)
+            {
+                return false;
+            }
+
+            side.Normalize();
+            Vector3 middle = Center(eyes);
+            Vector3 a = Vector3.zero;
+            Vector3 b = Vector3.zero;
+            int na = 0;
+            int nb = 0;
+            for (int i = 0; i < eyes.Count; i++)
+            {
+                if (Vector3.Dot(eyes[i] - middle, side) < 0f)
+                {
+                    a += eyes[i];
+                    na++;
+                }
+                else
+                {
+                    b += eyes[i];
+                    nb++;
+                }
+            }
+
+            if (na == 0 || nb == 0)
+            {
+                return false;
+            }
+
+            left = a / na;
+            right = b / nb;
+            return true;
         }
 
         private static GameObject FlameSource()
@@ -2042,7 +2334,7 @@ namespace ValheimClasses.Gameplay
             return null;
         }
 
-        private static void PlaceEyeFlame(GameObject root, GameObject source, Vector3 local)
+        private static void PlaceEyeFlame(Transform parent, GameObject source, Vector3 local, Vector3 face)
         {
             ParticleSystem[] systems = source.GetComponentsInChildren<ParticleSystem>(true);
             ParticleSystem pick = null;
@@ -2071,24 +2363,72 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            GameObject flame = Object.Instantiate(pick.gameObject, root.transform);
-            flame.name = "vc-skull-eye-flame";
+            // Copy only the flame itself, not its torch children (smoke, glow, sparks, lights).
+            GameObject flame = new GameObject("vc-skull-eye-flame");
+            flame.transform.SetParent(parent, false);
             flame.transform.localPosition = local;
-            flame.transform.localRotation = Quaternion.identity;
-            flame.transform.localScale = Vector3.one * 0.12f;
-            Color green = new Color(0.2f, 1f, 0.25f, 1f);
-            foreach (ParticleSystem system in flame.GetComponentsInChildren<ParticleSystem>(true))
+            // The cone emits along its local +Z, so aim it out of the socket along the face.
+            flame.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, face);
+            flame.transform.localScale = Vector3.one * 0.05f;
+            ParticleSystem copy = flame.AddComponent<ParticleSystem>();
+            CopyEyeFlame(pick, copy);
+        }
+
+        private static void CopyEyeFlame(ParticleSystem from, ParticleSystem to)
+        {
+            ParticleSystemRenderer sourceRenderer = from.GetComponent<ParticleSystemRenderer>();
+            ParticleSystemRenderer renderer = to.GetComponent<ParticleSystemRenderer>();
+            if (sourceRenderer != null && renderer != null)
             {
-                ParticleSystem.MainModule main = system.main;
-                main.startColor = green;
-                system.Play();
+                renderer.sharedMaterials = sourceRenderer.sharedMaterials;
+                renderer.renderMode = sourceRenderer.renderMode;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
-            foreach (Light light in flame.GetComponentsInChildren<Light>(true))
-            {
-                light.color = green;
-                light.intensity *= 0.5f;
-            }
+            Color green = new Color(0.2f, 1f, 0.25f, 1f);
+            ParticleSystem.MainModule main = to.main;
+            
+            main.loop = true;
+            main.startColor = green;
+            main.startLifetime = 0.35f;
+            main.startSpeed = 0.25f;
+            main.startSize = 0.6f;
+            main.startSize3D = false;
+            main.gravityModifier = 0f;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            main.maxParticles = 12;
+            main.playOnAwake = true;
+
+            ParticleSystem.EmissionModule emission = to.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 14f;
+
+            ParticleSystem.ShapeModule shape = to.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 8f;
+            shape.radius = 0.15f;
+
+            ParticleSystem.ColorOverLifetimeModule color = to.colorOverLifetime;
+            color.enabled = true;
+            Gradient gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(green, 0f), new GradientColorKey(new Color(0.1f, 0.7f, 0.15f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = gradient;
+
+            ParticleSystem.SizeOverLifetimeModule size = to.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
+
+            ParticleSystem.LightsModule lightsModule = to.lights;
+            lightsModule.enabled = false;
+            ParticleSystem.TrailModule trails = to.trails;
+            trails.enabled = false;
+            ParticleSystem.SubEmittersModule subs = to.subEmitters;
+            subs.enabled = false;
+            to.Play();
         }
 
         private static void AddSkullPart(GameObject root, PrimitiveType type, Vector3 local, Vector3 scale, Material mat)
