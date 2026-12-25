@@ -5,29 +5,28 @@ using ValheimClasses.Gameplay;
 namespace ValheimClasses.UI
 {
     /// <summary>
-    /// A copy of the blocking stagger bar, placed slightly to its right.
-    /// The fill is purple and the shield is replaced by a brain.
-    /// The fill is the concentration meter, from 0 to 100. The bar is hidden while the player is not concentrating.
+    /// A purple concentration meter drawn on the HUD, just to the right of the blocking bar.
+    /// It is its own bar, not a copy of the stagger bar, so the stagger bar's hidden animation cannot hide it.
+    /// The fill is the concentration meter, from 0 to 100. It is shown once any concentration has been added.
     /// When the meter reaches 100, every concentration spell the player has cast ends.
     /// </summary>
     public sealed class ConcentrationBar
     {
         private static readonly Color Purple = new Color(0.62f, 0.22f, 0.86f, 1f);
+        private const float BarWidth = 160f;
+        private const float BarHeight = 18f;
         private GameObject root;
-        private GuiBar bar;
+        private RectTransform fill;
         private bool broke;
-        private bool posed;
-        private Vector2 visiblePosition;
-        private Vector3 visibleScale = Vector3.one;
 
         /// <summary>
-        /// Keeps the concentration bar beside the blocking bar, hidden unless the player is concentrating.
+        /// Keeps the concentration meter beside the blocking bar, shown once any concentration has been added.
         /// </summary>
         public void Tick()
         {
             Player player = Player.m_localPlayer;
             Hud hud = Hud.instance;
-            if (player == null || hud == null || hud.m_staggerAnimator == null || hud.m_staggerProgress == null)
+            if (player == null || hud == null || hud.m_rootObject == null)
             {
                 if (root != null)
                 {
@@ -47,23 +46,23 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            bool concentrating = player != null && !player.IsDead() && Concentration.Any(player);
-            root.SetActive(concentrating);
-            Place(hud);
-            if (!concentrating)
+            float meter = Concentration.Meter(player);
+            bool show = !player.IsDead() && meter > 0f;
+            root.SetActive(show);
+            if (!show)
             {
                 broke = false;
                 return;
             }
 
-            float fill = Mathf.Clamp01(Concentration.Meter(player) / Concentration.MeterMax);
-            if (bar != null)
+            Place(hud);
+            float amount = Mathf.Clamp01(meter / Concentration.MeterMax);
+            if (fill != null)
             {
-                bar.SetValue(fill);
-                bar.SetColor(Purple);
+                fill.anchorMax = new Vector2(amount, 1f);
             }
 
-            if (fill >= 0.999f)
+            if (amount >= 0.999f)
             {
                 if (!broke)
                 {
@@ -79,129 +78,100 @@ namespace ValheimClasses.UI
 
         private void Build(Hud hud)
         {
-            Transform source = hud.m_staggerAnimator.transform;
-            root = Object.Instantiate(source.gameObject, source.parent);
-            root.name = "vc-concentration";
-            root.SetActive(true);
+            root = new GameObject("vc-concentration", typeof(RectTransform));
+            root.transform.SetParent(hud.m_rootObject.transform, false);
+            RectTransform rect = root.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.pivot = new Vector2(0f, 0.5f);
+            rect.sizeDelta = new Vector2(BarWidth + 28f, 28f);
 
-            Animator animator = root.GetComponent<Animator>();
-            if (animator != null)
-            {
-                animator.enabled = true;
-                animator.SetBool("Visible", true);
-                animator.Update(0f);
-                animator.enabled = false;
-            }
+            Image back = MakeImage(root.transform, "back", White(), new Color(0.08f, 0.05f, 0.1f, 0.85f));
+            RectTransform backRect = back.rectTransform;
+            backRect.anchorMin = new Vector2(0f, 0.5f);
+            backRect.anchorMax = new Vector2(0f, 0.5f);
+            backRect.pivot = new Vector2(0f, 0.5f);
+            backRect.anchoredPosition = new Vector2(26f, 0f);
+            backRect.sizeDelta = new Vector2(BarWidth, BarHeight);
 
-            CanvasGroup[] groups = root.GetComponentsInChildren<CanvasGroup>(true);
-            for (int i = 0; i < groups.Length; i++)
-            {
-                groups[i].alpha = 1f;
-            }
+            Image fillImage = MakeImage(back.transform, "fill", White(), Purple);
+            fill = fillImage.rectTransform;
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(0f, 1f);
+            fill.offsetMin = new Vector2(2f, 2f);
+            fill.offsetMax = new Vector2(-2f, -2f);
+            fill.pivot = new Vector2(0f, 0.5f);
 
-            Transform[] parts = root.GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < parts.Length; i++)
-            {
-                parts[i].gameObject.SetActive(true);
-                if (parts[i].localScale.sqrMagnitude < 0.0001f)
-                {
-                    parts[i].localScale = Vector3.one;
-                }
-            }
+            Image brain = MakeImage(root.transform, "brain", Brain(), Color.white);
+            brain.preserveAspect = true;
+            RectTransform brainRect = brain.rectTransform;
+            brainRect.anchorMin = new Vector2(0f, 0.5f);
+            brainRect.anchorMax = new Vector2(0f, 0.5f);
+            brainRect.pivot = new Vector2(0f, 0.5f);
+            brainRect.anchoredPosition = Vector2.zero;
+            brainRect.sizeDelta = new Vector2(24f, 24f);
 
-            GuiBar sourceBar = hud.m_staggerProgress;
-            string barName = sourceBar != null ? sourceBar.gameObject.name : string.Empty;
-            GuiBar[] bars = root.GetComponentsInChildren<GuiBar>(true);
-            for (int i = 0; i < bars.Length; i++)
-            {
-                if (bars[i].gameObject.name == barName || bar == null)
-                {
-                    bar = bars[i];
-                }
-            }
-
-            Image fillImage = null;
-            if (bar != null && bar.m_bar != null)
-            {
-                fillImage = bar.m_bar.GetComponent<Image>();
-            }
-
-            Sprite brain = Brain();
-            Image[] images = root.GetComponentsInChildren<Image>(true);
-            for (int i = 0; i < images.Length; i++)
-            {
-                Image image = images[i];
-                if (image == fillImage)
-                {
-                    image.sprite = White();
-                    image.color = Purple;
-                    continue;
-                }
-
-                if (image.sprite == null)
-                {
-                    continue;
-                }
-
-                string spriteName = image.sprite.name ?? string.Empty;
-                bool shield = spriteName.IndexOf("shield", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                RectTransform rect = image.rectTransform;
-                bool square = rect != null && Mathf.Abs(rect.rect.width - rect.rect.height) <= Mathf.Max(8f, rect.rect.width * 0.35f) && rect.rect.width <= 80f;
-                if (shield || square)
-                {
-                    image.sprite = brain;
-                    image.color = Color.white;
-                    image.preserveAspect = true;
-                }
-            }
-
-            if (bar != null)
-            {
-                bar.SetColor(Purple);
-            }
-
+            root.transform.SetAsLastSibling();
             Place(hud);
+        }
+
+        private static Image MakeImage(Transform parent, string name, Sprite sprite, Color color)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.sprite = sprite;
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
         }
 
         private void Place(Hud hud)
         {
-            RectTransform source = hud.m_staggerAnimator.transform as RectTransform;
             RectTransform copy = root.transform as RectTransform;
-            if (source == null || copy == null)
+            RectTransform parent = root.transform.parent as RectTransform;
+            if (copy == null || parent == null)
             {
                 return;
             }
 
-            copy.anchorMin = source.anchorMin;
-            copy.anchorMax = source.anchorMax;
-            copy.pivot = source.pivot;
-            copy.sizeDelta = source.sizeDelta;
-            copy.localRotation = source.localRotation;
-            if (!posed)
+            RectTransform anchor = hud.m_staggerAnimator != null ? hud.m_staggerAnimator.transform as RectTransform : null;
+            if (anchor == null || !OnScreen(anchor))
             {
-                visiblePosition = copy.anchoredPosition;
-                visibleScale = copy.localScale.sqrMagnitude < 0.0001f ? Vector3.one : copy.localScale;
-                posed = true;
+                anchor = hud.m_healthBarRoot;
             }
 
-            copy.localScale = visibleScale;
-            float width = source.rect.width;
-            if (width < 8f)
+            if (anchor == null)
             {
-                width = Mathf.Abs(source.sizeDelta.x);
+                copy.anchoredPosition = new Vector2(40f, 120f);
+                return;
             }
 
-            if (width < 8f)
+            Vector3[] corners = new Vector3[4];
+            anchor.GetWorldCorners(corners);
+            Vector3 right = (corners[2] + corners[3]) * 0.5f;
+            Vector2 local;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, RectTransformUtility.WorldToScreenPoint(null, right), null, out local);
+            copy.anchorMin = new Vector2(0.5f, 0.5f);
+            copy.anchorMax = new Vector2(0.5f, 0.5f);
+            copy.pivot = new Vector2(0f, 0.5f);
+            copy.anchoredPosition = local + new Vector2(16f, 0f);
+            copy.localScale = Vector3.one;
+            copy.localRotation = Quaternion.identity;
+        }
+
+        private static bool OnScreen(RectTransform rect)
+        {
+            if (rect == null || !rect.gameObject.activeInHierarchy)
             {
-                width = 80f;
+                return false;
             }
 
-            copy.anchoredPosition = visiblePosition + new Vector2(width + 12f, 0f);
-            CanvasGroup[] groups = root.GetComponentsInChildren<CanvasGroup>(true);
-            for (int i = 0; i < groups.Length; i++)
-            {
-                groups[i].alpha = 1f;
-            }
+            Vector3[] corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            Vector3 mid = (corners[0] + corners[2]) * 0.5f;
+            Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, mid);
+            return screen.x > 8f && screen.y > 8f && screen.x < Screen.width - 8f && screen.y < Screen.height - 8f && rect.lossyScale.sqrMagnitude > 0.0001f;
         }
 
         private static Sprite whiteSprite;
