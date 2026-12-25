@@ -50,7 +50,7 @@ rogue|20|Smoke|Active|Nearby foes lose sight of you and move slower.|smoke|slow|
 rogue|21|Expose|Active|Your target takes more damage from blunt, slash, and pierce.|expose|mark|0.2|20|12|blunt:sta|1
 rogue|24|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
 rogue|29|Ambush|Passive|Your first hit from hiding is a critical hit and Exposes your target.|ambush|stats|0|0|0|ambush=0.4|0
-rogue|32|Pick Pocket|Active|Slip a hand in and take what they are carrying. Who will notice?|pickpocket|pickpocket|0.2|0|12|sta|1
+rogue|12|Pick Pocket|Active|Slip a hand in and take what they are carrying. Who will notice?|pickpocket|pickpocket|0.2|0|12|sta|1
 rogue|34|Mire Step|Passive|You take less poison.|mire|stats|0|0|0|poison=0.3|0
 rogue|38|Fan of Knives|Active|Knives slash the foes in front of you.|fan|burst|26|4|14|slash:sta|1
 rogue|40|Cloak|Active|Slip from sight and move faster before a fight.|cloak|stealth|0.4|8|10|sta|1
