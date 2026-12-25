@@ -5,7 +5,8 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Blood Tether: a necromancer concentration spell that spends a share of the caster's max health
-    /// to heal one friendly creature for 1% of that creature's max health over 10 seconds.
+    /// to heal one friendly creature for 1% of that creature's max health.
+    /// While the stack stays concentrated, that heal activates again every second.
     /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
     /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
     /// A relatively transparent bloody chain runs from the caster to the target while the stack lasts.
@@ -13,7 +14,7 @@ namespace ValheimClasses.Gameplay
     public static class BloodTether
     {
         private const float MeterAdd = 10f;
-        private const float HealSeconds = 10f;
+        private const float TickSeconds = 1f;
         private const float StartCost = 0.01f;
         private const float MaxSkillCost = 0.0025f;
         private const float HealShare = 0.01f;
@@ -24,8 +25,7 @@ namespace ValheimClasses.Gameplay
             public long CasterId;
             public Player Caster;
             public Character Target;
-            public float HealLeft;
-            public float SecondsLeft;
+            public float NextTick;
             public GameObject Chain;
         }
 
@@ -65,11 +65,11 @@ namespace ValheimClasses.Gameplay
             stack.CasterId = player.GetPlayerID();
             stack.Caster = player;
             stack.Target = target;
-            stack.HealLeft = target.GetMaxHealth() * HealShare;
-            stack.SecondsLeft = HealSeconds;
+            stack.NextTick = Time.time + TickSeconds;
             stack.Chain = BuildChain();
             stacks.Add(stack);
             DrawChain(stack);
+            HealTarget(stack);
 
             Statuses.FromSkill(player, StatusName, "blood", 99999f, 1f, skill, false);
             Concentration.Remember(player, StatusName, delegate
@@ -87,33 +87,35 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Pays out each active Blood Tether heal over its 10 seconds and keeps the bloody chain between caster and target.
+        /// Heals each concentrated Blood Tether target for 1% of its max health every second, and keeps the bloody chain between caster and target.
         /// </summary>
         public static void Tick()
         {
-            float dt = Time.deltaTime;
             for (int i = stacks.Count - 1; i >= 0; i--)
             {
                 Stack stack = stacks[i];
                 DrawChain(stack);
-                if (stack.SecondsLeft <= 0f || stack.HealLeft <= 0f)
-                {
-                    continue;
-                }
-
                 if (stack.Target == null || stack.Target.IsDead())
                 {
-                    stack.SecondsLeft = 0f;
-                    stack.HealLeft = 0f;
                     continue;
                 }
 
-                float step = Mathf.Min(dt, stack.SecondsLeft);
-                float amount = stack.HealLeft * (step / stack.SecondsLeft);
-                stack.Target.Heal(amount, false);
-                stack.HealLeft -= amount;
-                stack.SecondsLeft -= step;
+                while (Time.time >= stack.NextTick)
+                {
+                    HealTarget(stack);
+                    stack.NextTick += TickSeconds;
+                }
             }
+        }
+
+        private static void HealTarget(Stack stack)
+        {
+            if (stack == null || stack.Target == null || stack.Target.IsDead())
+            {
+                return;
+            }
+
+            stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare, false);
         }
 
         private static GameObject BuildChain()
