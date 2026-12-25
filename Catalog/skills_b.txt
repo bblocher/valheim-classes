@@ -1,5 +1,5 @@
 # Shaman
-shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watch|stats|0|0|0|health=10;damageAura=0.06;healthAura=12;eitr=35|0
+shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watch|stats|0|0|0|health=5;damageAura=0.06;healthAura=12;eitr=35|0
 shaman|2|Shock|Active|A short spirit bolt.|shock|bolt|16|0|8|spirit:eitr|1
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you.|light|light|7|0|0|orange|1
 shaman|7|Malaise|Active|Slow one foe's movement.|malaise|slow|0.65|8|12|eitr|1
@@ -75,7 +75,7 @@ enchanter|68|Decoy|Active|A copy of you taunts, then pops.|decoy|decoy|30|8|16|e
 enchanter|74|Entrance|Active|A foe is rooted and a friendly copy fights for you. A boss is slowed.|entrance|charm|12|0|24|eitr|1
 enchanter|80|Grand Entrance|Upgrade|The boss slow lasts longer.|entrance|charm|16|8|24|eitr:boss|0
 # Necromancer
-necromancer|1|Deathly|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|health=20;spell=0.1;eitr=40|0
+necromancer|1|Deathly|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
 necromancer|5|Grave Candle|Toggle|A grave candle circles you.|light|light|6|0|0|green|1
 necromancer|11|Plague|Active|A poison dot.|plague|dot|5|12|12|poison:eitr|1
@@ -95,7 +95,7 @@ necromancer|71|Revenant|Pet|A fast undead that splashes.|summon|pet|160|16|16|Wr
 necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether, the tethered creature with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
-paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=35;block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=45;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
@@ -131,7 +131,7 @@ shadowknight|65|Cinder Pact|Passive|You take less fire.|cinder|stats|0|0|0|fire=
 shadowknight|72|Death Peace|Active|Drop aggro and lie still.|peace|feign|0|3|8|sta|1
 shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes everything nearby, taunts them, and splashes the heal to allies.|harm|lifetap|55|6|10|blunt:sta:splash:taunt:ally|0
 # Ranger
-ranger|1|Hunt|Passive|Bows hit harder. Nearby creatures ping at a short range.|hunt|stats|0|0|0|health=10;bow=0.15;ping=12|0
+ranger|1|Hunt|Passive|Bows hit harder. Nearby creatures ping at a short range.|hunt|stats|0|0|0|health=5;bow=0.15;ping=12|0
 ranger|2|Shot|Active|A bow shot.|shot|bolt|16|0|8|pierce:sta:shot|1
 ranger|5|Poison Arrow|Active|A poisoned shot.|poison|dot|5|10|10|poison:sta:shot|1
 ranger|9|Snare|Active|A slow.|snare|slow|0.6|6|8|sta|1

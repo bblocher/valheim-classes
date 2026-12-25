@@ -22,7 +22,7 @@ warrior|72|Cleave|Passive|Slash and blunt damage rise.|cleave|stats|0|0|0|slash=
 warrior|76|Discipline|Passive|Stamina returns while you keep the block up.|discipline|stats|0|0|0|blockStam=8|0
 warrior|80|Blade of War|Active|You cannot be staggered, and your swings cleave.|blade|buff|0.3|18|22|cleave:sta|1
 # Monk
-monk|1|Martial Discipline|Passive|Unarmed and clubs hit harder. You move faster.|discipline|stats|0|0|0|health=10;unarmed=0.2;clubs=0.15;speed=0.06|0
+monk|1|Martial Discipline|Passive|Unarmed and clubs hit harder. You move faster.|discipline|stats|0|0|0|health=5;unarmed=0.2;clubs=0.15;speed=0.06|0
 monk|2|Jab|Active|A short blunt hit.|jab|bolt|16|0|8|blunt:sta|1
 monk|8|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|4|8|sta|1
 monk|14|Mend|Active|A self-heal that spends stamina.|mend|heal|28|0|12|sta|1
@@ -40,7 +40,7 @@ monk|67|Still Mind|Passive|A chance to ignore one hit.|still|stats|0|0|0|dodge=0
 monk|73|Palm|Active|A physical burst around you.|palm|burst|40|4.5|16|blunt:sta|1
 monk|80|Celestial Fists|Upgrade|Flurry ignores a chunk of armor and arcs to a second foe.|flurry|buff|0.25|14|12|attackSpeed:splash:pierce:sta|0
 # Rogue
-rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|health=10|0
+rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|health=5|0
 rogue|2|Shiv|Active|A quick piercing attack.|shiv|bolt|16|0|8|pierce:sta|1
 rogue|5|Poison Blade|Active|Coat your blade in poison.|poison|buff|4|5|12|poisonHit:sta|1
 rogue|8|Sneaky|Passive|You sneak faster, and foes notice you later.|sneak|stats|0|0|0|sneak=0.25;speed=0.04|0
@@ -81,7 +81,7 @@ berserker|67|Bloodlust|Passive|Kills heal you a little and restore stamina.|bloo
 berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap|stats|0|0|0|execute=0.25|0
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
-cleric|1|Divine Favor|Passive|More health and stronger heals.|favor|stats|0|0|0|health=35;healPower=0.2;eitr=40|0
+cleric|1|Divine Favor|Passive|More health and stronger heals.|favor|stats|0|0|0|health=15;healPower=0.2;eitr=40|0
 cleric|2|Wrath|Active|A short spirit hit.|wrath|bolt|16|0|8|spirit:eitr|1
 cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
 cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
