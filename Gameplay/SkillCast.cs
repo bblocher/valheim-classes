@@ -3996,7 +3996,7 @@ namespace ValheimClasses.Gameplay
                 float staminaBefore = player.GetStamina();
                 float eitrBefore = player.GetEitr();
                 Spend(player, skill);
-                if (skill.Op != "shape")
+                if (skill.Op != "shape" && skill.Op != "grim")
                 {
                     Arm(player, skill);
                 }
@@ -4059,6 +4059,11 @@ namespace ValheimClasses.Gameplay
             if (skill.Op == "song")
             {
                 return SongLockFraction(player);
+            }
+
+            if (skill.Op == "grim" && GrimPossession.IsActive(player))
+            {
+                return 1f;
             }
 
             float total = CooldownOf(player, skill);
@@ -4996,8 +5001,27 @@ namespace ValheimClasses.Gameplay
             return UsesEitr(skill);
         }
 
+        /// <summary>
+        /// Starts Grim Possesion's cooldown. It is held until concentration breaks.
+        /// </summary>
+        /// <param name="player">The necromancer whose concentration just broke.</param>
+        public static void StartGrimCooldown(Player player, ValheimClasses.Catalog.SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return;
+            }
+
+            Arm(player, skill);
+        }
+
         private static bool Ready(Player player, SkillDef skill)
         {
+            if (skill != null && skill.Op == "grim" && GrimPossession.IsActive(player))
+            {
+                return false;
+            }
+
             float cd = CooldownOf(player, skill);
             if (cd <= 0f)
             {

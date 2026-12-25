@@ -16,6 +16,9 @@ namespace ValheimClasses.UI
         private GameObject root;
         private GuiBar bar;
         private bool broke;
+        private bool posed;
+        private Vector2 visiblePosition;
+        private Vector3 visibleScale = Vector3.one;
 
         /// <summary>
         /// Keeps the concentration bar beside the blocking bar, hidden unless the player is concentrating.
@@ -84,6 +87,9 @@ namespace ValheimClasses.UI
             Animator animator = root.GetComponent<Animator>();
             if (animator != null)
             {
+                animator.enabled = true;
+                animator.SetBool("Visible", true);
+                animator.Update(0f);
                 animator.enabled = false;
             }
 
@@ -170,8 +176,15 @@ namespace ValheimClasses.UI
             copy.anchorMax = source.anchorMax;
             copy.pivot = source.pivot;
             copy.sizeDelta = source.sizeDelta;
-            copy.localScale = source.localScale;
             copy.localRotation = source.localRotation;
+            if (!posed)
+            {
+                visiblePosition = copy.anchoredPosition;
+                visibleScale = copy.localScale.sqrMagnitude < 0.0001f ? Vector3.one : copy.localScale;
+                posed = true;
+            }
+
+            copy.localScale = visibleScale;
             float width = source.rect.width;
             if (width < 8f)
             {
@@ -183,7 +196,12 @@ namespace ValheimClasses.UI
                 width = 80f;
             }
 
-            copy.anchoredPosition = source.anchoredPosition + new Vector2(width + 12f, 0f);
+            copy.anchoredPosition = visiblePosition + new Vector2(width + 12f, 0f);
+            CanvasGroup[] groups = root.GetComponentsInChildren<CanvasGroup>(true);
+            for (int i = 0; i < groups.Length; i++)
+            {
+                groups[i].alpha = 1f;
+            }
         }
 
         private static Sprite whiteSprite;

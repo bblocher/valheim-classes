@@ -21,7 +21,18 @@ namespace ValheimClasses.Gameplay
         private const float Range = 10f;
         private const float MeterAdd = 40f;
         private static readonly HashSet<long> active = new HashSet<long>();
+        private static readonly Dictionary<long, ValheimClasses.Catalog.SkillDef> skills = new Dictionary<long, ValheimClasses.Catalog.SkillDef>();
         private static readonly List<GrimShade> shades = new List<GrimShade>();
+
+        /// <summary>
+        /// True while this player has Grim Possesion up.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True when Grim Possesion is active.</returns>
+        public static bool IsActive(Player player)
+        {
+            return player != null && active.Contains(player.GetPlayerID());
+        }
 
         /// <summary>
         /// Starts Grim Possesion for this player and adds 40 to the concentration meter.
@@ -43,9 +54,16 @@ namespace ValheimClasses.Gameplay
             }
 
             active.Add(id);
-            Concentration.Remember(player, string.Empty, delegate
+            skills[id] = skill;
+            Statuses.FromSkill(player, "vc_grim", "grim", 99999f, 1f, skill, false);
+            Concentration.Remember(player, "vc_grim", delegate
             {
                 active.Remove(id);
+                ValheimClasses.Catalog.SkillDef cast;
+                skills.TryGetValue(id, out cast);
+                skills.Remove(id);
+                Statuses.Clear(player, "vc_grim");
+                SkillCast.StartGrimCooldown(player, cast);
             }, MeterAdd);
             EffectVisuals.Say(player, "Grim Possesion.");
         }
