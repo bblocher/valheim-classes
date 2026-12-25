@@ -713,7 +713,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs")
+                if (pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs" && pair.Value.name != "vc-wizard-orbs")
                 {
                     pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
                 }
@@ -1358,8 +1358,9 @@ namespace ValheimClasses.Gameplay
             bool skull = skill.ClassId == "necromancer";
             bool fireflies = skill.ClassId == "druid";
             bool fireOrbs = skill.ClassId == "magician";
-            bool centered = fireflies || fireOrbs;
-            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : fireOrbs ? "vc-fire-orbs" : "vc-light");
+            bool wizardOrbs = skill.ClassId == "wizard";
+            bool centered = fireflies || fireOrbs || wizardOrbs;
+            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : fireOrbs ? "vc-fire-orbs" : wizardOrbs ? "vc-wizard-orbs" : "vc-light");
             go.transform.SetParent(player.transform, false);
             go.transform.localPosition = centered ? new Vector3(0f, 1.3f, 0f) : new Vector3(0.8f, 1.6f, 0f);
             if (skull)
@@ -1375,6 +1376,11 @@ namespace ValheimClasses.Gameplay
             if (fireOrbs)
             {
                 BuildFireOrbs(go);
+            }
+
+            if (wizardOrbs)
+            {
+                BuildWizardOrbs(go);
             }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
@@ -1556,6 +1562,354 @@ namespace ValheimClasses.Gameplay
                 orbit.Phase = i * (360f / count);
                 orbit.Bob = 0.07f + (0.025f * (i % 3));
                 orbit.BobSpeed = 2.2f + (0.4f * i);
+            }
+        }
+
+        private static readonly Material[] wizardOrbGlow = new Material[4];
+        private static Material wizardOrbParticle;
+
+        /// <summary>
+        /// Adds four orbiting elemental orbs, one each for earth, frost, lightning, and fire, on the wizard Spark light.
+        /// </summary>
+        /// <param name="root">The light object the elemental orbs are built on.</param>
+        private static void BuildWizardOrbs(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Color[] cores =
+            {
+                new Color(0.85f, 0.58f, 0.22f, 1f),
+                new Color(0.75f, 0.95f, 1f, 1f),
+                new Color(0.8f, 0.9f, 1f, 1f),
+                new Color(1f, 0.35f, 0.1f, 1f)
+            };
+            string[] names = { "vc-wizard-earth", "vc-wizard-frost", "vc-wizard-lightning", "vc-wizard-fire" };
+            const int count = 4;
+            for (int i = 0; i < count; i++)
+            {
+                GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                orb.name = names[i];
+                Collider body = orb.GetComponent<Collider>();
+                if (body != null)
+                {
+                    Object.Destroy(body);
+                }
+
+                orb.transform.SetParent(root.transform, false);
+                orb.transform.localScale = new Vector3(0.11f, 0.11f, 0.11f);
+                Renderer renderer = orb.GetComponent<Renderer>();
+                Material glow = WizardOrbMaterial(i, cores[i]);
+                if (renderer != null && glow != null)
+                {
+                    renderer.sharedMaterial = glow;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                FireflyOrbit orbit = orb.AddComponent<FireflyOrbit>();
+                orbit.Radius = 0.85f;
+                orbit.Height = 0f;
+                orbit.Speed = 55f;
+                orbit.Phase = i * (360f / count);
+                orbit.Bob = 0.06f;
+                orbit.BobSpeed = 1.8f + (0.2f * i);
+
+                switch (i)
+                {
+                    case 0:
+                        AddOrbDust(orb, new Color(0.62f, 0.45f, 0.25f, 0.8f), new Color(0.45f, 0.32f, 0.18f, 0.5f), 0.025f, 0.05f, 0.9f, 1.4f, 0.02f, 0.08f, 7f, 0.05f, false);
+                        AddTumblingRocks(orb);
+                        break;
+                    case 1:
+                        AddOrbDust(orb, new Color(0.8f, 0.95f, 1f, 0.45f), new Color(0.65f, 0.85f, 1f, 0.25f), 0.05f, 0.09f, 1.2f, 1.8f, 0.005f, 0.03f, 5f, -0.02f, false);
+                        AddOrbDust(orb, new Color(0.95f, 1f, 1f, 1f), new Color(0.8f, 0.95f, 1f, 0.9f), 0.012f, 0.025f, 0.25f, 0.5f, 0.02f, 0.06f, 6f, 0.15f, false);
+                        break;
+                    case 2:
+                        AddOrbDust(orb, new Color(0.75f, 0.9f, 1f, 1f), new Color(0.9f, 0.97f, 1f, 1f), 0.015f, 0.03f, 0.08f, 0.16f, 0.6f, 1.2f, 0f, 0f, true);
+                        orb.AddComponent<WizardSparkArcs>();
+                        break;
+                    default:
+                        AddOrbDust(orb, new Color(1f, 0.55f, 0.12f, 0.9f), new Color(1f, 0.25f, 0.05f, 0.7f), 0.03f, 0.06f, 0.45f, 0.8f, 0.25f, 0.45f, 10f, -0.25f, false);
+                        AddOrbDust(orb, new Color(1f, 0.8f, 0.3f, 1f), new Color(1f, 0.45f, 0.1f, 0.9f), 0.012f, 0.022f, 0.6f, 1f, 0.15f, 0.3f, 6f, -0.1f, false);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the shared glowing core material for one wizard elemental orb.
+        /// </summary>
+        /// <param name="index">The orb index: 0 earth, 1 frost, 2 lightning, 3 fire.</param>
+        /// <param name="glow">The core color.</param>
+        /// <returns>The shared material, or null when no shader is found.</returns>
+        private static Material WizardOrbMaterial(int index, Color glow)
+        {
+            if (wizardOrbGlow[index] != null)
+            {
+                return wizardOrbGlow[index];
+            }
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Custom/Piece");
+            }
+
+            if (shader == null)
+            {
+                return null;
+            }
+
+            Material material = new Material(shader);
+            material.name = "vc-wizard-orb-glow";
+            material.color = glow;
+            if (material.HasProperty("_EmissionColor"))
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", glow * 2.5f);
+            }
+
+            wizardOrbGlow[index] = material;
+            return material;
+        }
+
+        /// <summary>
+        /// Gets the shared particle material used by the wizard elemental orbs.
+        /// </summary>
+        /// <returns>The shared material, or null when no shader is found.</returns>
+        private static Material WizardParticleMaterial()
+        {
+            if (wizardOrbParticle != null)
+            {
+                return wizardOrbParticle;
+            }
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Particles/Standard Unlit");
+            }
+
+            if (shader == null)
+            {
+                return null;
+            }
+
+            wizardOrbParticle = new Material(shader);
+            wizardOrbParticle.name = "vc-wizard-orb-particle";
+            wizardOrbParticle.color = Color.white;
+            return wizardOrbParticle;
+        }
+
+        /// <summary>
+        /// Adds a small looping particle effect that follows one wizard elemental orb.
+        /// </summary>
+        /// <param name="orb">The orb the particles are attached to.</param>
+        /// <param name="start">The color particles start with.</param>
+        /// <param name="end">The second color particles may start with.</param>
+        /// <param name="minSize">The smallest particle size.</param>
+        /// <param name="maxSize">The largest particle size.</param>
+        /// <param name="minLife">The shortest particle lifetime in seconds.</param>
+        /// <param name="maxLife">The longest particle lifetime in seconds.</param>
+        /// <param name="minSpeed">The slowest particle start speed.</param>
+        /// <param name="maxSpeed">The fastest particle start speed.</param>
+        /// <param name="rate">How many particles are emitted each second.</param>
+        /// <param name="gravity">The gravity pull; negative values make particles rise.</param>
+        /// <param name="burst">True to emit short bursts of sparks instead of a steady stream.</param>
+        private static void AddOrbDust(GameObject orb, Color start, Color end, float minSize, float maxSize, float minLife, float maxLife, float minSpeed, float maxSpeed, float rate, float gravity, bool burst)
+        {
+            if (orb == null)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("vc-wizard-orb-fx");
+            go.transform.SetParent(orb.transform, false);
+            go.transform.localPosition = Vector3.zero;
+            ParticleSystem system = go.AddComponent<ParticleSystem>();
+            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(minLife, maxLife);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(minSpeed, maxSpeed);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.startColor = new ParticleSystem.MinMaxGradient(start, end);
+            main.gravityModifier = gravity;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 40;
+            main.scalingMode = ParticleSystemScalingMode.Local;
+
+            ParticleSystem.EmissionModule emission = system.emission;
+            if (burst)
+            {
+                emission.rateOverTime = 0f;
+                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 2, 4, 0, 0.07f) });
+            }
+            else
+            {
+                emission.rateOverTime = rate;
+            }
+
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.07f;
+
+            ParticleSystem.ColorOverLifetimeModule fade = system.colorOverLifetime;
+            fade.enabled = true;
+            Gradient gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            fade.color = new ParticleSystem.MinMaxGradient(gradient);
+
+            ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                Material material = WizardParticleMaterial();
+                if (material != null)
+                {
+                    renderer.sharedMaterial = material;
+                }
+
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+
+            system.Play();
+        }
+
+        /// <summary>
+        /// Adds a few tiny rocks that tumble around the wizard earth orb.
+        /// </summary>
+        /// <param name="orb">The earth orb the rocks circle.</param>
+        private static void AddTumblingRocks(GameObject orb)
+        {
+            Material rock = WizardOrbMaterial(0, new Color(0.85f, 0.58f, 0.22f, 1f));
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject bit = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                bit.name = "vc-wizard-rock";
+                Collider body = bit.GetComponent<Collider>();
+                if (body != null)
+                {
+                    Object.Destroy(body);
+                }
+
+                bit.transform.SetParent(orb.transform, false);
+                bit.transform.localScale = new Vector3(0.28f, 0.22f, 0.25f);
+                Renderer renderer = bit.GetComponent<Renderer>();
+                if (renderer != null && rock != null)
+                {
+                    renderer.sharedMaterial = rock;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                WizardRockTumble tumble = bit.AddComponent<WizardRockTumble>();
+                tumble.Phase = i * 120f;
+                tumble.Radius = 0.95f + (0.15f * (i % 2));
+            }
+        }
+
+        /// <summary>
+        /// Tumbles one small rock around the wizard earth orb.
+        /// </summary>
+        private sealed class WizardRockTumble : MonoBehaviour
+        {
+            public float Phase;
+            public float Radius = 1f;
+            private float age;
+
+            private void Update()
+            {
+                age += Time.deltaTime;
+                float angle = (Phase + (age * 140f)) * Mathf.Deg2Rad;
+                transform.localPosition = new Vector3(Mathf.Cos(angle) * Radius, Mathf.Sin(age * 2.3f + Phase) * 0.35f, Mathf.Sin(angle) * Radius);
+                transform.localRotation = Quaternion.Euler(age * 160f + Phase, age * 110f, age * 70f);
+            }
+        }
+
+        /// <summary>
+        /// Draws tiny jittering electric arcs around the wizard lightning orb.
+        /// </summary>
+        private sealed class WizardSparkArcs : MonoBehaviour
+        {
+            private const int ArcCount = 3;
+            private const int ArcPoints = 5;
+            private readonly LineRenderer[] arcs = new LineRenderer[ArcCount];
+            private float nextJitter;
+
+            private void Start()
+            {
+                Material material = WizardParticleMaterial();
+                for (int i = 0; i < ArcCount; i++)
+                {
+                    GameObject go = new GameObject("vc-wizard-arc");
+                    go.transform.SetParent(transform, false);
+                    LineRenderer line = go.AddComponent<LineRenderer>();
+                    line.useWorldSpace = false;
+                    line.positionCount = ArcPoints;
+                    line.widthMultiplier = 0.012f;
+                    line.startColor = new Color(0.85f, 0.95f, 1f, 1f);
+                    line.endColor = new Color(0.55f, 0.75f, 1f, 0.6f);
+                    line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    line.receiveShadows = false;
+                    if (material != null)
+                    {
+                        line.sharedMaterial = material;
+                    }
+
+                    arcs[i] = line;
+                }
+
+                Jitter();
+            }
+
+            private void Update()
+            {
+                if (Time.time < nextJitter)
+                {
+                    return;
+                }
+
+                Jitter();
+            }
+
+            private void Jitter()
+            {
+                nextJitter = Time.time + Random.Range(0.04f, 0.09f);
+                for (int i = 0; i < ArcCount; i++)
+                {
+                    LineRenderer line = arcs[i];
+                    if (line == null)
+                    {
+                        continue;
+                    }
+
+                    bool show = Random.value > 0.25f;
+                    line.enabled = show;
+                    if (!show)
+                    {
+                        continue;
+                    }
+
+                    Vector3 from = Random.onUnitSphere * 0.5f;
+                    Vector3 to = Random.onUnitSphere * Random.Range(1.1f, 1.7f);
+                    for (int p = 0; p < ArcPoints; p++)
+                    {
+                        float t = p / (float)(ArcPoints - 1);
+                        Vector3 at = Vector3.Lerp(from, to, t);
+                        if (p > 0 && p < ArcPoints - 1)
+                        {
+                            at += Random.insideUnitSphere * 0.3f;
+                        }
+
+                        line.SetPosition(p, at);
+                    }
+                }
             }
         }
 
