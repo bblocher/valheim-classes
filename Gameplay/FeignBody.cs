@@ -363,7 +363,6 @@ namespace ValheimClasses.Gameplay
                 attack = attackHold = secondaryAttack = secondaryAttackHold = false;
                 block = blockHold = jump = crouch = run = autoRun = dodge = false;
                 __instance.m_autoRun = false;
-                __instance.m_blocking = false;
             }
         }
 
