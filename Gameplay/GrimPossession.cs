@@ -58,14 +58,54 @@ namespace ValheimClasses.Gameplay
             Statuses.FromSkill(player, "vc_grim", "grim", 99999f, 1f, skill, false);
             Concentration.Remember(player, "vc_grim", delegate
             {
-                active.Remove(id);
-                ValheimClasses.Catalog.SkillDef cast;
-                skills.TryGetValue(id, out cast);
-                skills.Remove(id);
-                Statuses.Clear(player, "vc_grim");
-                SkillCast.StartGrimCooldown(player, cast);
+                EndEffect(player, id);
             }, MeterAdd);
             EffectVisuals.Say(player, "Grim Possesion.");
+        }
+
+
+        /// <summary>
+        /// Starts the Grim Possesion cooldown if the effect is still marked active after concentration has ended.
+        /// </summary>
+        /// <param name="player">The local necromancer to check.</param>
+        public static void SyncCooldown(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            if (!active.Contains(id))
+            {
+                return;
+            }
+
+            if (Concentration.Holding(player, "vc_grim"))
+            {
+                return;
+            }
+
+            EndEffect(player, id);
+        }
+
+        private static void EndEffect(Player player, long id)
+        {
+            if (!active.Contains(id))
+            {
+                return;
+            }
+
+            active.Remove(id);
+            ValheimClasses.Catalog.SkillDef cast;
+            skills.TryGetValue(id, out cast);
+            skills.Remove(id);
+            if (player != null)
+            {
+                Statuses.Clear(player, "vc_grim");
+            }
+
+            SkillCast.StartGrimCooldown(player, cast);
         }
 
         /// <summary>

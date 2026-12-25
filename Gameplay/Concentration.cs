@@ -70,6 +70,36 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// True when this player still has the named concentration spell recorded.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <param name="statusName">Status name recorded with the concentration spell.</param>
+        /// <returns>True when that concentration spell is still active.</returns>
+        public static bool Holding(Player player, string statusName)
+        {
+            if (player == null || string.IsNullOrEmpty(statusName))
+            {
+                return false;
+            }
+
+            List<Entry> list;
+            if (!active.TryGetValue(player.GetPlayerID(), out list))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].StatusName == statusName)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// True when this player currently has at least one concentration spell recorded.
         /// </summary>
         /// <param name="player">The player to check.</param>

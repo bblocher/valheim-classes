@@ -31,6 +31,11 @@ namespace ValheimClasses.UI
         public void Tick()
         {
             Player player = Player.m_localPlayer;
+            if (player != null)
+            {
+                GrimPossession.SyncCooldown(player);
+            }
+
             Hud hud = Hud.instance;
             if (player == null || hud == null || hud.m_rootObject == null)
             {

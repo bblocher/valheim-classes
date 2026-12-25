@@ -5014,7 +5014,17 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The necromancer whose concentration just broke.</param>
         public static void StartGrimCooldown(Player player, ValheimClasses.Catalog.SkillDef skill)
         {
-            if (player == null || skill == null)
+            if (player == null)
+            {
+                return;
+            }
+
+            if (skill == null)
+            {
+                skill = SkillMath.Best(player, "grim");
+            }
+
+            if (skill == null)
             {
                 return;
             }
