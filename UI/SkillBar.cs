@@ -449,7 +449,7 @@ namespace ValheimClasses.UI
             image.fillOrigin = (int)Image.Origin360.Top;
             image.fillClockwise = true;
             image.fillAmount = 0f;
-            image.color = new Color(0.05f, 0.05f, 0.08f, 0.40f);
+            image.color = new Color(0.45f, 0.44f, 0.42f, 0.54f);
             image.raycastTarget = false;
             image.enabled = false;
             return image;
