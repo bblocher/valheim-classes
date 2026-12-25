@@ -250,7 +250,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (!Afford(player, skill))
+            // Dropping the form you are already in is free, so it never needs the eitr to enter it.
+            if (!LeavingForm(player, skill) && !Afford(player, skill))
             {
                 SkillAudit.Fail(player, skill, UsesEitr(skill) ? "not enough eitr" : "not enough stamina");
                 return;
@@ -5695,6 +5696,18 @@ namespace ValheimClasses.Gameplay
         private static bool FormCast(SkillDef skill)
         {
             return skill != null && skill.Op == "shape";
+        }
+
+        // True when this press drops the animal form the druid is already in, which spends nothing.
+        private static bool LeavingForm(Player player, SkillDef skill)
+        {
+            if (player == null || !FormCast(skill))
+            {
+                return false;
+            }
+
+            ClassStatus current = Statuses.Find(player, "vc_shape");
+            return current != null && current.DotElement == FormOf(skill.Arg);
         }
 
         private static bool IsSpell(SkillDef skill)
