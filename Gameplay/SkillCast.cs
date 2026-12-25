@@ -470,16 +470,7 @@ namespace ValheimClasses.Gameplay
                     ArmArrow(player, skill);
                     break;
                 case "backstab":
-                    if (!BehindTarget(player))
-                    {
-                        break;
-                    }
-
-                    SaveSync.Write(player, NextKey, "backstab");
-                    SaveSync.Write(player, NextSkillKey, skill.Id);
-                    SkillAudit.Detail("primed backstab");
-                    EffectVisuals.Say(player, "The next strike from behind is ready.");
-                    Accept();
+                    BackstabStrike(player, skill);
                     break;
                 case "assassinate":
                     string primed = skill.Arg.IndexOf("arc") >= 0 ? "arc" : "kill";
@@ -4586,9 +4577,11 @@ namespace ValheimClasses.Gameplay
         /// A failed check says why and does not accept the cast.
         /// </summary>
         /// <param name="player">The rogue casting Backstab.</param>
-        /// <returns>True when Backstab may be primed.</returns>
-        private static bool BehindTarget(Player player)
+        /// <param name="target">The foe behind the crosshair when the check passes. Null when it fails.</param>
+        /// <returns>True when Backstab may strike.</returns>
+        private static bool BehindTarget(Player player, out Character target)
         {
+            target = null;
             Aim aim = FoeAim(player, MeleeWeaponReach(player));
             if (aim.Target == null || aim.TooFar)
             {
@@ -4603,7 +4596,75 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            target = aim.Target;
             return true;
+        }
+
+        /// <summary>
+        /// Strikes the foe behind the rogue now, using the equipped weapon's damage plus the Backstab bonus.
+        /// A refused cast spends no stamina and starts no cooldown. The swing animation plays when the cast is accepted.
+        /// </summary>
+        /// <param name="player">The rogue casting Backstab.</param>
+        /// <param name="skill">The Backstab skill. Its catalog value is the behind bonus.</param>
+        private static void BackstabStrike(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!BehindTarget(player, out target) || target == null)
+            {
+                return;
+            }
+
+            if (SaveSync.Read(player, NextKey) == "backstab")
+            {
+                SaveSync.Write(player, NextKey, string.Empty);
+                SaveSync.Write(player, NextSkillKey, string.Empty);
+            }
+
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || IsBowWeapon(weapon))
+            {
+                ItemDrop fists = player.m_unarmedWeapon;
+                weapon = fists != null ? fists.m_itemData : null;
+            }
+
+            HitData hit = new HitData();
+            if (weapon != null && weapon.m_shared != null)
+            {
+                hit.m_damage = weapon.GetDamage();
+                hit.m_toolTier = (short)weapon.m_shared.m_toolTier;
+                hit.m_pushForce = weapon.m_shared.m_attackForce;
+                hit.m_backstabBonus = weapon.m_shared.m_backstabBonus;
+                hit.m_blockable = weapon.m_shared.m_blockable;
+                hit.m_dodgeable = weapon.m_shared.m_dodgeable;
+                hit.m_skill = weapon.m_shared.m_skillType;
+                hit.m_skillLevel = player.GetSkills() != null ? player.GetSkills().GetSkillLevel(weapon.m_shared.m_skillType) : 0f;
+                hit.m_itemLevel = (short)weapon.m_quality;
+                hit.m_itemWorldLevel = (byte)weapon.m_worldLevel;
+                Attack attack = weapon.m_shared.m_attack;
+                if (attack != null && attack.m_damageMultiplier != 1f)
+                {
+                    hit.m_damage.Modify(attack.m_damageMultiplier);
+                }
+
+                float factor = player.GetRandomSkillFactor(weapon.m_shared.m_skillType);
+                if (factor != 1f)
+                {
+                    hit.m_damage.Modify(factor);
+                }
+
+                player.GetSEMan().ModifyAttack(weapon.m_shared.m_skillType, ref hit);
+            }
+
+            float back = skill != null && skill.A > 0f ? skill.A : 0.5f;
+            hit.ApplyModifier(1f + back);
+            hit.m_point = target.transform.position + Vector3.up;
+            Vector3 dir = target.transform.position - player.transform.position;
+            hit.m_dir = dir.sqrMagnitude < 0.01f ? player.transform.forward : dir.normalized;
+            hit.SetAttacker(player);
+            hit.m_hitType = HitData.HitType.PlayerHit;
+            target.Damage(hit);
+            SkillAudit.Detail("backstab strike");
+            Accept();
         }
 
         private static void Accept()
@@ -7878,7 +7939,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string op = skill.Op;
-            if (op == "leap")
+            if (op == "leap" || op == "backstab")
             {
                 return true;
             }

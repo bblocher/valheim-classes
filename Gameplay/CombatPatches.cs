@@ -566,28 +566,21 @@ namespace ValheimClasses.Gameplay
 
         private static void NextStrike(Player attacker, Character victim, HitData hit)
         {
-            if (Behind(attacker, victim) && SaveSync.Read(attacker, "ValheimClasses.Next") == "backstab")
-            {
-                SkillDef primed = SkillCatalog.Find(SaveSync.Read(attacker, "ValheimClasses.NextSkill"));
-                float back = primed != null && primed.A > 0f ? primed.A : 0.5f;
-                SaveSync.Write(attacker, "ValheimClasses.Next", string.Empty);
-                SaveSync.Write(attacker, "ValheimClasses.NextSkill", string.Empty);
-                hit.ApplyModifier(1f + back);
-            }
-
             string next = SaveSync.Read(attacker, "ValheimClasses.Next");
             if (string.IsNullOrEmpty(next))
             {
                 return;
             }
 
-            bool arrow = next == "true" || next == "line";
-            if (arrow && hit.m_skill != Skills.SkillType.Bows && hit.m_skill != Skills.SkillType.Crossbows)
+            if (next == "backstab")
             {
+                SaveSync.Write(attacker, "ValheimClasses.Next", string.Empty);
+                SaveSync.Write(attacker, "ValheimClasses.NextSkill", string.Empty);
                 return;
             }
 
-            if (next == "backstab")
+            bool arrow = next == "true" || next == "line";
+            if (arrow && hit.m_skill != Skills.SkillType.Bows && hit.m_skill != Skills.SkillType.Crossbows)
             {
                 return;
             }
