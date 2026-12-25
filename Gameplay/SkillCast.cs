@@ -694,6 +694,12 @@ namespace ValheimClasses.Gameplay
                 }
 
                 pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
+                if (pair.Value.name == "vc-grim-skull")
+                {
+                    Vector3 at = pair.Value.transform.localPosition;
+                    at.y = 1.6f + (Mathf.Sin(Time.time * 2.2f) * 0.12f);
+                    pair.Value.transform.localPosition = at;
+                }
             }
 
             if (expired == null)
@@ -1209,9 +1215,14 @@ namespace ValheimClasses.Gameplay
             }
 
             float seconds = 60f * (1f + level);
-            GameObject go = new GameObject("vc-light");
+            bool skull = skill.ClassId == "necromancer";
+            GameObject go = new GameObject(skull ? "vc-grim-skull" : "vc-light");
             go.transform.SetParent(player.transform, false);
             go.transform.localPosition = new Vector3(0.8f, 1.6f, 0f);
+            if (skull)
+            {
+                BuildFloatingSkull(go);
+            }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
             light.color = EffectVisuals.ColorOf(skill.Arg);
@@ -1222,6 +1233,91 @@ namespace ValheimClasses.Gameplay
             Statuses.FromSkill(player, "vc_light", skill.Arg, seconds, 1f, skill, true);
             EffectVisuals.Say(player, skill.Name + " for " + (1 + level) + " min.");
             Accept();
+        }
+
+
+        private static Material skullBone;
+        private static Material skullSocket;
+        private static Material skullFlame;
+
+        /// <summary>
+        /// Builds a floating skull with green flames in its eyes on the necromancer light.
+        /// </summary>
+        /// <param name="root">The light object the skull is built on.</param>
+        private static void BuildFloatingSkull(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            EnsureSkullMaterials();
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0f), new Vector3(0.28f, 0.26f, 0.24f), skullBone);
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0f, -0.1f, 0.04f), new Vector3(0.18f, 0.12f, 0.16f), skullBone);
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(-0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.05f, 0.1f), new Vector3(0.07f, 0.08f, 0.04f), skullSocket);
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(-0.06f, 0.06f, 0.12f), new Vector3(0.045f, 0.08f, 0.035f), skullFlame);
+            AddSkullPart(root, PrimitiveType.Sphere, new Vector3(0.06f, 0.06f, 0.12f), new Vector3(0.045f, 0.08f, 0.035f), skullFlame);
+        }
+
+        private static void AddSkullPart(GameObject root, PrimitiveType type, Vector3 local, Vector3 scale, Material mat)
+        {
+            GameObject part = GameObject.CreatePrimitive(type);
+            Collider body = part.GetComponent<Collider>();
+            if (body != null)
+            {
+                Object.Destroy(body);
+            }
+
+            part.transform.SetParent(root.transform, false);
+            part.transform.localPosition = local;
+            part.transform.localScale = scale;
+            Renderer renderer = part.GetComponent<Renderer>();
+            if (renderer != null && mat != null)
+            {
+                renderer.sharedMaterial = mat;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private static void EnsureSkullMaterials()
+        {
+            if (skullBone != null)
+            {
+                return;
+            }
+
+            Shader shader = Shader.Find("Custom/Piece");
+            if (shader == null)
+            {
+                shader = Shader.Find("Custom/Creature");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+
+            if (shader == null)
+            {
+                return;
+            }
+
+            skullBone = new Material(shader);
+            skullBone.name = "vc-skull-bone";
+            skullBone.color = new Color(0.86f, 0.84f, 0.74f, 1f);
+            skullSocket = new Material(shader);
+            skullSocket.name = "vc-skull-socket";
+            skullSocket.color = new Color(0.05f, 0.06f, 0.04f, 1f);
+            skullFlame = new Material(shader);
+            skullFlame.name = "vc-skull-flame";
+            Color flame = new Color(0.25f, 1f, 0.28f, 1f);
+            skullFlame.color = flame;
+            if (skullFlame.HasProperty("_EmissionColor"))
+            {
+                skullFlame.EnableKeyword("_EMISSION");
+                skullFlame.SetColor("_EmissionColor", flame * 2.2f);
+            }
         }
 
         private static Player PlayerById(long id)

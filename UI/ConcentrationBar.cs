@@ -180,7 +180,7 @@ namespace ValheimClasses.UI
             }
 
             // Stay beside the crosshair. The blocking bar's live position moves off screen when it is hidden.
-            copy.anchoredPosition = new Vector2((thickness * 0.5f) + BesideGap + 28f, 0f);
+            copy.anchoredPosition = new Vector2((thickness * 0.5f) + BesideGap + 42f, -14f);
         }
 
         private static RectTransform BlockingBar(Hud hud)
