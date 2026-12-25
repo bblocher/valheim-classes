@@ -13,9 +13,14 @@ namespace ValheimClasses.Gameplay
     public static class FieldZones
     {
         /// <summary>
-        /// How long a zone lasts.
+        /// How long a Sheet of Ice lasts, and how long Difficult Terrain lasts when it is first learned.
         /// </summary>
         public const float Seconds = 15f;
+
+        /// <summary>
+        /// How long Difficult Terrain lasts at level 80 with Elemental Magic 100.
+        /// </summary>
+        public const float EndSeconds = 30f;
 
         private const string Rpc = "VC_Field";
         private const float Above = 5f;
@@ -99,6 +104,23 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// How long a zone lasts. Difficult Terrain grows from 15 to 30 seconds with class level and Elemental Magic;
+        /// Sheet of Ice stays at 15 seconds.
+        /// </summary>
+        /// <param name="player">The caster. Null is the starting spell.</param>
+        /// <param name="skill">The zone spell.</param>
+        /// <returns>The duration in seconds.</returns>
+        public static float Duration(Player player, SkillDef skill)
+        {
+            if (skill != null && skill.Arg != null && skill.Arg.IndexOf("ice") >= 0)
+            {
+                return Seconds;
+            }
+
+            return Mathf.Lerp(Seconds, EndSeconds, Progress01(player, skill));
+        }
+
+        /// <summary>
         /// Lays a zone at a point. Outdoors, Difficult Terrain also heaves the ground until the zone ends.
         /// </summary>
         /// <param name="player">The local player who cast it.</param>
@@ -109,9 +131,10 @@ namespace ValheimClasses.Gameplay
             bool ice = skill.Arg != null && skill.Arg.IndexOf("ice") >= 0;
             float radius = Radius(player, skill);
             float slow = ice ? 0f : Slow(player, skill);
+            float seconds = Duration(player, skill);
             if (!ice)
             {
-                TerrainHeave.Raise(center, radius, Seconds);
+                TerrainHeave.Raise(center, radius, seconds);
             }
 
             ZPackage package = new ZPackage();
@@ -120,6 +143,7 @@ namespace ValheimClasses.Gameplay
             package.Write(radius);
             package.Write(slow);
             package.Write(player.GetPlayerID());
+            package.Write(seconds);
             if (ZRoutedRpc.instance != null)
             {
                 ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, package);
@@ -137,7 +161,7 @@ namespace ValheimClasses.Gameplay
             zone.Radius = package.ReadSingle();
             zone.Slow = package.ReadSingle();
             zone.Caster = package.ReadLong();
-            zone.Ends = Time.time + Seconds;
+            zone.Ends = Time.time + package.ReadSingle();
             if (zone.Ice)
             {
                 zone.Visual = new FieldVisual(zone.Center, zone.Radius, true);

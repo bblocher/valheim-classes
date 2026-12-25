@@ -229,7 +229,7 @@ wizard|airbolt|lightning
 wizard|firebolt|meteor
 wizard|earthgrasp|rock
 wizard|frostray|snow
-wizard|witchbolt|chain
+wizard|witchbolt|witchbolt
 wizard|immolation|flame
 wizard|evacuate|hearth
 wizard|lightning|lightning

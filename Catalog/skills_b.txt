@@ -56,7 +56,7 @@ magician|30|Air Elemental|Pet|Summon an Air Elemental to fight beside you.|air|p
 magician|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
 magician|38|Sacrifice|Active|Sacrifice your pet. It explodes and damages everything around it.|burnout|explode|40|5|16|eitr|1|50
 magician|40|Fire Elemental|Pet|Summon a Fire Elemental to fight beside you.|fire|pet|80|16|16|Surtling:fire:eitr|1|65
-magician|45|Difficult Terrain|Active|Break up the ground and slow foes crossing it.|difficultterrain|field|8|20|24|terrain:eitr|1|70
+magician|45|Difficult Terrain|Active|Break up the ground and slow foes crossing it.|difficultterrain|field|8|20|24|terrain:eitr|1|40
 magician|50|Greater Earth Elemental|Pet|Summon a greater Earth Elemental to fight beside you.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1|85
 magician|59|Elemental Bond|Active|Your pet takes some of the hits meant for you.|cocoon|cocoon|0.5|8|18|eitr|1|70
 magician|60|Greater Water Elemental|Pet|Summon a greater Water Elemental to fight beside you.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1|100

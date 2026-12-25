@@ -5895,7 +5895,7 @@ namespace ValheimClasses.Gameplay
                         lines.Add("Slow " + Percent(FieldZones.Slow(player, skill)));
                     }
 
-                    lines.Add("Seconds " + Number(FieldZones.Seconds));
+                    lines.Add("Seconds " + Number(FieldZones.Duration(player, skill)));
                     break;
                 case "beam":
                     AddPair(lines, "Damage per second", skill.A, NowHit(player, skill, skill.A));
