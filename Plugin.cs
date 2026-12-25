@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.95";
+        public const string Version = "0.3.96";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -74,6 +74,11 @@ namespace ValheimClasses
             xpBar.Tick();
             castBar.Tick();
             concentrationBar.Tick();
+        }
+
+        private void LateUpdate()
+        {
+            Gameplay.FeignBody.Tick();
         }
 
         private void OnDestroy()

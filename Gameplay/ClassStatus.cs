@@ -253,6 +253,7 @@ namespace ValheimClasses.Gameplay
                 Player lying = m_character as Player;
                 if (lying != null)
                 {
+                    FeignBody.End(lying);
                     lying.StopEmote();
                 }
             }

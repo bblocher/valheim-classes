@@ -152,6 +152,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // A limp body casts nothing until it gets up.
+            if (!delivering && FeignBody.Lying(player))
+            {
+                return;
+            }
+
             if (!keepArg)
             {
                 skill = SkillMath.Best(player, skill.Button) ?? skill;
@@ -3777,6 +3783,12 @@ namespace ValheimClasses.Gameplay
                 status.NoiseMul = 0f;
             });
 
+            // Feign Death falls limp. Death Peace keeps the rest pose.
+            if (skill.Button == "feign")
+            {
+                FeignBody.Begin(player, lie);
+            }
+
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
         }
@@ -3867,7 +3879,8 @@ namespace ValheimClasses.Gameplay
                 slow.ForgetId = 0;
             }
 
-            if (Statuses.Has(attacker, "vc_feign"))
+            // A limp body cannot swing, so its lingering damage does not end the lie.
+            if (Statuses.Has(attacker, "vc_feign") && !FeignBody.Lying(attacker))
             {
                 Statuses.Clear(attacker, "vc_feign");
             }
