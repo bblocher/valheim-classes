@@ -148,12 +148,14 @@ namespace ValheimClasses.Gameplay
             // Shared names are localization tokens. Eitr-weave, Embla, and Caller use "mage",
             // padded chest and legs use pcuirass and pgreaves, the wolf helmet is HelmetDrake,
             // bear armor uses berserker, and Ask uses medium_ashlands.
+            // Weight 0 and 1 are the light sets. Wizard, Magician, Enchanter, and Necromancer
+            // use the leather home, so those pieces are free. Bronze, iron, and weight 3 still penalize.
             if (Has(n, "rag") || Has(n, "eitrweave") || Has(n, "embla") || Has(n, "mage"))
             {
                 return 0;
             }
 
-            if (Has(n, "leather") || Has(n, "troll") || Has(n, "bear") || Has(n, "berserker") || Has(n, "root") || Has(n, "fenris") || Has(n, "lox") || Has(n, "asksvin") || Has(n, "medium_ashlands") || Has(n, "ashlandsmedium") || Has(n, "medium_deepnorth") || Has(n, "deepnorthmedium"))
+            if (Has(n, "leather") || Has(n, "troll") || Has(n, "bear") || Has(n, "berserker") || Has(n, "root") || Has(n, "fenris") || Has(n, "lox") || Has(n, "vilebone") || Has(n, "asksvin") || Has(n, "medium_ashlands") || Has(n, "ashlandsmedium") || Has(n, "medium_deepnorth") || Has(n, "deepnorthmedium"))
             {
                 return 1;
             }

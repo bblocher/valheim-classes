@@ -1,8 +1,8 @@
 # Necromancer
 
-Robes. Intelligence. Most actives spend eitr. Feign Death and Harm Touch spend stamina.
+Leather. Intelligence. Most actives spend eitr. Feign Death and Harm Touch spend stamina.
 
-`devcommands` once. F8 and pick Necromancer. `vcarmor robes`.
+`devcommands` once. F8 and pick Necromancer. `vcarmor leather`.
 
 The skeleton, draugr, ghoul, bone golem, and revenant share one bar button. Each press readies the next body you know. Grave Army is a second button and adds one more undead.
 

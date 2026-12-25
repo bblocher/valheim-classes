@@ -1,8 +1,8 @@
 # Wizard
 
-Robes. Intelligence. Actives spend eitr.
+Leather. Intelligence. Actives spend eitr.
 
-`devcommands` once. F8 and pick Wizard. `vcarmor robes`.
+`devcommands` once. F8 and pick Wizard. `vcarmor leather`.
 
 Test in level order. (P) skills stay off the bar. A step or a hit during a cast cancels it. `vchit blunt 10` during a cast is enough to confirm the cancel.
 

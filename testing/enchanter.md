@@ -1,8 +1,8 @@
 # Enchanter
 
-Robes. Intelligence. Actives spend eitr.
+Leather. Intelligence. Actives spend eitr.
 
-`devcommands` once. F8 and pick Enchanter. `vcarmor robes`.
+`devcommands` once. F8 and pick Enchanter. `vcarmor leather`.
 
 Test in level order. (P) skills stay off the bar.
 

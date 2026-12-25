@@ -1,8 +1,8 @@
 # Magician
 
-Robes. Intelligence. Pet casts and the other spells spend eitr. Command does not.
+Leather. Intelligence. Pet casts and the other spells spend eitr. Command does not.
 
-`devcommands` once. F8 and pick Magician. `vcarmor robes`.
+`devcommands` once. F8 and pick Magician. `vcarmor leather`.
 
 A summon takes 15 seconds when you first learn it and 5 seconds at level 80. You must stand still. A step or a `vchit blunt 10` cancels it. The cast bar in the lower middle of the screen fills until it finishes. While it is summoning you hear one continuous loop for its element: earth rumbles, water moves, air is wind, and fire burns. The loop does not restart. A greater elemental uses the same sound as its basic form. Cast that same elemental again while it is out and it goes away, with no channel and no eitr. A different element still replaces it. Only one elemental is out at a time.
 
