@@ -151,40 +151,35 @@ namespace ValheimClasses.UI
             copy.pivot = new Vector2(0f, 0.5f);
             copy.localScale = Vector3.one;
             copy.localRotation = Quaternion.identity;
+            root.transform.SetAsLastSibling();
 
             RectTransform block = BlockingBar(hud);
             float length = BarWidth;
             float thickness = BarHeight;
-            Vector3 local = Vector3.zero;
-            bool blockShown = block != null && block.lossyScale.sqrMagnitude >= 0.0001f;
-            if (block != null && blockShown)
+            if (block != null)
             {
-                Vector3[] corners = new Vector3[4];
-                block.GetWorldCorners(corners);
-                Vector3 bottomLeft = parent.InverseTransformPoint(corners[0]);
-                Vector3 topLeft = parent.InverseTransformPoint(corners[1]);
-                Vector3 topRight = parent.InverseTransformPoint(corners[2]);
-                Vector3 bottomRight = parent.InverseTransformPoint(corners[3]);
-                float width = Vector3.Distance(bottomLeft, bottomRight);
-                float height = Vector3.Distance(bottomLeft, topLeft);
-                length = Mathf.Max(width, height);
-                thickness = Mathf.Min(width, height);
-                if (length < 8f)
+                float rectLength = Mathf.Max(block.rect.width, block.rect.height);
+                float rectThickness = Mathf.Min(block.rect.width, block.rect.height);
+                if (rectLength >= 8f)
                 {
-                    length = 80f;
+                    length = rectLength;
                 }
 
-                if (thickness < 4f)
+                if (rectThickness >= 4f)
                 {
-                    thickness = BarHeight;
+                    thickness = rectThickness;
                 }
+            }
 
-                RectTransform visible = hud.m_staggerAnimator != null ? hud.m_staggerAnimator.transform as RectTransform : block;
-                if (visible == null)
-                {
-                    visible = block;
-                }
+            Vector2 anchored = new Vector2((length * 0.5f) + BesideGap, 0f);
+            RectTransform visible = hud.m_staggerAnimator != null ? hud.m_staggerAnimator.transform as RectTransform : block;
+            if (visible == null)
+            {
+                visible = block;
+            }
 
+            if (visible != null && OnScreen(visible))
+            {
                 Vector3[] visibleCorners = new Vector3[4];
                 visible.GetWorldCorners(visibleCorners);
                 float right = float.MinValue;
@@ -209,18 +204,18 @@ namespace ValheimClasses.UI
                     }
                 }
 
-                local = new Vector3(right + BesideGap, (minY + maxY) * 0.5f, 0f);
+                Vector3 center = parent.rect.center;
+                anchored = new Vector2(right + BesideGap - center.x, ((minY + maxY) * 0.5f) - center.y);
                 cachedLength = length;
                 cachedThickness = thickness;
-                cachedLocal = local;
+                cachedLocal = new Vector3(anchored.x, anchored.y, 0f);
                 haveBlockPose = true;
             }
-
-            if (haveBlockPose)
+            else if (haveBlockPose)
             {
                 length = cachedLength;
                 thickness = cachedThickness;
-                local = cachedLocal;
+                anchored = new Vector2(cachedLocal.x, cachedLocal.y);
             }
 
             float rootWidth = Mathf.Max(thickness, BrainSize);
@@ -231,7 +226,7 @@ namespace ValheimClasses.UI
                 back.sizeDelta = new Vector2(thickness, length);
             }
 
-            copy.position = parent.TransformPoint(local);
+            copy.anchoredPosition = anchored;
         }
 
         private static RectTransform BlockingBar(Hud hud)
