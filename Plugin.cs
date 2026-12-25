@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.98";
+        public const string Version = "0.3.99";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;

@@ -375,6 +375,10 @@ namespace ValheimClasses.Gameplay
                     GrimPossession.Begin(player, skill);
                     Accept();
                     break;
+                case "field":
+                    FieldZones.Cast(player, skill, FieldCenter(player));
+                    Accept();
+                    break;
                 case "beam":
                     Beam(player, skill);
                     break;
@@ -2812,6 +2816,35 @@ namespace ValheimClasses.Gameplay
             }
 
             return player.transform.position + (player.GetLookDir() * 12f);
+        }
+
+        // The foe under the crosshair, else the ground looked at, else a spot ahead.
+        private static Vector3 FieldCenter(Player player)
+        {
+            Aim aimed = FoeAim(player, SpellReach);
+            Vector3 point = player.transform.position + (Vector3.ProjectOnPlane(player.GetLookDir(), Vector3.up).normalized * 14f);
+            if (aimed.Target != null && !aimed.TooFar)
+            {
+                point = aimed.Target.transform.position;
+            }
+            else
+            {
+                int ground = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
+                RaycastHit seen;
+                if (Physics.Raycast(player.GetEyePoint(), player.GetLookDir(), out seen, SpellReach, ground, QueryTriggerInteraction.Ignore))
+                {
+                    point = seen.point;
+                }
+            }
+
+            RaycastHit floor;
+            int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
+            if (Physics.Raycast(point + (Vector3.up * 2f), Vector3.down, out floor, 30f, mask, QueryTriggerInteraction.Ignore))
+            {
+                point.y = floor.point.y;
+            }
+
+            return point;
         }
 
         private static float StaminaFactor(Player player)
@@ -5855,6 +5888,15 @@ namespace ValheimClasses.Gameplay
             string form = FormOf(skill.Arg);
             switch (op)
             {
+                case "field":
+                    lines.Add("Radius " + Number(FieldZones.Radius(player, skill)) + " m");
+                    if (arg.IndexOf("ice") < 0)
+                    {
+                        lines.Add("Slow " + Percent(FieldZones.Slow(player, skill)));
+                    }
+
+                    lines.Add("Seconds " + Number(FieldZones.Seconds));
+                    break;
                 case "beam":
                     AddPair(lines, "Damage per second", skill.A, NowHit(player, skill, skill.A));
                     break;

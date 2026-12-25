@@ -24,6 +24,7 @@ namespace ValheimClasses.Gameplay
             SkillCast.TickCasts();
             BloodTether.Tick();
             ElementalBeam.Tick();
+            FieldZones.Tick();
             CreatureHealthBars.Tick();
             SkillCast.TickForms();
             Statuses.Flush();
@@ -36,6 +37,7 @@ namespace ValheimClasses.Gameplay
                 ZRoutedRpc.instance.Register<int>("VC_XP", OnXp);
                 PetService.Register();
                 ElementalSkill.Register();
+                FieldZones.Register();
                 xpRegistered = true;
             }
 

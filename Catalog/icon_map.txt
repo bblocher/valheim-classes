@@ -98,6 +98,7 @@ magician|gwater|gwater
 magician|gair|gair
 magician|gfire|gfire
 magician|orb|orb
+magician|difficultterrain|crackground
 monk|discipline|fist
 monk|feign|ghost
 monk|mend|heart
@@ -221,6 +222,7 @@ wizard|meditate|lotus
 wizard|blink|portal
 wizard|blizzard|blizzard
 wizard|meteor|meteor
+wizard|sheetofice|glass
 wizard|elemresist|glowshield
 wizard|earthbolt|stone
 wizard|airbolt|lightning

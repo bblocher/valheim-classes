@@ -34,6 +34,7 @@ wizard|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
 wizard|36|Meteor|Active|A delayed fire blast.|meteor|burst|50|4.5|20|fire:eitr:delay|1|80
 wizard|72|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
+wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|70
 wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|25|eitr|1|80
 wizard|56|Lightning|Active|A lightning strike.|lightning|bolt|60|0|18|lightning:eitr|1|90
 wizard|60|Harvest|Passive|Kills restore eitr.|harvest|stats|0|0|0|killEitr=15|0
@@ -55,6 +56,7 @@ magician|30|Air Elemental|Pet|Summon an Air Elemental to fight beside you.|air|p
 magician|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
 magician|38|Sacrifice|Active|Sacrifice your pet. It explodes and damages everything around it.|burnout|explode|40|5|16|eitr|1|50
 magician|40|Fire Elemental|Pet|Summon a Fire Elemental to fight beside you.|fire|pet|80|16|16|Surtling:fire:eitr|1|65
+magician|45|Difficult Terrain|Active|Break up the ground and slow foes crossing it.|difficultterrain|field|8|20|24|terrain:eitr|1|70
 magician|50|Greater Earth Elemental|Pet|Summon a greater Earth Elemental to fight beside you.|gearth|pet|275|7.5|12|StoneGolem:blunt:eitr|1|85
 magician|59|Elemental Bond|Active|Your pet takes some of the hits meant for you.|cocoon|cocoon|0.5|8|18|eitr|1|70
 magician|60|Greater Water Elemental|Pet|Summon a greater Water Elemental to fight beside you.|gwater|pet|175|11.25|12|BlobFrost:frost:eitr|1|100
