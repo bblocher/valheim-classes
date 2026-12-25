@@ -28,6 +28,7 @@ namespace ValheimClasses.Gameplay
             public string StatusName;
             public System.Action End;
             public float MeterAdd;
+            public bool Damaging;
         }
 
         /// <summary>
@@ -50,6 +51,20 @@ namespace ValheimClasses.Gameplay
         /// <param name="meterAdd">Flat concentration points this spell adds. Zero adds nothing.</param>
         public static void Remember(Player player, string statusName, System.Action end, float meterAdd)
         {
+            Remember(player, statusName, end, meterAdd, false);
+        }
+
+        /// <summary>
+        /// Records a concentration spell this player has cast, adds that spell's flat value to the concentration meter,
+        /// and notes whether the spell deals damage.
+        /// </summary>
+        /// <param name="player">The player who cast the concentration spell.</param>
+        /// <param name="statusName">Status effect name to remove when concentration breaks. Empty when the spell has no status.</param>
+        /// <param name="end">Optional cleanup to run when concentration breaks. Null when removing the status is enough.</param>
+        /// <param name="meterAdd">Flat concentration points this spell adds. Zero adds nothing.</param>
+        /// <param name="damaging">True when this concentration spell deals damage, so a feign ragdoll ends it.</param>
+        public static void Remember(Player player, string statusName, System.Action end, float meterAdd, bool damaging)
+        {
             if (player == null)
             {
                 return;
@@ -64,7 +79,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float add = meterAdd > 0f ? meterAdd : 0f;
-            list.Add(new Entry { StatusName = statusName ?? string.Empty, End = end, MeterAdd = add });
+            list.Add(new Entry { StatusName = statusName ?? string.Empty, End = end, MeterAdd = add, Damaging = damaging });
             AddFloor(id, add);
             BreakIfFull(player);
         }
@@ -300,6 +315,78 @@ namespace ValheimClasses.Gameplay
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Ends every damaging concentration spell this player has cast and releases those spells' flat concentration.
+        /// Concentration spells that do not deal damage stay up, and temporary concentration is left as it is.
+        /// </summary>
+        /// <param name="player">The player whose damaging concentration spells should end.</param>
+        public static void EndDamaging(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            List<Entry> list;
+            if (!active.TryGetValue(id, out list) || list.Count == 0)
+            {
+                return;
+            }
+
+            List<Entry> ending = new List<Entry>();
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i].Damaging)
+                {
+                    ending.Add(list[i]);
+                    list.RemoveAt(i);
+                }
+            }
+
+            if (ending.Count == 0)
+            {
+                return;
+            }
+
+            float floor;
+            spellFloor.TryGetValue(id, out floor);
+            for (int i = 0; i < ending.Count; i++)
+            {
+                floor -= ending[i].MeterAdd;
+            }
+
+            if (floor < 0f)
+            {
+                floor = 0f;
+            }
+
+            spellFloor[id] = floor;
+            for (int i = 0; i < ending.Count; i++)
+            {
+                Entry entry = ending[i];
+                bool stillNamed = false;
+                for (int j = 0; j < list.Count; j++)
+                {
+                    if (list[j].StatusName == entry.StatusName)
+                    {
+                        stillNamed = true;
+                        break;
+                    }
+                }
+
+                if (!stillNamed && !string.IsNullOrEmpty(entry.StatusName))
+                {
+                    Statuses.Clear(player, entry.StatusName);
+                }
+
+                if (entry.End != null)
+                {
+                    entry.End();
+                }
+            }
         }
 
         /// <summary>

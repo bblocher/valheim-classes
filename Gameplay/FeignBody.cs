@@ -86,6 +86,7 @@ namespace ValheimClasses.Gameplay
 
             lie = new Lie { Player = player, Body = ragdoll, Started = Time.time };
             Publish(player, view.GetZDO().m_uid);
+            Concentration.EndDamaging(player);
         }
 
         /// <summary>
@@ -136,6 +137,10 @@ namespace ValheimClasses.Gameplay
                     if (player.IsDead() || (!feigning && (lie.Seen || Time.time - lie.Started > StatusGraceSeconds)))
                     {
                         End(player);
+                    }
+                    else
+                    {
+                        Concentration.EndDamaging(player);
                     }
                 }
             }

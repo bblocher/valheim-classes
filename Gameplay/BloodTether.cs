@@ -43,7 +43,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when the tether was applied.</returns>
         public static bool Begin(Player player, ValheimClasses.Catalog.SkillDef skill, Character target)
         {
-            if (player == null || skill == null)
+            if (player == null || skill == null || FeignBody.Lying(player))
             {
                 return false;
             }
@@ -84,7 +84,7 @@ namespace ValheimClasses.Gameplay
                     Statuses.Clear(player, StatusName);
                 }
             };
-            Concentration.Remember(player, StatusName, stack.End, MeterAdd);
+            Concentration.Remember(player, StatusName, stack.End, MeterAdd, true);
             EffectVisuals.Flash(target.transform.position, "heal", 3f);
             EffectVisuals.Say(player, "Blood Tether.");
             return true;
@@ -151,6 +151,19 @@ namespace ValheimClasses.Gameplay
             for (int i = stacks.Count - 1; i >= 0; i--)
             {
                 Stack stack = stacks[i];
+                if (FeignBody.Lying(stack.Caster))
+                {
+                    Player lying = stack.Caster;
+                    System.Action lyingEnd = stack.End;
+                    if (lying == null || lyingEnd == null || !Concentration.Release(lying, lyingEnd))
+                    {
+                        ClearChain(stack);
+                        stacks.Remove(stack);
+                    }
+
+                    continue;
+                }
+
                 DrawChain(stack);
                 if (SummonGone(stack))
                 {

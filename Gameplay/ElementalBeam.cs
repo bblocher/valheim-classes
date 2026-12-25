@@ -42,7 +42,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when the beam was started.</returns>
         public static bool Begin(Player player, SkillDef skill, Character target, string element, float breakRange)
         {
-            if (player == null || skill == null || target == null || target.IsDead())
+            if (player == null || skill == null || target == null || target.IsDead() || FeignBody.Lying(player))
             {
                 return false;
             }
@@ -75,7 +75,7 @@ namespace ValheimClasses.Gameplay
                 beams.Remove(beam);
             };
             Strike(beam);
-            Concentration.Remember(player, status, beam.End, MeterAdd);
+            Concentration.Remember(player, status, beam.End, MeterAdd, true);
             EffectVisuals.Say(player, skill.Name + ".");
             return true;
         }
@@ -93,7 +93,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Beam beam = beams[i];
-                if (Broken(beam))
+                if (Broken(beam) || FeignBody.Lying(beam.Caster))
                 {
                     if (beam.Caster == null || !Concentration.Release(beam.Caster, beam.End))
                     {
