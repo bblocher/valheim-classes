@@ -815,6 +815,27 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Size multiplier for Nature's Companion: normal size at its unlock level 38 or below, growing evenly to 25% larger at level 80.
+        /// </summary>
+        /// <param name="level">The druid's class level.</param>
+        /// <returns>A multiplier from 1 to 1.25.</returns>
+        public static float NatureCompanionSize(int level)
+        {
+            const int unlock = 38;
+            if (level <= unlock)
+            {
+                return 1f;
+            }
+
+            if (level >= 80)
+            {
+                return 1.25f;
+            }
+
+            return Mathf.Lerp(1f, 1.25f, (level - unlock) / (80f - unlock));
+        }
+
+        /// <summary>
         /// Applies the saved elemental size on a client. The server writes that size onto the creature.
         /// </summary>
         public static void ApplyRemoteSizes()
@@ -861,7 +882,13 @@ namespace ValheimClasses.Gameplay
 
         private static void ApplyElementalSize(GameObject go, PetMark mark, int level)
         {
-            if (go == null || mark == null || string.IsNullOrEmpty(ElementalGuard(mark.Look)))
+            if (go == null || mark == null)
+            {
+                return;
+            }
+
+            bool nature = mark.Look == "nature";
+            if (!nature && string.IsNullOrEmpty(ElementalGuard(mark.Look)))
             {
                 return;
             }
@@ -871,7 +898,7 @@ namespace ValheimClasses.Gameplay
                 mark.BaseScale = go.transform.localScale;
             }
 
-            float grown = ElementalSize(mark.Look, level);
+            float grown = nature ? NatureCompanionSize(level) : ElementalSize(mark.Look, level);
             go.transform.localScale = mark.BaseScale * grown;
             ZNetView view = go.GetComponent<ZNetView>();
             if (view == null || !view.IsValid())

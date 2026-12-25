@@ -48,6 +48,17 @@ namespace ValheimClasses.UI
         /// </summary>
         public void ToggleSwap()
         {
+            if (Swapped && InDruidForm())
+            {
+                Player shaped = Player.m_localPlayer;
+                if (shaped != null)
+                {
+                    shaped.Message(MessageHud.MessageType.Center, "You cannot use the item bar while in druid form.");
+                }
+
+                return;
+            }
+
             Swapped = !Swapped;
             EnforceVanilla();
             if (Player.m_localPlayer != null)
@@ -56,8 +67,23 @@ namespace ValheimClasses.UI
             }
         }
 
+        /// <summary>
+        /// True while the local player is in a druid animal form.
+        /// </summary>
+        /// <returns>True when the local player has a shape status.</returns>
+        public static bool InDruidForm()
+        {
+            Player player = Player.m_localPlayer;
+            return player != null && Statuses.Find(player, "vc_shape") != null;
+        }
+
         public void Tick(bool bookOpen)
         {
+            if (!Swapped && InDruidForm())
+            {
+                Swapped = true;
+            }
+
             EnforceVanilla();
             Player player = Player.m_localPlayer;
             bool show = Swapped

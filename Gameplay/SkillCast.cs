@@ -700,7 +700,10 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
+                if (pair.Value.name != "vc-fireflies")
+                {
+                    pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
+                }
                 if (pair.Value.name == "vc-grim-skull")
                 {
                     Vector3 at = pair.Value.transform.localPosition;
@@ -1223,12 +1226,18 @@ namespace ValheimClasses.Gameplay
 
             float seconds = 60f * (1f + level);
             bool skull = skill.ClassId == "necromancer";
-            GameObject go = new GameObject(skull ? "vc-grim-skull" : "vc-light");
+            bool fireflies = skill.ClassId == "druid";
+            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : "vc-light");
             go.transform.SetParent(player.transform, false);
-            go.transform.localPosition = new Vector3(0.8f, 1.6f, 0f);
+            go.transform.localPosition = fireflies ? new Vector3(0f, 1.3f, 0f) : new Vector3(0.8f, 1.6f, 0f);
             if (skull)
             {
                 BuildFloatingSkull(go);
+            }
+
+            if (fireflies)
+            {
+                BuildFireflies(go);
             }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
@@ -1242,6 +1251,109 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+
+
+        private static Material fireflyGlow;
+
+        /// <summary>
+        /// Adds a few glowing fireflies that circle the druid on the Firefly light.
+        /// </summary>
+        /// <param name="root">The light object the fireflies are built on.</param>
+        private static void BuildFireflies(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            if (fireflyGlow == null)
+            {
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null)
+                {
+                    shader = Shader.Find("Custom/Piece");
+                }
+
+                if (shader != null)
+                {
+                    fireflyGlow = new Material(shader);
+                    fireflyGlow.name = "vc-firefly-glow";
+                    Color glow = new Color(0.85f, 1f, 0.35f, 1f);
+                    fireflyGlow.color = glow;
+                    if (fireflyGlow.HasProperty("_EmissionColor"))
+                    {
+                        fireflyGlow.EnableKeyword("_EMISSION");
+                        fireflyGlow.SetColor("_EmissionColor", glow * 2.5f);
+                    }
+                }
+            }
+
+            const int count = 5;
+            for (int i = 0; i < count; i++)
+            {
+                GameObject fly = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                fly.name = "vc-firefly";
+                Collider body = fly.GetComponent<Collider>();
+                if (body != null)
+                {
+                    Object.Destroy(body);
+                }
+
+                fly.transform.SetParent(root.transform, false);
+                float size = 0.07f + (0.015f * (i % 3));
+                fly.transform.localScale = new Vector3(size, size, size);
+                Renderer renderer = fly.GetComponent<Renderer>();
+                if (renderer != null && fireflyGlow != null)
+                {
+                    renderer.sharedMaterial = fireflyGlow;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                FireflyOrbit orbit = fly.AddComponent<FireflyOrbit>();
+                orbit.Radius = 0.75f + (0.14f * i);
+                orbit.Height = -0.25f + (0.16f * i);
+                orbit.Speed = (i % 2 == 0 ? 1f : -1f) * (70f + (17f * i));
+                orbit.Phase = i * (360f / count);
+                orbit.Bob = 0.08f + (0.03f * (i % 3));
+                orbit.BobSpeed = 1.6f + (0.35f * i);
+            }
+        }
+
+        /// <summary>
+        /// Moves one firefly around its light in a circle, with a small bob and blink.
+        /// </summary>
+        private sealed class FireflyOrbit : MonoBehaviour
+        {
+            public float Radius = 0.9f;
+            public float Height;
+            public float Speed = 80f;
+            public float Phase;
+            public float Bob = 0.1f;
+            public float BobSpeed = 2f;
+            private Vector3 baseScale;
+            private float age;
+
+            private void Start()
+            {
+                baseScale = transform.localScale;
+                Place();
+            }
+
+            private void Update()
+            {
+                age += Time.deltaTime;
+                Place();
+            }
+
+            private void Place()
+            {
+                float angle = (Phase + (Speed * age)) * Mathf.Deg2Rad;
+                float y = Height + (Mathf.Sin(age * BobSpeed + Phase) * Bob);
+                transform.localPosition = new Vector3(Mathf.Cos(angle) * Radius, y, Mathf.Sin(angle) * Radius);
+                float blink = 0.65f + (0.35f * Mathf.Abs(Mathf.Sin(age * (BobSpeed * 0.8f) + Phase)));
+                transform.localScale = baseScale * blink;
+            }
+        }
 
         private static Material skullBone;
         private static Material skullSocket;
@@ -2553,7 +2665,7 @@ namespace ValheimClasses.Gameplay
             string look = LookOf(skill);
             if (skill.ClassId == "druid" && skill.Button == "spirit")
             {
-                string[] animals = { "Boar", "Wolf", "Neck", "Lox" };
+                string[] animals = { "Boar", "Wolf", "Neck" };
                 prefab = animals[UnityEngine.Random.Range(0, animals.Length)];
                 bleed = false;
                 look = "nature";
