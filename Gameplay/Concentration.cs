@@ -100,7 +100,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Adds concentration from a hit. The gain is twice the percent of max health that the hit dealt.
+        /// Adds concentration from a hit. The gain is three times the percent of max health that the hit dealt.
         /// Hits while the player is not concentrating do nothing.
         /// </summary>
         /// <param name="player">The player who was hit.</param>
@@ -119,7 +119,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float percent = (damage / max) * 100f;
-            Add(player, 2f * percent);
+            Add(player, 3f * percent);
         }
 
         /// <summary>
