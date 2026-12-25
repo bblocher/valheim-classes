@@ -465,6 +465,11 @@ namespace ValheimClasses.Gameplay
                     ArmArrow(player, skill);
                     break;
                 case "backstab":
+                    if (!BehindTarget(player))
+                    {
+                        break;
+                    }
+
                     SaveSync.Write(player, NextKey, "backstab");
                     SaveSync.Write(player, NextSkillKey, skill.Id);
                     SkillAudit.Detail("primed backstab");
@@ -4348,6 +4353,32 @@ namespace ValheimClasses.Gameplay
                 }
             });
             EffectVisuals.Flash(source.transform.position, "orange", reach);
+        }
+
+
+        /// <summary>
+        /// True when the looked-at foe is in melee reach and the rogue is behind that foe.
+        /// A failed check says why and does not accept the cast.
+        /// </summary>
+        /// <param name="player">The rogue casting Backstab.</param>
+        /// <returns>True when Backstab may be primed.</returns>
+        private static bool BehindTarget(Player player)
+        {
+            Aim aim = FoeAim(player, MeleeWeaponReach(player));
+            if (aim.Target == null || aim.TooFar)
+            {
+                EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+                return false;
+            }
+
+            Vector3 toAttacker = (player.transform.position - aim.Target.transform.position).normalized;
+            if (Vector3.Dot(aim.Target.transform.forward, toAttacker) >= -0.25f)
+            {
+                EffectVisuals.Say(player, "You must be behind the target.");
+                return false;
+            }
+
+            return true;
         }
 
         private static void Accept()

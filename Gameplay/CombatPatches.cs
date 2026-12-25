@@ -151,6 +151,7 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(Character __instance, HitData hit, float __state)
         {
             SkillAudit.EndDamage(__instance, hit);
+            ApplyRogueBleed(__instance, hit, __state);
             Player hurt = __instance as Player;
             if (hurt != null && hit != null && hit.GetAttacker() != null)
             {
@@ -560,38 +561,13 @@ namespace ValheimClasses.Gameplay
 
         private static void NextStrike(Player attacker, Character victim, HitData hit)
         {
-            if (Behind(attacker, victim))
+            if (Behind(attacker, victim) && SaveSync.Read(attacker, "ValheimClasses.Next") == "backstab")
             {
-                float back = 0f;
-                if (SaveSync.Read(attacker, "ValheimClasses.Next") == "backstab")
-                {
-                    SkillDef primed = SkillCatalog.Find(SaveSync.Read(attacker, "ValheimClasses.NextSkill"));
-                    back += primed != null && primed.A > 0f ? primed.A : 0.5f;
-                    SaveSync.Write(attacker, "ValheimClasses.Next", string.Empty);
-                    SaveSync.Write(attacker, "ValheimClasses.NextSkill", string.Empty);
-                }
-
-                if (Statuses.Find(victim, "vc_mark") != null)
-                {
-                    back += SkillMath.Stat(attacker, "backstabMark");
-                }
-
-                if (back > 0f)
-                {
-                    hit.ApplyModifier(1f + back);
-                }
-
-                float chance = SkillMath.Stat(attacker, "assassinate");
-                if (chance > 0f && victim != null)
-                {
-                    int stars = Mathf.Max(1, victim.GetLevel());
-                    hit.ApplyModifier(1f / stars);
-                    if (!SkillCast.Boss(victim) && UnityEngine.Random.value < chance / stars)
-                    {
-                        victim.SetHealth(1f);
-                        hit.m_damage.m_slash += victim.GetMaxHealth();
-                    }
-                }
+                SkillDef primed = SkillCatalog.Find(SaveSync.Read(attacker, "ValheimClasses.NextSkill"));
+                float back = primed != null && primed.A > 0f ? primed.A : 0.5f;
+                SaveSync.Write(attacker, "ValheimClasses.Next", string.Empty);
+                SaveSync.Write(attacker, "ValheimClasses.NextSkill", string.Empty);
+                hit.ApplyModifier(1f + back);
             }
 
             string next = SaveSync.Read(attacker, "ValheimClasses.Next");
@@ -872,6 +848,52 @@ namespace ValheimClasses.Gameplay
                 hit.ApplyModifier(1f - bond);
                 dest.UseHealth(total * bond);
             }
+        }
+
+
+        /// <summary>
+        /// Gives a rogue who has learned Bleed a 10% chance to bleed the creature this attack damaged.
+        /// The bleed deals 5% of the health that attack removed, spread over 5 seconds.
+        /// Damage-over-time ticks have no attacker, so a bleed cannot start another bleed.
+        /// </summary>
+        /// <param name="victim">The character who was hit.</param>
+        /// <param name="hit">The hit that landed. A hit with no player attacker is ignored.</param>
+        /// <param name="healthBefore">The victim's health before this hit.</param>
+        private static void ApplyRogueBleed(Character victim, HitData hit, float healthBefore)
+        {
+            if (victim == null || hit == null || victim.IsDead() || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            Player attacker = hit.GetAttacker() as Player;
+            if (attacker == null || attacker == victim)
+            {
+                return;
+            }
+
+            if (SkillMath.Stat(attacker, "rogueBleed") <= 0f)
+            {
+                return;
+            }
+
+            float dealt = healthBefore - victim.GetHealth();
+            if (dealt <= 0.5f)
+            {
+                return;
+            }
+
+            if (UnityEngine.Random.value >= 0.1f)
+            {
+                return;
+            }
+
+            float dps = dealt * 0.01f;
+            Statuses.FromSkill(victim, "vc_roguebleed", "slash", 5f, dps, SkillMath.Best(attacker, "bleed"), true, delegate (ClassStatus status)
+            {
+                status.DotElement = "slash";
+                status.DotDps = dps;
+            });
         }
 
         private static bool Behind(Character attacker, Character victim)

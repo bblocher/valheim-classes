@@ -152,6 +152,7 @@ rogue|cunning|charm
 rogue|sneak|moon
 rogue|poison|poison
 rogue|expose|eye
+rogue|bleed|blood
 rogue|smoke|smoke
 rogue|cloak|hood
 rogue|ambush|crouch
