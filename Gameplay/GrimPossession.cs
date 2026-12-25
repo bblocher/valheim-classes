@@ -10,6 +10,7 @@ namespace ValheimClasses.Gameplay
     public class GrimShade : MonoBehaviour
     {
         public long OwnerId;
+        public float DamageScale = 1f;
     }
 
     /// <summary>
@@ -214,7 +215,10 @@ namespace ValheimClasses.Gameplay
 
             character.m_faction = Character.Faction.Players;
             character.SetTamed(true);
-            float hp = Mathf.Max(1f, dead.GetMaxHealth());
+            float blood = BloodMagic(owner);
+            float healthScale = 0.5f + blood;
+            float damageScale = 0.75f + (blood * 0.5f);
+            float hp = Mathf.Max(1f, dead.GetMaxHealth() * healthScale);
             character.SetMaxHealth(hp);
             character.SetHealth(hp);
 
@@ -227,7 +231,20 @@ namespace ValheimClasses.Gameplay
 
             GrimShade shade = go.AddComponent<GrimShade>();
             shade.OwnerId = owner.GetPlayerID();
+            shade.DamageScale = damageScale;
             shades.Add(shade);
         }
+
+        private static float BloodMagic(Player owner)
+        {
+            if (owner == null || owner.GetSkills() == null)
+            {
+                return 0.5f;
+            }
+
+            float level = owner.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic);
+            return Mathf.Clamp01(level / 100f);
+        }
+
     }
 }

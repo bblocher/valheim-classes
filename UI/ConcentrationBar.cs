@@ -21,6 +21,7 @@ namespace ValheimClasses.UI
         private const float BesideGap = 4f;
         private GameObject root;
         private RectTransform fill;
+        private Image fillImage;
         private RectTransform back;
         private RectTransform brain;
         private bool broke;
@@ -74,6 +75,11 @@ namespace ValheimClasses.UI
                 fill.anchorMax = new Vector2(1f, amount);
             }
 
+            if (fillImage != null)
+            {
+                fillImage.color = FillColor(meter);
+            }
+
             if (amount >= 0.999f)
             {
                 if (!broke)
@@ -106,7 +112,7 @@ namespace ValheimClasses.UI
             back.anchoredPosition = Vector2.zero;
             back.sizeDelta = new Vector2(BarHeight, BarWidth);
 
-            Image fillImage = MakeImage(back, "fill", White(), Purple);
+            fillImage = MakeImage(back, "fill", White(), Purple);
             fill = fillImage.rectTransform;
             fill.anchorMin = Vector2.zero;
             fill.anchorMax = new Vector2(1f, 0f);
@@ -272,5 +278,31 @@ namespace ValheimClasses.UI
             float dy = (y - cy) / ry;
             return dx * dx + dy * dy <= 1f;
         }
+
+        private static Color FillColor(float meter)
+        {
+            if (meter < 10f)
+            {
+                return Purple;
+            }
+
+            if (meter <= 30f)
+            {
+                return new Color(0.2f, 0.75f, 0.25f, 1f);
+            }
+
+            if (meter <= 60f)
+            {
+                return new Color(0.95f, 0.85f, 0.15f, 1f);
+            }
+
+            if (meter <= 80f)
+            {
+                return new Color(1f, 0.5f, 0.1f, 1f);
+            }
+
+            return new Color(0.85f, 0.12f, 0.12f, 1f);
+        }
+
     }
 }

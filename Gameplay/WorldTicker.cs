@@ -22,6 +22,7 @@ namespace ValheimClasses.Gameplay
             PackStrength.Tick();
             SkillCast.TickCasts();
             BloodTether.Tick();
+            CreatureHealthBars.Tick();
             SkillCast.TickForms();
             Statuses.Flush();
             if (ZNet.instance != null && ZNet.instance.IsServer())

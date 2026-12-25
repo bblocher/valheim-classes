@@ -18,6 +18,14 @@ namespace ValheimClasses.Gameplay
             }
 
             Character source = hit.GetAttacker();
+            if (source != null)
+            {
+                GrimShade shade = source.GetComponent<GrimShade>();
+                if (shade != null && shade.DamageScale > 0f && Mathf.Abs(shade.DamageScale - 1f) > 0.001f)
+                {
+                    hit.ApplyModifier(shade.DamageScale);
+                }
+            }
             Player tagged = source as Player;
             if (tagged != null)
             {
