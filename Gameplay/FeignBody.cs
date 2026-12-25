@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
@@ -133,7 +134,7 @@ namespace ValheimClasses.Gameplay
 
             Statuses.Clear(player, "vc_feign");
             End(player);
-            player.StopEmote();
+            GameRefs.StopEmote(player);
         }
 
         /// <summary>

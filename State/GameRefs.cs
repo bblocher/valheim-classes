@@ -68,6 +68,36 @@ namespace ValheimClasses.State
             return string.Equals(player.m_name, "Dummy", StringComparison.OrdinalIgnoreCase);
         }
 
+        private static readonly System.Reflection.MethodInfo stopEmote =
+            AccessTools.Method(typeof(Character), "StopEmote");
+        private static readonly System.Reflection.MethodInfo setCrouch =
+            AccessTools.Method(typeof(Character), "SetCrouch");
+
+        /// <summary>
+        /// Ends a character's emote. The game's StopEmote is protected, so it is called through reflection.
+        /// </summary>
+        /// <param name="character">The character whose emote ends.</param>
+        public static void StopEmote(Character character)
+        {
+            if (character != null && stopEmote != null)
+            {
+                stopEmote.Invoke(character, null);
+            }
+        }
+
+        /// <summary>
+        /// Sets whether a character crouches. The game's SetCrouch is protected, so it is called through reflection.
+        /// </summary>
+        /// <param name="character">The character to crouch or stand.</param>
+        /// <param name="crouch">True to crouch, false to stand.</param>
+        public static void SetCrouch(Character character, bool crouch)
+        {
+            if (character != null && setCrouch != null)
+            {
+                setCrouch.Invoke(character, new object[] { crouch });
+            }
+        }
+
         public static HitData LastHit(Character character)
         {
             if (character == null)

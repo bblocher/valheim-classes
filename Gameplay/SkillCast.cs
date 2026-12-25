@@ -869,7 +869,7 @@ namespace ValheimClasses.Gameplay
             Statuses.ClearClass(player);
             if (stealth)
             {
-                player.SetCrouch(false);
+                GameRefs.SetCrouch(player, false);
             }
         }
 
@@ -4147,7 +4147,7 @@ namespace ValheimClasses.Gameplay
             player.SetVelocity(Vector3.zero);
             if (!player.StartEmote("rest", false))
             {
-                player.SetCrouch(true);
+                GameRefs.SetCrouch(player, true);
             }
 
             Statuses.FromSkill(player, "vc_feign", "slow", lie, 1f, skill, true, delegate (ClassStatus status)

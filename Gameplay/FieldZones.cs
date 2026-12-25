@@ -42,6 +42,8 @@ namespace ValheimClasses.Gameplay
             public readonly HashSet<Character> Slowed = new HashSet<Character>();
             public int Redraws;
             public FieldVisual Visual;
+            public int IceGround;
+            public int IceCover;
             public readonly HashSet<Character> Caught = new HashSet<Character>();
         }
 
@@ -121,7 +123,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Lays a zone at a point. Outdoors, Difficult Terrain also heaves the ground until the zone ends.
+        /// Lays a zone at a point. Outdoors, Difficult Terrain also heaves the ground until the zone ends, and Sheet of Ice
+        /// levels the ground, clears grass, and hides rocks and plants until the zone ends.
         /// </summary>
         /// <param name="player">The local player who cast it.</param>
         /// <param name="skill">The zone spell.</param>
@@ -164,6 +167,14 @@ namespace ValheimClasses.Gameplay
             zone.Ends = Time.time + package.ReadSingle();
             if (zone.Ice)
             {
+                // The caster levels the ground and clears the grass; every client hides rocks and plants.
+                Player local = Player.m_localPlayer;
+                if (local != null && local.GetPlayerID() == zone.Caster)
+                {
+                    zone.IceGround = IceSheet.Flatten(zone.Center, zone.Radius);
+                }
+
+                zone.IceCover = IceSheet.Cover(zone.Center, zone.Radius);
                 zone.Visual = new FieldVisual(zone.Center, zone.Radius, true);
             }
             else
@@ -182,6 +193,7 @@ namespace ValheimClasses.Gameplay
         public static void Tick()
         {
             TerrainHeave.Tick();
+            IceSheet.Tick();
             if (zones.Count == 0)
             {
                 return;
@@ -193,6 +205,12 @@ namespace ValheimClasses.Gameplay
                 if (ZNet.instance == null || Time.time >= zone.Ends)
                 {
                     zone.Visual?.Destroy();
+                    if (zone.Ice)
+                    {
+                        IceSheet.End(zone.IceGround);
+                        IceSheet.End(zone.IceCover);
+                    }
+
                     zones.RemoveAt(i);
                     continue;
                 }

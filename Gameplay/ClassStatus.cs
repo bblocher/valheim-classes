@@ -254,7 +254,7 @@ namespace ValheimClasses.Gameplay
                 if (lying != null)
                 {
                     FeignBody.End(lying);
-                    lying.StopEmote();
+                    GameRefs.StopEmote(lying);
                 }
             }
 

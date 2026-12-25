@@ -1456,13 +1456,13 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                __instance.SetCrouch(true);
+                GameRefs.SetCrouch(__instance, true);
                 return;
             }
 
             if (Statuses.Has(__instance, "vc_feign") && !__instance.InEmote())
             {
-                __instance.SetCrouch(true);
+                GameRefs.SetCrouch(__instance, true);
             }
         }
     }

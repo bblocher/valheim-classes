@@ -387,7 +387,8 @@ namespace ValheimClasses.Gameplay
             /// <param name="player">The player whose skills are on screen.</param>
             public static void Postfix(SkillsDialog __instance, Player player)
             {
-                if (__instance == null || player == null || __instance.m_elements == null)
+                List<GameObject> rows = __instance == null ? null : Traverse.Create(__instance).Field("m_elements").GetValue<List<GameObject>>();
+                if (__instance == null || player == null || rows == null)
                 {
                     return;
                 }
@@ -405,7 +406,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 List<Skills.Skill> list = skills.GetSkillList();
-                int count = list.Count < __instance.m_elements.Count ? list.Count : __instance.m_elements.Count;
+                int count = list.Count < rows.Count ? list.Count : rows.Count;
                 for (int i = 0; i < count; i++)
                 {
                     Skills.Skill skill = list[i];
@@ -414,7 +415,7 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    GameObject row = __instance.m_elements[i];
+                    GameObject row = rows[i];
                     if (row == null)
                     {
                         return;
