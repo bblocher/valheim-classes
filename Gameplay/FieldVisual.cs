@@ -31,17 +31,8 @@ namespace ValheimClasses.Gameplay
             root = new GameObject(ice ? "vc-ice-sheet" : "vc-rough-ground");
             root.transform.position = center;
             mesh = new Mesh();
-            if (material == null)
-            {
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader != null)
-                {
-                    material = new Material(shader);
-                }
-            }
-
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
-            root.AddComponent<MeshRenderer>().sharedMaterial = material;
+            root.AddComponent<MeshRenderer>().sharedMaterial = SheetMaterial();
             Drape();
             Motes();
         }
@@ -144,6 +135,57 @@ namespace ValheimClasses.Gameplay
             }
 
             return new Vector3(x, y - center.y + 0.12f, z);
+        }
+
+        /// <summary>
+        /// Throws up one short burst of dirt as the ground breaks, then removes itself.
+        /// </summary>
+        /// <param name="center">The middle of the burst.</param>
+        /// <param name="radius">The radius in meters.</param>
+        public static void DirtBurst(Vector3 center, float radius)
+        {
+            Material look = SheetMaterial();
+            if (look == null)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("vc-dirt-burst");
+            go.transform.position = center + (Vector3.up * 0.3f);
+            ParticleSystem system = go.AddComponent<ParticleSystem>();
+            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = system.main;
+            main.loop = false;
+            main.duration = 0.2f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.25f);
+            main.startColor = new Color(0.42f, 0.32f, 0.2f, 0.9f);
+            main.gravityModifier = 1f;
+            main.maxParticles = 600;
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(600f, radius * 30f)) });
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(radius * 1.4f, 0.5f, radius * 1.4f);
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = look;
+            system.Play();
+            Object.Destroy(go, 2f);
+        }
+
+        private static Material SheetMaterial()
+        {
+            if (material == null)
+            {
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader != null)
+                {
+                    material = new Material(shader);
+                }
+            }
+
+            return material;
         }
 
         private void Motes()

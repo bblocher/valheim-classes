@@ -33,6 +33,8 @@ namespace ValheimClasses.Gameplay
             public long Caster;
             public float NextRedraw;
             public float NextScan;
+            public float NextReport;
+            public readonly HashSet<Character> Slowed = new HashSet<Character>();
             public int Redraws;
             public FieldVisual Visual;
             public readonly HashSet<Character> Caught = new HashSet<Character>();
@@ -40,12 +42,21 @@ namespace ValheimClasses.Gameplay
 
         private static readonly List<Zone> zones = new List<Zone>();
 
+        private static ZRoutedRpc listening;
+
         /// <summary>
-        /// Registers the message that shares a new zone with every client.
+        /// Registers the message that shares a new zone with every client. Each world joined brings a new
+        /// message router, so this registers once on each.
         /// </summary>
         public static void Register()
         {
-            ZRoutedRpc.instance.Register<ZPackage>(Rpc, OnZone);
+            if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
+            {
+                return;
+            }
+
+            listening = ZRoutedRpc.instance;
+            listening.Register<ZPackage>(Rpc, OnZone);
         }
 
         /// <summary>
@@ -127,7 +138,16 @@ namespace ValheimClasses.Gameplay
             zone.Slow = package.ReadSingle();
             zone.Caster = package.ReadLong();
             zone.Ends = Time.time + Seconds;
-            zone.Visual = new FieldVisual(zone.Center, zone.Radius, zone.Ice);
+            if (zone.Ice)
+            {
+                zone.Visual = new FieldVisual(zone.Center, zone.Radius, true);
+            }
+            else
+            {
+                // The broken ground is the only lasting sign of Difficult Terrain.
+                FieldVisual.DirtBurst(zone.Center, zone.Radius);
+            }
+
             zones.Add(zone);
         }
 
@@ -148,12 +168,12 @@ namespace ValheimClasses.Gameplay
                 Zone zone = zones[i];
                 if (ZNet.instance == null || Time.time >= zone.Ends)
                 {
-                    zone.Visual.Destroy();
+                    zone.Visual?.Destroy();
                     zones.RemoveAt(i);
                     continue;
                 }
 
-                if (zone.Redraws < 4 && Time.time >= zone.NextRedraw)
+                if (zone.Visual != null && zone.Redraws < 4 && Time.time >= zone.NextRedraw)
                 {
                     zone.Redraws++;
                     zone.NextRedraw = Time.time + 0.5f;
@@ -161,6 +181,28 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Train(zone);
+                Report(zone);
+            }
+        }
+
+        // Writes one log line, on the client that moves the foe, for each foe the zone is slowing.
+        private static void Report(Zone zone)
+        {
+            if (zone.Ice || Time.time < zone.NextReport)
+            {
+                return;
+            }
+
+            zone.NextReport = Time.time + 0.5f;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (Foe(foe) && foe.IsOwner() && Inside(zone, foe) && zone.Slowed.Add(foe))
+                {
+                    float slow = SlowOn(foe);
+                    ZLog.Log("Difficult Terrain slowing " + foe.m_name + " by " + Mathf.RoundToInt(slow * 100f) + "%");
+                }
             }
         }
 

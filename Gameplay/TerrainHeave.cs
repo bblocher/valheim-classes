@@ -14,8 +14,8 @@ namespace ValheimClasses.Gameplay
         private const float Cell = 2f;
         private const float MinHeight = 1f;
         private const float MaxHeight = 2.2f;
-        private const float Footing = 2.5f;
-        private const float PieceGap = 3f;
+        private const float Footing = 1.5f;
+        private const float PieceGap = 1.5f;
         private const float Limit = 8f;
 
         private sealed class Change
@@ -29,10 +29,14 @@ namespace ValheimClasses.Gameplay
         }
 
         private static readonly List<Change> changes = new List<Change>();
+        private static int warded;
+        private static int sited;
+        private static int built;
+        private static int stood;
 
         /// <summary>
-        /// Raises and dips the ground in a circle. Ground near buildings, inside wards or world locations,
-        /// under a player's feet, and inside dungeons is left alone.
+        /// Raises and dips the ground in a circle. Ground under buildings, inside wards the caster cannot use,
+        /// inside no-build world locations, under a player's feet, and inside dungeons is left alone.
         /// </summary>
         /// <param name="center">The middle of the circle.</param>
         /// <param name="radius">The radius in meters.</param>
@@ -50,6 +54,8 @@ namespace ValheimClasses.Gameplay
             Piece.GetAllPiecesInRadius(center, radius + 40f, pieces);
             pieces.RemoveAll(delegate (Piece piece) { return piece == null || !piece.IsPlacedByPlayer(); });
             float seed = Random.Range(0f, 1000f);
+            int moved = 0;
+            warded = sited = built = stood = 0;
             for (int i = 0; i < maps.Count; i++)
             {
                 Heightmap map = maps[i];
@@ -72,9 +78,19 @@ namespace ValheimClasses.Gameplay
                 Shape(comp, map, change, pieces, seed);
                 if (change.Added.Count > 0)
                 {
+                    moved += change.Added.Count;
                     changes.Add(change);
                     Publish(comp, map, center, radius);
                 }
+            }
+
+            string summary = "heaved " + moved + " ground points on " + maps.Count + " patches; left alone: ward " + warded
+                + ", location " + sited + ", building " + built + ", player " + stood;
+            ZLog.Log("Difficult Terrain " + summary);
+            SkillAudit.Detail(summary);
+            if (moved == 0 && Player.m_localPlayer != null)
+            {
+                Player.m_localPlayer.Message(MessageHud.MessageType.Center, "The ground here cannot be broken.");
             }
         }
 
@@ -162,8 +178,16 @@ namespace ValheimClasses.Gameplay
 
         private static bool Protected(Vector3 point, List<Piece> pieces)
         {
-            if (PrivateArea.InsideFactionArea(point, Character.Faction.Players) || Location.IsInsideLocation(point, 1f))
+            // The same ground a hoe may not touch: other players' wards and no-build locations.
+            if (!PrivateArea.CheckAccess(point, 0f, false, true))
             {
+                warded++;
+                return true;
+            }
+
+            if (Location.IsInsideNoBuildLocation(point))
+            {
+                sited++;
                 return true;
             }
 
@@ -172,6 +196,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (players[i] != null && Utils.DistanceXZ(players[i].transform.position, point) < Footing)
                 {
+                    stood++;
                     return true;
                 }
             }
@@ -180,6 +205,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (Utils.DistanceXZ(pieces[i].transform.position, point) < PieceGap)
                 {
+                    built++;
                     return true;
                 }
             }
