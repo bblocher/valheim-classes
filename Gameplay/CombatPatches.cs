@@ -881,6 +881,11 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Character), nameof(Character.OnDeath))]
     public static class DeathGate
     {
+        public static void Postfix(Character __instance)
+        {
+            GrimPossession.OnDeath(__instance);
+        }
+
         public static bool Prefix(Character __instance)
         {
             Player player = __instance as Player;

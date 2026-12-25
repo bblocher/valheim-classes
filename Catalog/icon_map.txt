@@ -117,6 +117,7 @@ necromancer|plague|poison
 necromancer|curse|eye
 necromancer|feign|ghost
 necromancer|summon|bones
+necromancer|grim|ghost
 necromancer|invoke|explosion
 necromancer|bond|bond
 necromancer|cold|snow

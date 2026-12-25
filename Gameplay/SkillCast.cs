@@ -347,6 +347,10 @@ namespace ValheimClasses.Gameplay
                 case "pet":
                     Summon(player, skill, 0);
                     break;
+                case "grim":
+                    GrimPossession.Begin(player, skill);
+                    Accept();
+                    break;
                 case "command":
                     Command(player, skill);
                     break;

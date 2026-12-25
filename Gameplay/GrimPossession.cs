@@ -1,0 +1,175 @@
+using System.Collections.Generic;
+using UnityEngine;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// A creature reanimated by Grim Possesion. It fights for the caster and loses 1% of its max health each second.
+    /// </summary>
+    public class GrimShade : MonoBehaviour
+    {
+        public long OwnerId;
+    }
+
+    /// <summary>
+    /// Grim Possesion: while the concentration spell is up, a creature that dies within 10 m of the caster
+    /// is reanimated as a friendly unit and loses 1% of its max health each second.
+    /// </summary>
+    public static class GrimPossession
+    {
+        private const float Range = 10f;
+        private const float MeterAdd = 40f;
+        private static readonly HashSet<long> active = new HashSet<long>();
+        private static readonly List<GrimShade> shades = new List<GrimShade>();
+
+        /// <summary>
+        /// Starts Grim Possesion for this player and adds 40 to the concentration meter.
+        /// </summary>
+        /// <param name="player">The necromancer who cast Grim Possesion.</param>
+        /// <param name="skill">The Grim Possesion skill.</param>
+        public static void Begin(Player player, ValheimClasses.Catalog.SkillDef skill)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            if (active.Contains(id))
+            {
+                EffectVisuals.Say(player, "Grim Possesion.");
+                return;
+            }
+
+            active.Add(id);
+            Concentration.Remember(player, string.Empty, delegate
+            {
+                active.Remove(id);
+            }, MeterAdd);
+            EffectVisuals.Say(player, "Grim Possesion.");
+        }
+
+        /// <summary>
+        /// Reanimates a creature that died while a nearby caster has Grim Possesion up.
+        /// </summary>
+        /// <param name="dead">The creature that just died.</param>
+        public static void OnDeath(Character dead)
+        {
+            if (dead == null || dead is Player || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            if (dead.GetComponent<GrimShade>() != null)
+            {
+                return;
+            }
+
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            string prefabName = dead.gameObject.name;
+            int cut = prefabName.IndexOf('(');
+            if (cut > 0)
+            {
+                prefabName = prefabName.Substring(0, cut);
+            }
+
+            GameObject prefab = ZNetScene.instance.GetPrefab(prefabName);
+            if (prefab == null)
+            {
+                return;
+            }
+
+            Vector3 at = dead.transform.position;
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player == null || player.IsDead() || !active.Contains(player.GetPlayerID()))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(player.transform.position, at) > Range)
+                {
+                    continue;
+                }
+
+                Raise(player, prefab, dead, at);
+            }
+        }
+
+        /// <summary>
+        /// Removes 1% of max health from each reanimated unit, once a second.
+        /// </summary>
+        public static void Tick()
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            for (int i = shades.Count - 1; i >= 0; i--)
+            {
+                GrimShade shade = shades[i];
+                if (shade == null)
+                {
+                    shades.RemoveAt(i);
+                    continue;
+                }
+
+                Character character = shade.GetComponent<Character>();
+                if (character == null || character.IsDead())
+                {
+                    shades.RemoveAt(i);
+                    continue;
+                }
+
+                float loss = character.GetMaxHealth() * 0.01f;
+                float next = character.GetHealth() - loss;
+                if (next <= 0f)
+                {
+                    shades.RemoveAt(i);
+                    character.SetHealth(0f);
+                    HitData hit = new HitData();
+                    hit.m_damage.m_damage = 99999f;
+                    character.Damage(hit);
+                    continue;
+                }
+
+                character.SetHealth(next);
+            }
+        }
+
+        private static void Raise(Player owner, GameObject prefab, Character dead, Vector3 at)
+        {
+            GameObject go = Object.Instantiate(prefab, at, dead.transform.rotation);
+            Character character = go.GetComponent<Character>();
+            if (character == null)
+            {
+                Object.Destroy(go);
+                return;
+            }
+
+            character.m_faction = Character.Faction.Players;
+            character.SetTamed(true);
+            float hp = Mathf.Max(1f, dead.GetMaxHealth());
+            character.SetMaxHealth(hp);
+            character.SetHealth(hp);
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            GrimShade shade = go.AddComponent<GrimShade>();
+            shade.OwnerId = owner.GetPlayerID();
+            shades.Add(shade);
+        }
+    }
+}
