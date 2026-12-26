@@ -222,7 +222,7 @@ namespace ValheimClasses.Gameplay
         // Short boxes along the curve. A convex hull of the whole arch would fill the opening.
         private static void AddArchColliders(Transform rib, int layer)
         {
-            const int pieces = 5;
+            const int pieces = 8;
             for (int i = 0; i < pieces; i++)
             {
                 float t = i / (float)pieces;
@@ -230,8 +230,8 @@ namespace ValheimClasses.Gameplay
                 Vector3 from = ArchPoint(t);
                 Vector3 to = ArchPoint(next);
                 float mid = (t + next) * 0.5f;
-                float thick = Mathf.Lerp(0.16f, 0.03f, mid) * 2f;
-                float width = Mathf.Lerp(0.20f, 0.035f, mid * mid) * 2f;
+                float thick = Mathf.Lerp(ArchThickBase, ArchThickTip, mid) * 2f;
+                float width = Mathf.Lerp(ArchWidthBase, ArchWidthTip, mid * mid) * 2f;
                 GameObject part = new GameObject("arch_hit");
                 part.layer = layer;
                 part.transform.SetParent(rib, false);
@@ -261,39 +261,187 @@ namespace ValheimClasses.Gameplay
 
         private static Material Stone(ZNetScene scene)
         {
-            if (stone != null && stone.shader != null)
+            if (stone != null && stone.shader != null && (stoneDonor || FindStoneDonor(scene) == null))
             {
                 return stone;
             }
 
-            Material donor = FindDonor(scene, new string[] { "stone_pillar", "stone_wall_2x1", "piece_stonecutter", "stone_floor", "stone_wall_1x1", "stone_stair" }, false);
-            if (donor == null)
-            {
-                donor = FindDonor(scene, null, false);
-            }
-
+            Material donor = FindStoneDonor(scene);
             if (donor != null)
             {
                 stone = new Material(donor);
+                stoneDonor = true;
+                // Earlier builds multiplied the stone by a dark blue-gray tint. Keep the donor's own stone color.
+                if (stone.HasProperty("_Color") && donor.HasProperty("_Color"))
+                {
+                    stone.color = donor.color;
+                }
             }
             else
             {
-                Shader shader = FindShader();
+                if (scene == null)
+                {
+                    return null;
+                }
+
+                Shader shader = Shader.Find("Standard");
                 if (shader == null)
                 {
-                    return stone;
+                    shader = Shader.Find("Sprites/Default");
+                }
+
+                if (shader == null)
+                {
+                    shader = FindShader();
+                }
+
+                if (shader == null)
+                {
+                    return null;
                 }
 
                 stone = new Material(shader);
-            }
+                stone.mainTexture = ProceduralStone();
+                if (stone.HasProperty("_Color"))
+                {
+                    stone.color = Color.white;
+                }
 
-            if (stone.HasProperty("_Color"))
-            {
-                stone.color = new Color(0.16f, 0.17f, 0.22f, 1f);
+                if (stone.HasProperty("_Glossiness"))
+                {
+                    stone.SetFloat("_Glossiness", 0.08f);
+                }
             }
 
             stone.name = "vc_wizard_spire_stone";
             return stone;
+        }
+
+        // Copies the material of a real Valheim stone piece. Only the named stone pieces are used, so an
+        // unrelated prefab's material can never stand in for stone. Null when none is loaded yet.
+        private static Material FindStoneDonor(ZNetScene scene)
+        {
+            if (scene == null || scene.m_prefabs == null)
+            {
+                return null;
+            }
+
+            string[] names = { "stone_floor_2x2", "stone_wall_2x1", "stone_wall_1x1", "stone_pillar", "stone_arch", "stone_stair", "stone_wall_4x2" };
+            for (int n = 0; n < names.Length; n++)
+            {
+                for (int p = 0; p < scene.m_prefabs.Count; p++)
+                {
+                    GameObject candidate = scene.m_prefabs[p];
+                    if (candidate == null || candidate.name != names[n])
+                    {
+                        continue;
+                    }
+
+                    MeshRenderer[] renderers = candidate.GetComponentsInChildren<MeshRenderer>(true);
+                    Material fallback = null;
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        Material material = renderers[i] != null ? renderers[i].sharedMaterial : null;
+                        if (material == null || material.shader == null)
+                        {
+                            continue;
+                        }
+
+                        if (material.mainTexture != null)
+                        {
+                            return material;
+                        }
+
+                        if (fallback == null)
+                        {
+                            fallback = material;
+                        }
+                    }
+
+                    if (fallback != null)
+                    {
+                        return fallback;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static bool stoneDonor;
+        private static Texture2D proceduralStone;
+
+        // A tileable gray stone texture with grain, speckles, and darker cracks, used only when no stone piece is loaded.
+        private static Texture2D ProceduralStone()
+        {
+            if (proceduralStone != null)
+            {
+                return proceduralStone;
+            }
+
+            const int size = 256;
+            proceduralStone = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            proceduralStone.name = "vc_wizard_spire_stone_tex";
+            proceduralStone.wrapMode = TextureWrapMode.Repeat;
+            proceduralStone.filterMode = FilterMode.Trilinear;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float v = y / (float)size;
+                    float n = (TileNoise(u, v, 4) * 0.5f) + (TileNoise(u, v, 8) * 0.3f) + (TileNoise(u, v, 32) * 0.2f);
+                    float shade = 0.42f + (n * 0.26f);
+                    float crack = Mathf.Abs((TileNoise(u, v, 6) * 0.7f) + (TileNoise(u, v, 16) * 0.3f) - 0.5f);
+                    if (crack < 0.025f)
+                    {
+                        shade *= 0.62f;
+                    }
+
+                    float speck = Hash(x, y);
+                    if (speck > 0.93f)
+                    {
+                        shade *= 1.18f;
+                    }
+                    else if (speck < 0.06f)
+                    {
+                        shade *= 0.8f;
+                    }
+
+                    proceduralStone.SetPixel(x, y, new Color(shade * 0.98f, shade, shade * 1.03f, 1f));
+                }
+            }
+
+            proceduralStone.Apply(true);
+            return proceduralStone;
+        }
+
+        private static float Hash(int x, int y)
+        {
+            int h = (x * 374761393) + (y * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177;
+            h ^= h >> 16;
+            return (h & 0x7fffffff) / (float)0x7fffffff;
+        }
+
+        // Value noise on a lattice that wraps every "cells" cells, so the texture tiles.
+        private static float TileNoise(float u, float v, int cells)
+        {
+            float fx = u * cells;
+            float fy = v * cells;
+            int x0 = Mathf.FloorToInt(fx);
+            int y0 = Mathf.FloorToInt(fy);
+            float tx = fx - x0;
+            float ty = fy - y0;
+            tx = tx * tx * (3f - (2f * tx));
+            ty = ty * ty * (3f - (2f * ty));
+            int xa = ((x0 % cells) + cells) % cells;
+            int ya = ((y0 % cells) + cells) % cells;
+            int xb = (xa + 1) % cells;
+            int yb = (ya + 1) % cells;
+            float a = Mathf.Lerp(Hash(xa, ya), Hash(xb, ya), tx);
+            float b = Mathf.Lerp(Hash(xa, yb), Hash(xb, yb), tx);
+            return Mathf.Lerp(a, b, ty);
         }
 
         internal static Material Glow()
@@ -634,6 +782,18 @@ namespace ValheimClasses.Gameplay
             texture.SetPixel(x, y, color);
         }
 
+        // Meters of surface per texture tile, so the stone grain keeps its size on the wide floor and the tall arches.
+        private const float StoneTile = 2f;
+
+        private const float FloorRadius = 3.3f;
+        private const float FloorBevel = 3.1f;
+        private const float FloorTop = 0.15f;
+        private const float ArchThickBase = 0.30f;
+        private const float ArchThickTip = 0.06f;
+        private const float ArchWidthBase = 0.38f;
+        private const float ArchWidthTip = 0.07f;
+
+        // A low octagonal floor, 6.6 m across, with a beveled rim 0.15 m high that players walk straight onto.
         private static Mesh Plinth()
         {
             if (plinthMesh != null)
@@ -641,49 +801,32 @@ namespace ValheimClasses.Gameplay
                 return plinthMesh;
             }
 
+            const int sides = 8;
+            const float turn = 22.5f;
             List<Vector3> verts = new List<Vector3>();
-            List<Vector3> norms = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();
             List<int> tris = new List<int>();
-            AddPrism(verts, norms, uvs, tris, 8, 1.28f, 1.18f, 0f, 0.22f, 22.5f);
-            AddPrism(verts, norms, uvs, tris, 8, 1.05f, 0.98f, 0.22f, 0.46f, 22.5f);
-            AddPrism(verts, norms, uvs, tris, 8, 0.86f, 0.78f, 0.46f, 0.62f, 22.5f);
-            plinthMesh = new Mesh();
-            plinthMesh.name = "vc_wizard_spire_plinth";
-            plinthMesh.SetVertices(verts);
-            plinthMesh.SetNormals(norms);
-            plinthMesh.SetUVs(0, uvs);
-            plinthMesh.SetTriangles(tris, 0);
-            plinthMesh.RecalculateBounds();
-            return plinthMesh;
-        }
 
-        private static void AddPrism(List<Vector3> verts, List<Vector3> norms, List<Vector2> uvs, List<int> tris, int sides, float bottomRadius, float topRadius, float y0, float y1, float turn)
-        {
-            int start = verts.Count;
+            // Beveled rim.
             for (int i = 0; i < sides; i++)
             {
-                float a0 = ((i + turn / (360f / sides)) * Mathf.PI * 2f / sides);
-                float a1 = (((i + 1) + turn / (360f / sides)) * Mathf.PI * 2f / sides);
-                Vector3 b0 = new Vector3(Mathf.Cos(a0) * bottomRadius, y0, Mathf.Sin(a0) * bottomRadius);
-                Vector3 b1 = new Vector3(Mathf.Cos(a1) * bottomRadius, y0, Mathf.Sin(a1) * bottomRadius);
-                Vector3 t0 = new Vector3(Mathf.Cos(a0) * topRadius, y1, Mathf.Sin(a0) * topRadius);
-                Vector3 t1 = new Vector3(Mathf.Cos(a1) * topRadius, y1, Mathf.Sin(a1) * topRadius);
-                Vector3 normal = Vector3.Cross(t0 - b0, b1 - b0).normalized;
+                float a0 = RimAngle(i, sides, turn);
+                float a1 = RimAngle(i + 1, sides, turn);
+                Vector3 b0 = Ring(a0, FloorRadius, 0f);
+                Vector3 b1 = Ring(a1, FloorRadius, 0f);
+                Vector3 t1 = Ring(a1, FloorBevel, FloorTop);
+                Vector3 t0 = Ring(a0, FloorBevel, FloorTop);
+                float d0 = i * EdgeLength(sides, FloorRadius) / StoneTile;
+                float d1 = (i + 1) * EdgeLength(sides, FloorRadius) / StoneTile;
                 int v = verts.Count;
                 verts.Add(b0);
                 verts.Add(b1);
                 verts.Add(t1);
                 verts.Add(t0);
-                for (int k = 0; k < 4; k++)
-                {
-                    norms.Add(normal);
-                }
-
-                uvs.Add(new Vector2(i / (float)sides, 0f));
-                uvs.Add(new Vector2((i + 1) / (float)sides, 0f));
-                uvs.Add(new Vector2((i + 1) / (float)sides, 1f));
-                uvs.Add(new Vector2(i / (float)sides, 1f));
+                uvs.Add(new Vector2(d0, 0f));
+                uvs.Add(new Vector2(d1, 0f));
+                uvs.Add(new Vector2(d1, FloorTop / StoneTile));
+                uvs.Add(new Vector2(d0, FloorTop / StoneTile));
                 tris.Add(v);
                 tris.Add(v + 2);
                 tris.Add(v + 1);
@@ -692,58 +835,77 @@ namespace ValheimClasses.Gameplay
                 tris.Add(v + 2);
             }
 
-            int top = verts.Count;
-            verts.Add(new Vector3(0f, y1, 0f));
-            norms.Add(Vector3.up);
-            uvs.Add(new Vector2(0.5f, 0.5f));
-            for (int i = 0; i < sides; i++)
-            {
-                float a = ((i + turn / (360f / sides)) * Mathf.PI * 2f / sides);
-                verts.Add(new Vector3(Mathf.Cos(a) * topRadius, y1, Mathf.Sin(a) * topRadius));
-                norms.Add(Vector3.up);
-                uvs.Add(new Vector2(0.5f + (Mathf.Cos(a) * 0.5f), 0.5f + (Mathf.Sin(a) * 0.5f)));
-            }
+            // Walkable top and hidden underside, mapped from the floor plane.
+            AddFloorCap(verts, uvs, tris, sides, turn, FloorBevel, FloorTop, true);
+            AddFloorCap(verts, uvs, tris, sides, turn, FloorRadius, 0f, false);
 
-            for (int i = 0; i < sides; i++)
-            {
-                tris.Add(top);
-                tris.Add(top + 1 + ((i + 1) % sides));
-                tris.Add(top + 1 + i);
-            }
-
-            if (y0 <= 0.001f)
-            {
-                int bottom = verts.Count;
-                verts.Add(new Vector3(0f, y0, 0f));
-                norms.Add(Vector3.down);
-                uvs.Add(new Vector2(0.5f, 0.5f));
-                for (int i = 0; i < sides; i++)
-                {
-                    float a = ((i + turn / (360f / sides)) * Mathf.PI * 2f / sides);
-                    verts.Add(new Vector3(Mathf.Cos(a) * bottomRadius, y0, Mathf.Sin(a) * bottomRadius));
-                    norms.Add(Vector3.down);
-                    uvs.Add(new Vector2(0.5f + (Mathf.Cos(a) * 0.5f), 0.5f + (Mathf.Sin(a) * 0.5f)));
-                }
-
-                for (int i = 0; i < sides; i++)
-                {
-                    tris.Add(bottom);
-                    tris.Add(bottom + 1 + i);
-                    tris.Add(bottom + 1 + ((i + 1) % sides));
-                }
-            }
-
-            start = start;
+            plinthMesh = new Mesh();
+            plinthMesh.name = "vc_wizard_spire_plinth";
+            plinthMesh.SetVertices(verts);
+            plinthMesh.SetUVs(0, uvs);
+            plinthMesh.SetTriangles(tris, 0);
+            plinthMesh.colors = White(verts.Count);
+            plinthMesh.RecalculateNormals();
+            plinthMesh.RecalculateTangents();
+            plinthMesh.RecalculateBounds();
+            return plinthMesh;
         }
 
+        private static float RimAngle(int i, int sides, float turn)
+        {
+            return (i + (turn / (360f / sides))) * Mathf.PI * 2f / sides;
+        }
+
+        private static Vector3 Ring(float angle, float radius, float y)
+        {
+            return new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
+        }
+
+        private static float EdgeLength(int sides, float radius)
+        {
+            return 2f * radius * Mathf.Sin(Mathf.PI / sides);
+        }
+
+        private static void AddFloorCap(List<Vector3> verts, List<Vector2> uvs, List<int> tris, int sides, float turn, float radius, float y, bool top)
+        {
+            int center = verts.Count;
+            verts.Add(new Vector3(0f, y, 0f));
+            uvs.Add(new Vector2(0f, 0f));
+            for (int i = 0; i < sides; i++)
+            {
+                Vector3 point = Ring(RimAngle(i, sides, turn), radius, y);
+                verts.Add(point);
+                uvs.Add(new Vector2(point.x / StoneTile, point.z / StoneTile));
+            }
+
+            for (int i = 0; i < sides; i++)
+            {
+                int a = center + 1 + i;
+                int b = center + 1 + ((i + 1) % sides);
+                tris.Add(center);
+                tris.Add(top ? b : a);
+                tris.Add(top ? a : b);
+            }
+        }
+
+        /// <summary>
+        /// Center line of one arch, rising from the outer rim of the floor and curving in over the open floor toward the orb.
+        /// </summary>
+        /// <param name="t">Position along the arch, 0 at the floor and 1 at the tip.</param>
+        /// <returns>The local point on the arch center line.</returns>
         internal static Vector3 ArchPoint(float t)
         {
-            Vector3 p0 = new Vector3(1.02f, 0.58f, 0f);
-            Vector3 p1 = new Vector3(1.62f, 2.15f, 0f);
-            Vector3 p2 = new Vector3(1.05f, 5.35f, 0f);
-            Vector3 p3 = new Vector3(0.70f, 4.92f, 0f);
+            Vector3 p0 = new Vector3(2.95f, 0.12f, 0f);
+            Vector3 p1 = new Vector3(4.05f, 4.30f, 0f);
+            Vector3 p2 = new Vector3(2.60f, 10.60f, 0f);
+            Vector3 p3 = new Vector3(1.30f, 9.60f, 0f);
             float u = 1f - t;
             return (u * u * u * p0) + (3f * u * u * t * p1) + (3f * u * t * t * p2) + (t * t * t * p3);
+        }
+
+        internal static Vector3 ArchTip()
+        {
+            return ArchPoint(1f) + ((ArchPoint(1f) - ArchPoint(0.96f)).normalized * 0.32f);
         }
 
         private static Mesh Arch()
@@ -753,42 +915,64 @@ namespace ValheimClasses.Gameplay
                 return archMesh;
             }
 
-            const int segments = 28;
+            const int segments = 40;
             const int sides = 6;
             List<Vector3> verts = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();
             List<int> tris = new List<int>();
+            float along = 0f;
             for (int i = 0; i <= segments; i++)
             {
                 float t = i / (float)segments;
                 Vector3 center = ArchPoint(t);
+                if (i > 0)
+                {
+                    along += (center - ArchPoint((i - 1) / (float)segments)).magnitude;
+                }
+
                 Vector3 next = ArchPoint(Mathf.Min(1f, t + 0.01f));
                 Vector3 prev = ArchPoint(Mathf.Max(0f, t - 0.01f));
                 Vector3 tangent = (next - prev).normalized;
                 Vector3 side = Vector3.forward;
                 Vector3 outward = Vector3.Cross(tangent, side).normalized;
 
-                float width = Mathf.Lerp(0.20f, 0.035f, t * t);
-                float thick = Mathf.Lerp(0.16f, 0.03f, t);
+                float width = Mathf.Lerp(ArchWidthBase, ArchWidthTip, t * t);
+                float thick = Mathf.Lerp(ArchThickBase, ArchThickTip, t);
+
+                // Distance around the cross-section, so the stone tiles evenly around the arch.
+                float[] around = new float[sides + 1];
+                Vector3[] ring = new Vector3[sides];
                 for (int s = 0; s < sides; s++)
                 {
                     float ang = (s * Mathf.PI * 2f / sides) + (Mathf.PI / sides);
-                    float radial = Mathf.Cos(ang);
-                    float lateral = Mathf.Sin(ang);
-                    Vector3 point = center + (outward * radial * thick) + (side * lateral * width);
-                    verts.Add(point);
-                    uvs.Add(new Vector2(s / (float)sides, t));
+                    ring[s] = center + (outward * Mathf.Cos(ang) * thick) + (side * Mathf.Sin(ang) * width);
+                }
+
+                for (int s = 0; s < sides; s++)
+                {
+                    around[s + 1] = around[s] + (ring[(s + 1) % sides] - ring[s]).magnitude;
+                }
+
+                // Each face gets its own vertices so the carved edges stay crisp.
+                for (int s = 0; s < sides; s++)
+                {
+                    int n = (s + 1) % sides;
+                    verts.Add(ring[s]);
+                    verts.Add(ring[n]);
+                    uvs.Add(new Vector2(around[s] / StoneTile, along / StoneTile));
+                    uvs.Add(new Vector2(around[s + 1] / StoneTile, along / StoneTile));
                 }
             }
 
+            int stride = sides * 2;
             for (int i = 0; i < segments; i++)
             {
                 for (int s = 0; s < sides; s++)
                 {
-                    int a = (i * sides) + s;
-                    int b = (i * sides) + ((s + 1) % sides);
-                    int c = ((i + 1) * sides) + s;
-                    int d = ((i + 1) * sides) + ((s + 1) % sides);
+                    int a = (i * stride) + (s * 2);
+                    int b = a + 1;
+                    int c = a + stride;
+                    int d = b + stride;
                     tris.Add(a);
                     tris.Add(c);
                     tris.Add(b);
@@ -798,25 +982,39 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            int tip = verts.Count;
-            verts.Add(ArchPoint(1f) + ((ArchPoint(1f) - ArchPoint(0.96f)).normalized * 0.16f));
-            uvs.Add(new Vector2(0.5f, 1f));
-            int last = segments * sides;
+            int last = segments * stride;
+            Vector3 tip = ArchTip();
             for (int s = 0; s < sides; s++)
             {
-                tris.Add(last + s);
-                tris.Add(tip);
-                tris.Add(last + ((s + 1) % sides));
+                int a = last + (s * 2);
+                int b = a + 1;
+                int t = verts.Count;
+                verts.Add(verts[a]);
+                verts.Add(tip);
+                verts.Add(verts[b]);
+                uvs.Add(uvs[a]);
+                uvs.Add(new Vector2((uvs[a].x + uvs[b].x) * 0.5f, uvs[a].y + (0.32f / StoneTile)));
+                uvs.Add(uvs[b]);
+                tris.Add(t);
+                tris.Add(t + 1);
+                tris.Add(t + 2);
             }
 
-            int baseCenter = verts.Count;
-            verts.Add(ArchPoint(0f));
-            uvs.Add(new Vector2(0.5f, 0f));
+            Vector3 foot = ArchPoint(0f);
             for (int s = 0; s < sides; s++)
             {
-                tris.Add(s);
-                tris.Add((s + 1) % sides);
-                tris.Add(baseCenter);
+                int a = s * 2;
+                int b = a + 1;
+                int c = verts.Count;
+                verts.Add(verts[a]);
+                verts.Add(verts[b]);
+                verts.Add(foot);
+                uvs.Add(uvs[a]);
+                uvs.Add(uvs[b]);
+                uvs.Add(new Vector2((uvs[a].x + uvs[b].x) * 0.5f, 0f));
+                tris.Add(c);
+                tris.Add(c + 1);
+                tris.Add(c + 2);
             }
 
             archMesh = new Mesh();
@@ -824,7 +1022,9 @@ namespace ValheimClasses.Gameplay
             archMesh.SetVertices(verts);
             archMesh.SetUVs(0, uvs);
             archMesh.SetTriangles(tris, 0);
+            archMesh.colors = White(verts.Count);
             archMesh.RecalculateNormals();
+            archMesh.RecalculateTangents();
             archMesh.RecalculateBounds();
             return archMesh;
         }
@@ -899,7 +1099,7 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal class WizardSpireFx : MonoBehaviour
     {
-        private static readonly Vector3 OrbCenter = new Vector3(0f, 4.42f, 0f);
+        private static readonly Vector3 OrbCenter = new Vector3(0f, 8.85f, 0f);
         private readonly List<Renderer> glyphs = new List<Renderer>();
         private readonly List<float> glyphAlong = new List<float>();
         private readonly List<LineRenderer> tipArcs = new List<LineRenderer>();
@@ -945,8 +1145,8 @@ namespace ValheimClasses.Gameplay
 
         private void BuildEffects(Material glow)
         {
-            innerOrb = OrbPart("orb_inner", 0.62f, new Color(0.45f, 0.82f, 1f, 0.55f), glow);
-            outerOrb = OrbPart("orb_shell", 0.86f, new Color(0.25f, 0.6f, 1f, 0.28f), glow);
+            innerOrb = OrbPart("orb_inner", 1.24f, new Color(0.45f, 0.82f, 1f, 0.55f), glow);
+            outerOrb = OrbPart("orb_shell", 1.72f, new Color(0.25f, 0.6f, 1f, 0.28f), glow);
 
             GameObject lightObject = new GameObject("orb_light");
             lightObject.transform.SetParent(transform, false);
@@ -954,7 +1154,7 @@ namespace ValheimClasses.Gameplay
             glowLight = lightObject.AddComponent<Light>();
             glowLight.type = LightType.Point;
             glowLight.color = new Color(0.35f, 0.7f, 1f);
-            glowLight.range = 9f;
+            glowLight.range = 16f;
             glowLight.intensity = 1.6f;
             glowLight.shadows = LightShadows.None;
 
@@ -995,8 +1195,8 @@ namespace ValheimClasses.Gameplay
             line.sharedMaterial = WizardSpire.Glow();
             line.startColor = color;
             line.endColor = color;
-            line.startWidth = 0.035f;
-            line.endWidth = 0.018f;
+            line.startWidth = 0.07f;
+            line.endWidth = 0.036f;
             line.positionCount = 7;
             line.shadowCastingMode = ShadowCastingMode.Off;
             line.receiveShadows = false;
@@ -1014,7 +1214,7 @@ namespace ValheimClasses.Gameplay
                 float t = 0.12f + (i * 0.11f);
                 Vector3 center = WizardSpire.ArchPoint(t);
                 Vector3 tangent = (WizardSpire.ArchPoint(Mathf.Min(1f, t + 0.02f)) - WizardSpire.ArchPoint(Mathf.Max(0f, t - 0.02f))).normalized;
-                float width = Mathf.Lerp(0.20f, 0.05f, t * t);
+                float width = Mathf.Lerp(0.38f, 0.10f, t * t);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -1026,12 +1226,12 @@ namespace ValheimClasses.Gameplay
 
                     quad.name = "glyph";
                     quad.transform.SetParent(transform, false);
-                    Vector3 local = center + (Vector3.forward * side * (width + 0.012f));
+                    Vector3 local = center + (Vector3.forward * side * (width + 0.024f));
                     quad.transform.localPosition = turn * local;
                     Vector3 face = turn * (Vector3.forward * side);
                     Vector3 up = turn * tangent;
                     quad.transform.rotation = Quaternion.LookRotation(face, up);
-                    float size = Mathf.Lerp(0.28f, 0.14f, t);
+                    float size = Mathf.Lerp(0.56f, 0.28f, t);
                     quad.transform.localScale = new Vector3(size, size * 1.15f, 1f);
                     MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
                     Material material = new Material(WizardSpire.Glow());
@@ -1069,13 +1269,13 @@ namespace ValheimClasses.Gameplay
             float pulse = 0.5f + (0.5f * Mathf.Sin(time * 2.2f));
             if (innerOrb != null)
             {
-                innerOrb.localScale = Vector3.one * (0.58f + (0.08f * pulse));
+                innerOrb.localScale = Vector3.one * (1.16f + (0.16f * pulse));
                 innerOrb.Rotate(0f, 28f * Time.deltaTime, 12f * Time.deltaTime, Space.Self);
             }
 
             if (outerOrb != null)
             {
-                outerOrb.localScale = Vector3.one * (0.82f + (0.1f * (1f - pulse)));
+                outerOrb.localScale = Vector3.one * (1.64f + (0.2f * (1f - pulse)));
                 outerOrb.Rotate(18f * Time.deltaTime, -36f * Time.deltaTime, 0f, Space.Self);
             }
 
@@ -1120,8 +1320,8 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                Vector3 tip = Quaternion.Euler(0f, i * 90f, 0f) * WizardSpire.ArchPoint(1f);
-                Vector3 end = OrbCenter + ((tip - OrbCenter).normalized * 0.28f);
+                Vector3 tip = Quaternion.Euler(0f, i * 90f, 0f) * WizardSpire.ArchTip();
+                Vector3 end = OrbCenter + ((tip - OrbCenter).normalized * 0.56f);
                 int count = line.positionCount;
                 for (int p = 0; p < count; p++)
                 {
@@ -1129,7 +1329,7 @@ namespace ValheimClasses.Gameplay
                     Vector3 point = Vector3.Lerp(tip, end, t);
                     if (p > 0 && p < count - 1)
                     {
-                        point += Random.insideUnitSphere * 0.07f;
+                        point += Random.insideUnitSphere * 0.14f;
                     }
 
                     line.SetPosition(p, point);
@@ -1154,8 +1354,8 @@ namespace ValheimClasses.Gameplay
                     float t = p / (float)(count - 1);
                     float ang = spin + (t * 2.4f);
                     float tilt = (i - 1) * 0.7f;
-                    Vector3 point = new Vector3(Mathf.Cos(ang) * 0.34f, Mathf.Sin(ang * 1.3f) * 0.16f + tilt * 0.08f, Mathf.Sin(ang) * 0.34f);
-                    point += Random.insideUnitSphere * 0.025f;
+                    Vector3 point = new Vector3(Mathf.Cos(ang) * 0.68f, (Mathf.Sin(ang * 1.3f) * 0.32f) + (tilt * 0.16f), Mathf.Sin(ang) * 0.68f);
+                    point += Random.insideUnitSphere * 0.05f;
                     line.SetPosition(p, OrbCenter + point);
                 }
             }

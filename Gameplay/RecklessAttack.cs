@@ -53,13 +53,13 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Reckless Attack cooldown: 60 seconds at level 0, 20 seconds at level 80.
+        /// Reckless Attack cooldown: 40 seconds at level 0, 20 seconds at level 80.
         /// </summary>
         /// <param name="player">The berserker.</param>
         /// <returns>The cooldown in seconds.</returns>
         public static float Cooldown(Player player)
         {
-            return Mathf.Lerp(60f, 20f, Share(player));
+            return Mathf.Lerp(40f, 20f, Share(player));
         }
 
         /// <summary>

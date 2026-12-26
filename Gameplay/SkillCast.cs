@@ -6678,6 +6678,14 @@ namespace ValheimClasses.Gameplay
 
         private static void AddBuffLines(List<string> lines, Player player, SkillDef skill, string arg)
         {
+            if (RecklessAttack.Is(skill))
+            {
+                // Each successful hit adds 10% * level/80 attack speed, so show that gain at this character's level.
+                lines.Add("Attack speed per hit " + FinePercent(0.10f * RecklessAttack.Share(player)));
+                AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                return;
+            }
+
             float mild = player == null ? 1f : SkillMath.GrowthMild(player);
             float grown = player == null ? 1f : SkillMath.Power(player) * SkillMath.Growth(player);
             if (arg.IndexOf("armor") >= 0)
@@ -6843,6 +6851,18 @@ namespace ValheimClasses.Gameplay
         private static string Percent(float value)
         {
             return Mathf.Round(value * 100f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
+
+        // Percent with one decimal when it is not a whole number, so small per-hit gains are not rounded away.
+        private static string FinePercent(float value)
+        {
+            float pct = value * 100f;
+            if (Mathf.Abs(pct - Mathf.Round(pct)) < 0.05f)
+            {
+                return Mathf.Round(pct).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+            }
+
+            return pct.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "%";
         }
 
         private static string Words(string key)
