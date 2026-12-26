@@ -10,6 +10,7 @@ namespace ValheimClasses.Gameplay
     /// Necromancer Curse, the level 16 spell on the curse button.
     /// Each Curse stack on a creature picks one random damage type from all of its resisted and neutral types together: a resisted type loses its resistance and becomes Normal, and a neutral type (including one whose resistance an earlier stack removed) becomes Weak.
     /// A creature holds up to 5 stacks. The stacks last 10 seconds and the timer restarts whenever a stack is placed or refreshed.
+    /// Recasting Curse at 5 stacks drops the oldest stack's affinity and rolls a new one from the combined pool, preferring a different affinity when another eligible type remains.
     /// Curse costs eitr plus health: 5% of the caster's current health, plus 1% of the caster's max health for each Curse stack already on that same target.
     /// Each caster keeps Curse on one target at a time. Casting it on a new target removes every Curse stack from the old one.
     /// The stacks, their changes, the end time, and the caster are written to the creature's ZDO by its owner, so the debuff applies on whichever client owns the creature.
@@ -173,6 +174,11 @@ namespace ValheimClasses.Gameplay
         /// <param name="mods">The modifiers from Character.GetDamageModifiers, changed in place.</param>
         public static void ApplyToHit(Character target, ref HitData.DamageModifiers mods)
         {
+            if (readingWithoutCurse)
+            {
+                return;
+            }
+
             ZDO zdo = ZdoOf(target);
             if (zdo == null || target.IsBoss())
             {
@@ -255,12 +261,13 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private static bool readingWithoutCurse;
+
         private static string AddStack(Character target, ref State state)
         {
             if (state.Stacks >= MaxStacks)
             {
-                state.Stacks = MaxStacks;
-                return ": refreshed";
+                return ReplaceOldest(target, ref state);
             }
 
             // GetDamageModifiers already includes the Curse changes from the postfix, so this is the current effective set.
@@ -302,6 +309,81 @@ namespace ValheimClasses.Gameplay
             state.Changes = (state.Changes & ~(0x1F << (state.Stacks * 5))) | (change << (state.Stacks * 5));
             state.Stacks++;
             return text;
+        }
+
+
+        // At 5 stacks, drop the oldest recorded change (index 0), shift the rest down, and roll a new affinity into the freed slot.
+        // Each stored change is the modifier that stack wrote (Normal after a resistance was stripped, or Weak), and ApplyToHit replays them in order, so the later write for a type wins.
+        // Dropping an older resistance strip therefore leaves a later weakness on that type in place, and dropping the only change for a type restores that type from the modifiers Curse did not write.
+        private static string ReplaceOldest(Character target, ref State state)
+        {
+            int oldest = state.Changes & 0x1F;
+            int remaining = (state.Changes >> 5) & 0xFFFFF;
+            const int kept = MaxStacks - 1;
+
+            HitData.DamageModifiers mods = ModifiersWithoutCurse(target);
+            for (int i = 0; i < kept; i++)
+            {
+                ApplyChange(ref mods, (remaining >> (i * 5)) & 0x1F);
+            }
+
+            List<int> pool = new List<int>();
+            for (int i = 0; i < CombatTypes.Length; i++)
+            {
+                HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
+                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant || mod == HitData.DamageModifier.Normal)
+                {
+                    pool.Add(i);
+                }
+            }
+
+            // Prefer a different affinity than the one just dropped when any other eligible type remains.
+            int oldestType = oldest & 0x7;
+            if (oldest != NoChange && oldestType < CombatTypes.Length && pool.Count > 1)
+            {
+                pool.Remove(oldestType);
+            }
+
+            int change;
+            string text;
+            if (pool.Count > 0)
+            {
+                int pick = pool[Random.Range(0, pool.Count)];
+                HitData.DamageModifier picked = mods.GetModifier(CombatTypes[pick]);
+                if (picked == HitData.DamageModifier.Resistant || picked == HitData.DamageModifier.VeryResistant)
+                {
+                    change = pick;
+                    text = ": replaced oldest, lost " + Name(pick) + " resistance";
+                }
+                else
+                {
+                    change = pick | 0x8;
+                    text = ": replaced oldest, weak to " + Name(pick);
+                }
+            }
+            else
+            {
+                change = NoChange;
+                text = ": replaced oldest";
+            }
+
+            state.Changes = remaining | (change << (kept * 5));
+            state.Stacks = MaxStacks;
+            return text;
+        }
+
+        // The modifiers a hit would use before any Curse change, including armor and status effects.
+        private static HitData.DamageModifiers ModifiersWithoutCurse(Character target)
+        {
+            readingWithoutCurse = true;
+            try
+            {
+                return target.GetDamageModifiers();
+            }
+            finally
+            {
+                readingWithoutCurse = false;
+            }
         }
 
         private static void ApplyChange(ref HitData.DamageModifiers mods, int change)
