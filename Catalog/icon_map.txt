@@ -19,7 +19,7 @@ beastlord|savage|fang
 beastlord|howl|wolfhowl
 beastlord|winter|wolfbite
 beastlord|peel|lox
-beastlord|cinder|lizard
+beastlord|cinder|asksvin
 beastlord|spirit|bond
 beastlord|lord|crown
 beastlord|leopard|snowleopard

@@ -692,14 +692,10 @@ namespace ValheimClasses.Gameplay
                 hit.ApplyModifier(1f + aura);
             }
 
-            Character pet = PetService.Pet(attacker, 0);
-            if (pet != null)
+            float focus = SkillMath.Stat(attacker, "focus");
+            if (focus > 0f && PetService.CompanionSharesTarget(attacker, victim))
             {
-                MonsterAI ai = pet.GetComponent<MonsterAI>();
-                if (ai != null && ai.GetTargetCreature() == victim)
-                {
-                    hit.ApplyModifier(1f + SkillMath.Stat(attacker, "focus"));
-                }
+                hit.ApplyModifier(1f + focus);
             }
         }
 
@@ -793,7 +789,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (owner != null && PassiveHooks.RecentFocus(owner, victim))
+            if (owner != null && PetService.SharesSavage(mark) && PassiveHooks.RecentFocus(owner, victim))
             {
                 scale *= 1f + SkillMath.Stat(owner, "focus");
             }

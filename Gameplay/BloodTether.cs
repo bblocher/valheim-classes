@@ -10,7 +10,7 @@ namespace ValheimClasses.Gameplay
     /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
     /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
     /// Every later tick of every stack grants 0.25 more to the caster.
-    /// A relatively transparent bloody chain runs from the caster to the target while the stack lasts.
+    /// Streams of blood flow from the caster into the target while the stack lasts.
     /// </summary>
     public static class BloodTether
     {
@@ -69,7 +69,7 @@ namespace ValheimClasses.Gameplay
             stack.Caster = player;
             stack.Target = target;
             stack.NextTick = Time.time + TickSeconds;
-            stack.Chain = BuildChain("vc-blood-tether", new Color(0.55f, 0.04f, 0.06f, 0.38f));
+            stack.Chain = TetherVisual.Blood();
             stacks.Add(stack);
             DrawChain(stack);
             HealTarget(stack);
@@ -250,25 +250,6 @@ namespace ValheimClasses.Gameplay
             stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare, false);
         }
 
-        internal static GameObject BuildChain(string name, Color blood)
-        {
-            GameObject root = new GameObject(name);
-            LineRenderer cord = root.AddComponent<LineRenderer>();
-            cord.useWorldSpace = true;
-            cord.positionCount = 2;
-            cord.startWidth = 0.045f;
-            cord.endWidth = 0.045f;
-            cord.startColor = blood;
-            cord.endColor = blood;
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader != null)
-            {
-                cord.material = new Material(shader);
-            }
-
-            return root;
-        }
-
         private static void DrawChain(Stack stack)
         {
             if (stack != null)
@@ -279,79 +260,10 @@ namespace ValheimClasses.Gameplay
 
         internal static void DrawChain(GameObject chain, Player caster, Character target)
         {
-            if (chain == null || caster == null || target == null)
+            TetherVisual visual = chain != null ? chain.GetComponent<TetherVisual>() : null;
+            if (visual != null)
             {
-                return;
-            }
-
-            Vector3 from = caster.transform.position + (Vector3.up * 1.1f);
-            Vector3 to = target.transform.position + (Vector3.up * 1.0f);
-            LineRenderer cord = chain.GetComponent<LineRenderer>();
-            if (cord != null)
-            {
-                cord.SetPosition(0, from);
-                cord.SetPosition(1, to);
-            }
-
-            Vector3 delta = to - from;
-            float length = delta.magnitude;
-            int links = Mathf.Clamp(Mathf.RoundToInt(length / 0.42f), 1, 24);
-            while (chain.transform.childCount < links)
-            {
-                Color cordColor = cord != null ? cord.startColor : new Color(0.55f, 0.04f, 0.06f, 0.38f);
-                // The rings sit a shade brighter than the cord.
-                AddLink(chain.transform, chain.transform.childCount, cordColor + new Color(0.07f, 0.01f, 0.01f, 0.04f));
-            }
-
-            for (int i = 0; i < chain.transform.childCount; i++)
-            {
-                Transform link = chain.transform.GetChild(i);
-                bool show = i < links && length > 0.05f;
-                link.gameObject.SetActive(show);
-                if (!show)
-                {
-                    continue;
-                }
-
-                float t = (i + 0.5f) / links;
-                link.position = Vector3.Lerp(from, to, t);
-                Vector3 dir = delta.normalized;
-                Vector3 up = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.95f ? Vector3.right : Vector3.up;
-                Quaternion along = Quaternion.LookRotation(dir, up);
-                if ((i & 1) == 1)
-                {
-                    along *= Quaternion.Euler(0f, 0f, 90f);
-                }
-
-                link.rotation = along;
-            }
-        }
-
-        private static void AddLink(Transform parent, int index, Color blood)
-        {
-            GameObject link = new GameObject("vc-blood-link");
-            link.transform.SetParent(parent, false);
-            LineRenderer ring = link.AddComponent<LineRenderer>();
-            ring.useWorldSpace = false;
-            ring.loop = true;
-            const int points = 12;
-            ring.positionCount = points;
-            float rx = (index & 1) == 0 ? 0.11f : 0.07f;
-            float ry = (index & 1) == 0 ? 0.07f : 0.11f;
-            for (int i = 0; i < points; i++)
-            {
-                float ang = i * (360f / points) * Mathf.Deg2Rad;
-                ring.SetPosition(i, new Vector3(Mathf.Cos(ang) * rx, Mathf.Sin(ang) * ry, 0f));
-            }
-
-            ring.startWidth = 0.025f;
-            ring.endWidth = 0.025f;
-            ring.startColor = blood;
-            ring.endColor = blood;
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader != null)
-            {
-                ring.material = new Material(shader);
+                visual.Bind(caster, target);
             }
         }
 

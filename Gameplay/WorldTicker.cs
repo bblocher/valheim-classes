@@ -48,6 +48,7 @@ namespace ValheimClasses.Gameplay
                 PackFusion.Register();
                 Menagerie.Register();
                 PackArrival.Register();
+                BeastArrival.Register();
                 Infect.Register();
                 xpRegistered = true;
             }

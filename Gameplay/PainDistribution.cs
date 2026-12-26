@@ -111,7 +111,7 @@ namespace ValheimClasses.Gameplay
             link.CasterId = id;
             link.Caster = player;
             link.Target = target;
-            link.Chain = BloodTether.BuildChain("vc-pain-chain", new Color(0.55f, 0.2f, 0.85f, 0.55f));
+            link.Chain = TetherVisual.Iron();
             link.End = delegate { Remove(link); };
             links[id] = link;
             Draw(link);

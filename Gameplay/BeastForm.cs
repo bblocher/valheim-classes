@@ -203,6 +203,13 @@ namespace ValheimClasses.Gameplay
             shared.m_damagesPerLevel = new HitData.DamageTypes();
         }
 
+        // A running picture of the snow leopard gets the same build and coat as the real one.
+        internal static void DressRunner(GameObject go, GameObject prefab)
+        {
+            go.transform.localScale = Vector3.Scale(prefab.transform.localScale, new Vector3(0.9f, 0.95f, 1.15f));
+            Dress(go, prefab, Leopard);
+        }
+
         // Looks are only for machines that draw, and a failure here must never leave the beast half made.
         private static void Dress(GameObject go, GameObject prefab, string form)
         {

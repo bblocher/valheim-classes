@@ -434,6 +434,32 @@ namespace ValheimClasses.Gameplay
             return pet != null && !pet.IsDead();
         }
 
+        private static readonly int[] SavageSlots =
+        {
+            0, 3, 4, 5, 6, 7, 8, 9, Menagerie.LeopardSlot, Menagerie.WolfSlot, Menagerie.SpottedSlot, Menagerie.AsksvinSlot
+        };
+
+        // Savage is shared with wolves, the snow leopard, and Asksvin; not the Lox, the bear, or the Behemoth.
+        internal static bool SharesSavage(PetMark mark)
+        {
+            return mark != null && System.Array.IndexOf(SavageSlots, mark.Slot) >= 0;
+        }
+
+        internal static bool CompanionSharesTarget(Player player, Character victim)
+        {
+            for (int i = 0; i < SavageSlots.Length; i++)
+            {
+                Character pet = Pet(player, SavageSlots[i]);
+                MonsterAI ai = pet != null && !pet.IsDead() ? pet.GetComponent<MonsterAI>() : null;
+                if (ai != null && ai.GetTargetCreature() == victim)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Marks this player's living pets elite and raises their health once.
         /// </summary>

@@ -172,16 +172,16 @@ bard|58|Reprise|Passive|The next song comes sooner, and it starts at full streng
 bard|73|Resilience|Song|Armor and stagger resistance.|resilience|song|14|0|0|armor:stagger|1
 bard|80|Aria|Active|For a short time, every song you are playing is doubled.|aria|aria|12|0|0|song|1
 # Beastlord
-beastlord|1|Warder|Pet|A permanent wolf. Recast replaces it.|warder|pet|70|7|8|Wolf:sta|1
+beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|70|7|8|Wolf:sta|1
 beastlord|2|Slash|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
 beastlord|8|Malaise|Active|A slow. Spends stamina.|malaise|slow|0.7|6|10|sta|1
 beastlord|15|Mend|Active|A small heal split between you and the warder. Spends stamina.|mend|healsplit|28|0|12|sta|1
 beastlord|15|Strike|Active|Command your summons to attack your target.|strike|command|0|28|2|-|1
-beastlord|19|Feral Haste|Active|You swing faster for a short time.|haste|buff|0.15|12|12|attackSpeed:sta|1
+beastlord|19|Feral Haste|Active|You and your whole wolf pack attack faster for 12 seconds, more as you level. 14 stamina, 12 second cooldown.|haste|buff|0.15|12|12|attackSpeed:sta|1
 beastlord|23|Pack|Aura|While the warder is alive, nearby allies deal more damage.|pack|stats|0|0|0|damageAura=0.08;need=pet|0
 beastlord|30|Feral Strike|Passive|Your hits and the warder's hits apply a bleed.|feral|stats|0|0|0|bleed=3|0
 beastlord|35|Blood Savage|Passive|Kills by you and your pack raise your attack damage and attack speed for a short time. The bonus grows as you level.|winter|stats|0|0|0||0
-beastlord|37|Savage|Passive|You and the warder both hit harder while you share a target.|savage|stats|0|0|0|focus=0.12;need=pet|0
+beastlord|37|Savage|Passive|You and your companion both hit harder while you share a target.|savage|stats|0|0|0|focus=0.12;need=pet|0
 beastlord|40|Snow Leopard|Pet|Summon a snow leopard to fight beside you.|leopard|leopard|250|0|20|Wolf:sta|1
 beastlord|41|Hide|Active|Nearby foes lose sight of you.|hide|stealth|0|6|10|sta|1
 beastlord|44|Howl|Active|The warder taunts briefly.|howl|howl|8|4|12|sta|1

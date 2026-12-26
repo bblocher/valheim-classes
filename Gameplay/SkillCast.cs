@@ -4080,7 +4080,14 @@ namespace ValheimClasses.Gameplay
         // The server picks the slot, the name, and the level numbers.
         private static void SummonBeast(Player player, SkillDef skill, string prefab, int slot)
         {
-            PetService.Request(player, prefab, 0f, 0f, "blunt", slot, false, false, BeastCompanions.Look);
+            string[] runners = skill.Op == "menagerie"
+                ? new[] { BeastArrival.Wolf, BeastArrival.Bear, BeastArrival.Leopard, BeastArrival.Lox, BeastArrival.Asksvin }
+                : new[] { skill.Op == "leopard" ? BeastArrival.Leopard : skill.Op == "shaggy" ? BeastArrival.Lox : BeastArrival.Asksvin };
+            // The animal is seen running in, and joins where it stops.
+            BeastArrival.Call(player, runners, delegate
+            {
+                PetService.Request(player, prefab, 0f, 0f, "blunt", slot, false, false, BeastCompanions.Look);
+            });
             SkillAudit.Detail("pet " + prefab);
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
