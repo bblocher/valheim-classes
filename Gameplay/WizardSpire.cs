@@ -66,6 +66,7 @@ namespace ValheimClasses.Gameplay
                 {
                     UseSceneStone(__instance);
                     AddToHammer();
+                    ReportHammer();
                 }
                 catch (System.Exception ex)
                 {
@@ -79,7 +80,7 @@ namespace ValheimClasses.Gameplay
         {
             private static void Postfix()
             {
-                AddToHammer();
+                TryAddToHammer();
             }
         }
 
@@ -88,7 +89,48 @@ namespace ValheimClasses.Gameplay
         {
             private static void Postfix()
             {
-                AddToHammer();
+                TryAddToHammer();
+            }
+        }
+
+        // The hammer only lists pieces whose name the character has learned, and the game only learns new ones when
+        // the inventory changes. The spires cost nothing, so they are learned whenever the hammer list is rebuilt.
+        [HarmonyPatch(typeof(PieceTable), nameof(PieceTable.UpdateAvailable))]
+        private static class TableUpdate
+        {
+            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies)
+            {
+                try
+                {
+                    if (knownRecipies == null || __instance.m_pieces == null)
+                    {
+                        return;
+                    }
+
+                    if (__instance == HammerTable())
+                    {
+                        AddToHammer();
+                    }
+
+                    for (int i = 0; i < __instance.m_pieces.Count; i++)
+                    {
+                        GameObject entry = __instance.m_pieces[i];
+                        if (entry == null || !entry.name.StartsWith(PrefabName, System.StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        Piece spire = entry.GetComponent<Piece>();
+                        if (spire != null)
+                        {
+                            knownRecipies.Add(spire.m_name);
+                        }
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("Valheim Classes could not list the Wizard Spires on the hammer: " + ex);
+                }
             }
         }
 
@@ -111,7 +153,15 @@ namespace ValheimClasses.Gameplay
             {
                 if (prefabs[i] == null)
                 {
-                    prefabs[i] = MakePrefab(i + 1, scene);
+                    // One broken design must not keep the others off the hammer.
+                    try
+                    {
+                        prefabs[i] = MakePrefab(i + 1, scene);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.LogWarning("Valheim Classes could not build Wizard Spire " + Numerals[i] + ": " + ex);
+                    }
                 }
             }
         }
@@ -129,6 +179,8 @@ namespace ValheimClasses.Gameplay
             piece.m_name = "Wizard Spire " + Numerals[variation - 1];
             piece.m_description = Descriptions[variation - 1];
             piece.m_category = Piece.PieceCategory.Misc;
+            // The build menu's category list reads this, not m_category. Without it a piece is only under Show All.
+            piece.m_usage = Piece.UsageTagFlags.Misc;
             piece.m_resources = new Piece.Requirement[0];
             piece.m_craftingStation = null;
             piece.m_canBeRemoved = true;
@@ -154,6 +206,54 @@ namespace ValheimClasses.Gameplay
             return prefab;
         }
 
+        private static void TryAddToHammer()
+        {
+            try
+            {
+                AddToHammer();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not add the Wizard Spire to the hammer: " + ex);
+            }
+        }
+
+        private static PieceTable HammerTable()
+        {
+            GameObject hammer = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab("Hammer") : null;
+            if (hammer == null && ZNetScene.instance != null)
+            {
+                hammer = ZNetScene.instance.GetPrefab("Hammer");
+            }
+
+            ItemDrop drop = hammer != null ? hammer.GetComponent<ItemDrop>() : null;
+            return drop != null && drop.m_itemData != null && drop.m_itemData.m_shared != null ? drop.m_itemData.m_shared.m_buildPieces : null;
+        }
+
+        // Says in the log how many spires made it, so a missing one is never silent.
+        private static void ReportHammer()
+        {
+            PieceTable table = HammerTable();
+            int count = 0;
+            for (int i = 0; table != null && table.m_pieces != null && i < prefabs.Length; i++)
+            {
+                if (prefabs[i] != null && table.m_pieces.Contains(prefabs[i]))
+                {
+                    count++;
+                }
+            }
+
+            string message = "Valheim Classes Wizard Spires on the hammer: " + count + " of " + prefabs.Length + ".";
+            if (count == prefabs.Length)
+            {
+                Debug.Log(message);
+            }
+            else
+            {
+                Debug.LogWarning(message + (table == null ? " The hammer piece table was not found." : string.Empty));
+            }
+        }
+
         private static void AddToHammer()
         {
             if (prefabs[0] == null)
@@ -161,19 +261,7 @@ namespace ValheimClasses.Gameplay
                 EnsurePrefabs(ZNetScene.instance);
             }
 
-            if (ObjectDB.instance == null)
-            {
-                return;
-            }
-
-            GameObject hammer = ObjectDB.instance.GetItemPrefab("Hammer");
-            if (hammer == null && ZNetScene.instance != null)
-            {
-                hammer = ZNetScene.instance.GetPrefab("Hammer");
-            }
-
-            ItemDrop drop = hammer != null ? hammer.GetComponent<ItemDrop>() : null;
-            PieceTable table = drop != null && drop.m_itemData != null && drop.m_itemData.m_shared != null ? drop.m_itemData.m_shared.m_buildPieces : null;
+            PieceTable table = HammerTable();
             if (table == null || table.m_pieces == null)
             {
                 return;
