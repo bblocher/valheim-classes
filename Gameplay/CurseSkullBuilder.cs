@@ -16,7 +16,6 @@ namespace ValheimClasses.Gameplay
         private const int Frost = 4;
         private const int Lightning = 5;
         private const int Poison = 6;
-        private const int Spirit = 7;
 
         private static readonly Color[] Tints =
         {
@@ -26,8 +25,7 @@ namespace ValheimClasses.Gameplay
             new Color(1f, 0.45f, 0.08f, 1f),
             new Color(0.62f, 0.85f, 1f, 1f),
             new Color(0.15f, 0.5f, 1f, 1f),
-            new Color(0.25f, 0.85f, 0.18f, 1f),
-            new Color(0.95f, 0.97f, 1f, 1f)
+            new Color(0.25f, 0.85f, 0.18f, 1f)
         };
 
         private static readonly Dictionary<long, Material> tinted = new Dictionary<long, Material>();
@@ -67,9 +65,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case Poison:
                     AddMist(pivot, new Color(0.3f, 0.9f, 0.2f, 0.22f), 12f);
-                    break;
-                case Spirit:
-                    AddMist(pivot, new Color(0.9f, 0.95f, 1f, 0.12f), 7f);
                     break;
             }
 
@@ -171,7 +166,7 @@ namespace ValheimClasses.Gameplay
             if (material.HasProperty("_EmissionColor"))
             {
                 material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", Tints[type] * (type == Spirit ? 0.55f : 0.35f));
+                material.SetColor("_EmissionColor", Tints[type] * 0.35f);
             }
 
             tinted[key] = material;

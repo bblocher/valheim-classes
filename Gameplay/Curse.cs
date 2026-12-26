@@ -45,8 +45,7 @@ namespace ValheimClasses.Gameplay
             HitData.DamageType.Fire,
             HitData.DamageType.Frost,
             HitData.DamageType.Lightning,
-            HitData.DamageType.Poison,
-            HitData.DamageType.Spirit
+            HitData.DamageType.Poison
         };
 
         private static readonly Dictionary<long, ZDOID> casterTargets = new Dictionary<long, ZDOID>();
@@ -338,9 +337,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case HitData.DamageType.Poison:
                     mods.m_poison = value;
-                    break;
-                case HitData.DamageType.Spirit:
-                    mods.m_spirit = value;
                     break;
             }
         }
