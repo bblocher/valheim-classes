@@ -87,7 +87,7 @@ necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|2
 necromancer|5|Grave Candle|Toggle|An animated skull whose fire is fueled by the souls of the damned.|light|light|6|0|0|green|1
 necromancer|8|Tiny Bones|Pet|Summon a tiny skeleton ally. Recast replaces it.|tinybones|tiny|0|0|14|eitr|1|15
 necromancer|11|Infect|Active|Poisons a foe and stops it from regenerating health. If it dies while infected, you gain a little life. Bosses still regenerate.|plague|dot|5|12|12|poison:eitr|1|25
-necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4|20|12|dot:eitr|1|20
+necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4|20|5|dot:eitr|1|20
 necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
 necromancer|25|Skeleton|Pet|A permanent skeleton. Recast replaces it.|summon|pet|80|8|14|Skeleton:pierce:eitr|1|45
 necromancer|30|Draugr|Pet|A permanent draugr. It clubs and chills.|summon|pet|110|10|14|Draugr:frost:eitr|0|55
