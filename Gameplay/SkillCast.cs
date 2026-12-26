@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -62,6 +63,7 @@ namespace ValheimClasses.Gameplay
         private const float SpellReach = 28f;
         private const float AidReach = 16f;
         private const float FeignForgetSeconds = 12f;
+        private const float FeignDropRadius = 40f;
         private const float StunHit = 18f;
 
         public static void UseButton(Player player, string button)
@@ -164,7 +166,7 @@ namespace ValheimClasses.Gameplay
             }
 
             // Feign Death whose ragdoll is already gone but whose status or rest pose stayed: pressing it again still ends it.
-            if (!delivering && skill.Button == "feign" && Statuses.Has(player, "vc_feign"))
+            if (!delivering && skill.Op == "feign" && Statuses.Has(player, "vc_feign"))
             {
                 try
                 {
@@ -4325,9 +4327,9 @@ namespace ValheimClasses.Gameplay
 
         private static void Feign(Player player, SkillDef skill)
         {
-            float lie = skill.B > 0f ? skill.B : 4f;
+            // Feign Death and Death Peace have no timer: the status stays until a key is pressed, a hit lands, or the player dies or leaves.
             long id = player.GetPlayerID();
-            EachEnemy(player.transform.position, 18f, player, delegate (Character foe)
+            EachEnemy(player.transform.position, FeignDropRadius, player, delegate (Character foe)
             {
                 Release(foe, id);
                 Statuses.FromSkill(foe, "vc_forget", "slow", FeignForgetSeconds, 1f, skill, false, delegate (ClassStatus status)
@@ -4342,7 +4344,7 @@ namespace ValheimClasses.Gameplay
                 GameRefs.SetCrouch(player, true);
             }
 
-            Statuses.FromSkill(player, "vc_feign", "slow", lie, 1f, skill, true, delegate (ClassStatus status)
+            Statuses.FromSkill(player, "vc_feign", "slow", 0f, 1f, skill, false, delegate (ClassStatus status)
             {
                 status.SpeedMul = 0f;
                 status.NoiseMul = 0f;
@@ -4351,7 +4353,7 @@ namespace ValheimClasses.Gameplay
             // Feign Death falls limp. Death Peace keeps the rest pose.
             if (skill.Button == "feign")
             {
-                FeignBody.Begin(player, lie);
+                FeignBody.Begin(player, 0f);
             }
 
             EffectVisuals.Say(player, skill.Name + ".");
@@ -4392,22 +4394,30 @@ namespace ValheimClasses.Gameplay
         public static bool Lost(Character viewer, Character target)
         {
             Player player = target as Player;
-            if (viewer == null || player == null)
+            if (player == null)
             {
                 return false;
             }
+
+            // Stealth and Feign Death hide the player from anything that looks, even a viewer that is not a creature, such as a turret.
 
             if (Statuses.Has(player, "vc_stealth"))
             {
                 return true;
             }
 
-            if (Statuses.Has(player, "vc_feign") && Vector3.Distance(viewer.transform.position, player.transform.position) <= 18f)
+            // A feigning player is hidden from every creature, at any distance, for as long as the status lasts.
+            if (Statuses.Has(player, "vc_feign"))
             {
                 return true;
             }
 
             long id = player.GetPlayerID();
+            if (viewer == null)
+            {
+                return false;
+            }
+
             ClassStatus forget = Statuses.Find(viewer, "vc_forget");
             if (forget != null && forget.ForgetId == id)
             {
@@ -4474,6 +4484,20 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            AnimalAI animal = ai as AnimalAI;
+            if (animal != null)
+            {
+                // Only the creature this animal is fleeing from matters, so another player feigning far away does not calm it.
+                Character prey = AnimalTarget(animal);
+                if (prey != null && Lost(self, prey))
+                {
+                    DropFocus(animal);
+                    SetAnimalTarget(animal, null);
+                }
+
+                return;
+            }
+
             if (GameRefs.Players == null)
             {
                 return;
@@ -4487,6 +4511,58 @@ namespace ValheimClasses.Gameplay
                     DropFocus(ai);
                     return;
                 }
+            }
+        }
+
+        private static FieldInfo animalTargetField;
+        private static bool animalTargetBound;
+
+        private static void BindAnimalTarget()
+        {
+            if (animalTargetBound)
+            {
+                return;
+            }
+
+            animalTargetBound = true;
+            animalTargetField = AccessTools.Field(typeof(AnimalAI), "m_target");
+        }
+
+        // The creature an animal is fleeing from, or null. The field is private, so it is read by reflection.
+        private static Character AnimalTarget(AnimalAI animal)
+        {
+            BindAnimalTarget();
+            if (animalTargetField == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return animalTargetField.GetValue(animal) as Character;
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
+        }
+
+        // Clears an animal's private flee target by reflection.
+        private static void SetAnimalTarget(AnimalAI animal, Character target)
+        {
+            BindAnimalTarget();
+            if (animalTargetField == null)
+            {
+                return;
+            }
+
+            try
+            {
+                animalTargetField.SetValue(animal, target);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not clear an animal's target: " + ex.Message);
             }
         }
 
@@ -6294,6 +6370,8 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Share", skill.A, skill.A);
                     break;
                 case "feign":
+                    // Feign Death and Death Peace last until a key is pressed, so they list no seconds.
+                    break;
                 case "stealth":
                     AddPair(lines, "Seconds", Mathf.Max(op == "stealth" ? 4f : 0f, skill.B), Mathf.Max(op == "stealth" ? 4f : 0f, skill.B));
                     if (op == "stealth" && skill.A > 0.001f)

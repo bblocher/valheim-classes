@@ -19,6 +19,7 @@ namespace ValheimClasses.Gameplay
         private const float StatusGraceSeconds = 0.5f;
         private const float CancelGraceSeconds = 0.3f;
         private const float OverdueSeconds = 1f;
+        private static float restSince = -1f;
 
         private sealed class Lie
         {
@@ -78,8 +79,12 @@ namespace ValheimClasses.Gameplay
             }
 
             // The prefab's own lifetime is replaced, so the body outlasts the lie and never drops anything.
+            // An untimed lie (seconds 0 or less) keeps its body until the player gets up.
             ragdoll.CancelInvoke("DestroyNow");
-            ragdoll.InvokeRepeating("DestroyNow", seconds + SpareSeconds, 1f);
+            if (seconds > 0f)
+            {
+                ragdoll.InvokeRepeating("DestroyNow", seconds + SpareSeconds, 1f);
+            }
             ragdoll.m_dropItems = false;
             view.GetZDO().Persistent = false;
             ragdoll.Setup(player.transform.forward * -ToppleSpeed, 0f, 0f, 0f, null);
@@ -88,7 +93,7 @@ namespace ValheimClasses.Gameplay
             AccessTools.Method(typeof(Humanoid), "OnRagdollCreated").Invoke(player, new object[] { ragdoll });
             Part(player, body);
 
-            lie = new Lie { Player = player, Body = ragdoll, Started = Time.time, Seconds = Mathf.Max(0.5f, seconds) };
+            lie = new Lie { Player = player, Body = ragdoll, Started = Time.time, Seconds = seconds > 0f ? Mathf.Max(0.5f, seconds) : 0f };
             Publish(player, view.GetZDO().m_uid);
             Concentration.EndDamaging(player);
         }
@@ -211,7 +216,7 @@ namespace ValheimClasses.Gameplay
                     {
                         End(player);
                     }
-                    else if (Time.time - lie.Started > lie.Seconds + OverdueSeconds)
+                    else if (lie.Seconds > 0f && Time.time - lie.Started > lie.Seconds + OverdueSeconds)
                     {
                         // The lie outlasted its own time, so the status is stuck or gone without ending it. Get up anyway.
                         Cancel(player);
@@ -226,6 +231,8 @@ namespace ValheimClasses.Gameplay
                     }
                 }
             }
+
+            WatchRestPose();
 
             List<Player> players = Player.GetAllPlayers();
             for (int i = 0; i < players.Count; i++)
@@ -266,19 +273,55 @@ namespace ValheimClasses.Gameplay
             gone.Clear();
         }
 
+        // Death Peace, and a Feign Death whose ragdoll could not be made, keep the rest pose with no lie.
+        // They have no timer either, so the same key press gets the player up.
+        private static void WatchRestPose()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || Lying(player) || player.IsDead() || !Statuses.Has(player, "vc_feign"))
+            {
+                restSince = -1f;
+                return;
+            }
+
+            if (restSince < 0f)
+            {
+                restSince = Time.time;
+            }
+
+            Concentration.EndDamaging(player);
+            if (Pressed(player, restSince))
+            {
+                Step("clear the Feign Death status", delegate { Statuses.Clear(player, "vc_feign"); });
+                Finish(player);
+                restSince = -1f;
+            }
+        }
+
         // After a short grace, so the cast press itself never stands the player straight back up,
-        // a jump, movement input, or a mouse button gets the player up.
+        // any key, a jump, movement input, or a mouse button gets the player up.
         private static bool WantsUp(Lie state)
         {
-            Player player = state.Player;
-            if (player != Player.m_localPlayer || Time.time - state.Started < CancelGraceSeconds)
+            return Pressed(state.Player, state.Started);
+        }
+
+        // True when the local player pressed something that should end an untimed feign that began at started.
+        private static bool Pressed(Player player, float started)
+        {
+            if (player != Player.m_localPlayer || Time.time - started < CancelGraceSeconds)
             {
                 return false;
             }
 
+            // Keys typed into chat, the console, a text field, the inventory, or the menu do not count.
             if (!ValheimClasses.UI.SkillBar.AcceptingKeys())
             {
                 return false;
+            }
+
+            if (AnyKeyDown())
+            {
+                return true;
             }
 
             if (MoveInput())
@@ -292,6 +335,19 @@ namespace ValheimClasses.Gameplay
             }
 
             return ZInput.GetMouseButton(0) || ZInput.GetMouseButton(1) || ZInput.GetMouseButton(2);
+        }
+
+        // Any keyboard key, mouse button, or controller button pressed this frame.
+        private static bool AnyKeyDown()
+        {
+            try
+            {
+                return Input.anyKeyDown;
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
         }
 
         // A missing button name must not throw out of the lie tick.

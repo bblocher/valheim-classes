@@ -1365,6 +1365,25 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
+    /// Turrets search with the shared static sense check, which skips the creature sight and hearing checks.
+    /// </summary>
+    [HarmonyPatch(typeof(BaseAI), nameof(BaseAI.FindClosestCreature))]
+    public static class LostClosestPatch
+    {
+        /// <summary>
+        /// Clears a found creature when it is a player who is feigning death or otherwise hidden.
+        /// </summary>
+        /// <param name="__result">The creature found. Set to null when that player is hidden.</param>
+        public static void Postfix(ref Character __result)
+        {
+            if (SkillCast.Lost(null, __result))
+            {
+                __result = null;
+            }
+        }
+    }
+
+    /// <summary>
     /// Clears a target the creature picked up again after Terror or Death Peace.
     /// </summary>
     [HarmonyPatch(typeof(MonsterAI), nameof(MonsterAI.UpdateAI))]
