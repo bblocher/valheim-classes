@@ -8,7 +8,7 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Necromancer Curse, the level 16 spell on the curse button.
-    /// Each Curse stack on a creature either strips one of its resistances to Normal, or, when it has no resistance left, makes it Weak to one random combat damage type.
+    /// Each Curse stack on a creature picks one random damage type from all of its resisted and neutral types together: a resisted type loses its resistance and becomes Normal, and a neutral type (including one whose resistance an earlier stack removed) becomes Weak.
     /// A creature holds up to 5 stacks. The stacks last 10 seconds and the timer restarts whenever a stack is placed or refreshed.
     /// Curse costs eitr plus health: 5% of the caster's current health, plus 1% of the caster's max health for each Curse stack already on that same target.
     /// Each caster keeps Curse on one target at a time. Casting it on a new target removes every Curse stack from the old one.
@@ -265,35 +265,33 @@ namespace ValheimClasses.Gameplay
 
             // GetDamageModifiers already includes the Curse changes from the postfix, so this is the current effective set.
             HitData.DamageModifiers mods = target.GetDamageModifiers();
-            List<int> resistant = new List<int>();
-            List<int> open = new List<int>();
+            // One combined pool: every resisted or neutral type is equally likely, so a neutral type can become a weakness while resistances remain.
+            List<int> pool = new List<int>();
             for (int i = 0; i < CombatTypes.Length; i++)
             {
                 HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
-                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant)
+                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant || mod == HitData.DamageModifier.Normal)
                 {
-                    resistant.Add(i);
-                }
-
-                if (mod != HitData.DamageModifier.Weak && mod != HitData.DamageModifier.VeryWeak && mod != HitData.DamageModifier.Immune)
-                {
-                    open.Add(i);
+                    pool.Add(i);
                 }
             }
 
             int change;
             string text;
-            if (resistant.Count > 0)
+            if (pool.Count > 0)
             {
-                int pick = resistant[Random.Range(0, resistant.Count)];
-                change = pick;
-                text = ": lost " + Name(pick) + " resistance";
-            }
-            else if (open.Count > 0)
-            {
-                int pick = open[Random.Range(0, open.Count)];
-                change = pick | 0x8;
-                text = ": weak to " + Name(pick);
+                int pick = pool[Random.Range(0, pool.Count)];
+                HitData.DamageModifier picked = mods.GetModifier(CombatTypes[pick]);
+                if (picked == HitData.DamageModifier.Resistant || picked == HitData.DamageModifier.VeryResistant)
+                {
+                    change = pick;
+                    text = ": lost " + Name(pick) + " resistance";
+                }
+                else
+                {
+                    change = pick | 0x8;
+                    text = ": weak to " + Name(pick);
+                }
             }
             else
             {
