@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 
 namespace ValheimClasses.Gameplay
@@ -22,7 +23,10 @@ namespace ValheimClasses.Gameplay
         private const float DodgeAmount = 10f;
         private const float MovingSpeed = 0.3f;
 
+        private const float JumpAmount = 5f;
+
         private static bool wasDodging;
+        private static bool jumpPending;
 
         private static readonly Dictionary<long, List<Entry>> active = new Dictionary<long, List<Entry>>();
         private static readonly Dictionary<long, float> spellFloor = new Dictionary<long, float>();
@@ -35,6 +39,42 @@ namespace ValheimClasses.Gameplay
             public System.Action End;
             public float MeterAdd;
             public bool Damaging;
+        }
+
+
+        [HarmonyPatch(typeof(Character), "Jump")]
+        private static class JumpStart
+        {
+            private static void Prefix(Character __instance)
+            {
+                jumpPending = __instance is Player && __instance == Player.m_localPlayer;
+            }
+
+            private static void Postfix()
+            {
+                jumpPending = false;
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "ForceJump")]
+        private static class JumpLaunch
+        {
+            private static void Postfix(Character __instance)
+            {
+                if (!jumpPending || !(__instance is Player))
+                {
+                    return;
+                }
+
+                jumpPending = false;
+                Player player = (Player)__instance;
+                if (player != Player.m_localPlayer || player.IsDead() || !Any(player))
+                {
+                    return;
+                }
+
+                AddTemporary(player, JumpAmount);
+            }
         }
 
         /// <summary>
