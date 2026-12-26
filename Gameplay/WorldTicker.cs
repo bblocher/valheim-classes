@@ -45,6 +45,7 @@ namespace ValheimClasses.Gameplay
                 RecklessAttack.Register();
                 BloodSavage.Register();
                 PackFusion.Register();
+                PackArrival.Register();
                 Infect.Register();
                 xpRegistered = true;
             }

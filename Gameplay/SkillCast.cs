@@ -420,6 +420,12 @@ namespace ValheimClasses.Gameplay
                 case "pet2":
                     SummonSecond(player, skill);
                     break;
+                case "reptile":
+                    SummonBeast(player, skill, BeastCompanions.AsksvinPrefab, BeastCompanions.AsksvinSlots[0]);
+                    break;
+                case "shaggy":
+                    SummonBeast(player, skill, BeastCompanions.LoxPrefab, BeastCompanions.LoxSlot);
+                    break;
                 case "explode":
                     Explode(player, skill);
                     break;
@@ -947,6 +953,12 @@ namespace ValheimClasses.Gameplay
             casts[id] = cast;
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
+            // After the line above, which clears the last cast and would send the runners away.
+            if (WarderSummon(skill))
+            {
+                PackArrival.Start(id, PetService.PackSize(Progress.GetLevel(player)), time);
+            }
+
             return true;
         }
 
@@ -966,8 +978,10 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // Every way a cast ends comes through here.
         private static void StopSummonBed(long id)
         {
+            PackArrival.Stop(id);
             GameObject bed;
             if (summonBed.TryGetValue(id, out bed) && bed != null)
             {
@@ -3926,6 +3940,15 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+        // The server picks the slot, the name, and the level numbers.
+        private static void SummonBeast(Player player, SkillDef skill, string prefab, int slot)
+        {
+            PetService.Request(player, prefab, 0f, 0f, "blunt", slot, false, false, BeastCompanions.Look);
+            SkillAudit.Detail("pet " + prefab);
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
         private static void SummonSecond(Player player, SkillDef skill)
         {
             PetMark[] marks = Object.FindObjectsOfType<PetMark>();
@@ -6665,8 +6688,15 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Health", 40f + skill.A, player == null ? 40f + skill.A : Mathf.Max(20f, (40f + skill.A) * PetService.HealthScale(Progress.GetLevel(player))));
                     AddPair(lines, "Seconds", Mathf.Max(4f, skill.B), Mathf.Max(4f, skill.B));
                     break;
-                case "fusion":
-                    AddPair(lines, "Seconds", PackFusion.Duration, PackFusion.Duration);
+                case "reptile":
+                    int reptileLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                    AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.AsksvinSlots[0], skill.Level), BeastCompanions.Health(BeastCompanions.AsksvinSlots[0], reptileLevel));
+                    AddPair(lines, "Max", 1f, BeastCompanions.MaxAsksvin(reptileLevel));
+                    break;
+                case "shaggy":
+                    int loxLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                    AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.LoxSlot, skill.Level), BeastCompanions.Health(BeastCompanions.LoxSlot, loxLevel));
+                    AddPair(lines, "Carry", BeastCompanions.Carry(skill.Level), BeastCompanions.Carry(loxLevel));
                     break;
                 case "elite":
                     if (arg.IndexOf("dots") >= 0)
@@ -7573,7 +7603,7 @@ namespace ValheimClasses.Gameplay
             {
                 cost = 18f + (skill.B * 0.15f);
             }
-            else if (op == "pet" || op == "pet2")
+            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy")
             {
                 cost = 14f + (power * 0.04f);
             }
@@ -9522,7 +9552,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_demister_start";
             }
 
-            if (op == "pet" || op == "pet2" || op == "tiny")
+            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy")
             {
                 if (skill.ClassId == "magician")
                 {

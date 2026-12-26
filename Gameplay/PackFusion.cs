@@ -7,13 +7,19 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Beastlord Pack Fusion, the skill that replaced Savage Lord on the lord button. The living pack becomes one
-    /// alpha wolf until it dies or its time runs out. Wolves summoned in the two minutes after are weaker.
+    /// alpha wolf until it dies. Wolves summoned in the two minutes after are weaker.
     /// The server owns the wolves and both timers.
     /// </summary>
     public static class PackFusion
     {
-        /// <summary>Seconds the alpha wolf lasts.</summary>
-        public const float Duration = 45f;
+        /// <summary>Wolves the fusion needs.</summary>
+        public const int Wolves = 5;
+
+        /// <summary>Health and damage of the alpha wolf, as a multiple of one pack wolf.</summary>
+        public const float Strength = 2f;
+
+        /// <summary>Body size of the alpha wolf, as a multiple of a normal wolf.</summary>
+        public const float Size = 2f;
 
         /// <summary>Seconds after the alpha wolf ends during which summoned pack wolves are weakened.</summary>
         public const float WeakSeconds = 120f;
@@ -29,13 +35,7 @@ namespace ValheimClasses.Gameplay
         private const string FusedStatus = "vc_fusion";
         private const string WeakStatus = "vc_fusion_weak";
 
-        private sealed class Alpha
-        {
-            public PetMark Mark;
-            public float Ends;
-        }
-
-        private static readonly Dictionary<long, Alpha> alphas = new Dictionary<long, Alpha>();
+        private static readonly Dictionary<long, PetMark> alphas = new Dictionary<long, PetMark>();
         private static readonly Dictionary<long, float> weakUntil = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> gathering = new Dictionary<long, float>();
         private static bool registered;
@@ -45,26 +45,6 @@ namespace ValheimClasses.Gameplay
         private const int Ended = 0;
         private const int Fused = 1;
         private const int Gathering = 2;
-
-        /// <summary>
-        /// Health and damage of the alpha wolf, as a multiple of one pack wolf.
-        /// </summary>
-        /// <param name="wolves">How many wolves were combined, 2 to 5.</param>
-        /// <returns>1.25 for two wolves, rising by 0.25 per wolf to 2 for five.</returns>
-        public static float Strength(int wolves)
-        {
-            return 1f + ((Mathf.Clamp(wolves, 2, 5) - 1) * 0.25f);
-        }
-
-        /// <summary>
-        /// Body size of the alpha wolf, as a multiple of a normal wolf.
-        /// </summary>
-        /// <param name="wolves">How many wolves were combined, 2 to 5.</param>
-        /// <returns>1.5 for two wolves, rising evenly to 2 for five.</returns>
-        public static float Size(int wolves)
-        {
-            return 1.5f + ((Mathf.Clamp(wolves, 2, 5) - 2) / 6f);
-        }
 
         /// <summary>
         /// Registers the cast request and the message that shows the timers on the caster.
@@ -82,7 +62,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Combines the caster's pack. Needs at least two living pack wolves.
+        /// Combines the caster's pack. Needs all five pack wolves alive.
         /// </summary>
         /// <param name="player">The Beastlord using the skill.</param>
         /// <returns>True when the request was made, so the cost and cooldown apply.</returns>
@@ -93,9 +73,9 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (PetService.CountPack(player.GetPlayerID()) < 2)
+            if (PetService.CountPack(player.GetPlayerID()) < Wolves)
             {
-                EffectVisuals.Say(player, "You need at least two pack wolves.");
+                EffectVisuals.Say(player, "You need all five pack wolves.");
                 return false;
             }
 
@@ -163,7 +143,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            alphas[ownerId] = new Alpha { Mark = mark, Ends = Time.time + Duration };
+            alphas[ownerId] = mark;
             Send(ownerId, Fused);
         }
 
@@ -175,7 +155,7 @@ namespace ValheimClasses.Gameplay
         {
             // A pack summoned again during the aura is not fused.
             gathering.Remove(ownerId);
-            Alpha alpha;
+            PetMark alpha;
             if (!alphas.TryGetValue(ownerId, out alpha))
             {
                 return;
@@ -183,16 +163,16 @@ namespace ValheimClasses.Gameplay
 
             alphas.Remove(ownerId);
             weakUntil[ownerId] = Time.time + WeakSeconds;
-            if (alpha.Mark != null)
+            if (alpha != null)
             {
-                PetService.RemoveFused(alpha.Mark);
+                PetService.RemoveFused(alpha);
             }
 
             Send(ownerId, Ended);
         }
 
         /// <summary>
-        /// Ends alpha wolves that died, vanished, or ran out of time. Runs on the server.
+        /// Ends alpha wolves that died or vanished. Runs on the server.
         /// </summary>
         public static void Tick()
         {
@@ -202,10 +182,10 @@ namespace ValheimClasses.Gameplay
             }
 
             List<long> over = new List<long>();
-            foreach (KeyValuePair<long, Alpha> pair in alphas)
+            foreach (KeyValuePair<long, PetMark> pair in alphas)
             {
-                Character wolf = pair.Value.Mark != null ? pair.Value.Mark.GetComponent<Character>() : null;
-                if (wolf == null || wolf.IsDead() || Time.time >= pair.Value.Ends)
+                Character wolf = pair.Value != null ? pair.Value.GetComponent<Character>() : null;
+                if (wolf == null || wolf.IsDead())
                 {
                     over.Add(pair.Key);
                 }
@@ -291,7 +271,11 @@ namespace ValheimClasses.Gameplay
             if (phase == Fused)
             {
                 Statuses.Clear(player, WeakStatus);
-                Show(player, FusedStatus, "pet", Duration, skill);
+                // No countdown: the alpha stays until it dies.
+                Statuses.FromSkill(player, FusedStatus, "pet", 99999f, 1f, skill, false, delegate (ClassStatus status)
+                {
+                    status.m_ttl = 0f;
+                });
                 return;
             }
 

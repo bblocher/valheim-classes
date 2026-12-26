@@ -55,8 +55,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Spirit Bond answers the Warder's pack, not the Asksvin or the Lox.
             float heal = SkillMath.Stat(owner, "petDeath");
-            if (heal > 0f)
+            if (heal > 0f && !BeastCompanions.IsBeast(GetComponent<PetMark>()))
             {
                 owner.Heal(heal, true);
                 List<Character> near = new List<Character>();
@@ -165,8 +166,22 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         internal static readonly int[] PackSlots = { 0, 3, 4, 5, 6 };
 
+        private static readonly Dictionary<int, Dictionary<long, PetMark>> beasts = new Dictionary<int, Dictionary<long, PetMark>>
+        {
+            { 7, new Dictionary<long, PetMark>() },
+            { 8, new Dictionary<long, PetMark>() },
+            { 9, new Dictionary<long, PetMark>() },
+            { BeastCompanions.LoxSlot, new Dictionary<long, PetMark>() }
+        };
+
         private static Dictionary<long, PetMark> MapFor(int slot)
         {
+            Dictionary<long, PetMark> beast;
+            if (beasts.TryGetValue(slot, out beast))
+            {
+                return beast;
+            }
+
             switch (slot)
             {
                 case 0: return primary;
@@ -515,7 +530,8 @@ namespace ValheimClasses.Gameplay
             }
 
             PetMark mark = self.GetComponent<PetMark>();
-            if (!IsPackWolf(mark) || mark.PrefabName != "Wolf" || mark.Look == "nature")
+            bool wolf = IsPackWolf(mark) && mark.PrefabName == "Wolf" && mark.Look != "nature";
+            if (!wolf && !BeastCompanions.IsBeast(mark))
             {
                 return;
             }
@@ -586,6 +602,11 @@ namespace ValheimClasses.Gameplay
             for (int i = 1; i < PackSlots.Length; i++)
             {
                 Pull(player, PackSlots[i]);
+            }
+
+            for (int i = 0; i < BeastCompanions.Slots.Length; i++)
+            {
+                Pull(player, BeastCompanions.Slots[i]);
             }
 
             EnsurePack(player);
@@ -969,6 +990,11 @@ namespace ValheimClasses.Gameplay
             pack4.Clear();
             pack5.Clear();
             pack6.Clear();
+            foreach (Dictionary<long, PetMark> map in beasts.Values)
+            {
+                map.Clear();
+            }
+
             DestroyMatches(0L, true);
         }
 
@@ -998,6 +1024,11 @@ namespace ValheimClasses.Gameplay
             Clear(ownerId, 1);
             Clear(ownerId, TinySlot);
             ClearPack(ownerId);
+            for (int i = 0; i < BeastCompanions.Slots.Length; i++)
+            {
+                Clear(ownerId, BeastCompanions.Slots[i]);
+            }
+
             DestroyMatches(ownerId, true);
         }
 
@@ -1112,7 +1143,7 @@ namespace ValheimClasses.Gameplay
         /// Replaces the living pack with one alpha wolf in the Warder's slot. Runs on the server.
         /// </summary>
         /// <param name="ownerId">The Beastlord's player id.</param>
-        /// <returns>The alpha wolf's mark, or null when there were fewer than two wolves.</returns>
+        /// <returns>The alpha wolf's mark, or null without the full pack.</returns>
         internal static PetMark FusePack(long ownerId)
         {
             Player owner = FindPlayer(ownerId);
@@ -1123,7 +1154,7 @@ namespace ValheimClasses.Gameplay
             }
 
             List<Character> pack = PackWolves(owner);
-            if (pack.Count < 2)
+            if (pack.Count < PackFusion.Wolves)
             {
                 return null;
             }
@@ -1134,8 +1165,8 @@ namespace ValheimClasses.Gameplay
             string element = source.Element;
             bool bleed = source.Bleed;
             Vector3 pos = pack[0].transform.position;
-            float strength = PackFusion.Strength(pack.Count);
-            float size = PackFusion.Size(pack.Count);
+            float strength = PackFusion.Strength;
+            float size = PackFusion.Size;
             for (int i = 0; i < pack.Count; i++)
             {
                 EffectVisuals.Flash(pack[i].transform.position, "blood", 3f);
@@ -1359,6 +1390,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (parts.Length > 8 && parts[8] == BeastCompanions.Look)
+            {
+                SpawnBeast(owner, prefab, prefabName);
+                return;
+            }
+
             bool beastlordWarder = slot == 0 && prefabName == "Wolf" && ClassSave.GetClassId(owner) == "beastlord" && (parts.Length <= 8 || parts[8] != "nature");
             if (beastlordWarder)
             {
@@ -1465,6 +1502,115 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Flash(pos, parts[4], 5f);
+        }
+
+        private static readonly string[] AsksvinNames =
+        {
+            "Cinder", "Scorch", "Slag", "Basalt", "Surt", "Sizzle", "Fafnir", "Nidhogg", "Scale", "Magma", "Soot", "Ignis"
+        };
+
+        private static readonly string[] LoxNames =
+        {
+            "Moss", "Tuft", "Boulder", "Bramble", "Barley", "Audhumla", "Hodor", "Fuzz", "Mammoth", "Thistle", "Bjorg", "Wool"
+        };
+
+        // One Lox that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
+        private static void SpawnBeast(Player owner, GameObject prefab, string prefabName)
+        {
+            if (ClassSave.GetClassId(owner) != "beastlord")
+            {
+                return;
+            }
+
+            long id = owner.GetPlayerID();
+            int level = Mathf.Max(1, Progress.GetLevel(owner));
+            bool lox = prefabName == BeastCompanions.LoxPrefab;
+            int slot = BeastCompanions.LoxSlot;
+            HashSet<string> taken = new HashSet<string>();
+            if (!lox)
+            {
+                slot = -1;
+                int hurt = BeastCompanions.AsksvinSlots[0];
+                float least = 2f;
+                for (int i = 0; i < BeastCompanions.MaxAsksvin(level); i++)
+                {
+                    int next = BeastCompanions.AsksvinSlots[i];
+                    PetMark held = Get(owner, next);
+                    Character body = held != null ? held.GetComponent<Character>() : null;
+                    if (body == null || body.IsDead())
+                    {
+                        if (slot < 0)
+                        {
+                            slot = next;
+                        }
+
+                        continue;
+                    }
+
+                    taken.Add(body.m_name);
+                    float left = body.GetHealth() / Mathf.Max(1f, body.GetMaxHealth());
+                    if (left < least)
+                    {
+                        least = left;
+                        hurt = next;
+                    }
+                }
+
+                if (slot < 0)
+                {
+                    slot = hurt;
+                }
+            }
+
+            Clear(id, slot);
+            string[] pool = lox ? LoxNames : AsksvinNames;
+            List<string> free = new List<string>();
+            for (int i = 0; i < pool.Length; i++)
+            {
+                if (!taken.Contains(pool[i]))
+                {
+                    free.Add(pool[i]);
+                }
+            }
+
+            string name = free[UnityEngine.Random.Range(0, free.Count)];
+            Vector3 pos = owner.transform.position + (owner.transform.forward * (lox ? 4f : 3f)) + Vector3.up;
+            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            float health = BeastCompanions.Health(slot, level);
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_faction = Character.Faction.Players;
+                character.SetTamed(true);
+                character.SetMaxHealth(health);
+                character.SetHealth(health);
+                character.m_name = name;
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            PetMark mark = go.AddComponent<PetMark>();
+            mark.OwnerId = id;
+            mark.BaseHealth = health;
+            mark.AppliedLevel = level;
+            mark.Slot = slot;
+            mark.PrefabName = prefabName;
+            mark.Look = BeastCompanions.Look;
+            Remember(mark);
+            Stamp(go, id);
+            Name(go, name, NamedKey);
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().Set(BeastCompanions.Key, prefabName);
+            }
+
+            EffectVisuals.Flash(pos, "blood", 5f);
         }
 
         private static void SetUpTinyBones(GameObject go, Player owner, float healthScale, float damageScale)
@@ -1887,7 +2033,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f);
+            float target = BeastCompanions.IsBeast(mark)
+                ? BeastCompanions.Health(mark.Slot, level)
+                : Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f);
             float fraction = 1f;
             float max = character.GetMaxHealth();
             if (max > 1f)

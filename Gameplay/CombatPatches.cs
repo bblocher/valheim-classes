@@ -760,7 +760,9 @@ namespace ValheimClasses.Gameplay
             Player owner = PetService.Owner(attacker);
             if (owner != null)
             {
-                scale = PetService.DamageScale(Progress.GetLevel(owner));
+                scale = BeastCompanions.IsBeast(mark)
+                    ? BeastCompanions.DamageFactor(mark.Slot, Progress.GetLevel(owner))
+                    : PetService.DamageScale(Progress.GetLevel(owner));
             }
 
             if (owner != null && ClassSave.GetClassId(owner) == "magician")

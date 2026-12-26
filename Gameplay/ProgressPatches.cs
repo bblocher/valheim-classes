@@ -334,6 +334,8 @@ namespace ValheimClasses.Gameplay
             {
                 __result += shape.CarryAdd;
             }
+
+            __result += BeastCompanions.CarryBonus(__instance);
         }
     }
 

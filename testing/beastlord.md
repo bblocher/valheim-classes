@@ -4,7 +4,7 @@ Medium armor. Strength. Actives spend stamina. The wolf is out from level 1.
 
 `devcommands` once. F8 and pick Beastlord. `vcarmor medium`.
 
-Test in level order. (P) skills stay off the bar. Pack, Savage, and Peel need a living wolf. `vchit blunt pet 500` kills the wolf. Summon it again after that check.
+Test in level order. (P) skills stay off the bar. Pack and Savage need a living wolf. `vchit blunt pet 500` kills the wolf. Summon it again after that check.
 
 1. **Warder, level 1.** `vclevel 1`. Use Warder if the wolf is not already out. A permanent wolf. Use it again. Recast should replace it. `spawn Greyling` so it has something to fight.
 2. **Claw, level 2.** `vclevel 2`. `spawn Greyling`. Use Claw.
@@ -17,8 +17,8 @@ Test in level order. (P) skills stay off the bar. Pack, Savage, and Peel need a 
 9. **Hide, level 41.** `vclevel 41`. `spawn Greyling`. Use Hide. Nearby foes should lose sight of you.
 10. **Howl, level 44.** `vclevel 44`. `spawn Greyling 3`. Use Howl. The wolf should taunt briefly.
 11. **Winter Bond (P), level 51.** `vclevel 51`. `vchit frost 40` and `vchit frost pet 40`. You and the wolf should take less frost than at `vclevel 50`.
-12. **Peel (P), level 58.** `vclevel 58`. `heal`. `vchit pierce 40` with the wolf alive. Kill the wolf with `vchit blunt pet 500` and `vchit pierce 40` again. Pierce should hurt less while the wolf is alive. Summon it again.
+12. **Shaggy Companion, level 58.** `vclevel 58`. Use Shaggy Companion. A named Lox joins you and your max carry weight rises while it is near. Walk away from it or let it die and the bonus should drop.
 13. **Savage Roar, level 62.** `vclevel 62`. `spawn Greyling 3`. Use Savage Roar. Nearby foes should slow, and some should be stunned.
-14. **Cinder Bond (P), level 66.** `vclevel 66`. `vchit fire 40` and `vchit fire pet 40`. You and the wolf should take less fire than at `vclevel 65`.
+14. **Reptile Master, level 66.** `vclevel 66`. Use Reptile Master. One named Asksvin joins you; using it again replaces it. At 73 you can have two, at 80 three.
 15. **Spirit Bond (P), level 73.** `vclevel 73`. `vchp 40`. `spawn Greyling 3`. `vchit blunt pet 500`. If the wolf dies, you should heal and burst. Summon it again. `vchp 25`. If you drop low, the wolf should taunt.
-16. **Pack Fusion, level 80.** `vclevel 80`. Summon the Warder, then use Pack Fusion. One alpha wolf replaces the pack for 45 seconds or until it dies. Summon the Warder again inside 2 minutes; the pack should be weaker.
+16. **Pack Fusion, level 80.** `vclevel 80`. Summon the Warder, then use Pack Fusion with all five wolves alive. One alpha wolf replaces the pack until it dies. Summon the Warder again inside 2 minutes after; the pack should be weaker.

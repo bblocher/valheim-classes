@@ -38,6 +38,7 @@ namespace ValheimClasses.State
                 Fill(classId, fresh, 0, level, false);
                 Write(player, classId, level, fresh);
                 SaveSync.Write(player, GenKey(classId), "1");
+                SaveSync.Write(player, BeastKey, "1");
                 return;
             }
 
@@ -49,10 +50,20 @@ namespace ValheimClasses.State
                 Fill(classId, slots, 0, level, false);
                 Write(player, classId, level, slots);
                 SaveSync.Write(player, GenKey(classId), "1");
+                SaveSync.Write(player, BeastKey, "1");
                 return;
             }
 
             bool dirty = false;
+            // Shaggy Companion and Reptile Master replaced passives, so a Beastlord already past them gets them once.
+            if (classId == "beastlord" && SaveSync.Read(player, BeastKey) != "1")
+            {
+                Fill(classId, slots, "peel", level);
+                Fill(classId, slots, "cinder", level);
+                SaveSync.Write(player, BeastKey, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(classId, slots, level);
@@ -79,6 +90,22 @@ namespace ValheimClasses.State
             if (dirty)
             {
                 Write(player, classId, level > seen ? level : seen, slots);
+            }
+        }
+
+        private const string BeastKey = "ValheimClasses.BarBeasts";
+
+        private static void Fill(string classId, string[] slots, string button, int level)
+        {
+            if (!Known(classId, button, level) || Holds(slots, button))
+            {
+                return;
+            }
+
+            int empty = FirstEmpty(slots);
+            if (empty >= 0)
+            {
+                slots[empty] = button;
             }
         }
 

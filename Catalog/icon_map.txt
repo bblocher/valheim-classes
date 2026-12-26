@@ -16,10 +16,10 @@ beastlord|mend|heart
 beastlord|pack|claws
 beastlord|feral|blood
 beastlord|savage|fang
-beastlord|howl|howl
-beastlord|winter|snow
-beastlord|peel|shield
-beastlord|cinder|flame
+beastlord|howl|wolfhowl
+beastlord|winter|wolfbite
+beastlord|peel|lox
+beastlord|cinder|lizard
 beastlord|spirit|bond
 beastlord|lord|crown
 berserker|frenzy|axe
