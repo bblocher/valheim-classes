@@ -42,6 +42,7 @@ namespace ValheimClasses.Gameplay
                 ZRoutedRpc.instance.Register<int>("VC_XP", OnXp);
                 PetService.Register();
                 ElementalSkill.Register();
+                RecklessAttack.Register();
                 Infect.Register();
                 xpRegistered = true;
             }

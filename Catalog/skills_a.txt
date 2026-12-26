@@ -64,7 +64,7 @@ rogue|66|Killing Blow|Active|A hard slash on a marked target.|kill|bolt|70|0|18|
 rogue|80|Assassinate|Passive|A strike from behind can kill.|finisher|stats|0|0|0|assassinate=0.04|0
 # Berserker
 berserker|1|Frenzy|Passive|Under half health you swing faster and harder. Axes hit harder.|frenzy|stats|0|0|0|health=15;lowHp=0.25;axe=0.15|0
-berserker|2|Chop|Active|A short slash.|chop|bolt|18|0|8|slash:sta|1
+berserker|2|Reckless Attack|Active|Each successful hit adds attack speed until you are hit or the time runs out. The hit that ends it deals 50% more damage.|chop|buff|0.10|5|20|hittempo:sta|1
 berserker|8|Thrown Axe|Active|Hurl an axe.|thrown|bolt|24|0|10|slash:sta|1
 berserker|14|Thick Skin|Passive|More armor, harder to stagger.|skin|stats|0|0|0|armor=12;stagger=0.1|0
 berserker|18|War Cry|Active|Nearby foes focus you.|cry|taunt|8|18|12|sta|1

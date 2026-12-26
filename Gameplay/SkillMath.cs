@@ -78,6 +78,11 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            if (RecklessAttack.Is(skill))
+            {
+                return RecklessAttack.Duration(player);
+            }
+
             if (skill.ClassId == "paladin" && skill.Button == "guard")
             {
                 return 300f;

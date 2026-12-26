@@ -3384,6 +3384,13 @@ namespace ValheimClasses.Gameplay
 
         private static void Buff(Player player, SkillDef skill)
         {
+            if (RecklessAttack.Is(skill))
+            {
+                RecklessAttack.Begin(player, skill);
+                Accept();
+                return;
+            }
+
             string arg = skill.Arg ?? string.Empty;
             if (arg.IndexOf("empower") >= 0)
             {
@@ -7516,6 +7523,11 @@ namespace ValheimClasses.Gameplay
 
         private static float CooldownOf(Player player, SkillDef skill)
         {
+            if (RecklessAttack.Is(skill))
+            {
+                return RecklessAttack.Cooldown(player);
+            }
+
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
             if (op == "song" || op == "light")

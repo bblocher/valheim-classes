@@ -597,6 +597,8 @@ namespace ValheimClasses.Gameplay
                 m_ttl = 0.05f;
             }
 
+            RecklessAttack.OnDamaged(this, hit);
+
             if (Share > 0.01f && !sharing && hit.m_statusEffectHash != 4242)
             {
                 Player owner = m_character as Player;

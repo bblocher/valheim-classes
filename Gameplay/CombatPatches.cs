@@ -1266,6 +1266,12 @@ namespace ValheimClasses.Gameplay
                 form += pack.AttackSpeedAdd;
             }
 
+            ClassStatus recklessAttack = Statuses.Find(player, RecklessAttack.Status);
+            if (recklessAttack != null)
+            {
+                form += recklessAttack.AttackSpeedAdd;
+            }
+
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
             float bonus = haste + dex + form + flurry + DamagePatch.SongAmount(player, "attack");
