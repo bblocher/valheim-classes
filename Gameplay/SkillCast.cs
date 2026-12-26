@@ -5150,6 +5150,26 @@ namespace ValheimClasses.Gameplay
             Stagger(player, foe, seconds, null);
         }
 
+        /// <summary>
+        /// Ends the player's current animal form the same way pressing its button again does, and starts that form's cooldown.
+        /// </summary>
+        /// <param name="player">The player leaving the form.</param>
+        /// <param name="form">The form being left.</param>
+        internal static void EndShape(Player player, string form)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            float healthBefore = player.GetHealth();
+            float maxBefore = player.GetMaxHealth();
+            Statuses.Clear(player, "vc_shape");
+            ShapeBody.Clear(player);
+            FitHealth(player, healthBefore, maxBefore);
+            StartFormCooldown(player, form);
+        }
+
         private static void Shape(Player player, SkillDef skill)
         {
             string form = FormOf(skill.Arg);
@@ -5158,13 +5178,18 @@ namespace ValheimClasses.Gameplay
             float maxBefore = player.GetMaxHealth();
             if (current != null && current.DotElement == form)
             {
-                Statuses.Clear(player, "vc_shape");
-                ShapeBody.Clear(player);
-                FitHealth(player, healthBefore, maxBefore);
+                EndShape(player, form);
                 EffectVisuals.Say(player, "You return to yourself.");
                 waive = true;
                 Accept();
-                StartFormCooldown(player, form);
+                return;
+            }
+
+            // Tuna Form can only be taken in water.
+            if (form == Anglerfish.Form && !Anglerfish.InWater(player))
+            {
+                SkillAudit.Fail(player, skill, "not in water");
+                EffectVisuals.Say(player, "Must be in water");
                 return;
             }
 
@@ -6325,6 +6350,22 @@ namespace ValheimClasses.Gameplay
             float left = Mathf.Max(0f, cast.End - Time.time);
             fraction = span <= 0.05f ? 1f : Mathf.Clamp01(1f - (left / span));
             return true;
+        }
+
+        /// <summary>
+        /// True while this player is casting a wizard Spire Portal on this client.
+        /// </summary>
+        /// <param name="player">The caster. Only the client running the cast has the pending cast.</param>
+        /// <returns>True while that player is still casting Spire Portal.</returns>
+        public static bool CastingSpirePortal(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            PendingCast cast;
+            return casts.TryGetValue(player.GetPlayerID(), out cast) && SpirePortal.Is(cast.Skill);
         }
 
         /// <summary>

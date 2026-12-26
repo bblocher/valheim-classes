@@ -4,23 +4,26 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Anglerfish Form: the swimming speed and stamina changes, and the swim motion and lure light on the fish model.
+    /// Tuna Form (button id anglerfish): the swimming speed and stamina changes, the swim motion on the tuna model, and the water-only rules.
     /// </summary>
     public static class Anglerfish
     {
         internal const string Form = "anglerfish";
-        internal const string Prefab = "Fish9";
-        // Fish9 is about 0.93 m from mouth to tail. Three times that is a little under 2.8 m, about player size.
-        internal const float Scale = 3f;
+        internal const string Prefab = "Fish3";
+        // Fish3 is the Tuna, about 1.74 m from mouth to tail. 1.6 times that is a little under 2.8 m, about player size.
+        internal const float Scale = 1.6f;
+        private const float LandGraceSeconds = 0.35f;
+        private static Player landPlayer;
+        private static float landSince = -1f;
         private const float SwimSpeedMul = 2.8f;
         private const float LandSpeedMul = 0.45f;
         private const float SwimStaminaShare = 0.08f;
 
         /// <summary>
-        /// True when this player is wearing Anglerfish Form.
+        /// True when this player is wearing Tuna Form.
         /// </summary>
         /// <param name="player">The player to check.</param>
-        /// <returns>True in Anglerfish Form.</returns>
+        /// <returns>True in Tuna Form.</returns>
         public static bool IsAnglerfish(Player player)
         {
             ClassStatus shape = player == null ? null : Statuses.Find(player, "vc_shape");
@@ -28,8 +31,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Turns the copied Fish9 model to face forward, adds the lure light, and starts its swim motion.
-        /// Fish9's head points along the prefab's -Z, so the copy is turned half a circle.
+        /// Keeps the copied Fish3 tuna model facing forward and starts its swim motion.
+        /// The tuna's head already points along the prefab's +Z, so the copy is not turned.
         /// </summary>
         /// <param name="body">The shape anchor on the player.</param>
         /// <param name="mesh">The copied fish model.</param>
@@ -40,30 +43,66 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            mesh.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            mesh.localRotation = Quaternion.identity;
             // The fish sits with its belly near the prefab origin, so lift it to swim around the player's middle.
             mesh.localPosition = new Vector3(0f, 0.25f, 0f);
 
-            GameObject lamp = new GameObject("vc-angler-light");
-            lamp.transform.SetParent(body, false);
-            // The lure bulb hangs in front of and above the head. After the half turn it is in front of the player.
-            lamp.transform.localPosition = new Vector3(0f, 0.25f + (0.72f * Scale), 0.15f * Scale);
-            Light light = lamp.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.9f, 0.65f, 1f);
-            light.intensity = 1.3f;
-            light.range = 9f;
-            light.shadows = LightShadows.None;
-
             AnglerfishMotion motion = mesh.gameObject.AddComponent<AnglerfishMotion>();
             motion.Begin(mesh);
+        }
+
+        /// <summary>
+        /// True when the player is in water deep enough to swim, which Tuna Form needs.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True while in swimming-depth water.</returns>
+        public static bool InWater(Player player)
+        {
+            return player != null && player.IsSwimming();
+        }
+
+        /// <summary>
+        /// Ends Tuna Form shortly after the player leaves swimming-depth water. Call once a frame.
+        /// </summary>
+        public static void Tick()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || player.IsDead() || !IsAnglerfish(player))
+            {
+                landPlayer = null;
+                landSince = -1f;
+                return;
+            }
+
+            if (InWater(player))
+            {
+                landSince = -1f;
+                return;
+            }
+
+            // A short grace keeps a wave or a jump out of the water from ending the form.
+            if (landPlayer != player || landSince < 0f)
+            {
+                landPlayer = player;
+                landSince = Time.time;
+                return;
+            }
+
+            if (Time.time - landSince < LandGraceSeconds)
+            {
+                return;
+            }
+
+            landSince = -1f;
+            SkillCast.EndShape(player, Form);
+            EffectVisuals.Say(player, "Tuna Form ends out of water.");
         }
 
         [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]
         private static class SpeedPatch
         {
             /// <summary>
-            /// Anglerfish Form swims much faster and moves slowly on land.
+            /// Tuna Form swims much faster and moves slowly on land.
             /// </summary>
             /// <param name="___m_character">The creature the speed belongs to.</param>
             /// <param name="speed">The speed after status effects.</param>
@@ -83,7 +122,7 @@ namespace ValheimClasses.Gameplay
         private static class StaminaPatch
         {
             /// <summary>
-            /// Swimming in Anglerfish Form uses very little stamina.
+            /// Swimming in Tuna Form uses very little stamina.
             /// </summary>
             /// <param name="__instance">The player spending stamina.</param>
             /// <param name="v">The stamina cost about to be spent.</param>
@@ -98,7 +137,7 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Swishes the anglerfish tail while moving and rocks the body gently, including a slow flop on land.
+    /// Swishes the tuna tail while moving and rocks the body gently.
     /// </summary>
     public class AnglerfishMotion : MonoBehaviour
     {
@@ -110,6 +149,7 @@ namespace ValheimClasses.Gameplay
         private Vector3[] posed;
         private float tailX;
         private float noseX;
+        private bool tailAtMin;
         private float phase;
         private Quaternion baseTurn;
         private Vector3 basePosition;
@@ -142,13 +182,15 @@ namespace ValheimClasses.Gameplay
 
             source = filter.sharedMesh;
             work = Object.Instantiate(source);
-            work.name = "vc-anglerfish";
+            work.name = "vc-tuna";
             rest = work.vertices;
             posed = new Vector3[rest.Length];
             // The mesh is turned inside the prefab: prefab Z is the mesh's X, and the tail is at the mesh's +X.
             Bounds b = work.bounds;
             tailX = b.max.x;
             noseX = b.min.x;
+            // The tuna's tail is at the mesh's -X, the opposite end from the anglerfish.
+            tailAtMin = true;
         }
 
         private void LateUpdate()
@@ -188,7 +230,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < rest.Length; i++)
             {
                 Vector3 p = rest[i];
-                float along = Mathf.Clamp01((p.x - noseX) / span);
+                float along = tailAtMin ? Mathf.Clamp01((tailX - p.x) / span) : Mathf.Clamp01((p.x - noseX) / span);
                 float bend = along * along;
                 p.x += swing * bend;
                 posed[i] = p;

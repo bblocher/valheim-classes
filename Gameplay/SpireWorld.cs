@@ -25,6 +25,7 @@ namespace ValheimClasses.Gameplay
         internal const string SnappedKey = "vc_spire_snapped";
 
         private const string SeededKey = "vc_wizard_spires_seeded";
+        private const string DeepNorthKey = "vc_wizard_spires_deepnorth";
         private const string AskRpc = "VC_SpireAsk";
         private const string ListRpc = "VC_SpireList";
         private const int PerBiome = 3;
@@ -38,7 +39,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Heightmap.Biome[] Biomes =
         {
             Heightmap.Biome.AshLands, Heightmap.Biome.Mountain, Heightmap.Biome.Swamp, Heightmap.Biome.Mistlands,
-            Heightmap.Biome.Plains, Heightmap.Biome.BlackForest, Heightmap.Biome.Meadows
+            Heightmap.Biome.Plains, Heightmap.Biome.BlackForest, Heightmap.Biome.Meadows, Heightmap.Biome.DeepNorth
         };
 
         // Each pass relaxes: spacing within a biome, spacing to other biomes' spires, height above water, slope, and fresh ground.
@@ -159,6 +160,8 @@ namespace ValheimClasses.Gameplay
                 {
                     ZoneSystem.instance.SetGlobalKey(SeededKey);
                 }
+
+                BackfillDeepNorth();
             }
             catch (Exception ex)
             {
@@ -196,19 +199,55 @@ namespace ValheimClasses.Gameplay
             return variation == 1 ? WizardSpire.PrefabName : WizardSpire.PrefabName + "_" + variation;
         }
 
+        // Worlds seeded before Deep North joined the list already carry the seeded key and their 21 spires.
+        // They get the 3 Deep North spires once, and nothing in the other biomes is placed again.
+        private static void BackfillDeepNorth()
+        {
+            if (ZoneSystem.instance.GetGlobalKey(DeepNorthKey))
+            {
+                return;
+            }
+
+            int have = 0;
+            List<Vector3> taken = new List<Vector3>();
+            for (int i = 0; i < spires.Count; i++)
+            {
+                taken.Add(spires[i].Position);
+                if (spires[i].Biome == Heightmap.Biome.DeepNorth)
+                {
+                    have++;
+                }
+            }
+
+            if (have == 0)
+            {
+                System.Random random = new System.Random();
+                PlaceBiome(Heightmap.Biome.DeepNorth, random, WorldId(), taken);
+            }
+
+            ZoneSystem.instance.SetGlobalKey(DeepNorthKey);
+        }
+
+        private static long WorldId()
+        {
+            long world = ZNet.instance.GetWorldUID();
+            return world == 0L ? 1L : world;
+        }
+
         private static void Seed()
         {
             System.Random random = new System.Random();
-            long world = ZNet.instance.GetWorldUID();
-            if (world == 0L)
-            {
-                world = 1L;
-            }
-
+            long world = WorldId();
             List<Vector3> taken = new List<Vector3>();
             for (int b = 0; b < Biomes.Length; b++)
             {
-                Heightmap.Biome biome = Biomes[b];
+                PlaceBiome(Biomes[b], random, world, taken);
+            }
+        }
+
+        // Places up to three spires in one biome, keeping clear of the spires already in taken, and adds the new ones to it.
+        private static void PlaceBiome(Heightmap.Biome biome, System.Random random, long world, List<Vector3> taken)
+        {
                 List<Candidate> candidates = Candidates(biome, random);
                 List<Vector3> mine = new List<Vector3>();
                 for (int pass = 0; pass < Passes.Length && mine.Count < PerBiome; pass++)
@@ -238,7 +277,6 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Debug.Log("Valheim Classes placed " + mine.Count + " Wizard Spires in " + biome + ".");
-            }
         }
 
         private static bool Apart(Vector3 point, List<Vector3> others, float distance)
@@ -258,7 +296,8 @@ namespace ValheimClasses.Gameplay
         {
             List<Candidate> list = new List<Candidate>();
             float water = ZoneSystem.instance.m_waterLevel;
-            float radius = biome == Heightmap.Biome.AshLands ? 10000f : 9500f;
+            // The Ashlands and the Deep North sit at the world's edges, so their search reaches a little farther out.
+            float radius = biome == Heightmap.Biome.AshLands || biome == Heightmap.Biome.DeepNorth ? 10000f : 9500f;
             for (int attempt = 0; attempt < MaxAttempts && list.Count < WantedCandidates; attempt++)
             {
                 float angle = (float)(random.NextDouble() * Math.PI * 2.0);

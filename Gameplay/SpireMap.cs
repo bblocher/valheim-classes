@@ -50,6 +50,8 @@ namespace ValheimClasses.Gameplay
                     return 50;
                 case Heightmap.Biome.AshLands:
                     return 60;
+                case Heightmap.Biome.DeepNorth:
+                    return 70;
                 default:
                     return 20;
             }
@@ -136,6 +138,8 @@ namespace ValheimClasses.Gameplay
                     return "Black Forest Spire";
                 case Heightmap.Biome.AshLands:
                     return "Ashlands Spire";
+                case Heightmap.Biome.DeepNorth:
+                    return "Deep North Spire";
                 default:
                     return biome + " Spire";
             }
