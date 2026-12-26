@@ -76,7 +76,7 @@ namespace ValheimClasses.Gameplay
 
             ArcaneGeometry.Design design = astrolabe ? ArcaneGeometry.Astrolabe(variation) : ArcaneGeometry.Grounding(variation);
             Piece piece = prefab.AddComponent<Piece>();
-            piece.m_name = (astrolabe ? "Spire Astrolabe " : "Grounding Stone ") + Numerals[variation - 1];
+            piece.m_name = astrolabe ? "The Calling Orb" : "Grounding Stone";
             piece.m_description = (astrolabe ? AstrolabeDescriptions : StoneDescriptions)[variation - 1];
             piece.m_category = Piece.PieceCategory.Misc;
             piece.m_usage = Piece.UsageTagFlags.Misc;
@@ -346,11 +346,22 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < prefabs.Count; i++)
             {
                 Piece piece = prefabs[i].GetComponent<Piece>();
-                if (Price(piece, prefabs[i].name.StartsWith(AstrolabePrefab)) && !table.m_pieces.Contains(prefabs[i]))
+                if (!Listed(prefabs[i].name))
+                {
+                    // Earlier prototypes stay registered so ones already placed still load, but leave the hammer.
+                    table.m_pieces.Remove(prefabs[i]);
+                }
+                else if (Price(piece, prefabs[i].name.StartsWith(AstrolabePrefab)) && !table.m_pieces.Contains(prefabs[i]))
                 {
                     table.m_pieces.Add(prefabs[i]);
                 }
             }
+        }
+
+        // Grounding Stone III and Spire Astrolabe I are the pieces kept on the hammer.
+        private static bool Listed(string prefab)
+        {
+            return prefab == StonePrefab + "3" || prefab == AstrolabePrefab + "1";
         }
 
         [HarmonyPatch(typeof(ZNetScene), "Awake")]
@@ -387,7 +398,7 @@ namespace ValheimClasses.Gameplay
                         count += table != null && table.m_pieces.Contains(prefab) ? 1 : 0;
                     }
 
-                    Debug.Log("Valheim Classes arcane devices on the hammer: " + count + " of " + (ArcaneGeometry.Variations * 2) + ".");
+                    Debug.Log("Valheim Classes arcane devices on the hammer: " + count + " of 2.");
                 }
                 catch (System.Exception ex)
                 {
@@ -412,7 +423,10 @@ namespace ValheimClasses.Gameplay
                     AddToHammer();
                     foreach (GameObject prefab in prefabs)
                     {
-                        knownRecipies.Add(prefab.GetComponent<Piece>().m_name);
+                        if (Listed(prefab.name))
+                        {
+                            knownRecipies.Add(prefab.GetComponent<Piece>().m_name);
+                        }
                     }
                 }
                 catch (System.Exception ex)
@@ -463,7 +477,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>The hover name.</returns>
         public string GetHoverName()
         {
-            return Astrolabe ? "Spire Astrolabe" : "Grounding Stone";
+            return Astrolabe ? "The Calling Orb" : "Grounding Stone";
         }
 
         /// <summary>
@@ -514,7 +528,7 @@ namespace ValheimClasses.Gameplay
             }
             else
             {
-                Grounding.Bind(player, transform.position);
+                Grounding.Bind(player, transform.position, view);
                 surge = 1f;
                 ArcaneSounds.Play(ArcaneSounds.Bind(), transform.position, 0.8f);
                 Burst();
@@ -575,6 +589,7 @@ namespace ValheimClasses.Gameplay
             if (!Astrolabe && view != null && view.IsValid())
             {
                 ArcaneTravel.AddAnchor(this);
+                Grounding.EnsureId(view);
             }
         }
 
@@ -656,6 +671,12 @@ namespace ValheimClasses.Gameplay
             }
 
             float pulse = 0.5f + (0.5f * Mathf.Sin(Time.time * 2.2f));
+            if (!Astrolabe && Time.frameCount % 50 == 0)
+            {
+                // The owner gives the stone its lasting id once it has none.
+                Grounding.EnsureId(GetComponent<ZNetView>());
+            }
+
             surge = Mathf.MoveTowards(surge, 0f, Time.deltaTime * 0.7f);
             if (glowLight != null)
             {

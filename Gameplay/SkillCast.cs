@@ -338,10 +338,11 @@ namespace ValheimClasses.Gameplay
 
             // Grounding Recall needs a stone first, so nothing is spent without one.
             Vector3 grounded;
-            if (skill.Op == "groundrecall" && !Grounding.TryGet(player, out grounded))
+            bool stoneGone;
+            if (skill.Op == "groundrecall" && !Grounding.TryGet(player, out grounded, out stoneGone))
             {
-                SkillAudit.Fail(player, skill, "not grounded");
-                EffectVisuals.Say(player, "You are not grounded to a Grounding Stone.");
+                SkillAudit.Fail(player, skill, stoneGone ? "grounding stone destroyed" : "not grounded");
+                EffectVisuals.Say(player, stoneGone ? "Your Grounding Stone was destroyed." : "You are not grounded to a Grounding Stone.");
                 return;
             }
 
@@ -5502,7 +5503,14 @@ namespace ValheimClasses.Gameplay
         private static void GroundingRecall(Player player)
         {
             Vector3 spot;
-            if (Grounding.TryGet(player, out spot) && ArcaneTravel.Go(player, spot, player.transform.rotation))
+            bool stoneGone;
+            if (!Grounding.TryGet(player, out spot, out stoneGone))
+            {
+                // The stone went while the cast was under way, so nothing is spent.
+                SkillAudit.Fail(player, null, stoneGone ? "grounding stone destroyed" : "not grounded");
+                EffectVisuals.Say(player, stoneGone ? "Your Grounding Stone was destroyed." : "You are not grounded to a Grounding Stone.");
+            }
+            else if (ArcaneTravel.Go(player, spot, player.transform.rotation))
             {
                 SkillAudit.Detail("recall to grounding stone");
                 Accept();
