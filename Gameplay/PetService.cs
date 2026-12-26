@@ -335,6 +335,88 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Sends an idle Beastlord Warder after the nearest hostile creature within 20 m of it.
+        /// Players, tamed creatures, and other class pets are never picked.
+        /// </summary>
+        /// <param name="ai">The creature AI that just thought.</param>
+        internal static void HuntForWarder(MonsterAI ai)
+        {
+            if (ai == null)
+            {
+                return;
+            }
+
+            Character self = ai.GetComponent<Character>();
+            if (self == null || self.IsDead() || !self.IsOwner())
+            {
+                return;
+            }
+
+            PetMark mark = self.GetComponent<PetMark>();
+            if (mark == null || mark.Slot != 0 || mark.PrefabName != "Wolf" || mark.Look == "nature")
+            {
+                return;
+            }
+
+            Player owner = Owner(self);
+            if (owner == null || ClassSave.GetClassId(owner) != "beastlord")
+            {
+                return;
+            }
+
+            // A tame drops a target more than its alert range from the player it follows, so give the warder room to fight near its owner.
+            if (ai.m_alertRange < 40f)
+            {
+                ai.m_alertRange = 40f;
+            }
+
+            Character current = ai.GetTargetCreature();
+            if (current != null && !current.IsDead() && WarderFoe(ai, current))
+            {
+                return;
+            }
+
+            Character best = null;
+            float bestDistance = 20f;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == self || foe.IsDead() || !WarderFoe(ai, foe))
+                {
+                    continue;
+                }
+
+                float distance = Vector3.Distance(foe.transform.position, self.transform.position);
+                if (distance <= bestDistance)
+                {
+                    best = foe;
+                    bestDistance = distance;
+                }
+            }
+
+            if (best != null)
+            {
+                SkillCast.PointAt(ai, best);
+            }
+        }
+
+        private static bool WarderFoe(MonsterAI ai, Character foe)
+        {
+            if (foe is Player || foe.IsTamed() || foe.GetComponent<PetMark>() != null)
+            {
+                return false;
+            }
+
+            if (foe.GetFaction() == Character.Faction.Players)
+            {
+                return false;
+            }
+
+            return ai.IsEnemy(foe);
+        }
+
         public static void Leash(Player player)
         {
             Pull(player, 0);

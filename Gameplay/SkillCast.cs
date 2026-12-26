@@ -290,7 +290,7 @@ namespace ValheimClasses.Gameplay
             waive = false;
             if (!delivering)
             {
-                if (IsSpell(skill) || FormEntry(player, skill))
+                if (IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill))
                 {
                     if (BeginCast(player, skill, keepArg))
                     {
@@ -2772,7 +2772,7 @@ namespace ValheimClasses.Gameplay
 
         private static void SplitHeal(Player player, SkillDef skill)
         {
-            float amount = HealAmount(player, skill.A);
+            float amount = MendHeal(player);
             player.Heal(amount * 0.5f, true);
             Character pet = PetService.Pet(player, 0);
             if (pet != null)
@@ -2870,6 +2870,11 @@ namespace ValheimClasses.Gameplay
             }
 
             ShowBolt(player, target, skill, element);
+            if (BeastlordClaw(skill))
+            {
+                ClawTrail.Show(player, target);
+            }
+
             EffectVisuals.Hit(target, player, element, damage, true);
             Accept();
             if (skill.Arg.IndexOf("stun") >= 0)
@@ -6221,6 +6226,12 @@ namespace ValheimClasses.Gameplay
                 return SummonSeconds(level, skill);
             }
 
+            // The Beastlord Warder takes 10s at level 1, down to 5s at level 80.
+            if (WarderSummon(skill))
+            {
+                return WarderSeconds(level);
+            }
+
             // Stinging Swarm is meant to be quick to cast.
             if (skill != null && skill.ClassId == "druid" && skill.Button == "spike")
             {
@@ -6257,6 +6268,49 @@ namespace ValheimClasses.Gameplay
             float baseTime = 0.8f + (learnedAt * 0.04f);
             float past = Mathf.Max(0f, level - learnedAt);
             return Mathf.Max(0.35f, baseTime - (past * 0.03f));
+        }
+
+        private static bool BeastlordClaw(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "beastlord" && skill.Button == "claw";
+        }
+
+        private static bool WarderSummon(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "beastlord" && skill.Button == "warder";
+        }
+
+        // The Beastlord Warder takes 10s at level 1 and 5s at level 80, straight between.
+        private static float WarderSeconds(int level)
+        {
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            return Mathf.Lerp(10f, 5f, (level - 1) / 79f);
+        }
+
+        // Beastlord Mend heals 10 at level 1 and 50 at level 80, straight between, before the split.
+        private static float MendHeal(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 1;
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            return Mathf.Lerp(10f, 50f, (level - 1) / 79f);
         }
 
         // An elemental takes 15s at the level it is learned, and 5s at level 80.
@@ -6411,8 +6465,10 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "heal":
                 case "healpet":
-                case "healsplit":
                     AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
+                    break;
+                case "healsplit":
+                    AddPair(lines, "Heal", skill.A, MendHeal(player));
                     break;
                 case "hot":
                     AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
@@ -9245,6 +9301,18 @@ namespace ValheimClasses.Gameplay
             }
 
             ZSyncAnimation anim = player.GetZAnim();
+            if (BeastlordClaw(skill))
+            {
+                // Claw is always a one-handed sword slash, whatever weapon is held.
+                if (anim != null)
+                {
+                    player.transform.rotation = player.GetLookYaw();
+                    anim.SetTrigger("swing_longsword0");
+                }
+
+                return;
+            }
+
             Attack attack = SwingAttack(player, skill);
             if (anim == null || attack == null || string.IsNullOrEmpty(attack.m_attackAnimation))
             {

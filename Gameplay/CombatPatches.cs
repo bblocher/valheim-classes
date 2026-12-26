@@ -1441,6 +1441,7 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(MonsterAI __instance)
         {
             SkillCast.Calm(__instance);
+            PetService.HuntForWarder(__instance);
         }
     }
 
