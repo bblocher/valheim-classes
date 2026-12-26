@@ -17,6 +17,9 @@ namespace ValheimClasses.Gameplay
         private const int Lightning = 5;
         private const int Poison = 6;
 
+        /// <summary>Index of the plain purple skull that Possession uses. It carries no damage type extras.</summary>
+        internal const int Possessed = 7;
+
         private static readonly Color[] Tints =
         {
             new Color(0.78f, 0.56f, 0.32f, 1f),
@@ -25,7 +28,8 @@ namespace ValheimClasses.Gameplay
             new Color(1f, 0.45f, 0.08f, 1f),
             new Color(0.62f, 0.85f, 1f, 1f),
             new Color(0.15f, 0.5f, 1f, 1f),
-            new Color(0.25f, 0.85f, 0.18f, 1f)
+            new Color(0.25f, 0.85f, 0.18f, 1f),
+            new Color(0.62f, 0.2f, 0.95f, 1f)
         };
 
         private static readonly Dictionary<long, Material> tinted = new Dictionary<long, Material>();

@@ -181,10 +181,10 @@ beastlord|15|Mend|Active|A small heal split between you and the warder. Spends s
 beastlord|19|Feral Haste|Active|You swing faster for a short time.|haste|buff|0.15|12|12|attackSpeed:sta|1
 beastlord|23|Pack|Aura|While the warder is alive, nearby allies deal more damage.|pack|stats|0|0|0|damageAura=0.08;need=pet|0
 beastlord|30|Feral Strike|Passive|Your hits and the warder's hits apply a bleed.|feral|stats|0|0|0|bleed=3|0
+beastlord|35|Blood Savage|Passive|Kills by you and your pack raise your attack damage and attack speed for a short time. The bonus grows as you level.|winter|stats|0|0|0||0
 beastlord|37|Savage|Passive|You and the warder both hit harder while you share a target.|savage|stats|0|0|0|focus=0.12;need=pet|0
 beastlord|41|Hide|Active|Nearby foes lose sight of you.|hide|stealth|0|6|10|sta|1
 beastlord|44|Howl|Active|The warder taunts briefly.|howl|howl|8|4|12|sta|1
-beastlord|51|Blood Savage|Passive|Kills by you and your pack raise your attack damage and attack speed for a short time. The bonus grows as you level.|winter|stats|0|0|0||0
 beastlord|58|Shaggy Companion|Pet|Summon a Lox to fight beside you. You can carry more while it is near.|peel|shaggy|600|0|20|Lox:sta|1
 beastlord|62|Savage Roar|Active|Nearby foes slow, and some are stunned.|roar|slow|0.6|5|14|sta:stun|1
 beastlord|66|Reptile Master|Pet|Summon an Asksvin to fight beside you.|cinder|reptile|300|0|12|Asksvin:sta|1

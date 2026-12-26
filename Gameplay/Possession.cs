@@ -14,10 +14,12 @@ namespace ValheimClasses.Gameplay
     public static class Possession
     {
         private const string MarkKey = "vc_possess";
+        // Set once and never cleared, so one creature is only ever possessed one time.
+        private const string TakenKey = "vc_possess_taken";
+        internal const string BossLine = "Possession doesn't work on bosses.";
         private const string RisenKey = "vc_risen";
         private const string RisenDamageKey = "vc_risen_dmg";
         private const string StatusName = "vc_possess";
-        private const string ArrowName = "vc-possess-mark";
         private const string RisenName = "Possessed";
         private const float MeterAdd = 20f;
         private const float DecayShare = 0.01f;
@@ -30,6 +32,7 @@ namespace ValheimClasses.Gameplay
         }
 
         private static readonly List<Hold> holds = new List<Hold>();
+        private static readonly Dictionary<ZDOID, PossessionSkull> skulls = new Dictionary<ZDOID, PossessionSkull>();
         private static readonly Dictionary<long, ZDOID> aimed = new Dictionary<long, ZDOID>();
 
         /// <summary>Possessions this player may hold at once: 1, plus 1 at each of levels 40, 50, and 60.</summary>
@@ -64,7 +67,7 @@ namespace ValheimClasses.Gameplay
             return count;
         }
 
-        /// <summary>True when this creature can be possessed: a wild fighter that is not a boss and is not already taken.</summary>
+        /// <summary>True when this creature can be possessed: a wild fighter that is not a boss and has never been possessed.</summary>
         /// <param name="target">The creature under the crosshair.</param>
         /// <returns>True when Possession may be placed on it.</returns>
         public static bool CanTarget(Character target)
@@ -77,6 +80,7 @@ namespace ValheimClasses.Gameplay
             ZDO zdo = ZdoOf(target);
             return zdo != null
                 && zdo.GetLong(MarkKey, 0L) == 0L
+                && !zdo.GetBool(TakenKey, false)
                 && zdo.GetLong(RisenKey, 0L) == 0L
                 && target.GetComponent<MonsterAI>() != null
                 && target.GetComponent<GrimShade>() == null;
@@ -135,6 +139,7 @@ namespace ValheimClasses.Gameplay
             ZDO zdo = view.GetZDO();
             long casterId = player.GetPlayerID();
             zdo.Set(MarkKey, casterId);
+            zdo.Set(TakenKey, true);
             aimed.Remove(casterId);
             player.UseHealth(price);
 
@@ -146,7 +151,7 @@ namespace ValheimClasses.Gameplay
             };
             // Listed before the meter is charged, because a full meter ends it at once.
             holds.Add(hold);
-            ShowArrow(target);
+            ShowSkull(target);
             Statuses.FromSkill(player, StatusName, "grim", 99999f, 1f, skill, false);
             Concentration.Remember(player, StatusName, hold.End, MeterAdd);
             EffectVisuals.Flash(target.transform.position, "violet", 4f);
@@ -161,7 +166,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="dead">The creature that is dying.</param>
         public static void OnDeath(Character dead)
         {
-            if (dead == null || dead is Player || ZNetScene.instance == null)
+            if (dead == null || dead is Player || dead.IsBoss() || ZNetScene.instance == null)
             {
                 return;
             }
@@ -254,13 +259,14 @@ namespace ValheimClasses.Gameplay
                     casterId = 0L;
                 }
 
-                if (casterId != 0L)
+                // A caster who has left the game takes the skull with them.
+                if (casterId != 0L && FindPlayer(casterId) != null)
                 {
-                    ShowArrow(character);
+                    ShowSkull(character);
                 }
                 else
                 {
-                    HideArrow(character);
+                    HideSkull(zdo.m_uid);
                 }
 
                 long ownerId = zdo.GetLong(RisenKey, 0L);
@@ -308,6 +314,12 @@ namespace ValheimClasses.Gameplay
             if (Count(player) >= Limit(player))
             {
                 EffectVisuals.Say(player, "You cannot hold another Possession.");
+                return false;
+            }
+
+            if (target != null && target.IsBoss())
+            {
+                EffectVisuals.Say(player, BossLine);
                 return false;
             }
 
@@ -374,11 +386,7 @@ namespace ValheimClasses.Gameplay
 
             zdo.SetOwner(ZDOMan.GetSessionID());
             zdo.Set(MarkKey, 0L);
-            GameObject go = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(hold.Target) : null;
-            if (go != null)
-            {
-                HideArrow(go.GetComponent<Character>());
-            }
+            HideSkull(hold.Target);
         }
 
         private static bool Holds(long casterId, ZDOID target)
@@ -414,25 +422,35 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void ShowArrow(Character target)
+        private static void ShowSkull(Character target)
         {
-            if (target == null || target.transform.Find(ArrowName) != null)
+            ZDO zdo = ZdoOf(target);
+            if (zdo == null)
             {
                 return;
             }
 
-            GameObject go = new GameObject(ArrowName);
-            go.transform.SetParent(target.transform, false);
-            go.AddComponent<MarkIndicator>().Build(target, new Color(0.7f, 0.2f, 1f, 1f));
+            PossessionSkull skull;
+            if (!skulls.TryGetValue(zdo.m_uid, out skull) || skull == null)
+            {
+                skulls[zdo.m_uid] = PossessionSkull.Create(target);
+            }
         }
 
-        private static void HideArrow(Character target)
+        private static void HideSkull(ZDOID id)
         {
-            Transform arrow = target != null ? target.transform.Find(ArrowName) : null;
-            if (arrow != null)
+            PossessionSkull skull;
+            if (!skulls.TryGetValue(id, out skull))
             {
-                Object.Destroy(arrow.gameObject);
+                return;
             }
+
+            if (skull != null)
+            {
+                Object.Destroy(skull.gameObject);
+            }
+
+            skulls.Remove(id);
         }
 
         private static ZDO ZdoOf(Character character)

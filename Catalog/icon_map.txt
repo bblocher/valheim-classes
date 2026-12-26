@@ -118,6 +118,8 @@ necromancer|plague|poison
 necromancer|curse|eye
 necromancer|feign|ghost
 necromancer|summon|bones
+necromancer|Bones|bonehelm
+necromancer|Possession|possession
 necromancer|tinybones|bones
 necromancer|grim|ghost
 necromancer|invoke|explosion

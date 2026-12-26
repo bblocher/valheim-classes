@@ -81,17 +81,24 @@ namespace ValheimClasses.Gameplay
 
             // Possession shares the summon button: aimed at a foe it can take, the button casts it. Otherwise the pets cycle.
             SkillDef possess = choices.Find(row => row.Op == "possess");
+            string refused = null;
             if (possess != null)
             {
                 choices.Remove(possess);
-                if (Possession.Count(player) < Possession.Limit(player))
+                Aim aim = FoeAim(player, Reach(player, possess));
+                if (!aim.TooFar && aim.Target != null && aim.Target.IsBoss())
                 {
-                    Aim aim = FoeAim(player, Reach(player, possess));
-                    if (!aim.TooFar && Possession.CanTarget(aim.Target))
+                    refused = Possession.BossLine;
+                }
+                else if (!aim.TooFar && Possession.CanTarget(aim.Target) && Possession.Count(player) < Possession.Limit(player))
+                {
+                    if (Ready(player, possess))
                     {
                         Use(player, possess, true);
                         return;
                     }
+
+                    refused = possess.Name + " is not ready.";
                 }
             }
 
@@ -102,6 +109,11 @@ namespace ValheimClasses.Gameplay
                 index = (index + 1) % choices.Count;
                 petCycle[player.GetPlayerID()] = index;
                 Use(player, choices[index], true);
+                if (refused != null)
+                {
+                    EffectVisuals.Say(player, refused);
+                }
+
                 return;
             }
 
@@ -7427,7 +7439,7 @@ namespace ValheimClasses.Gameplay
 
         private static string CooldownKey(Player player, SkillDef skill)
         {
-            return player.GetPlayerID().ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + skill.Button;
+            return player.GetPlayerID().ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + (skill.Op == "possess" ? skill.Op : skill.Button);
         }
 
         private static bool Afford(Player player, SkillDef skill)
@@ -7766,6 +7778,12 @@ namespace ValheimClasses.Gameplay
             if (op == "aria")
             {
                 return Mathf.Max(20f, skill.A * 2.5f);
+            }
+
+            // 30s when learned, 5s less at each of levels 40, 50, and 60.
+            if (op == "possess")
+            {
+                return 35f - (5f * (player != null ? Possession.Limit(player) : 1));
             }
 
             if (op == "cannibalize")

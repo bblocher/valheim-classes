@@ -25,16 +25,6 @@ namespace ValheimClasses.Gameplay
         /// <param name="character">The marked or exposed mob.</param>
         public void Build(Character character)
         {
-            Build(character, Color.white);
-        }
-
-        /// <summary>
-        /// Builds the arrow with its red recolored, such as purple for Possession.
-        /// </summary>
-        /// <param name="character">The creature under the arrow.</param>
-        /// <param name="tint">White keeps the red arrow; any other color replaces it.</param>
-        public void Build(Character character, Color tint)
-        {
             owner = character;
             if (character != null)
             {
@@ -48,19 +38,7 @@ namespace ValheimClasses.Gameplay
             GameObject go = new GameObject("vc-mark-arrow-mesh");
             go.transform.SetParent(transform, false);
             go.layer = gameObject.layer;
-            Mesh mesh = ArrowMesh();
-            if (tint != Color.white)
-            {
-                Color[] colors = mesh.colors;
-                for (int i = 0; i < colors.Length; i++)
-                {
-                    colors[i] = new Color(tint.r * colors[i].r, tint.g * colors[i].r, tint.b * colors[i].r, colors[i].a);
-                }
-
-                mesh.colors = colors;
-            }
-
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = ArrowMesh();
             MeshRenderer renderer = go.AddComponent<MeshRenderer>();
             Shader shader = Shader.Find("Sprites/Default");
             Material material = shader != null ? new Material(shader) : renderer.material;
@@ -71,7 +49,7 @@ namespace ValheimClasses.Gameplay
             arrow = go.transform;
 
             Light light = gameObject.AddComponent<Light>();
-            light.color = tint == Color.white ? new Color(1f, 0.12f, 0.08f, 1f) : tint;
+            light.color = new Color(1f, 0.12f, 0.08f, 1f);
             light.range = 1.6f;
             light.intensity = 0.9f;
             phase = Random.value * 6.28f;

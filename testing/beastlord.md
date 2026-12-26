@@ -13,10 +13,10 @@ Test in level order. (P) skills stay off the bar. Pack and Savage need a living 
 5. **Feral Haste, level 19.** `vclevel 19`. Use Feral Haste. You should swing faster for a short time.
 6. **Pack (P), level 23.** `vclevel 23`. `vcalle`. `spawn Greyling`. `vcswing ally` while the wolf is alive. Kill the wolf with `vchit blunt pet 500` and `vcswing ally` again. The ally should deal more damage while the wolf is alive. Summon the wolf again.
 7. **Feral Strike (P), level 30.** `vclevel 30`. `spawn Greyling`. Hit it, and let the wolf hit it. Your hits and the wolf's hits should bleed.
-8. **Savage (P), level 37.** `vclevel 37`. `spawn Greyling`. Attack the same foe the wolf is attacking. You and the wolf should both hit harder while you share a target. Hit a different foe and compare.
-9. **Hide, level 41.** `vclevel 41`. `spawn Greyling`. Use Hide. Nearby foes should lose sight of you.
-10. **Howl, level 44.** `vclevel 44`. `spawn Greyling 3`. Use Howl. The wolf should taunt briefly.
-11. **Winter Bond (P), level 51.** `vclevel 51`. `vchit frost 40` and `vchit frost pet 40`. You and the wolf should take less frost than at `vclevel 50`.
+8. **Blood Savage (P), level 35.** `vclevel 35`. `spawn Greyling 3`. Kill them with you and the wolves. Your attack damage and speed should rise for a short time.
+9. **Savage (P), level 37.** `vclevel 37`. `spawn Greyling`. Attack the same foe the wolf is attacking. You and the wolf should both hit harder while you share a target. Hit a different foe and compare.
+10. **Hide, level 41.** `vclevel 41`. `spawn Greyling`. Use Hide. Nearby foes should lose sight of you.
+11. **Howl, level 44.** `vclevel 44`. `spawn Greyling 3`. Use Howl. The wolf should taunt briefly.
 12. **Shaggy Companion, level 58.** `vclevel 58`. Use Shaggy Companion. A named Lox joins you and your max carry weight rises while it is near. Walk away from it or let it die and the bonus should drop.
 13. **Savage Roar, level 62.** `vclevel 62`. `spawn Greyling 3`. Use Savage Roar. Nearby foes should slow, and some should be stunned.
 14. **Reptile Master, level 66.** `vclevel 66`. Use Reptile Master. One named Asksvin joins you; using it again replaces it. At 73 you can have two, at 80 three.
