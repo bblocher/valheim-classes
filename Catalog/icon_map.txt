@@ -118,7 +118,8 @@ necromancer|deathly|skull
 necromancer|light|candle
 necromancer|tap|blood
 necromancer|plague|poison
-necromancer|curse|eye
+necromancer|curse|splitskull
+necromancer|possess|possession
 necromancer|feign|ghost
 necromancer|summon|bones
 necromancer|Bones|bonehelm

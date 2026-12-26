@@ -540,7 +540,7 @@ namespace ValheimClasses.UI
                     drag.Placeable = false;
                     drag.Blocked = "That skill is still locked.";
                 }
-                else if (!pick.OnBar && pick.Op != "possess")
+                else if (!pick.OnBar)
                 {
                     drag.Placeable = false;
                     drag.Blocked = pick.Op == "stats" ? "That skill is always on." : "This one grows a skill you put on the bar.";

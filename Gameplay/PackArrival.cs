@@ -89,6 +89,7 @@ namespace ValheimClasses.Gameplay
 
             List<GameObject> runners = new List<GameObject>();
             packs[ownerId] = runners;
+            runners.Add(WolfCall.Start(owner));
             count = Mathf.Clamp(count, 1, 5);
             for (int i = 0; i < count; i++)
             {

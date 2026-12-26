@@ -79,29 +79,6 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // Possession shares the summon button: aimed at a foe it can take, the button casts it. Otherwise it raises its own pet.
-            SkillDef possess = choices.Find(row => row.Op == "possess");
-            string refused = null;
-            if (possess != null)
-            {
-                choices.Remove(possess);
-                Aim aim = FoeAim(player, Reach(player, possess));
-                if (!aim.TooFar && aim.Target != null && aim.Target.IsBoss())
-                {
-                    refused = Possession.BossLine;
-                }
-                else if (!aim.TooFar && Possession.CanTarget(aim.Target) && Possession.Count(player) < Possession.Limit(player))
-                {
-                    if (Ready(player, possess))
-                    {
-                        Use(player, possess, true);
-                        return;
-                    }
-
-                    refused = possess.Name + " is not ready.";
-                }
-            }
-
             if (choices.Count > 0 && choices[0].Op == "pet")
             {
                 int index;
@@ -109,11 +86,6 @@ namespace ValheimClasses.Gameplay
                 index = (index + 1) % choices.Count;
                 petCycle[player.GetPlayerID()] = index;
                 Use(player, choices[index], true);
-                if (refused != null)
-                {
-                    EffectVisuals.Say(player, refused);
-                }
-
                 return;
             }
 
@@ -904,7 +876,11 @@ namespace ValheimClasses.Gameplay
                 bool grace = Time.time - pair.Value.Started < 0.2f;
                 Vector3 flat = player.transform.position - pair.Value.Origin;
                 flat.y = 0f;
-                if (!grace && (player.GetVelocity().magnitude > 0.55f || flat.sqrMagnitude > 0.25f))
+                // Calling the pack survives walking and jogging; only running breaks it.
+                bool moved = WarderSummon(pair.Value.Skill)
+                    ? player.IsRunning()
+                    : player.GetVelocity().magnitude > 0.55f || flat.sqrMagnitude > 0.25f;
+                if (!grace && moved)
                 {
                     castDropped.Add(pair.Key);
                     continue;
@@ -1017,10 +993,10 @@ namespace ValheimClasses.Gameplay
                 Statuses.Clear(player, "vc_cast");
             }
 
-            if (player.GetVelocity().magnitude > 0.55f)
+            if (WarderSummon(skill) ? player.IsRunning() : player.GetVelocity().magnitude > 0.55f)
             {
                 SkillAudit.Fail(player, skill, "stand still");
-                EffectVisuals.Say(player, "Stand still.");
+                EffectVisuals.Say(player, WarderSummon(skill) ? "Stop running." : "Stand still.");
                 return true;
             }
 
@@ -9800,6 +9776,12 @@ namespace ValheimClasses.Gameplay
                 if (skill.ClassId == "magician")
                 {
                     return ElementalArrive(skill);
+                }
+
+                // Tiny Bones and Bones claw their way up with a rattle.
+                if (skill.ClassId == "necromancer" && (op == "tiny" || skill.Button == "summon"))
+                {
+                    return "sfx_skeleton_rise";
                 }
 
                 return "sfx_spawn";

@@ -40,6 +40,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
                 SaveSync.Write(player, BeastKey2, "1");
+                SaveSync.Write(player, NecroKey, "1");
                 return;
             }
 
@@ -53,6 +54,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
                 SaveSync.Write(player, BeastKey2, "1");
+                SaveSync.Write(player, NecroKey, "1");
                 return;
             }
 
@@ -77,6 +79,14 @@ namespace ValheimClasses.State
                 Fill(classId, slots, "leopard", level);
                 Fill(classId, slots, "menagerie", level);
                 SaveSync.Write(player, BeastKey2, "1");
+                dirty = true;
+            }
+
+            // Possession moved off the Bones button, so a Necromancer already past 30 gets its new button once.
+            if (classId == "necromancer" && SaveSync.Read(player, NecroKey) != "1")
+            {
+                Fill(classId, slots, "possess", level);
+                SaveSync.Write(player, NecroKey, "1");
                 dirty = true;
             }
 
@@ -111,6 +121,7 @@ namespace ValheimClasses.State
 
         private const string BeastKey = "ValheimClasses.BarBeasts";
         private const string BeastKey2 = "ValheimClasses.BarBeasts2";
+        private const string NecroKey = "ValheimClasses.BarPossess";
 
         private static void Fill(string classId, string[] slots, string button, int level)
         {
