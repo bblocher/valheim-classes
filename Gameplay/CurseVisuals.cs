@@ -54,7 +54,7 @@ namespace ValheimClasses.Gameplay
     internal sealed class CurseHalo : MonoBehaviour
     {
         private const float ResistSize = 0.435f;
-        private const float WeakSize = ResistSize * 1.45f;
+        private const float WeakSize = ResistSize * 2f;
         private const float Margin = 0.49f;
         private const float DegreesPerSecond = 55f;
         private const float ReadGap = 0.1f;

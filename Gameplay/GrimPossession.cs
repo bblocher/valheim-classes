@@ -24,6 +24,7 @@ namespace ValheimClasses.Gameplay
         private static readonly HashSet<long> active = new HashSet<long>();
         private static readonly Dictionary<long, ValheimClasses.Catalog.SkillDef> skills = new Dictionary<long, ValheimClasses.Catalog.SkillDef>();
         private static readonly List<GrimShade> shades = new List<GrimShade>();
+        private static readonly Dictionary<long, System.Action> ends = new Dictionary<long, System.Action>();
 
         /// <summary>
         /// True while this player has Grim Possesion up.
@@ -57,13 +58,39 @@ namespace ValheimClasses.Gameplay
             active.Add(id);
             skills[id] = skill;
             Statuses.FromSkill(player, "vc_grim", "grim", 99999f, 1f, skill, false);
-            Concentration.Remember(player, "vc_grim", delegate
+            System.Action end = delegate
             {
                 EndEffect(player, id);
-            }, MeterAdd);
+            };
+            ends[id] = end;
+            Concentration.Remember(player, "vc_grim", end, MeterAdd);
             EffectVisuals.Say(player, "Grim Possesion.");
         }
 
+
+        /// <summary>
+        /// Ends Grim Possesion when it is already active, removes its concentration entry, and starts its cooldown.
+        /// </summary>
+        /// <param name="player">The necromancer who cast Grim Possesion again while it was up.</param>
+        /// <returns>True when Grim Possesion was active and was cancelled.</returns>
+        public static bool Cancel(Player player)
+        {
+            if (!IsActive(player))
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            System.Action end;
+            if (!ends.TryGetValue(id, out end) || end == null || !Concentration.Release(player, end))
+            {
+                EndEffect(player, id);
+            }
+
+            ends.Remove(id);
+            EffectVisuals.Say(player, "Grim Possesion ends.");
+            return true;
+        }
 
         /// <summary>
         /// Starts the Grim Possesion cooldown if the effect is still marked active after concentration has ended.
@@ -98,6 +125,7 @@ namespace ValheimClasses.Gameplay
             }
 
             active.Remove(id);
+            ends.Remove(id);
             ValheimClasses.Catalog.SkillDef cast;
             skills.TryGetValue(id, out cast);
             skills.Remove(id);

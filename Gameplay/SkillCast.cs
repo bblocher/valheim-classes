@@ -205,6 +205,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Casting Grim Possesion while it is already up cancels it immediately, with no eitr, cast time, or ready check.
+            if (skill.Op == "grim" && GrimPossession.Cancel(player))
+            {
+                return;
+            }
+
             if (skill.Op == "stats")
             {
                 SkillAudit.Fail(player, skill, "passive");
