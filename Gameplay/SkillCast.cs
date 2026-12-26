@@ -2920,6 +2920,12 @@ namespace ValheimClasses.Gameplay
         {
             string element = ElementOf(player, skill);
             float damage = HitAmount(player, skill, skill.A);
+            bool necroTap = skill.ClassId == "necromancer" && skill.Button == "tap";
+            if (necroTap)
+            {
+                damage = LifeTapDamage(player);
+            }
+
             if (skill.Arg.IndexOf("splash") >= 0 && skill.Arg.IndexOf("taunt") >= 0)
             {
                 EachEnemy(player.transform.position, skill.B > 0f ? skill.B : 4.5f, player, delegate (Character foe)
@@ -2959,6 +2965,10 @@ namespace ValheimClasses.Gameplay
                 }
 
                 player.Heal(damage * 0.45f * HealPower(player), true);
+                if (necroTap)
+                {
+                    player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+                }
                 if (leech > 0f)
                 {
                     Player ally = NearestPlayer(player, player, 12f);
@@ -6847,6 +6857,11 @@ namespace ValheimClasses.Gameplay
 
         private static float NowHit(Player player, SkillDef skill, float amount)
         {
+            if (skill != null && skill.ClassId == "necromancer" && skill.Button == "tap")
+            {
+                return LifeTapDamage(player);
+            }
+
             if (player == null)
             {
                 return amount;
@@ -7382,6 +7397,11 @@ namespace ValheimClasses.Gameplay
 
         private static float ResourceCost(Player player, SkillDef skill)
         {
+            if (skill != null && skill.ClassId == "necromancer" && skill.Button == "tap")
+            {
+                return 7f;
+            }
+
             string op = skill.Op;
             float power = skill.A;
             float cost = 14f;
@@ -7715,8 +7735,31 @@ namespace ValheimClasses.Gameplay
             return SpellReach;
         }
 
+        // Necromancer Lifetap: 50 * level/80 * blood magic/100.
+        private static float LifeTapDamage(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 1;
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            float blood = 0f;
+            if (player != null && player.GetSkills() != null)
+            {
+                blood = Mathf.Clamp(player.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic), 0f, 100f) / 100f;
+            }
+
+            return 50f * (level / 80f) * blood;
+        }
+
         private static float HitAmount(Player player, SkillDef skill, float amount)
         {
+            if (skill != null && skill.ClassId == "necromancer" && skill.Button == "tap")
+            {
+                return LifeTapDamage(player);
+            }
+
             if (!UsesEitr(skill) && IsPhysicalElement(ElementOf(player, skill)))
             {
                 return PhysicalDrain(player, skill, amount);
