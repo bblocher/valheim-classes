@@ -12,14 +12,28 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class PackFusion
     {
-        /// <summary>Wolves the fusion needs.</summary>
-        public const int Wolves = 5;
+        /// <summary>Fewest wolves the fusion needs.</summary>
+        public const int Wolves = 2;
 
-        /// <summary>Health and damage of the alpha wolf, as a multiple of one pack wolf.</summary>
-        public const float Strength = 2f;
+        /// <summary>
+        /// Health and damage of the alpha wolf, as a multiple of one pack wolf.
+        /// </summary>
+        /// <param name="wolves">How many wolves were combined, 2 to 5.</param>
+        /// <returns>1.25 for two wolves, rising by 0.25 per wolf to 2 for five.</returns>
+        public static float Strength(int wolves)
+        {
+            return 1f + ((Mathf.Clamp(wolves, 2, 5) - 1) * 0.25f);
+        }
 
-        /// <summary>Body size of the alpha wolf, as a multiple of a normal wolf.</summary>
-        public const float Size = 2f;
+        /// <summary>
+        /// Body size of the alpha wolf, as a multiple of a normal wolf.
+        /// </summary>
+        /// <param name="wolves">How many wolves were combined, 2 to 5.</param>
+        /// <returns>1.5 for two wolves, rising evenly to 2 for five.</returns>
+        public static float Size(int wolves)
+        {
+            return 1.5f + ((Mathf.Clamp(wolves, 2, 5) - 2) / 6f);
+        }
 
         /// <summary>Seconds after the alpha wolf ends during which summoned pack wolves are weakened.</summary>
         public const float WeakSeconds = 120f;
@@ -62,7 +76,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Combines the caster's pack. Needs all five pack wolves alive.
+        /// Combines the caster's pack. Needs at least two living pack wolves.
         /// </summary>
         /// <param name="player">The Beastlord using the skill.</param>
         /// <returns>True when the request was made, so the cost and cooldown apply.</returns>
@@ -75,7 +89,7 @@ namespace ValheimClasses.Gameplay
 
             if (PetService.CountPack(player.GetPlayerID()) < Wolves)
             {
-                EffectVisuals.Say(player, "You need all five pack wolves.");
+                EffectVisuals.Say(player, "You need at least two pack wolves.");
                 return false;
             }
 

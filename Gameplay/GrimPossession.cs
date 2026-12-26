@@ -243,9 +243,8 @@ namespace ValheimClasses.Gameplay
 
             character.m_faction = Character.Faction.Players;
             character.SetTamed(true);
-            float blood = BloodMagic(owner);
-            float healthScale = 0.5f + blood;
-            float damageScale = 0.75f + (blood * 0.5f);
+            float healthScale = NecroFormula.HealthScale(owner);
+            float damageScale = NecroFormula.DamageScale(owner);
             float hp = Mathf.Max(1f, dead.GetMaxHealth() * healthScale);
             character.SetMaxHealth(hp);
             character.SetHealth(hp);

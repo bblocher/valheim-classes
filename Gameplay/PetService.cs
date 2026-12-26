@@ -1105,6 +1105,22 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="ownerId">The Beastlord's player id.</param>
         /// <returns>The number of wolves.</returns>
+        private const string FusedCountKey = "vc_fusedcount";
+
+        // Living wolves for the Pack aura. The alpha counts as the wolves that went into it.
+        internal static int LivingWolves(long ownerId)
+        {
+            int count = CountPack(ownerId);
+            List<Character> alpha = StampedWolves(ownerId, true);
+            for (int i = 0; i < alpha.Count; i++)
+            {
+                ZNetView view = alpha[i].GetComponent<ZNetView>();
+                count += view.GetZDO().GetInt(FusedCountKey, 1);
+            }
+
+            return count;
+        }
+
         internal static int CountPack(long ownerId)
         {
             return StampedWolves(ownerId, false).Count;
@@ -1143,7 +1159,7 @@ namespace ValheimClasses.Gameplay
         /// Replaces the living pack with one alpha wolf in the Warder's slot. Runs on the server.
         /// </summary>
         /// <param name="ownerId">The Beastlord's player id.</param>
-        /// <returns>The alpha wolf's mark, or null without the full pack.</returns>
+        /// <returns>The alpha wolf's mark, or null when there were fewer than two wolves.</returns>
         internal static PetMark FusePack(long ownerId)
         {
             Player owner = FindPlayer(ownerId);
@@ -1165,8 +1181,8 @@ namespace ValheimClasses.Gameplay
             string element = source.Element;
             bool bleed = source.Bleed;
             Vector3 pos = pack[0].transform.position;
-            float strength = PackFusion.Strength;
-            float size = PackFusion.Size;
+            float strength = PackFusion.Strength(pack.Count);
+            float size = PackFusion.Size(pack.Count);
             for (int i = 0; i < pack.Count; i++)
             {
                 EffectVisuals.Flash(pack[i].transform.position, "blood", 3f);
@@ -1217,6 +1233,7 @@ namespace ValheimClasses.Gameplay
             if (view != null && view.IsValid() && view.GetZDO() != null)
             {
                 view.GetZDO().Set(SizeKey, size);
+                view.GetZDO().Set(FusedCountKey, pack.Count);
             }
 
             EffectVisuals.Flash(pos, "blood", 6f);
@@ -1418,8 +1435,7 @@ namespace ValheimClasses.Gameplay
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             if (look == TinyLook)
             {
-                // For Tiny Bones the two numbers are health and damage scales.
-                SetUpTinyBones(go, owner, hp, bonus);
+                SetUpTinyBones(go, owner);
                 TinyBonesSword(go);
                 EffectVisuals.Flash(pos, parts[4], 3f);
                 return;
@@ -1447,6 +1463,14 @@ namespace ValheimClasses.Gameplay
             }
 
             Character character = go.GetComponent<Character>();
+            if (character != null && NecroFormula.Owns(owner))
+            {
+                baseHp = character.GetMaxHealth();
+                baseBonus = 0f;
+                skillScale = NecroFormula.HealthScale(owner);
+                shownHp = Mathf.Max(1f, baseHp * skillScale);
+            }
+
             if (character != null)
             {
                 character.m_faction = Character.Faction.Players;
@@ -1613,7 +1637,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(pos, "blood", 5f);
         }
 
-        private static void SetUpTinyBones(GameObject go, Player owner, float healthScale, float damageScale)
+        private static void SetUpTinyBones(GameObject go, Player owner)
         {
             long ownerId = owner.GetPlayerID();
             PetMark mark = go.AddComponent<PetMark>();
@@ -1627,8 +1651,11 @@ namespace ValheimClasses.Gameplay
             Character character = go.GetComponent<Character>();
             if (character != null)
             {
-                // The fresh skeleton's own maximum, so it matches a wild one before blood magic.
-                float health = Mathf.Max(1f, character.GetMaxHealth() * healthScale);
+                // The fresh skeleton's own maximum, so it matches a wild one before the formula.
+                mark.BaseHealth = character.GetMaxHealth();
+                mark.AppliedLevel = Progress.GetLevel(owner);
+                mark.AppliedSkill = NecroFormula.HealthScale(owner);
+                float health = Mathf.Max(1f, mark.BaseHealth * mark.AppliedSkill);
                 character.m_faction = Character.Faction.Players;
                 character.SetTamed(true);
                 character.SetMaxHealth(health);
@@ -1651,7 +1678,7 @@ namespace ValheimClasses.Gameplay
             if (zdo != null)
             {
                 zdo.Set(SizeKey, TinySize);
-                zdo.Set(TinyDamageKey, damageScale);
+                zdo.Set(TinyDamageKey, NecroFormula.DamageScale(owner));
                 zdo.Set(ZDOVars.s_tamedName, TinyName);
                 zdo.Set(ZDOVars.s_overrideHoverName, TinyName);
             }
@@ -2001,16 +2028,16 @@ namespace ValheimClasses.Gameplay
 
         private static void ApplyLevel(PetMark mark, Player owner, Character character)
         {
-            // Tiny Bones follows blood magic only, never the class level.
-            if (mark.Slot == TinySlot)
-            {
-                return;
-            }
-
             int level = Progress.GetLevel(owner);
             if (level < 1)
             {
                 level = 1;
+            }
+
+            if (NecroFormula.Owns(owner))
+            {
+                ApplyNecro(mark, owner, character, level);
+                return;
             }
 
             if (mark.BaseHealth <= 0f)
@@ -2048,6 +2075,32 @@ namespace ValheimClasses.Gameplay
             mark.AppliedLevel = level;
             mark.AppliedSkill = skillScale;
             mark.AppliedWeak = weak;
+        }
+
+        // Level and Blood Magic keep moving a living summon's health and Tiny Bones' damage.
+        private static void ApplyNecro(PetMark mark, Player owner, Character character, int level)
+        {
+            float scale = NecroFormula.HealthScale(owner);
+            if (mark.BaseHealth <= 0f || (mark.AppliedLevel == level && Mathf.Abs(mark.AppliedSkill - scale) < 0.001f))
+            {
+                return;
+            }
+
+            float max = character.GetMaxHealth();
+            float fraction = max > 1f ? Mathf.Clamp01(character.GetHealth() / max) : 1f;
+            float target = Mathf.Max(1f, mark.BaseHealth * scale);
+            character.SetMaxHealth(target);
+            character.SetHealth(Mathf.Max(1f, target * fraction));
+            mark.AppliedLevel = level;
+            mark.AppliedSkill = scale;
+            if (mark.Slot == TinySlot)
+            {
+                ZNetView view = character.GetComponent<ZNetView>();
+                if (view != null && view.IsValid() && view.GetZDO() != null)
+                {
+                    view.GetZDO().Set(TinyDamageKey, NecroFormula.DamageScale(owner));
+                }
+            }
         }
 
         private static void Pull(Player player, int slot)

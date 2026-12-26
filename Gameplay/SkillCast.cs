@@ -3921,21 +3921,16 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Summons Tiny Bones beside any other pet. Its health and damage follow the caster's blood magic:
-        /// the Meadows skeleton's own numbers at level 50, 50% less health and 25% less damage at level 0,
-        /// and 50% more health and 25% more damage at level 100.
+        /// Summons Tiny Bones beside any other pet. Its health and damage follow the Necromancer formula.
         /// </summary>
         /// <param name="player">The necromancer casting.</param>
         /// <param name="skill">The Tiny Bones skill.</param>
         private static void SummonTinyBones(Player player, SkillDef skill)
         {
-            float blood = GrimPossession.BloodMagic(player);
-            float healthScale = 0.5f + blood;
-            float damageScale = 0.75f + (blood * 0.5f);
-
-            // Blood magic is only known on the caster's client, so the two scales travel with the request.
-            PetService.Request(player, PetService.TinyPrefab, healthScale, damageScale, "pierce", PetService.TinySlot, false, false, PetService.TinyLook);
-            SkillAudit.Detail("pet tiny bones health x" + healthScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " damage x" + damageScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            // The host needs this caster's Blood Magic before it builds the skeleton.
+            NecroFormula.Publish(player);
+            PetService.Request(player, PetService.TinyPrefab, 0f, 0f, "pierce", PetService.TinySlot, false, false, PetService.TinyLook);
+            SkillAudit.Detail("pet tiny bones health x" + NecroFormula.HealthScale(player).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " damage x" + NecroFormula.DamageScale(player).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
             EffectVisuals.Say(player, "Kneel Before Him");
             Accept();
         }
@@ -6614,6 +6609,19 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "pet":
                 case "pet2":
+                    if (skill.ClassId == "necromancer")
+                    {
+                        GameObject creature = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(PrefabOf(skill.Arg)) : null;
+                        Character model = creature != null ? creature.GetComponent<Character>() : null;
+                        if (model != null)
+                        {
+                            AddPair(lines, "Health", model.m_health * 0.5f, model.m_health * (player == null ? 0.5f : NecroFormula.HealthScale(player)));
+                            AddPair(lines, "Damage", 0.75f, player == null ? 0.75f : NecroFormula.DamageScale(player));
+                        }
+
+                        break;
+                    }
+
                     AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, ElementalSkill.For(player, skill)));
                     if (skill.B > 0f)
                     {

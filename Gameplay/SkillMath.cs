@@ -804,7 +804,10 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (skill.Arg.IndexOf("need=pet") >= 0 && !pet)
+                // Pack grows with every wolf alive, counted from the network record so any client sees it.
+                bool pack = skill.ClassId == "beastlord" && skill.Button == "pack";
+                int wolves = pack ? PetService.LivingWolves(player.GetPlayerID()) : 0;
+                if (skill.Arg.IndexOf("need=pet") >= 0 && !pet && wolves == 0)
                 {
                     continue;
                 }
@@ -826,6 +829,10 @@ namespace ValheimClasses.Gameplay
                     }
 
                     value = Scale(player, key, value);
+                    if (pack && wolves > 1)
+                    {
+                        value *= 1f + ((Mathf.Min(wolves, 5) - 1) * 0.375f);
+                    }
 
                     float have;
                     map.TryGetValue(key, out have);

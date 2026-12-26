@@ -758,6 +758,13 @@ namespace ValheimClasses.Gameplay
 
             float scale = 1f;
             Player owner = PetService.Owner(attacker);
+            if (NecroFormula.Owns(owner))
+            {
+                NecroFormula.Strike(hit, mark, owner, mark.Elite ? 1.45f : 1f);
+                ApplyBleed(owner, victim);
+                return;
+            }
+
             if (owner != null)
             {
                 scale = BeastCompanions.IsBeast(mark)
