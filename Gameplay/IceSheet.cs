@@ -24,6 +24,7 @@ namespace ValheimClasses.Gameplay
             public Vector3 Center;
             public float Radius;
             public readonly Dictionary<int, float> Added = new Dictionary<int, float>();
+            public readonly Dictionary<int, float> Smoothed = new Dictionary<int, float>();
             public readonly List<int> FreshHeight = new List<int>();
             public readonly Dictionary<int, Color> Paint = new Dictionary<int, Color>();
             
@@ -50,6 +51,7 @@ namespace ValheimClasses.Gameplay
         private sealed class Paint
         {
             public Color Was;
+            public Color Now;
             public bool Fresh;
             public readonly HashSet<Ground> Owners = new HashSet<Ground>();
         }
@@ -116,7 +118,7 @@ namespace ValheimClasses.Gameplay
                 change.Center = center;
                 change.Radius = radius;
                 Level(comp, map, change, pieces, target);
-                ClearGrass(comp, map, change);
+                PaintDirt(comp, map, change, pieces);
                 if (change.Added.Count > 0 || change.Paint.Count > 0)
                 {
                     leveled += change.Added.Count;
@@ -127,7 +129,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            string summary = "leveled " + leveled + " ground points and cleared grass on " + cleared + " points of " + maps.Count
+            string summary = "leveled " + leveled + " ground points and painted dirt over " + cleared + " points of " + maps.Count
                 + " patches; left alone: ward " + warded + ", location " + sited + ", building " + built + ", player " + stood;
             ZLog.Log("Sheet of Ice " + summary);
             SkillAudit.Detail(summary);
@@ -236,6 +238,8 @@ namespace ValheimClasses.Gameplay
             return sheet;
         }
 
+        // Levels like the hoe: the smoothing already on a point is folded into its level change and cleared,
+        // so the point lands exactly on the sheet's height. The smoothing is put back with the ground.
         private static void Level(TerrainComp comp, Heightmap map, Ground change, List<Piece> pieces, float target)
         {
             bool[] modified = Traverse.Create(comp).Field("m_modifiedHeight").GetValue<bool[]>();
@@ -267,8 +271,8 @@ namespace ValheimClasses.Gameplay
                     float delta = (target - current) * weight;
                     float total = level[index] + smooth[index];
                     float next = Mathf.Clamp(total + delta, -Limit, Limit);
-                    float added = next - total;
-                    if (Mathf.Abs(added) < 0.01f)
+                    float added = next - level[index];
+                    if (Mathf.Abs(added) < 0.01f && smooth[index] == 0f)
                     {
                         continue;
                     }
@@ -278,15 +282,21 @@ namespace ValheimClasses.Gameplay
                         change.FreshHeight.Add(index);
                     }
 
-                    level[index] += added;
-                    modified[index] = true;
+                    change.Smoothed[index] = smooth[index];
                     change.Added[index] = added;
+                    level[index] = next;
+                    smooth[index] = 0f;
+                    modified[index] = true;
                 }
             }
         }
 
-        // Alpha 0 is the cultivator's cleared-vegetation paint, which keeps grass clutter from growing back.
-        private static void ClearGrass(TerrainComp comp, Heightmap map, Ground change)
+        // Grass clutter grows only where the ground is not cleared, and Heightmap.IsCleared checks the red, green,
+        // and blue paint channels, not alpha. The hoe's dirt paint is red (1, 0, 0), which marks the ground cleared
+        // and shows dirt; the cultivator's cleared-vegetation paint only lowers alpha and leaves grass standing.
+        private static readonly Color Dirt = new Color(1f, 0f, 0f, 1f);
+
+        private static void PaintDirt(TerrainComp comp, Heightmap map, Ground change, List<Piece> pieces)
         {
             bool[] modified = Traverse.Create(comp).Field("m_modifiedPaint").GetValue<bool[]>();
             Color[] paint = Traverse.Create(comp).Field("m_paintMask").GetValue<Color[]>();
@@ -303,17 +313,18 @@ namespace ValheimClasses.Gameplay
                 for (int x = 0; x < pitch; x++)
                 {
                     Vector3 point = Vertex(origin, x, z, width, map.m_scale);
-                    if (Utils.DistanceXZ(point, change.Center) > change.Radius || Blocked(point))
+                    if (Utils.DistanceXZ(point, change.Center) > change.Radius || Protected(point, pieces, false))
                     {
                         continue;
                     }
 
                     int index = (z * pitch) + x;
-                    if (index >= paint.Length || paint[index].a <= 0.01f)
+                    if (index >= paint.Length)
                     {
                         continue;
                     }
 
+                    Color was = paint[index];
                     Dictionary<int, Paint> saved;
                     if (!paints.TryGetValue(comp.transform.position, out saved))
                     {
@@ -324,21 +335,32 @@ namespace ValheimClasses.Gameplay
                     Paint record;
                     if (!saved.TryGetValue(index, out record))
                     {
+                        // Already dirt from the hoe or an earlier sheet that is still lying there: nothing to change.
+                        if (IsDirt(was))
+                        {
+                            continue;
+                        }
+
                         record = new Paint();
-                        record.Was = paint[index];
+                        record.Was = was;
                         record.Fresh = !modified[index];
                         saved.Add(index, record);
                     }
 
                     record.Owners.Add(change);
-                    change.Paint[index] = paint[index];
-
-                    Color color = paint[index];
-                    color.a = 0f;
-                    paint[index] = color;
+                    Color dirt = Dirt;
+                    dirt.a = was.a;
+                    record.Now = dirt;
+                    change.Paint[index] = was;
+                    paint[index] = dirt;
                     modified[index] = true;
                 }
             }
+        }
+
+        private static bool IsDirt(Color color)
+        {
+            return color.r > 0.9f && color.g < 0.1f && color.b < 0.1f;
         }
 
         private static Vector3 Vertex(Vector3 origin, int x, int z, int width, float scale)
@@ -346,24 +368,31 @@ namespace ValheimClasses.Gameplay
             return new Vector3(origin.x + ((x - (width / 2)) * scale), origin.y, origin.z + ((z - (width / 2)) * scale));
         }
 
-        // Grass is only kept off wards the caster cannot use and no-build locations.
-        private static bool Blocked(Vector3 point)
+        private static bool Protected(Vector3 point, List<Piece> pieces)
         {
-            return !PrivateArea.CheckAccess(point, 0f, false, true) || Location.IsInsideNoBuildLocation(point);
+            return Protected(point, pieces, true);
         }
 
-        private static bool Protected(Vector3 point, List<Piece> pieces)
+        private static bool Protected(Vector3 point, List<Piece> pieces, bool count)
         {
             // The same ground a hoe may not touch: other players' wards and no-build locations.
             if (!PrivateArea.CheckAccess(point, 0f, false, true))
             {
-                warded++;
+                if (count)
+                {
+                    warded++;
+                }
+
                 return true;
             }
 
             if (Location.IsInsideNoBuildLocation(point))
             {
-                sited++;
+                if (count)
+                {
+                    sited++;
+                }
+
                 return true;
             }
 
@@ -372,7 +401,11 @@ namespace ValheimClasses.Gameplay
             {
                 if (players[i] != null && Utils.DistanceXZ(players[i].transform.position, point) < Footing)
                 {
-                    stood++;
+                    if (count)
+                    {
+                        stood++;
+                    }
+
                     return true;
                 }
             }
@@ -381,7 +414,11 @@ namespace ValheimClasses.Gameplay
             {
                 if (Utils.DistanceXZ(pieces[i].transform.position, point) < PieceGap)
                 {
-                    built++;
+                    if (count)
+                    {
+                        built++;
+                    }
+
                     return true;
                 }
             }
@@ -568,10 +605,15 @@ namespace ValheimClasses.Gameplay
                 level[entry.Key] -= entry.Value;
             }
 
+            foreach (KeyValuePair<int, float> entry in change.Smoothed)
+            {
+                smooth[entry.Key] += entry.Value;
+            }
+
             for (int i = 0; i < change.FreshHeight.Count; i++)
             {
                 int index = change.FreshHeight[i];
-                if (Mathf.Abs(level[index]) < 0.001f && smooth[index] == 0f)
+                if (Mathf.Abs(level[index]) < 0.001f && Mathf.Abs(smooth[index]) < 0.001f)
                 {
                     level[index] = 0f;
                     modified[index] = false;
@@ -600,7 +642,7 @@ namespace ValheimClasses.Gameplay
 
                     saved.Remove(entry.Key);
                     // Only undo paint nobody else changed while the sheet lay there.
-                    if (paint[entry.Key].a <= 0.01f)
+                    if (Same(paint[entry.Key], record.Now))
                     {
                         paint[entry.Key] = record.Was;
                         if (record.Fresh)
@@ -619,6 +661,11 @@ namespace ValheimClasses.Gameplay
             Publish(comp, map, change.Center, change.Radius);
             grounds.Remove(change);
             return true;
+        }
+
+        private static bool Same(Color a, Color b)
+        {
+            return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f && Mathf.Abs(a.a - b.a) < 0.01f;
         }
 
         // Takes ownership and reads the newest saved terrain before editing it.
@@ -642,10 +689,12 @@ namespace ValheimClasses.Gameplay
             data.Field("m_lastOpPoint").SetValue(center);
             data.Field("m_lastOpRadius").SetValue(radius);
             AccessTools.Method(typeof(TerrainComp), "Save").Invoke(comp, new object[] { false });
-            map.Poke(1, false);
+            // Rebuild now, so the ice sheet is laid over the leveled dirt rather than the old ground.
+            map.Poke(0, false);
+            Physics.SyncTransforms();
             if (ClutterSystem.instance != null)
             {
-                ClutterSystem.instance.ResetGrass(center, radius);
+                ClutterSystem.instance.ResetGrass(center, radius + map.m_scale);
             }
         }
     }

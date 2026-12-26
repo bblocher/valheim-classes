@@ -112,25 +112,45 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Moves the wizard to the landing spot without fall damage from the height left behind.
+        /// Moves the wizard to the landing spot at once, without the portal teleport and its black screen,
+        /// and without fall damage from the height left behind. Facing and camera direction stay as they are.
         /// </summary>
         /// <param name="player">The wizard.</param>
         /// <param name="landing">Where the wizard's feet go.</param>
-        /// <returns>True when the game accepted the move.</returns>
+        /// <returns>True when the wizard was moved.</returns>
         public static bool Go(Player player, Vector3 landing)
         {
-            if (player == null || !player.TeleportTo(landing, player.transform.rotation, false))
+            if (player == null || player.IsDead() || player.IsTeleporting())
             {
                 return false;
             }
 
+            // Player.TeleportTo sets m_teleporting, which holds the move for two seconds and fades the screen to black.
+            // Moving the body directly skips both.
+            Rigidbody body = player.GetComponent<Rigidbody>();
+            player.transform.position = landing;
+            if (body != null)
+            {
+                body.position = landing;
+            }
+
+            player.SetVelocity(Vector3.zero);
+            Physics.SyncTransforms();
+
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().SetPosition(landing);
+            }
+
+            altitudeRef(player) = landing.y;
             guarded = player;
             guardUntil = Time.time + 3f;
             return true;
         }
 
         /// <summary>
-        /// Forgets the height a blinking wizard came from until shortly after the move ends.
+        /// Forgets the height a blinking wizard came from for a few seconds after the move.
         /// </summary>
         /// <param name="character">The character about to check for ground.</param>
         public static void Guard(Character character)
@@ -140,11 +160,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (guarded.IsTeleporting())
-            {
-                guardUntil = Time.time + 1f;
-            }
-            else if (Time.time > guardUntil)
+            if (Time.time > guardUntil)
             {
                 guarded = null;
                 return;

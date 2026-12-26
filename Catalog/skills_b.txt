@@ -34,7 +34,7 @@ wizard|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
 wizard|36|Meteor|Active|A delayed fire blast.|meteor|burst|50|4.5|20|fire:eitr:delay|1|80
 wizard|72|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
-wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|70
+wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|40
 wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|25|eitr|1|80
 wizard|56|Lightning|Active|A lightning strike.|lightning|bolt|60|0|18|lightning:eitr|1|90
 wizard|60|Harvest|Passive|Kills restore eitr.|harvest|stats|0|0|0|killEitr=15|0

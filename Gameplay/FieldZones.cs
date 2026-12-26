@@ -13,12 +13,12 @@ namespace ValheimClasses.Gameplay
     public static class FieldZones
     {
         /// <summary>
-        /// How long a Sheet of Ice lasts, and how long Difficult Terrain lasts when it is first learned.
+        /// How long Difficult Terrain and Sheet of Ice last when they are first learned.
         /// </summary>
         public const float Seconds = 15f;
 
         /// <summary>
-        /// How long Difficult Terrain lasts at level 80 with Elemental Magic 100.
+        /// How long Difficult Terrain and Sheet of Ice last at level 80 with Elemental Magic 100.
         /// </summary>
         public const float EndSeconds = 30f;
 
@@ -106,19 +106,14 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// How long a zone lasts. Difficult Terrain grows from 15 to 30 seconds with class level and Elemental Magic;
-        /// Sheet of Ice stays at 15 seconds.
+        /// How long a zone lasts. Difficult Terrain and Sheet of Ice grow from 15 to 30 seconds with class level
+        /// and Elemental Magic.
         /// </summary>
         /// <param name="player">The caster. Null is the starting spell.</param>
         /// <param name="skill">The zone spell.</param>
         /// <returns>The duration in seconds.</returns>
         public static float Duration(Player player, SkillDef skill)
         {
-            if (skill != null && skill.Arg != null && skill.Arg.IndexOf("ice") >= 0)
-            {
-                return Seconds;
-            }
-
             return Mathf.Lerp(Seconds, EndSeconds, Progress01(player, skill));
         }
 
