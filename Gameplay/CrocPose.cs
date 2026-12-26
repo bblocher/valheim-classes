@@ -8,7 +8,11 @@ namespace ValheimClasses.Gameplay
     {
         internal const float ChompSeconds = 0.6f;
         internal const float RollSeconds = 0.8f;
-        private const float Turns = 2f;
+        // The death roll sweeps to one side and back across to the other, turning once by the time it reaches each side.
+        private const float RollSide = 0.9f;
+        private const float RollTurn = 360f;
+        // The highest value of sin(2 pi s) * sin(pi s)^2, so the sweep reaches 1 at each side.
+        private const float SweepPeak = 0.649519f;
 
         internal static readonly string[] Bones =
         {
@@ -119,10 +123,14 @@ namespace ValheimClasses.Gameplay
             if (roll >= 0f && roll < RollSeconds)
             {
                 float k = roll / RollSeconds;
-                float spin = Smooth((k - 0.06f) / 0.88f);
+                // Right first, spinning clockwise seen from behind, then across to the left the other way, then back to the middle.
+                // The sweep and its speed are zero at both ends, so a following roll starts without a jump.
+                float lobe = Sin(k * (float)Math.PI);
+                float sweep = Sin(k * (float)Math.PI * 2f) * lobe * lobe / SweepPeak;
                 float held = Smooth(k / 0.12f) * (1f - Smooth((k - 0.86f) / 0.14f));
                 float open = roll < 0.12f ? Smooth(roll / 0.07f) * (1f - Smooth((roll - 0.08f) / 0.04f)) : 0f;
-                Add(turn, Roll, 0f, 5f * Sin(k * 19f) * held, -360f * Turns * spin);
+                Add(turn, Roll, 0f, 5f * Sin(k * 19f) * held, -RollTurn * sweep);
+                shift[0] += RollSide * sweep;
                 shift[1] += 0.27f * held;
                 shift[2] += 0.3f * held;
                 Add(turn, Jaw, 30f * open, 0f, 0f);
