@@ -82,6 +82,7 @@ magician|earthbolt|stone
 magician|airbolt|lightning
 magician|firebolt|meteor
 magician|command|sword
+beastlord|strike|sword
 magician|air|wing
 magician|Elemental Projection|spiral
 magician|manifest|spiral
@@ -128,6 +129,8 @@ necromancer|cold|blood
 necromancer|grave|shield
 necromancer|harm|hand
 necromancer|ash|flame
+necromancer|ghoul|claw
+necromancer|revenant|ghost
 necromancer|army|skulls
 necromancer|shadow|soul
 paladin|oath|shield

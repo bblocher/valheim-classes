@@ -14,6 +14,8 @@ namespace ValheimClasses.Gameplay
         internal const float Proud = 0.01f;
         internal const float GlowProud = 0.015f;
         internal const float OrbHeight = 8.85f;
+        // How far the base reaches under the ground, so sloped or broken terrain never shows its underside.
+        internal const float BaseDepth = 8f;
 
         internal sealed class Solid
         {
@@ -147,7 +149,7 @@ namespace ValheimClasses.Gameplay
         private static Design Gothic()
         {
             Design d = new Design();
-            d.Floor = Lathe(8, 22.5f, new float[] { 0f, -0.08f, 7.55f, -0.08f, 7.2f, 0.16f, 0f, 0.16f }, false);
+            d.Floor = Lathe(8, 22.5f, new float[] { 0f, -BaseDepth, 7.55f, -BaseDepth, 7.55f, -0.08f, 7.2f, 0.16f, 0f, 0.16f }, false);
             d.FloorHit = d.Floor;
             for (int i = 0; i < 4; i++)
             {
@@ -163,7 +165,7 @@ namespace ValheimClasses.Gameplay
         private static Design Cathedral()
         {
             Design d = new Design();
-            d.Floor = Lathe(16, 11.25f, new float[] { 0f, -0.08f, 7.9f, -0.08f, 7.55f, 0.15f, 0f, 0.15f }, false);
+            d.Floor = Lathe(16, 11.25f, new float[] { 0f, -BaseDepth, 7.9f, -BaseDepth, 7.9f, -0.08f, 7.55f, 0.15f, 0f, 0.15f }, false);
             d.FloorHit = d.Floor;
             d.PillarRadius = 0.62f;
             for (int i = 0; i < 4; i++)
@@ -187,9 +189,9 @@ namespace ValheimClasses.Gameplay
         private static Design Blades()
         {
             Design d = new Design();
-            d.Floor = Lathe(64, 0f, new float[] { 0f, -0.08f, 7.4f, -0.08f, 7.2f, 0.14f, 5.7f, 0.14f, 5.55f, 0.25f, 4.0f, 0.25f, 3.85f, 0.36f, 0f, 0.36f }, false);
+            d.Floor = Lathe(64, 0f, new float[] { 0f, -BaseDepth, 7.4f, -BaseDepth, 7.4f, -0.08f, 7.2f, 0.14f, 5.7f, 0.14f, 5.55f, 0.25f, 4.0f, 0.25f, 3.85f, 0.36f, 0f, 0.36f }, false);
             // A convex hull of the dais is a shallow ramp over the steps.
-            d.FloorHit = Lathe(20, 0f, new float[] { 0f, -0.08f, 7.4f, -0.08f, 7.2f, 0.14f, 3.85f, 0.36f, 0f, 0.36f }, false);
+            d.FloorHit = Lathe(20, 0f, new float[] { 0f, -BaseDepth, 7.4f, -BaseDepth, 7.4f, -0.08f, 7.2f, 0.14f, 3.85f, 0.36f, 0f, 0.36f }, false);
             for (int i = 0; i < 6; i++)
             {
                 Rib blade = new Rib { Yaw = i * 60f, P0 = V(6.1f, 0.05f), P1 = V(7.9f, 5.0f), P2 = V(4.6f, 12.0f), P3 = V(0.95f, 10.25f), Thick0 = 0.62f, Thick1 = 0.09f, Wide0 = 0.56f, Wide1 = 0.09f, Curve = 1.6f, RuneTo = 0.72f };
@@ -204,7 +206,7 @@ namespace ValheimClasses.Gameplay
         private static Design Crown()
         {
             Design d = new Design();
-            d.Floor = Lathe(12, 15f, new float[] { 0f, -0.08f, 7.6f, -0.08f, 7.25f, 0.17f, 0f, 0.17f }, false);
+            d.Floor = Lathe(12, 15f, new float[] { 0f, -BaseDepth, 7.6f, -BaseDepth, 7.6f, -0.08f, 7.25f, 0.17f, 0f, 0.17f }, false);
             d.FloorHit = d.Floor;
             d.RingRadius = 2.35f;
             d.RingTube = 0.38f;

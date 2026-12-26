@@ -4,7 +4,7 @@ Leather. Intelligence. Most actives spend eitr. Feign Death and Harm Touch spend
 
 `devcommands` once. F8 and pick Necromancer. `vcarmor leather`.
 
-Bones, Possession, ghoul, and revenant share one bar button. Aim at a wild foe and it casts Possession; otherwise each press readies the next body you know. Grave Army is a second button and adds one more undead.
+Bones and Possession share one bar button: aim at a wild foe and it casts Possession, otherwise it raises Bones. Ghoul and Revenant each have their own button; drag them from the class book. Grave Army is a second button and adds one more undead.
 
 Test in level order. (P) skills stay off the bar.
 
@@ -20,10 +20,10 @@ Test in level order. (P) skills stay off the bar.
 10. **Soul Bond, level 39.** `vclevel 39`. `vcalle`. Look at the ally and use Soul Bond. `vchit blunt ally 40`. A quarter of the damage they take should hit the ally you choose. Confirm you picked who takes the share.
 11. **Cold Bone (P), level 43.** `vclevel 43`. `vcstatus Cold`. Freezing should hurt you less than at `vclevel 42`. `vcstatus clear` after. `heal`, then `vchit frost 40` if you also want the frost number.
 12. **Grave Armor (P), level 48.** `vclevel 48`. `heal`. `vchit pierce 40`. Pierce should hurt you less than at `vclevel 47`.
-13. **Ghoul, level 52.** `vclevel 52`. Ready Ghoul on the shared button and cast it. A permanent ghoul. It should leap and bleed. `spawn Greyling` so it has something to fight.
+13. **Ghoul, level 52.** `vclevel 52`. Drag Ghoul to the bar and cast it. A permanent ghoul. It should leap and bleed. `spawn Greyling` so it has something to fight.
 14. **Harm Touch, level 57.** `vclevel 57`. `vchp 70`. `spawn Greyling`. Use Harm Touch. One heavy physical hit that also heals you. It spends stamina.
 15. **Bone Golem, level 62.** `vclevel 62`. Ready Bone Golem on the shared button and cast it. A heavy blunt undead.
 16. **Ash Bone (P), level 66.** `vclevel 66`. `heal`. `vchit fire 40`. Fire should hurt you less than at `vclevel 65`.
-17. **Revenant, level 71.** `vclevel 71`. Ready Revenant on the shared button and cast it. A fast undead that splashes. `spawn Greyling 3`.
+17. **Revenant, level 71.** `vclevel 71`. Drag Revenant to the bar and cast it. A fast undead that splashes. `spawn Greyling 3`.
 18. **Grave Army, level 75.** `vclevel 75`. Have one undead already out. Use Grave Army. A second permanent undead, of a different type from the one already out. Its own bar button.
 19. **Shadowed Soul, level 80.** `vclevel 80`. `spawn Greyling`. Put a damage over time on it. The ticks should be twice as fast as at `vclevel 79`, and both undead should stay stronger until they die.

@@ -138,6 +138,8 @@ namespace ValheimClasses.Gameplay
         private const string DismissRpc = "VC_PetDismiss";
         private const string DismissLookRpc = "VC_PetDismissLook";
         internal const string OwnerKey = "vc_owner";
+        private const string SlotKey = "vc_slot";
+        private const string DismissSlotsRpc = "vc_pet_dismiss_slots";
         private const string SizeKey = "vc_size";
         private const string PetLookKey = "vc_pet";
         internal const string TinyPrefab = "Skeleton_Meadows";
@@ -281,6 +283,7 @@ namespace ValheimClasses.Gameplay
             ZRoutedRpc.instance.Register<string>(Rpc, OnRpc);
             ZRoutedRpc.instance.Register<long>(DismissRpc, OnDismissRpc);
             ZRoutedRpc.instance.Register<long, string>(DismissLookRpc, OnDismissLookRpc);
+            ZRoutedRpc.instance.Register<long, string>(DismissSlotsRpc, OnDismissSlotsRpc);
             registered = true;
         }
 
@@ -644,6 +647,117 @@ namespace ValheimClasses.Gameplay
             ZNetView view = GameRefs.View(player);
             ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
             return zdo != null && zdo.GetString(PetLookKey, string.Empty) == look;
+        }
+
+        /// <summary>
+        /// Living creatures this player summoned that are loaded here. Read from the network record, so it works on any client.
+        /// </summary>
+        /// <param name="player">The owner.</param>
+        /// <returns>The living summons.</returns>
+        public static List<Character> Summons(Player player)
+        {
+            List<Character> found = new List<Character>();
+            if (player == null)
+            {
+                return found;
+            }
+
+            long id = player.GetPlayerID();
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character creature = all[i];
+                if (creature == null || creature is Player || creature.IsDead())
+                {
+                    continue;
+                }
+
+                ZNetView view = creature.GetComponent<ZNetView>();
+                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == id)
+                {
+                    found.Add(creature);
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// How many of this player's summons are alive in these pet slots.
+        /// </summary>
+        /// <param name="player">The owner.</param>
+        /// <param name="slots">The pet slots to count.</param>
+        /// <returns>The number alive.</returns>
+        public static int LivingIn(Player player, int[] slots)
+        {
+            int count = 0;
+            List<Character> summons = Summons(player);
+            for (int i = 0; i < summons.Count; i++)
+            {
+                if (System.Array.IndexOf(slots, summons[i].GetComponent<ZNetView>().GetZDO().GetInt(SlotKey, -1)) >= 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// Sends away this player's summons in these pet slots.
+        /// </summary>
+        /// <param name="player">The owner.</param>
+        /// <param name="slots">The pet slots to clear.</param>
+        public static void DismissSlots(Player player, int[] slots)
+        {
+            if (player == null || slots == null)
+            {
+                return;
+            }
+
+            string packed = string.Join(",", System.Array.ConvertAll(slots, slot => slot.ToString(CultureInfo.InvariantCulture)));
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                OnDismissSlotsRpc(0L, player.GetPlayerID(), packed);
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(DismissSlotsRpc, player.GetPlayerID(), packed);
+            }
+        }
+
+        private static void OnDismissSlotsRpc(long sender, long ownerId, string packed)
+        {
+            Player owner = FindPlayer(ownerId);
+            if (ZNet.instance == null || !ZNet.instance.IsServer() || owner == null || string.IsNullOrEmpty(packed))
+            {
+                return;
+            }
+
+            string[] parts = packed.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int slot;
+                if (int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out slot))
+                {
+                    Get(owner, slot);
+                    Clear(ownerId, slot);
+                }
+            }
+
+            OnCompanionDied(owner);
+        }
+
+        /// <summary>
+        /// The Warder's slot and every pack wolf slot.
+        /// </summary>
+        /// <returns>A new array of pet slots.</returns>
+        public static int[] WarderSlots()
+        {
+            return (int[])PackSlots.Clone();
         }
 
         /// <summary>
@@ -1277,6 +1391,12 @@ namespace ValheimClasses.Gameplay
             }
 
             zdo.Set(OwnerKey, ownerId);
+            PetMark mark = go.GetComponent<PetMark>();
+            if (mark != null)
+            {
+                zdo.Set(SlotKey, mark.Slot);
+            }
+
             zdo.Set(ZDOVars.s_tamedName, "Companion");
         }
 
@@ -1533,10 +1653,7 @@ namespace ValheimClasses.Gameplay
             "Cinder", "Scorch", "Slag", "Basalt", "Surt", "Sizzle", "Fafnir", "Nidhogg", "Scale", "Magma", "Soot", "Ignis"
         };
 
-        private static readonly string[] LoxNames =
-        {
-            "Moss", "Tuft", "Boulder", "Bramble", "Barley", "Audhumla", "Hodor", "Fuzz", "Mammoth", "Thistle", "Bjorg", "Wool"
-        };
+        private const string LoxName = "Shaggy";
 
         // One Lox that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
         private static void SpawnBeast(Player owner, GameObject prefab, string prefabName)
@@ -1587,7 +1704,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Clear(id, slot);
-            string[] pool = lox ? LoxNames : AsksvinNames;
+            string[] pool = lox ? new[] { LoxName } : AsksvinNames;
             List<string> free = new List<string>();
             for (int i = 0; i < pool.Length; i++)
             {

@@ -23,3 +23,5 @@ Test in level order. (P) skills stay off the bar. A step or a hit during a cast 
 15. **Triad, level 70.** `vclevel 70`. `spawn Greyling`. Use Triad. One cast should release frost, fire, and lightning.
 16. **Penetration (P), level 75.** `vclevel 75`. `spawn Draugr`. Hit it with Bolt. A share of your elemental damage should still land on a foe that resists that element. Write down the number and compare with `vclevel 74` if you can reset.
 17. **Staff of the Four, level 80.** `vclevel 80`. This replaces Triad on the bar. `spawn Draugr`. Use it. More of that cast should ignore resistance than Triad did.
+
+**Wizard Spires.** Place each on a slope: no underside should show. Hit one with an axe: it takes no damage, but the hammer still removes it. Old moss and vines should cover them.

@@ -185,6 +185,9 @@ namespace ValheimClasses.Gameplay
             piece.m_craftingStation = null;
             piece.m_canBeRemoved = true;
             piece.m_canRotate = true;
+            // Stands on the aimed point itself; otherwise the game lifts the whole deep base out of the ground.
+            piece.m_clipGround = true;
+            piece.m_clipEverything = true;
             piece.m_enabled = true;
             piece.m_icon = Icon(variation);
 
@@ -193,7 +196,10 @@ namespace ValheimClasses.Gameplay
             wear.m_materialType = WearNTear.MaterialType.Stone;
             wear.m_supports = false;
             wear.m_noSupportWear = true;
-            wear.m_noRoofWear = true;
+            wear.m_noRoofWear = false;
+            wear.m_burnable = false;
+            wear.m_ashDamageImmune = true;
+            prefab.AddComponent<WizardSpireUnbreakable>();
 
             int layer = LayerMask.NameToLayer("piece");
             if (layer < 0)
@@ -322,13 +328,17 @@ namespace ValheimClasses.Gameplay
             }
 
             rock.Add(design.Extras);
+            SpireGrowth.Growth growth = SpireGrowth.Build(design, variation);
             string name = "vc_wizard_spire_" + variation;
             meshes[variation - 1] = new Mesh[]
             {
                 ToMesh(design.FloorHit, name + "_floor_hit"),
                 ToMesh(design.Floor, name + "_floor"),
                 ToMesh(rock, name + "_stone"),
-                ToMesh(cuts, name + "_groove")
+                ToMesh(cuts, name + "_groove"),
+                ToMesh(growth.Moss, name + "_moss"),
+                ToMesh(growth.Vines, name + "_vines"),
+                ToMesh(growth.Leaves, name + "_leaves")
             };
             return meshes[variation - 1];
         }
@@ -337,6 +347,11 @@ namespace ValheimClasses.Gameplay
         {
             Mesh mesh = new Mesh();
             mesh.name = name;
+            if (solid.Verts.Count > 65000)
+            {
+                mesh.indexFormat = IndexFormat.UInt32;
+            }
+
             mesh.SetVertices(solid.Verts);
             mesh.SetUVs(0, solid.Uvs);
             mesh.SetTriangles(solid.Tris, 0);
@@ -362,9 +377,55 @@ namespace ValheimClasses.Gameplay
             Part(root, "groove", layer, shapes[3], Groove(rock)).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             AddColliders(root, SpireGeometry.Build(variation), layer);
 
+            Part(root, "moss", layer, shapes[4], Overgrowth(rock, "vc_wizard_spire_moss", new Color(0.3f, 0.44f, 0.16f, 1f))).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Part(root, "vines", layer, shapes[5], Overgrowth(rock, "vc_wizard_spire_vine", new Color(0.3f, 0.24f, 0.13f, 1f)));
+            Part(root, "leaves", layer, shapes[6], Overgrowth(rock, "vc_wizard_spire_leaf", new Color(0.22f, 0.42f, 0.13f, 1f)));
+
             GameObject fx = new GameObject("arcana");
             fx.transform.SetParent(root, false);
             fx.AddComponent<WizardSpireFx>().Variation = variation;
+        }
+
+        private static readonly Dictionary<string, Material> overgrowth = new Dictionary<string, Material>();
+
+        // A dull, mottled material in one color, made from the spire's own stone shader.
+        private static Material Overgrowth(Material rock, string name, Color color)
+        {
+            if (rock == null)
+            {
+                return null;
+            }
+
+            Material material;
+            if (overgrowth.TryGetValue(name, out material) && material != null)
+            {
+                return material;
+            }
+
+            const int size = 64;
+            Texture2D mottle = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            for (int x = 0; x < size; x++)
+            {
+                for (int y = 0; y < size; y++)
+                {
+                    float shade = 0.55f + (0.45f * Mathf.PerlinNoise(x * 0.17f, y * 0.17f)) + (0.3f * (Mathf.PerlinNoise(x * 0.6f, y * 0.6f) - 0.5f));
+                    shade = Mathf.Clamp01(shade);
+                    mottle.SetPixel(x, y, new Color(shade, shade, shade, 1f));
+                }
+            }
+
+            mottle.wrapMode = TextureWrapMode.Repeat;
+            mottle.Apply(true);
+            material = new Material(rock);
+            material.name = name;
+            material.mainTexture = mottle;
+            if (material.HasProperty("_Color"))
+            {
+                material.color = color;
+            }
+
+            overgrowth[name] = material;
+            return material;
         }
 
         private static GameObject Part(Transform root, string name, int layer, Mesh mesh, Material material)

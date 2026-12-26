@@ -79,7 +79,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // Possession shares the summon button: aimed at a foe it can take, the button casts it. Otherwise the pets cycle.
+            // Possession shares the summon button: aimed at a foe it can take, the button casts it. Otherwise it raises its own pet.
             SkillDef possess = choices.Find(row => row.Op == "possess");
             string refused = null;
             if (possess != null)
@@ -229,6 +229,11 @@ namespace ValheimClasses.Gameplay
             }
 
             if (!delivering && DismissNatureSpirit(player, skill))
+            {
+                return;
+            }
+
+            if (!delivering && DismissSameBeast(player, skill))
             {
                 return;
             }
@@ -1334,6 +1339,50 @@ namespace ValheimClasses.Gameplay
                     Arm(owner, skill);
                 }
             }
+        }
+
+        // Pressing a Beastlord summon again while the animal is out sends it away and starts the cooldown.
+        private static bool DismissSameBeast(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null || skill.ClassId != "beastlord")
+            {
+                return false;
+            }
+
+            int[] slots;
+            int full = 1;
+            if (skill.Op == "pet" && skill.Button == "warder")
+            {
+                slots = PetService.WarderSlots();
+                // Only the Warder itself counts; leftover pack wolves do not block a fresh summon.
+                if (PetService.LivingIn(player, new int[] { 0 }) == 0)
+                {
+                    return false;
+                }
+            }
+            else if (skill.Op == "shaggy")
+            {
+                slots = new int[] { BeastCompanions.LoxSlot };
+            }
+            else if (skill.Op == "reptile")
+            {
+                slots = BeastCompanions.AsksvinSlots;
+                full = BeastCompanions.MaxAsksvin(Mathf.Max(1, Progress.GetLevel(player)));
+            }
+            else
+            {
+                return false;
+            }
+
+            if (skill.Op != "pet" && PetService.LivingIn(player, slots) < full)
+            {
+                return false;
+            }
+
+            PetService.DismissSlots(player, slots);
+            Arm(player, skill);
+            EffectVisuals.Say(player, "Dismissed.");
+            return true;
         }
 
         private static bool DismissSameElemental(Player player, SkillDef skill)
@@ -4147,15 +4196,65 @@ namespace ValheimClasses.Gameplay
         private class PetOrder
         {
             public long OwnerId;
-            public int PetId;
+            public Character Pet;
             public Character Target;
             public float Next;
         }
 
         private static readonly List<PetOrder> petOrders = new List<PetOrder>();
 
+        // Strike: every summon of the Beastlord goes for the target.
+        private static void CommandPack(Player player, SkillDef skill)
+        {
+            List<Character> summons = PetService.Summons(player);
+            if (summons.Count == 0)
+            {
+                EffectVisuals.Say(player, "You have no companion.");
+                return;
+            }
+
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            long owner = player.GetPlayerID();
+            for (int i = petOrders.Count - 1; i >= 0; i--)
+            {
+                if (petOrders[i].OwnerId == owner)
+                {
+                    petOrders.RemoveAt(i);
+                }
+            }
+
+            for (int i = 0; i < summons.Count; i++)
+            {
+                MonsterAI ai = summons[i].GetComponent<MonsterAI>();
+                if (ai == null)
+                {
+                    continue;
+                }
+
+                // The animal only takes orders where it is simulated.
+                summons[i].GetComponent<ZNetView>().ClaimOwnership();
+                petOrders.Add(new PetOrder { OwnerId = owner, Pet = summons[i], Target = target, Next = Time.time + 2f });
+                SendPet(ai, target);
+            }
+
+            EffectVisuals.Flash(target.transform.position + Vector3.up, "gold", 3f);
+            EffectVisuals.Say(player, "Attack.");
+            Accept();
+        }
+
         private static void Command(Player player, SkillDef skill)
         {
+            if (skill.ClassId == "beastlord")
+            {
+                CommandPack(player, skill);
+                return;
+            }
+
             Character pet = PetService.Pet(player, 0);
             if (pet == null || pet.IsDead())
             {
@@ -4187,7 +4286,7 @@ namespace ValheimClasses.Gameplay
 
             PetOrder order = new PetOrder();
             order.OwnerId = owner;
-            order.PetId = pet.GetInstanceID();
+            order.Pet = pet;
             order.Target = target;
             order.Next = Time.time + 2f;
             petOrders.Add(order);
@@ -4212,8 +4311,8 @@ namespace ValheimClasses.Gameplay
             {
                 PetOrder order = petOrders[i];
                 Player player = PlayerById(order.OwnerId);
-                Character pet = player != null ? PetService.Pet(player, 0) : null;
-                if (player == null || player.IsDead() || pet == null || pet.IsDead() || pet.GetInstanceID() != order.PetId)
+                Character pet = order.Pet;
+                if (player == null || player.IsDead() || pet == null || pet.IsDead())
                 {
                     petOrders.RemoveAt(i);
                     continue;
