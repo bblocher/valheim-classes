@@ -781,6 +781,7 @@ namespace ValheimClasses.Gameplay
             mark.Elite = lead.Elite;
             Remember(mark);
             Stamp(go, owner.GetPlayerID());
+            NameWolf(go, owner.GetPlayerID());
         }
 
         /// <summary>
@@ -1026,6 +1027,48 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private const string NamedKey = "vc_named";
+
+        private static readonly string[] WolfNames =
+        {
+            "Ash", "Bruna", "Fang", "Freki", "Geri", "Garm", "Grim", "Hati", "Skoll", "Frost", "Ember", "Shadow",
+            "Storm", "Rune", "Saga", "Tyra", "Ulf", "Vali", "Sif", "Bjarka", "Runa", "Kara", "Thorn", "Hrim",
+            "Sunna", "Loki", "Nott", "Ylva", "Orm", "Brandr"
+        };
+
+        // Gives a freshly summoned Beastlord wolf a random name no other wolf of that pack is using.
+        private static void NameWolf(GameObject go, long ownerId)
+        {
+            HashSet<string> taken = new HashSet<string>();
+            List<Character> pack = StampedWolves(ownerId, false);
+            for (int i = 0; i < pack.Count; i++)
+            {
+                if (pack[i].gameObject != go)
+                {
+                    ZNetView other = pack[i].GetComponent<ZNetView>();
+                    taken.Add(other.GetZDO().GetString(ZDOVars.s_overrideHoverName, string.Empty));
+                }
+            }
+
+            List<string> free = new List<string>();
+            for (int i = 0; i < WolfNames.Length; i++)
+            {
+                if (!taken.Contains(WolfNames[i]))
+                {
+                    free.Add(WolfNames[i]);
+                }
+            }
+
+            string name = free.Count > 0 ? free[UnityEngine.Random.Range(0, free.Count)] : WolfNames[0];
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_name = name;
+            }
+
+            Name(go, name, NamedKey);
+        }
+
         /// <summary>
         /// Living unfused pack wolves stamped with this owner. Works on any client.
         /// </summary>
@@ -1033,7 +1076,18 @@ namespace ValheimClasses.Gameplay
         /// <returns>The number of wolves.</returns>
         internal static int CountPack(long ownerId)
         {
-            int count = 0;
+            return StampedWolves(ownerId, false).Count;
+        }
+
+        /// <summary>
+        /// This owner's living wolves found by their network stamp, which every client can read.
+        /// </summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        /// <param name="fused">True for the alpha wolf, false for ordinary pack wolves.</param>
+        /// <returns>The wolves.</returns>
+        internal static List<Character> StampedWolves(long ownerId, bool fused)
+        {
+            List<Character> found = new List<Character>();
             List<Character> all = Character.GetAllCharacters();
             for (int i = 0; i < all.Count; i++)
             {
@@ -1045,13 +1099,13 @@ namespace ValheimClasses.Gameplay
 
                 ZNetView view = wolf.GetComponent<ZNetView>();
                 ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
-                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && !zdo.GetBool(FusedKey, false))
+                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && zdo.GetBool(FusedKey, false) == fused)
                 {
-                    count++;
+                    found.Add(wolf);
                 }
             }
 
-            return count;
+            return found;
         }
 
         /// <summary>
@@ -1387,6 +1441,11 @@ namespace ValheimClasses.Gameplay
             mark.Elite = Statuses.Has(owner, "vc_elite");
             Remember(mark);
             Stamp(go, ownerId);
+            if (beastlordWarder)
+            {
+                NameWolf(go, ownerId);
+            }
+
             if (look == BonesLook)
             {
                 Name(go, "Bones", BonesKey);

@@ -37,7 +37,14 @@ namespace ValheimClasses.Gameplay
 
         private static readonly Dictionary<long, Alpha> alphas = new Dictionary<long, Alpha>();
         private static readonly Dictionary<long, float> weakUntil = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> gathering = new Dictionary<long, float>();
         private static bool registered;
+
+        // Seconds the aura swirls around the pack before the wolves become one.
+        private const float Windup = 1.5f;
+        private const int Ended = 0;
+        private const int Fused = 1;
+        private const int Gathering = 2;
 
         /// <summary>
         /// Health and damage of the alpha wolf, as a multiple of one pack wolf.
@@ -115,7 +122,40 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // Lights up the pack, then fuses it a moment later.
         private static void Combine(long ownerId)
+        {
+            gathering[ownerId] = Time.time + Windup;
+            Send(ownerId, Gathering);
+        }
+
+        /// <summary>
+        /// Fuses packs whose aura has finished. Runs every frame on the server.
+        /// </summary>
+        public static void Frame()
+        {
+            if (gathering.Count == 0)
+            {
+                return;
+            }
+
+            List<long> ready = new List<long>();
+            foreach (KeyValuePair<long, float> pair in gathering)
+            {
+                if (Time.time >= pair.Value)
+                {
+                    ready.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < ready.Count; i++)
+            {
+                gathering.Remove(ready[i]);
+                Fuse(ready[i]);
+            }
+        }
+
+        private static void Fuse(long ownerId)
         {
             PetMark mark = PetService.FusePack(ownerId);
             if (mark == null)
@@ -124,7 +164,7 @@ namespace ValheimClasses.Gameplay
             }
 
             alphas[ownerId] = new Alpha { Mark = mark, Ends = Time.time + Duration };
-            Send(ownerId, 1);
+            Send(ownerId, Fused);
         }
 
         /// <summary>
@@ -133,6 +173,8 @@ namespace ValheimClasses.Gameplay
         /// <param name="ownerId">The Beastlord's player id.</param>
         public static void End(long ownerId)
         {
+            // A pack summoned again during the aura is not fused.
+            gathering.Remove(ownerId);
             Alpha alpha;
             if (!alphas.TryGetValue(ownerId, out alpha))
             {
@@ -146,7 +188,7 @@ namespace ValheimClasses.Gameplay
                 PetService.RemoveFused(alpha.Mark);
             }
 
-            Send(ownerId, 0);
+            Send(ownerId, Ended);
         }
 
         /// <summary>
@@ -206,17 +248,39 @@ namespace ValheimClasses.Gameplay
             return Weakened(mark.OwnerId) ? WeakDamage : 1f;
         }
 
-        private static void Send(long ownerId, int fused)
+        private static void Send(long ownerId, int phase)
         {
             if (ZRoutedRpc.instance != null)
             {
                 Register();
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, StateRpc, ownerId, fused);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, StateRpc, ownerId, phase);
             }
         }
 
-        private static void OnState(long sender, long ownerId, int fused)
+        private static void OnState(long sender, long ownerId, int phase)
         {
+            // Everyone nearby sees the aura; only the caster gets the timers.
+            if (phase == Gathering)
+            {
+                List<Character> pack = PetService.StampedWolves(ownerId, false);
+                for (int i = 0; i < pack.Count; i++)
+                {
+                    Character wolf = pack[i];
+                    FusionAura.Around(() => wolf, Windup + 0.2f);
+                }
+
+                return;
+            }
+
+            if (phase == Fused)
+            {
+                FusionAura.Around(delegate
+                {
+                    List<Character> alpha = PetService.StampedWolves(ownerId, true);
+                    return alpha.Count > 0 ? alpha[0] : null;
+                }, 2.5f);
+            }
+
             Player player = Player.m_localPlayer;
             if (player == null || player.GetPlayerID() != ownerId)
             {
@@ -224,7 +288,7 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillDef skill = SkillMath.Best(player, "lord");
-            if (fused == 1)
+            if (phase == Fused)
             {
                 Statuses.Clear(player, WeakStatus);
                 Show(player, FusedStatus, "pet", Duration, skill);

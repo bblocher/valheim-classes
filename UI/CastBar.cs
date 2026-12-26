@@ -76,6 +76,8 @@ namespace ValheimClasses.UI
                     rect.anchorMax = rect.anchorMin;
                     rect.pivot = new Vector2(0.5f, 0.5f);
                     rect.sizeDelta = new Vector2(26f, 26f);
+                    // The art has its toes up; turn them toward the end of the bar, the way the trail walks.
+                    rect.localRotation = Quaternion.Euler(0f, 0f, -90f);
                     // Alternate left and right paws, the right ones a little higher, like a walking trail.
                     rect.anchoredPosition = new Vector2(0f, (i % 2 == 0) ? -7f : 7f);
                     paws.Add(image);

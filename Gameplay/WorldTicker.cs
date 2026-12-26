@@ -52,6 +52,10 @@ namespace ValheimClasses.Gameplay
             ElementalSkill.Publish(Player.m_localPlayer);
             BloodSavage.PublishHaste(Player.m_localPlayer);
             BloodSavage.Tick(Player.m_localPlayer);
+            if (ZNet.instance != null && ZNet.instance.IsServer())
+            {
+                PackFusion.Frame();
+            }
             wait += Time.deltaTime;
             if (wait < 1f)
             {
