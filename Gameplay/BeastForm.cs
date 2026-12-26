@@ -12,12 +12,11 @@ namespace ValheimClasses.Gameplay
     {
         internal const string Key = "vc_form";
         internal const string Leopard = "leopard";
-        internal const string Giant = "giant";
+        internal const string Chimera = "chimera";
+        internal const string DamageKey = "vc_damage";
 
-        private const float GiantScale = 5f;
-
-        private static readonly Dictionary<int, Material> coats = new Dictionary<int, Material>();
-        private static Texture2D fur;
+        private const float ChimeraScale = 1.35f;
+        private const float ChimeraReach = 1.3f;
 
         private readonly HashSet<ItemDrop.ItemData> tuned = new HashSet<ItemDrop.ItemData>();
         private string form = string.Empty;
@@ -83,11 +82,19 @@ namespace ValheimClasses.Gameplay
                 // Longer and narrower than a wolf.
                 go.transform.localScale = Vector3.Scale(prefab.transform.localScale, new Vector3(0.9f, 0.95f, 1.15f));
                 Speed(character, model, 1.35f);
-                Paint(go);
+                Dress(go, prefab, form);
                 return;
             }
 
-            go.transform.localScale = prefab.transform.localScale * GiantScale;
+            if (form != Chimera)
+            {
+                return;
+            }
+
+            go.transform.localScale = prefab.transform.localScale * ChimeraScale;
+            Dress(go, prefab, form);
+            // The bear's own corpse would not look like this creature, so it simply vanishes in the flash.
+            character.m_deathEffects = new EffectList();
             Speed(character, model, 1.6f);
             character.m_staggerDamageFactor = 0f;
             MonsterAI ai = go.GetComponent<MonsterAI>();
@@ -153,14 +160,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            shared.m_aiAttackRange = Mathf.Max(6f, shared.m_aiAttackRange * GiantScale);
-            shared.m_attack = Reach(shared.m_attack, shared.m_aiAttackRange);
-            shared.m_secondaryAttack = Reach(shared.m_secondaryAttack, shared.m_aiAttackRange);
+            shared.m_aiAttackRange *= ChimeraReach;
+            shared.m_attack = Reach(shared.m_attack);
+            shared.m_secondaryAttack = Reach(shared.m_secondaryAttack);
+            Empower(shared);
             item.m_shared = shared;
         }
 
-        // The swing has to start low enough to hit small foes and reach past the giant's own body.
-        private static Attack Reach(Attack attack, float range)
+        // A longer, wider swing for the bigger body. It starts at the bear's own height so small foes are still caught,
+        // and it never stops on the ground: a wide swing that touches terrain first would otherwise hit nothing else.
+        private static Attack Reach(Attack attack)
         {
             if (attack == null)
             {
@@ -168,126 +177,55 @@ namespace ValheimClasses.Gameplay
             }
 
             Attack copy = attack.Clone();
-            copy.m_attackRange = Mathf.Max(range, attack.m_attackRange * GiantScale);
-            copy.m_attackOffset = attack.m_attackOffset * GiantScale;
-            copy.m_attackHeight = Mathf.Min(attack.m_attackHeight * GiantScale, 1.2f);
-            copy.m_attackRayWidth = Mathf.Max(1.5f, attack.m_attackRayWidth * GiantScale);
+            copy.m_attackRange = attack.m_attackRange * ChimeraReach;
+            copy.m_attackRayWidth = attack.m_attackRayWidth * ChimeraReach;
+            copy.m_hitTerrain = false;
+            copy.m_lowerDamagePerHit = false;
             return copy;
         }
 
-        private static void Paint(GameObject go)
+        // Every attack deals the five animals' damage together, in the same mix of damage types the bear had.
+        private void Empower(ItemDrop.ItemData.SharedData shared)
         {
-            SkinnedMeshRenderer[] renderers = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            for (int r = 0; r < renderers.Length; r++)
+            ZNetView view = GetComponent<ZNetView>();
+            float wanted = view != null && view.IsValid() && view.GetZDO() != null ? view.GetZDO().GetFloat(DamageKey, 0f) : 0f;
+            HitData.DamageTypes damage = shared.m_damages;
+            damage.m_chop = 0f;
+            damage.m_pickaxe = 0f;
+            float basis = damage.GetTotalDamage();
+            if (wanted <= 0f || basis <= 0f)
             {
-                Material[] materials = renderers[r].sharedMaterials;
-                for (int i = 0; i < materials.Length; i++)
-                {
-                    if (materials[i] != null)
-                    {
-                        materials[i] = Coat(materials[i]);
-                    }
-                }
-
-                renderers[r].sharedMaterials = materials;
+                return;
             }
+
+            damage.Modify(wanted / basis);
+            shared.m_damages = damage;
+            shared.m_damagesPerLevel = new HitData.DamageTypes();
         }
 
-        private static Material Coat(Material source)
+        // Looks are only for machines that draw, and a failure here must never leave the beast half made.
+        private static void Dress(GameObject go, GameObject prefab, string form)
         {
-            Material coat;
-            if (coats.TryGetValue(source.GetInstanceID(), out coat) && coat != null)
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
-                return coat;
+                return;
             }
 
-            coat = new Material(source);
-            coat.name = "vc_snow_leopard";
-            coat.mainTexture = Fur();
-            if (coat.HasProperty("_Color"))
+            try
             {
-                coat.color = Color.white;
-            }
-
-            if (coat.HasProperty("_EmissionColor"))
-            {
-                coat.SetColor("_EmissionColor", Color.black);
-            }
-
-            coats[source.GetInstanceID()] = coat;
-            return coat;
-        }
-
-        // Pale silver-white fur with broken charcoal rosettes. The pattern wraps at the edges.
-        private static Texture2D Fur()
-        {
-            if (fur != null)
-            {
-                return fur;
-            }
-
-            const int size = 512;
-            const int cell = 32;
-            System.Random random = new System.Random(40);
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
+                if (form == Leopard)
                 {
-                    float grain = Mathf.PerlinNoise(x * 0.35f, y * 0.09f) - 0.5f;
-                    float patch = Mathf.PerlinNoise(x * 0.025f, y * 0.025f) - 0.5f;
-                    float shade = 0.82f + (grain * 0.16f) + (patch * 0.1f);
-                    pixels[(y * size) + x] = new Color(shade * 0.97f, shade * 0.99f, shade * 1.02f, 1f);
+                    BeastBody.Leopard(go, prefab);
+                }
+                else
+                {
+                    BeastBody.Chimera(go, prefab);
                 }
             }
-
-            Color charcoal = new Color(0.17f, 0.17f, 0.19f, 1f);
-            for (int gy = 0; gy < size / cell; gy++)
+            catch (System.Exception e)
             {
-                for (int gx = 0; gx < size / cell; gx++)
-                {
-                    int cx = (gx * cell) + random.Next(6, cell - 6);
-                    int cy = (gy * cell) + random.Next(6, cell - 6);
-                    bool dot = random.Next(4) == 0;
-                    float radius = dot ? 3f + (float)(random.NextDouble() * 2d) : 8f + (float)(random.NextDouble() * 4d);
-                    float phase = (float)(random.NextDouble() * Mathf.PI * 2f);
-                    for (int y = -14; y <= 14; y++)
-                    {
-                        for (int x = -14; x <= 14; x++)
-                        {
-                            float d = Mathf.Sqrt((x * x) + (y * y));
-                            if (d > radius)
-                            {
-                                continue;
-                            }
-
-                            int at = ((((cy + y) % size + size) % size) * size) + (((cx + x) % size + size) % size);
-                            if (dot)
-                            {
-                                pixels[at] = charcoal;
-                            }
-                            else if (d > radius - 4f)
-                            {
-                                // Gaps in the ring are what make a rosette.
-                                if (Mathf.Sin((Mathf.Atan2(y, x) * 3f) + phase) > -0.45f)
-                                {
-                                    pixels[at] = charcoal;
-                                }
-                            }
-                            else
-                            {
-                                pixels[at] = Color.Lerp(pixels[at], new Color(0.5f, 0.47f, 0.44f, 1f), 0.6f);
-                            }
-                        }
-                    }
-                }
+                Debug.LogWarning("Valheim Classes could not dress a " + form + ": " + e);
             }
-
-            fur = new Texture2D(size, size, TextureFormat.RGBA32, true);
-            fur.name = "vc_snow_leopard_fur";
-            fur.SetPixels(pixels);
-            fur.Apply(true);
-            return fur;
         }
     }
 }

@@ -271,7 +271,7 @@ namespace ValheimClasses.UI
             texture.Apply();
         }
 
-        private static bool TryLoadImage(Texture2D texture, byte[] bytes)
+        internal static bool TryLoadImage(Texture2D texture, byte[] bytes)
         {
             try
             {

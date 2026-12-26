@@ -279,8 +279,8 @@ bard|verse|breath
 bard|sonic|fist
 bard|march|rapid
 bard|warmth|snow
-beastlord|claw|dagger
-beastlord|haste|rapid
+beastlord|claw|rapid
+beastlord|haste|runningwolf
 beastlord|hide|hood
 beastlord|roar|banner
 warrior|strike|bash

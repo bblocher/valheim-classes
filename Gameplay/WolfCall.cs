@@ -6,7 +6,12 @@ namespace ValheimClasses.Gameplay
     // and it is removed with the runners when the cast is broken.
     internal sealed class WolfCall : MonoBehaviour
     {
-        private const float HowlAfter = 1.1f;
+        private const float HowlAfter = 0.8f;
+        private const float WhistleVolume = 0.3f;
+        private const float HowlVolume = 0.35f;
+        // The game's howl clips run long, so this one fades out early.
+        private const float HowlLength = 1.2f;
+        private const float HowlFade = 0.5f;
 
         private static readonly string[] Howls = { "sfx_wolf_haul", "sfx_fenring_howl", "sfx_wolf_alerted" };
         private static AudioClip whistle;
@@ -14,13 +19,14 @@ namespace ValheimClasses.Gameplay
         private Player owner;
         private float age;
         private bool howled;
+        private AudioSource howl;
 
         internal static GameObject Start(Player caller)
         {
             GameObject go = new GameObject("vc-wolf-call");
             go.transform.position = caller.transform.position;
             go.AddComponent<WolfCall>().owner = caller;
-            Play(go, Whistle(), 0.7f);
+            Play(go, Whistle(), WhistleVolume);
             return go;
         }
 
@@ -35,7 +41,20 @@ namespace ValheimClasses.Gameplay
             if (!howled && age >= HowlAfter)
             {
                 howled = true;
-                Play(gameObject, Howl(), 1f);
+                howl = Play(gameObject, Howl(), HowlVolume);
+            }
+
+            if (howl != null && howl.isPlaying)
+            {
+                float left = HowlAfter + HowlLength - age;
+                if (left <= 0f)
+                {
+                    howl.Stop();
+                }
+                else if (left < HowlFade)
+                {
+                    howl.volume = HowlVolume * (left / HowlFade);
+                }
             }
 
             // The extra seconds only matter if the caster's stop message is lost.
@@ -45,11 +64,11 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void Play(GameObject go, AudioClip clip, float volume)
+        private static AudioSource Play(GameObject go, AudioClip clip, float volume)
         {
             if (clip == null)
             {
-                return;
+                return null;
             }
 
             AudioSource source = go.AddComponent<AudioSource>();
@@ -62,6 +81,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.volume = volume;
             source.Play();
+            return source;
         }
 
         private static AudioClip Howl()
@@ -88,22 +108,22 @@ namespace ValheimClasses.Gameplay
             }
 
             const int rate = 44100;
-            float[] data = new float[(int)(rate * 0.85f)];
+            float[] data = new float[(int)(rate * 0.45f)];
             float phase = 0f;
             for (int i = 0; i < data.Length; i++)
             {
                 float t = i / (float)rate;
                 float pitch = 0f;
                 float loud = 0f;
-                if (t < 0.25f)
+                if (t < 0.13f)
                 {
-                    float along = t / 0.25f;
+                    float along = t / 0.13f;
                     pitch = Mathf.Lerp(1500f, 2500f, along);
                     loud = Mathf.Sin(Mathf.PI * along);
                 }
-                else if (t > 0.34f)
+                else if (t > 0.18f)
                 {
-                    float along = Mathf.Clamp01((t - 0.34f) / 0.5f);
+                    float along = Mathf.Clamp01((t - 0.18f) / 0.26f);
                     pitch = along < 0.45f ? Mathf.Lerp(1600f, 2800f, along / 0.45f) : Mathf.Lerp(2800f, 1300f, (along - 0.45f) / 0.55f);
                     loud = Mathf.Sin(Mathf.PI * along);
                 }

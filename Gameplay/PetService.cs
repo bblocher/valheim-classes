@@ -1782,7 +1782,7 @@ namespace ValheimClasses.Gameplay
         internal static bool FuseMenagerie(long ownerId)
         {
             Player owner = FindPlayer(ownerId);
-            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Neck") : null;
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Bjorn") : null;
             if (owner == null || prefab == null)
             {
                 return false;
@@ -1808,7 +1808,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Clear(ownerId, Menagerie.FusedSlot);
-            SpawnCompanion(owner, prefab, "Neck", Menagerie.FusedSlot, "Primal Behemoth", center + Vector3.up, "menagerie", BeastForm.Giant);
+            SpawnCompanion(owner, prefab, "Bjorn", Menagerie.FusedSlot, "Primal Behemoth", center + Vector3.up, "menagerie", BeastForm.Chimera);
             EffectVisuals.Flash(center, "blood", 8f);
             return true;
         }
@@ -1886,6 +1886,12 @@ namespace ValheimClasses.Gameplay
             if (view != null && view.IsValid() && view.GetZDO() != null)
             {
                 view.GetZDO().Set(BeastCompanions.Key, kind);
+            }
+
+            if (form == BeastForm.Chimera && view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                // Its attacks carry this number themselves, so they land the same on whichever machine runs the creature.
+                view.GetZDO().Set(BeastForm.DamageKey, BeastCompanions.HitDamage(slot, level));
             }
 
             if (form != null)

@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.148</Version>
+    <Version>0.3.149</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -27,6 +27,7 @@
     <EmbeddedResource Include="Catalog\icon_map.txt" LogicalName="ValheimClasses.Catalog.icon_map.txt" />
     <None Include="portraits\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="icons\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="textures\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Compile Remove="_dump\**\*.cs" />
     <Compile Remove="obj\**\*.cs" />
     <Compile Remove="bin\**\*.cs" />

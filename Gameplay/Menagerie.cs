@@ -5,7 +5,7 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Beastlord Primal Menagerie. The first cast calls a wolf, bear, snow leopard, lox, and Asksvin. A second cast while
-    /// all five live fuses them into one giant beast that keeps their combined health and damage.
+    /// all five live fuses them into one chimera that keeps their combined health and damage.
     /// The server owns the animals and the windup.
     /// </summary>
     public static class Menagerie
@@ -21,7 +21,7 @@ namespace ValheimClasses.Gameplay
         /// <summary>The five animals of the first cast.</summary>
         internal static readonly int[] MemberSlots = { WolfSlot, BearSlot, SpottedSlot, LoxSlot, AsksvinSlot };
 
-        /// <summary>The five animals and the giant they become.</summary>
+        /// <summary>The five animals and the chimera they become.</summary>
         internal static readonly int[] AllSlots = { WolfSlot, BearSlot, SpottedSlot, LoxSlot, AsksvinSlot, FusedSlot };
 
         private const string CastRpc = "VC_Menagerie";
