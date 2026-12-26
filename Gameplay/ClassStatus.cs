@@ -248,13 +248,25 @@ namespace ValheimClasses.Gameplay
 
         public override void Stop()
         {
+            // Valheim removes a status only after Stop returns, so an error here would leave it attached for good.
+            try
+            {
+                StopEffects();
+            }
+            catch (System.Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("Valheim Classes could not finish stopping status " + name + ": " + ex.Message);
+            }
+        }
+
+        private void StopEffects()
+        {
             if (name == "vc_feign")
             {
                 Player lying = m_character as Player;
                 if (lying != null)
                 {
-                    FeignBody.End(lying);
-                    GameRefs.StopEmote(lying);
+                    FeignBody.Finish(lying);
                 }
             }
 

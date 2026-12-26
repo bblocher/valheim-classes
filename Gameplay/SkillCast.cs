@@ -163,6 +163,22 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Feign Death whose ragdoll is already gone but whose status or rest pose stayed: pressing it again still ends it.
+            if (!delivering && skill.Button == "feign" && Statuses.Has(player, "vc_feign"))
+            {
+                try
+                {
+                    Statuses.Clear(player, "vc_feign");
+                }
+                catch (System.Exception ex)
+                {
+                    UnityEngine.Debug.LogWarning("Valheim Classes could not clear the Feign Death status: " + ex.Message);
+                }
+
+                FeignBody.Finish(player);
+                return;
+            }
+
             if (!keepArg)
             {
                 skill = SkillMath.Best(player, skill.Button) ?? skill;
@@ -1932,6 +1948,9 @@ namespace ValheimClasses.Gameplay
         private static Material skullSocket;
         private static Material skullFlame;
 
+        // The skeleton trophy skull is 30% larger than its earlier 0.55 size.
+        private const float SkullScale = 0.715f;
+
         /// <summary>
         /// Builds a floating skull with green flames in its eyes on the necromancer light.
         /// </summary>
@@ -1978,7 +1997,7 @@ namespace ValheimClasses.Gameplay
             skull.name = "vc-skeleton-skull";
             skull.transform.localPosition = Vector3.zero;
             skull.transform.localRotation = Quaternion.identity;
-            skull.transform.localScale = Vector3.one * 0.55f;
+            skull.transform.localScale = Vector3.one * SkullScale;
             StripSkullGameplay(skull);
             if (skull.GetComponentInChildren<Renderer>(true) == null)
             {
@@ -2002,12 +2021,16 @@ namespace ValheimClasses.Gameplay
             Vector3 crown;
             if (!SkullAxes(skull.transform, out face, out crown))
             {
-                skull.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                // The trophy lies face up. Tipping it back by 90 degrees stands it facing forward;
+                // the earlier +90 degree tip stood it facing forward but upside down.
+                skull.transform.localRotation = Quaternion.Euler(0f, 0f, 180f) * Quaternion.Euler(90f, 0f, 0f);
                 return;
             }
 
             // LookRotation turns +Z into the face direction and +Y toward the crown, so its inverse undoes that.
-            skull.transform.localRotation = Quaternion.Inverse(Quaternion.LookRotation(face, crown));
+            // The crown guess can land on the jaw side, which leaves the skull facing forward but upside down,
+            // so roll half a turn around the face to put the crown up.
+            skull.transform.localRotation = Quaternion.Euler(0f, 0f, 180f) * Quaternion.Inverse(Quaternion.LookRotation(face, crown));
         }
 
         private static bool SkullAxes(Transform skull, out Vector3 face, out Vector3 crown)
@@ -2180,7 +2203,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Adds tiny green flames inside the Grave Candle skull's two eye sockets, parented to the skull so they turn with it.
+        /// Adds green fire particle effects in the Grave Candle skull's two eye sockets, parented to the skull so they follow it.
+        /// The eye fires carry no lights of their own.
         /// </summary>
         /// <param name="root">The light object the skull is built on.</param>
         /// <param name="skull">The skeleton trophy skull, or null when the built fallback skull is used.</param>
@@ -2196,25 +2220,9 @@ namespace ValheimClasses.Gameplay
                 right = new Vector3(0.045f, 0.08f, -0.03f);
             }
 
-            GameObject source = FlameSource();
-            if (source == null)
-            {
-                EnsureSkullMaterials();
-                AddSkullPart(parent.gameObject, PrimitiveType.Sphere, left, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
-                AddSkullPart(parent.gameObject, PrimitiveType.Sphere, right, new Vector3(0.035f, 0.06f, 0.03f), skullFlame);
-                return;
-            }
-
-            Vector3 face = Vector3.forward;
-            Vector3 crown;
-            if (skull != null && !SkullAxes(skull.transform, out face, out crown))
-            {
-                // Unreadable trophy mesh: it lies face up before the 90 degree tip.
-                face = Vector3.up;
-            }
-
-            PlaceEyeFlame(parent, source, left, face);
-            PlaceEyeFlame(parent, source, right, face);
+            ParticleSystem source = FlameSource();
+            PlaceEyeFlame(parent, source, left);
+            PlaceEyeFlame(parent, source, right);
         }
 
         /// <summary>
@@ -2318,121 +2326,305 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
-        private static GameObject FlameSource()
+        // Finds the flame particle system of Valheim's green torch first, then of a normal torch or fire.
+        private static ParticleSystem FlameSource()
         {
             if (ZNetScene.instance == null)
             {
                 return null;
             }
 
-            string[] names = { "piece_groundtorch", "fire_pit", "bonfire", "hearth", "piece_walltorch" };
+            string[] names = { "piece_groundtorch_green", "piece_groundtorch", "piece_groundtorch_wood", "Torch", "piece_walltorch", "fire_pit", "bonfire", "hearth" };
+            ParticleSystem fallback = null;
             for (int i = 0; i < names.Length; i++)
             {
                 GameObject prefab = ZNetScene.instance.GetPrefab(names[i]);
-                if (prefab != null && prefab.GetComponentInChildren<ParticleSystem>(true) != null)
-                {
-                    return prefab;
-                }
-            }
-
-            return null;
-        }
-
-        private static void PlaceEyeFlame(Transform parent, GameObject source, Vector3 local, Vector3 face)
-        {
-            ParticleSystem[] systems = source.GetComponentsInChildren<ParticleSystem>(true);
-            ParticleSystem pick = null;
-            for (int i = 0; i < systems.Length; i++)
-            {
-                if (systems[i] == null)
+                if (prefab == null)
                 {
                     continue;
                 }
 
-                string name = systems[i].gameObject.name.ToLowerInvariant();
-                if (name.Contains("flame") || name.Contains("fire") || name.Contains("flames"))
+                foreach (ParticleSystem system in prefab.GetComponentsInChildren<ParticleSystem>(true))
                 {
-                    pick = systems[i];
-                    break;
+                    ParticleSystemRenderer renderer = system != null ? system.GetComponent<ParticleSystemRenderer>() : null;
+                    if (renderer == null || renderer.sharedMaterial == null)
+                    {
+                        continue;
+                    }
+
+                    string label = (system.gameObject.name + " " + renderer.sharedMaterial.name).ToLowerInvariant();
+                    if (label.Contains("smoke") || label.Contains("ember") || label.Contains("spark") || label.Contains("glow"))
+                    {
+                        continue;
+                    }
+
+                    if (label.Contains("flame") || label.Contains("fire"))
+                    {
+                        return system;
+                    }
+
+                    if (fallback == null)
+                    {
+                        fallback = system;
+                    }
                 }
 
-                if (pick == null && !name.Contains("smoke"))
+                if (fallback != null)
                 {
-                    pick = systems[i];
+                    return fallback;
                 }
             }
 
-            if (pick == null)
-            {
-                return;
-            }
-
-            // Copy only the flame itself, not its torch children (smoke, glow, sparks, lights).
-            GameObject flame = new GameObject("vc-skull-eye-flame");
-            flame.transform.SetParent(parent, false);
-            flame.transform.localPosition = local;
-            // The cone emits along its local +Z, so aim it out of the socket along the face.
-            flame.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, face);
-            flame.transform.localScale = Vector3.one * 0.05f;
-            ParticleSystem copy = flame.AddComponent<ParticleSystem>();
-            CopyEyeFlame(pick, copy);
+            return fallback;
         }
 
-        private static void CopyEyeFlame(ParticleSystem from, ParticleSystem to)
+        /// <summary>
+        /// Puts a green fire in one eye socket: a copy of a Valheim torch flame with no lights, scripts, children, or
+        /// sub-emitters, scaled to the socket, tinted green, and simulated in world space so its wisps rise.
+        /// Without a torch flame, a small solid green flame particle is used instead.
+        /// </summary>
+        /// <param name="parent">The skull or light transform the eye fire is parented to.</param>
+        /// <param name="source">The torch flame particle system to copy, or null for the fallback.</param>
+        /// <param name="local">The socket point in the parent's space.</param>
+        private static void PlaceEyeFlame(Transform parent, ParticleSystem source, Vector3 local)
         {
-            ParticleSystemRenderer sourceRenderer = from.GetComponent<ParticleSystemRenderer>();
-            ParticleSystemRenderer renderer = to.GetComponent<ParticleSystemRenderer>();
-            if (sourceRenderer != null && renderer != null)
+            GameObject flame = null;
+            if (source != null)
             {
-                renderer.sharedMaterials = sourceRenderer.sharedMaterials;
-                renderer.renderMode = sourceRenderer.renderMode;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                try
+                {
+                    flame = CloneEyeFlame(source);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("Valheim Classes could not copy a torch flame for the Grave Candle eyes: " + ex.Message);
+                    flame = null;
+                }
             }
 
-            Color green = new Color(0.2f, 1f, 0.25f, 1f);
-            ParticleSystem.MainModule main = to.main;
-            
+            if (flame == null)
+            {
+                flame = FallbackEyeFlame();
+            }
+
+            flame.transform.SetParent(parent, false);
+            flame.transform.localPosition = local;
+            // Stand the fire upright in the skull, whatever way the torch flame was authored.
+            flame.transform.rotation = Quaternion.identity;
+            float parentScale = Mathf.Abs(parent.lossyScale.x);
+            flame.transform.localScale = Vector3.one * (EyeFlameWorldScale / (parentScale > 0.0001f ? parentScale : 1f));
+            StripEyeLights(flame);
+
+            ParticleSystem system = flame.GetComponent<ParticleSystem>();
+            if (system != null)
+            {
+                system.Clear(true);
+                system.Play(true);
+            }
+        }
+
+        // World size of one eye fire relative to the torch flame it was copied from.
+        private const float EyeFlameWorldScale = 0.07f;
+
+        private static GameObject CloneEyeFlame(ParticleSystem source)
+        {
+            GameObject hold = new GameObject("vc-skull-eye-hold");
+            hold.SetActive(false);
+            GameObject copy = null;
+            try
+            {
+                copy = Object.Instantiate(source.gameObject, hold.transform);
+                copy.name = "vc-skull-eye-flame";
+                for (int i = copy.transform.childCount - 1; i >= 0; i--)
+                {
+                    Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
+                }
+
+                foreach (Component part in copy.GetComponents<Component>())
+                {
+                    if (part == null || part is Transform || part is ParticleSystem || part is ParticleSystemRenderer)
+                    {
+                        continue;
+                    }
+
+                    Object.DestroyImmediate(part);
+                }
+
+                ParticleSystem system = copy.GetComponent<ParticleSystem>();
+                if (system == null)
+                {
+                    Object.Destroy(copy);
+                    return null;
+                }
+
+                ParticleSystem.SubEmittersModule subs = system.subEmitters;
+                while (subs.subEmittersCount > 0)
+                {
+                    subs.RemoveSubEmitter(0);
+                }
+
+                subs.enabled = false;
+                ParticleSystem.LightsModule lights = system.lights;
+                lights.enabled = false;
+                lights.light = null;
+                ParticleSystem.TrailModule trails = system.trails;
+                trails.enabled = false;
+                ParticleSystem.CollisionModule collision = system.collision;
+                collision.enabled = false;
+
+                ParticleSystem.EmissionModule emission = system.emission;
+                if (!emission.enabled || (emission.rateOverTime.constantMax <= 0f && emission.burstCount == 0))
+                {
+                    emission.enabled = true;
+                    emission.rateOverTime = 14f;
+                }
+
+                Color green = new Color(0.15f, 1f, 0.3f, 1f);
+                ParticleSystem.MainModule main = system.main;
+                main.loop = true;
+                main.playOnAwake = true;
+                main.stopAction = ParticleSystemStopAction.None;
+                main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                // World space so the green wisps rise and flicker free of the skull as it turns.
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.startColor = TintGreen(main.startColor, green);
+                main.maxParticles = Mathf.Clamp(main.maxParticles, 4, 24);
+
+                ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
+                if (color.enabled)
+                {
+                    color.color = TintGreen(color.color, green);
+                }
+
+                ParticleSystemRenderer renderer = copy.GetComponent<ParticleSystemRenderer>();
+                if (renderer != null)
+                {
+                    renderer.enabled = true;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+
+                copy.transform.SetParent(null, false);
+                copy.SetActive(true);
+                return copy;
+            }
+            finally
+            {
+                Object.Destroy(hold);
+            }
+        }
+
+        // Recolors a particle gradient green while keeping its alpha, so an orange torch flame burns green.
+        private static ParticleSystem.MinMaxGradient TintGreen(ParticleSystem.MinMaxGradient from, Color green)
+        {
+            switch (from.mode)
+            {
+                case ParticleSystemGradientMode.Color:
+                    return new ParticleSystem.MinMaxGradient(WithGreen(from.color, green));
+                case ParticleSystemGradientMode.TwoColors:
+                    return new ParticleSystem.MinMaxGradient(WithGreen(from.colorMin, green), WithGreen(from.colorMax, green));
+                case ParticleSystemGradientMode.Gradient:
+                case ParticleSystemGradientMode.RandomColor:
+                    return new ParticleSystem.MinMaxGradient(GreenGradient(from.gradient, green));
+                case ParticleSystemGradientMode.TwoGradients:
+                    return new ParticleSystem.MinMaxGradient(GreenGradient(from.gradientMin, green), GreenGradient(from.gradientMax, green));
+                default:
+                    return new ParticleSystem.MinMaxGradient(green);
+            }
+        }
+
+        private static Color WithGreen(Color original, Color green)
+        {
+            return new Color(green.r, green.g, green.b, original.a);
+        }
+
+        private static Gradient GreenGradient(Gradient from, Color green)
+        {
+            Gradient gradient = new Gradient();
+            if (from == null)
+            {
+                gradient.SetKeys(new[] { new GradientColorKey(green, 0f), new GradientColorKey(green, 1f) },
+                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+                return gradient;
+            }
+
+            GradientColorKey[] colors = from.colorKeys;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                colors[i].color = green;
+            }
+
+            gradient.SetKeys(colors, from.alphaKeys);
+            return gradient;
+        }
+
+        // A small green flame particle used when no torch flame prefab is loaded. It has no light.
+        private static GameObject FallbackEyeFlame()
+        {
+            GameObject flame = new GameObject("vc-skull-eye-flame");
+            ParticleSystem system = flame.AddComponent<ParticleSystem>();
+            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            Color green = new Color(0.15f, 1f, 0.3f, 1f);
+            ParticleSystem.MainModule main = system.main;
             main.loop = true;
-            main.startColor = green;
-            main.startLifetime = 0.35f;
-            main.startSpeed = 0.25f;
-            main.startSize = 0.6f;
-            main.startSize3D = false;
-            main.gravityModifier = 0f;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            main.maxParticles = 12;
             main.playOnAwake = true;
+            main.startColor = green;
+            main.startLifetime = 0.45f;
+            main.startSpeed = 0.6f;
+            main.startSize = 0.5f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            main.maxParticles = 16;
 
-            ParticleSystem.EmissionModule emission = to.emission;
+            ParticleSystem.EmissionModule emission = system.emission;
             emission.enabled = true;
-            emission.rateOverTime = 14f;
+            emission.rateOverTime = 16f;
 
-            ParticleSystem.ShapeModule shape = to.shape;
+            ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 8f;
-            shape.radius = 0.15f;
+            shape.angle = 10f;
+            shape.radius = 0.1f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
 
-            ParticleSystem.ColorOverLifetimeModule color = to.colorOverLifetime;
+            ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
             color.enabled = true;
             Gradient gradient = new Gradient();
             gradient.SetKeys(
-                new[] { new GradientColorKey(green, 0f), new GradientColorKey(new Color(0.1f, 0.7f, 0.15f, 1f), 1f) },
+                new[] { new GradientColorKey(green, 0f), new GradientColorKey(new Color(0.05f, 0.7f, 0.15f, 1f), 1f) },
                 new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
             color.color = gradient;
 
-            ParticleSystem.SizeOverLifetimeModule size = to.sizeOverLifetime;
+            ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
 
-            ParticleSystem.LightsModule lightsModule = to.lights;
-            lightsModule.enabled = false;
-            ParticleSystem.TrailModule trails = to.trails;
-            trails.enabled = false;
-            ParticleSystem.SubEmittersModule subs = to.subEmitters;
-            subs.enabled = false;
-            to.Play();
+            ParticleSystem.LightsModule lights = system.lights;
+            lights.enabled = false;
+
+            ParticleSystemRenderer renderer = flame.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                EnsureSkullMaterials();
+                renderer.sharedMaterial = skullFlame;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            return flame;
+        }
+
+        // Removes every Light on the eye fire and its children, so the eyes never light the area themselves.
+        private static void StripEyeLights(GameObject flame)
+        {
+            foreach (Light light in flame.GetComponentsInChildren<Light>(true))
+            {
+                if (light != null)
+                {
+                    Object.DestroyImmediate(light);
+                }
+            }
         }
 
         private static void AddSkullPart(GameObject root, PrimitiveType type, Vector3 local, Vector3 scale, Material mat)

@@ -18,12 +18,14 @@ namespace ValheimClasses.Gameplay
         private const float ToppleSpeed = 1.5f;
         private const float StatusGraceSeconds = 0.5f;
         private const float CancelGraceSeconds = 0.3f;
+        private const float OverdueSeconds = 1f;
 
         private sealed class Lie
         {
             public Player Player;
             public Ragdoll Body;
             public float Started;
+            public float Seconds;
             public bool Seen;
         }
 
@@ -86,7 +88,7 @@ namespace ValheimClasses.Gameplay
             AccessTools.Method(typeof(Humanoid), "OnRagdollCreated").Invoke(player, new object[] { ragdoll });
             Part(player, body);
 
-            lie = new Lie { Player = player, Body = ragdoll, Started = Time.time };
+            lie = new Lie { Player = player, Body = ragdoll, Started = Time.time, Seconds = Mathf.Max(0.5f, seconds) };
             Publish(player, view.GetZDO().m_uid);
             Concentration.EndDamaging(player);
         }
@@ -105,18 +107,61 @@ namespace ValheimClasses.Gameplay
 
             Ragdoll body = lie.Body;
             lie = null;
-            Publish(player, ZDOID.None);
-            Show(player);
-            if (body == null || ZNetScene.instance == null)
+            Step("clear the feign ragdoll flag", delegate { Publish(player, ZDOID.None); });
+            Step("draw the player model again", delegate { Show(player); });
+            Step("remove the feign ragdoll", delegate
+            {
+                if (body == null || ZNetScene.instance == null)
+                {
+                    return;
+                }
+
+                ZNetView view = body.GetComponent<ZNetView>();
+                if (view != null && view.IsValid())
+                {
+                    view.ClaimOwnership();
+                    ZNetScene.instance.Destroy(body.gameObject);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Stands a player up from the Feign Death rest pose: ends the lay-down emote and the crouch fallback.
+        /// Each step is guarded, so one failure cannot leave the other pose in place.
+        /// </summary>
+        /// <param name="player">The player who is getting up.</param>
+        public static void StandUp(Player player)
+        {
+            if (player == null)
             {
                 return;
             }
 
-            ZNetView view = body.GetComponent<ZNetView>();
-            if (view != null && view.IsValid())
+            Step("end the rest emote", delegate { GameRefs.StopEmote(player); });
+            Step("stand up from the crouch", delegate { GameRefs.SetCrouch(player, false); });
+        }
+
+        /// <summary>
+        /// Fully ends Feign Death on the Feign Death status: removes the ragdoll, draws the model again,
+        /// clears the hidden-model flag, and stands the player up from the rest pose or crouch.
+        /// </summary>
+        /// <param name="player">The player whose Feign Death status stopped.</param>
+        public static void Finish(Player player)
+        {
+            Step("remove the feign ragdoll", delegate { End(player); });
+            StandUp(player);
+        }
+
+        // Runs one cleanup step and logs a failure instead of letting it stop the steps after it.
+        private static void Step(string what, System.Action action)
+        {
+            try
             {
-                view.ClaimOwnership();
-                ZNetScene.instance.Destroy(body.gameObject);
+                action();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not " + what + " after Feign Death: " + ex.Message);
             }
         }
 
@@ -132,9 +177,18 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Statuses.Clear(player, "vc_feign");
-            End(player);
-            GameRefs.StopEmote(player);
+            Step("clear the Feign Death status", delegate { Statuses.Clear(player, "vc_feign"); });
+            // Clearing the status already runs Finish from its Stop. These steps cover a status that was already gone
+            // or could not be removed, and do nothing extra when it was.
+            Step("remove the feign ragdoll", delegate { End(player); });
+            StandUp(player);
+            Step("clear a stuck Feign Death status", delegate
+            {
+                if (Statuses.Has(player, "vc_feign"))
+                {
+                    Statuses.Clear(player, "vc_feign");
+                }
+            });
         }
 
         /// <summary>
@@ -156,6 +210,11 @@ namespace ValheimClasses.Gameplay
                     if (player.IsDead() || (!feigning && (lie.Seen || Time.time - lie.Started > StatusGraceSeconds)))
                     {
                         End(player);
+                    }
+                    else if (Time.time - lie.Started > lie.Seconds + OverdueSeconds)
+                    {
+                        // The lie outlasted its own time, so the status is stuck or gone without ending it. Get up anyway.
+                        Cancel(player);
                     }
                     else if (WantsUp(lie))
                     {
@@ -180,6 +239,14 @@ namespace ValheimClasses.Gameplay
                 else if (hidden.ContainsKey(player))
                 {
                     Show(player);
+                }
+
+                // A local flag left behind with no lie and no Feign Death status would keep the model hidden.
+                if (player != null && player == Player.m_localPlayer && body != ZDOID.None && !Lying(player)
+                    && !Statuses.Has(player, "vc_feign"))
+                {
+                    Step("clear the feign ragdoll flag", delegate { Publish(player, ZDOID.None); });
+                    Step("draw the player model again", delegate { Show(player); });
                 }
             }
 
@@ -219,12 +286,25 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            if (ZInput.GetButtonDown("Jump") || ZInput.GetButtonDown("JoyJump"))
+            if (Held("Jump") || Held("JoyJump") || Held("Attack") || Held("SecondaryAttack") || Held("Block"))
             {
                 return true;
             }
 
-            return ZInput.GetMouseButtonDown(0) || ZInput.GetMouseButtonDown(1) || ZInput.GetMouseButtonDown(2);
+            return ZInput.GetMouseButton(0) || ZInput.GetMouseButton(1) || ZInput.GetMouseButton(2);
+        }
+
+        // A missing button name must not throw out of the lie tick.
+        private static bool Held(string button)
+        {
+            try
+            {
+                return ZInput.GetButton(button);
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
         }
 
         private static bool MoveInput()
@@ -360,10 +440,19 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                movedir = Vector3.zero;
-                attack = attackHold = secondaryAttack = secondaryAttackHold = false;
-                block = blockHold = jump = crouch = run = autoRun = dodge = false;
-                __instance.m_autoRun = false;
+                // The lie tick reads the raw keys and buttons itself, so zeroing these does not hide a cancel.
+                // A failure here must never break SetControls, which would lock movement and the UI.
+                try
+                {
+                    movedir = Vector3.zero;
+                    attack = attackHold = secondaryAttack = secondaryAttackHold = false;
+                    block = blockHold = jump = crouch = run = autoRun = dodge = false;
+                    __instance.m_autoRun = false;
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("Valheim Classes could not hold controls during Feign Death: " + ex.Message);
+                }
             }
         }
 
