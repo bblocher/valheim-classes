@@ -132,7 +132,7 @@ necromancer|essence|disease
 necromancer|grave|shield
 necromancer|harm|hand
 necromancer|ash|flame
-necromancer|army|skulls
+necromancer|army|army
 necromancer|shadow|soul
 paladin|oath|shield
 paladin|light|lantern

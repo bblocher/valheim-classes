@@ -747,6 +747,12 @@ namespace ValheimClasses.Gameplay
             }
 
             PetMark mark = attacker.GetComponent<PetMark>();
+            if (mark != null && mark.Look == BigBones.Look)
+            {
+                BigBones.Strike(hit, mark);
+                return;
+            }
+
             if (mark == null || mark.Slot == PetService.TinySlot)
             {
                 return;

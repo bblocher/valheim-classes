@@ -244,7 +244,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            caster.Heal(amount, true);
+            DarkArts.BeginOwn();
+            try
+            {
+                caster.Heal(amount, true);
+            }
+            finally
+            {
+                DarkArts.EndOwn();
+            }
             Debug.Log("VC Infect death heal " + caster.GetPlayerName() + " " + amount.ToString("0.#"));
         }
 

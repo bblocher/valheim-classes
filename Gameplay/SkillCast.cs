@@ -3120,7 +3120,15 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Hit(foe, player, element, damage, false);
                     PointAt(foe.GetComponent<MonsterAI>(), player);
                 });
-                player.Heal(damage * 0.35f * HealPower(player), true);
+                DarkArts.BeginOwn();
+                try
+                {
+                    player.Heal(damage * 0.35f * HealPower(player), true);
+                }
+                finally
+                {
+                    DarkArts.EndOwn();
+                }
                 PulseHeal(player.transform.position, damage * 0.15f, player);
                 EffectVisuals.Flash(player.transform.position, "heal", 4f);
                 Accept();
@@ -3154,7 +3162,15 @@ namespace ValheimClasses.Gameplay
                 }
 
                 float healed = necroTap ? dealt * 0.75f : damage * 0.45f * HealPower(player);
-                player.Heal(healed, true);
+                DarkArts.BeginOwn();
+                try
+                {
+                    player.Heal(healed, true);
+                }
+                finally
+                {
+                    DarkArts.EndOwn();
+                }
                 if (necroTap)
                 {
                     player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
@@ -4104,8 +4120,29 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+        // Grave Army's button now summons Big Bones: 100 eitr and a share of current health, one at a time.
         private static void SummonSecond(Player player, SkillDef skill)
         {
+            if (skill.ClassId == "necromancer")
+            {
+                float share = BigBones.HealthShare(Progress.GetLevel(player));
+                float hpCost = player.GetHealth() * share;
+                if (player.GetHealth() - hpCost < 1f)
+                {
+                    EffectVisuals.Say(player, "Not enough health.");
+                    return;
+                }
+
+                NecroFormula.Publish(player);
+                BigBones.Publish(player);
+                player.SetHealth(player.GetHealth() - hpCost);
+                PetService.Request(player, PetService.TinyPrefab, 0f, 0f, "slash", BigBones.Slot, false, false, BigBones.Look);
+                SkillAudit.Detail("pet big bones");
+                EffectVisuals.Say(player, skill.Name + " (-" + hpCost.ToString("0") + " health).");
+                Accept();
+                return;
+            }
+
             PetMark[] marks = Object.FindObjectsOfType<PetMark>();
             string first = string.Empty;
             for (int i = 0; i < marks.Length; i++)
@@ -5613,6 +5650,15 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Flash(howlPack[i].transform.position, "orange", 5f);
                 }
             }
+
+            // The Primal Behemoth takes the howl too, so foes turn onto it.
+            Character behemoth = PetService.Pet(player, Menagerie.FusedSlot);
+            if (behemoth != null && !behemoth.IsDead() && behemoth != source && BeastForm.IsChimera(behemoth.gameObject))
+            {
+                Taunt(player, skill.A, behemoth);
+                EffectVisuals.Flash(behemoth.transform.position, "orange", 5f);
+            }
+
             Accept();
         }
 
@@ -9893,7 +9939,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 // Tiny Bones and Bones claw their way up with a rattle.
-                if (skill.ClassId == "necromancer" && (op == "tiny" || skill.Button == "summon"))
+                if (skill.ClassId == "necromancer" && (op == "tiny" || op == "pet2" || skill.Button == "summon"))
                 {
                     return "sfx_skeleton_rise";
                 }

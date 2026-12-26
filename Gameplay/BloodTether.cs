@@ -258,6 +258,29 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>True when any of this Necromancer's Blood Tether stacks is on their Big Bones.</summary>
+        /// <param name="player">The Necromancer.</param>
+        /// <returns>True when Big Bones is tethered by this caster.</returns>
+        internal static bool OnBigBones(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                Stack stack = stacks[i];
+                if (stack != null && stack.CasterId == id && BigBones.Is(stack.Target))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static void DrawChain(GameObject chain, Player caster, Character target)
         {
             TetherVisual visual = chain != null ? chain.GetComponent<TetherVisual>() : null;

@@ -57,6 +57,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            PetMark dying = GetComponent<PetMark>();
+            if (dying != null && dying.Look == PetService.TinyLook)
+            {
+                BigBones.TinyDied(dying);
+            }
+
             // Spirit Bond answers the Warder's pack, not the Asksvin or the Lox.
             float heal = SkillMath.Stat(owner, "petDeath");
             if (heal > 0f && !BeastCompanions.IsBeast(GetComponent<PetMark>()))
@@ -112,6 +118,18 @@ namespace ValheimClasses.Gameplay
             if (bones)
             {
                 PetService.BonesGear(__instance.gameObject);
+                return false;
+            }
+
+            bool big = mark != null && mark.Look == BigBones.Look;
+            if (!big && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetBool(BigBones.Key, false))
+            {
+                big = true;
+            }
+
+            if (big)
+            {
+                PetService.TinyBonesSword(__instance.gameObject);
                 return false;
             }
 
@@ -1625,6 +1643,12 @@ namespace ValheimClasses.Gameplay
 
             string look = parts.Length > 8 ? parts[8] : string.Empty;
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            if (look == BigBones.Look)
+            {
+                BigBones.SetUp(go, owner);
+                return;
+            }
+
             if (look == TinyLook)
             {
                 SetUpTinyBones(go, owner);

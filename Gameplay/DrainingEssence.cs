@@ -206,7 +206,15 @@ namespace ValheimClasses.Gameplay
             if (damage > 0f)
             {
                 EffectVisuals.Hit(drain.Target, drain.Caster, "poison", damage, false, Skills.SkillType.BloodMagic);
-                drain.Caster.Heal(damage, false);
+                DarkArts.BeginOwn();
+                try
+                {
+                    drain.Caster.Heal(damage, false);
+                }
+                finally
+                {
+                    DarkArts.EndOwn();
+                }
             }
 
             drain.Caster.AddEitr(level / 80f);

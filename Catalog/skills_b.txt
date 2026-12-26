@@ -82,7 +82,7 @@ enchanter|68|Decoy|Active|A copy of you taunts, then pops.|decoy|decoy|30|8|16|e
 enchanter|74|Entrance|Active|A foe is rooted and a friendly copy fights for you. A boss is slowed.|entrance|charm|12|0|24|eitr|1|120
 enchanter|80|Grand Entrance|Upgrade|The boss slow lasts longer.|entrance|charm|16|8|24|eitr:boss|0|150
 # Necromancer
-necromancer|1|Deathly|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
+necromancer|1|Dark Arts|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
 necromancer|5|Grave Candle|Toggle|An animated skull whose fire is fueled by the souls of the damned.|light|light|6|0|0|green|1
 necromancer|8|Tiny Bones|Pet|Summon a tiny skeleton ally. Recast replaces it.|tinybones|tiny|0|0|14|eitr|1|15
@@ -98,7 +98,7 @@ necromancer|48|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierc
 necromancer|57|Vampiric Touch|Active|One heavy physical hit that also heals you.|harm|lifetap|80|0|8|blunt:sta|1
 necromancer|62|Grim Possesion|Active|A concentration spell. A creature that dies within 10 m is reanimated as a friendly unit and loses 1% of its max health each second.|grim|grim|60|10|18|eitr|1|100
 necromancer|66|Ash Bone|Passive|A stronger personal fire ward.|ash|stats|0|0|0|fire=0.45|0
-necromancer|75|Grave Army|Upgrade|A second permanent undead of a different type.|army|pet2|0|0|20|eitr|1|150
+necromancer|75|Big Bones|Upgrade|Summons Big Bones, a giant crowned skeleton in plate armor with a huge sword. Costs 100 eitr and 50% of your current health, 2% less for each level after 75, down to 40%. In combat it calls Tiny Bones, and Tiny Bones that die heal it.|army|pet2|0|0|20|eitr|1|100
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether, the tethered creature with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
 paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0

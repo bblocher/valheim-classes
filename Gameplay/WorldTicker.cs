@@ -72,6 +72,8 @@ namespace ValheimClasses.Gameplay
             wait = 0f;
             Possession.Tick();
             BeastForm.Sweep();
+            BigBones.Sweep();
+            BigBones.Publish(Player.m_localPlayer);
             if (ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 if (ZNet.instance != null)

@@ -17,12 +17,13 @@ namespace ValheimClasses.Gameplay
 
         private static readonly Vector3[] TailPath =
         {
-            new Vector3(0f, 0.93f, -0.66f), new Vector3(0f, 0.90f, -0.86f), new Vector3(0f, 0.78f, -1.08f),
+            // The root starts inside the rump, so the tail joins the body with no gap.
+            new Vector3(0f, 0.92f, -0.40f), new Vector3(0f, 0.93f, -0.66f), new Vector3(0f, 0.90f, -0.86f), new Vector3(0f, 0.78f, -1.08f),
             new Vector3(0f, 0.62f, -1.30f), new Vector3(0f, 0.50f, -1.52f), new Vector3(0f, 0.47f, -1.74f),
             new Vector3(0f, 0.53f, -1.93f), new Vector3(0f, 0.66f, -2.05f), new Vector3(0f, 0.80f, -2.08f)
         };
 
-        private static readonly float[] TailRadius = { 0.115f, 0.125f, 0.135f, 0.145f, 0.15f, 0.152f, 0.148f, 0.13f, 0.085f };
+        private static readonly float[] TailRadius = { 0.15f, 0.115f, 0.125f, 0.135f, 0.145f, 0.15f, 0.152f, 0.148f, 0.13f, 0.085f };
         private static readonly string[] HeadBones = { "Head", "Jaw", "Tongue", "Eye L", "Eye R", "L Cheek", "R Cheek", "L Ear", "R Ear" };
 
         private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
@@ -122,16 +123,16 @@ namespace ValheimClasses.Gameplay
             if (wolfBody != null)
             {
                 Material dark = Tinted("wolfhead", wolfBody.sharedMaterial, new Color(0.66f, 0.58f, 0.52f, 1f));
-                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(0f, 1.80f, 1.12f), Vector3.zero, 2.3f,
+                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(0f, 1.78f, 1.00f), Vector3.zero, 2.3f,
                     null, new[] { dark }, delegate (string bone) { return bone == "Jaw" || bone == "Tongue" ? "Jaw" : bone == "Neck" ? "Neck" : "Head"; });
 
                 // Snow leopard head, looking out from the left shoulder.
-                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(-0.80f, 1.93f, 1.04f), new Vector3(-3f, -30f, 8f), 1.9f,
+                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(-0.66f, 1.88f, 0.90f), new Vector3(-3f, -30f, 8f), 1.9f,
                     CatMesh(wolf, wolfBody), new[] { Coat(wolfBody.sharedMaterial) }, delegate (string bone) { return "Chest"; });
             }
 
             // Asksvin head and neck from the right shoulder.
-            Graft(go, prefab, asksvin, "LavaNeck.001", new[] { "Neck1", "Neck2", "Head", "Jaw", "Waddle" }, "Neck1", new Vector3(0.72f, 2.02f, 0.96f),
+            Graft(go, prefab, asksvin, "LavaNeck.001", new[] { "Neck1", "Neck2", "Head", "Jaw", "Waddle" }, "Neck1", new Vector3(0.60f, 1.96f, 0.84f),
                 new Vector3(-30f, 30f, -4f), 0.86f, null, null, delegate (string bone) { return "Chest"; });
 
             // The lox's shaggy mane over the shoulders.

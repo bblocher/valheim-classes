@@ -96,6 +96,7 @@ namespace ValheimClasses.Gameplay
                 go.transform.localScale = Vector3.Scale(prefab.transform.localScale, new Vector3(0.9f, 0.95f, 1.15f));
                 Speed(character, model, 1.35f);
                 Dress(go, prefab, form);
+                go.AddComponent<SnowLeopardLife>();
                 return;
             }
 
@@ -106,6 +107,7 @@ namespace ValheimClasses.Gameplay
 
             go.transform.localScale = prefab.transform.localScale * ChimeraScale;
             Dress(go, prefab, form);
+            go.AddComponent<BehemothLife>();
             // The bear's own corpse would not look like this creature, so it simply vanishes in the flash.
             character.m_deathEffects = new EffectList();
             Speed(character, model, 1.6f);
