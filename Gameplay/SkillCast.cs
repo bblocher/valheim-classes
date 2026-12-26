@@ -336,6 +336,15 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
+            // Grounding Recall needs a stone first, so nothing is spent without one.
+            Vector3 grounded;
+            if (skill.Op == "groundrecall" && !Grounding.TryGet(player, out grounded))
+            {
+                SkillAudit.Fail(player, skill, "not grounded");
+                EffectVisuals.Say(player, "You are not grounded to a Grounding Stone.");
+                return;
+            }
+
             accepted = false;
             waive = false;
             if (!delivering)
@@ -556,6 +565,9 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "blink":
                     Blink(player, skill);
+                    break;
+                case "groundrecall":
+                    GroundingRecall(player);
                     break;
                 case "recall":
                     Recall(player);
@@ -5487,6 +5499,16 @@ namespace ValheimClasses.Gameplay
             return HitAmount(player, skill, skill.A);
         }
 
+        private static void GroundingRecall(Player player)
+        {
+            Vector3 spot;
+            if (Grounding.TryGet(player, out spot) && ArcaneTravel.Go(player, spot, player.transform.rotation))
+            {
+                SkillAudit.Detail("recall to grounding stone");
+                Accept();
+            }
+        }
+
         private static void Recall(Player player)
         {
             if (Game.instance == null)
@@ -6341,7 +6363,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PendingCast cast;
-            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || !(ElementalSummon(cast.Skill) || SpirePortal.Is(cast.Skill)))
+            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || !(ElementalSummon(cast.Skill) || SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall"))
             {
                 return false;
             }
@@ -6366,6 +6388,17 @@ namespace ValheimClasses.Gameplay
 
             PendingCast cast;
             return casts.TryGetValue(player.GetPlayerID(), out cast) && SpirePortal.Is(cast.Skill);
+        }
+
+        /// <summary>
+        /// True while this player is casting Spire Portal or Grounding Recall on this client.
+        /// </summary>
+        /// <param name="player">The caster. Only the client running the cast has the pending cast.</param>
+        /// <returns>True while that player's hands should spark blue.</returns>
+        public static bool CastingArcaneTravel(Player player)
+        {
+            PendingCast cast;
+            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && (SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall");
         }
 
         /// <summary>
@@ -6606,6 +6639,12 @@ namespace ValheimClasses.Gameplay
             if (SpirePortal.Is(skill))
             {
                 return SpirePortal.CastSeconds(player);
+            }
+
+            // Grounding Recall takes 4s when learned at 15, down to 2s at level 80.
+            if (skill != null && skill.Op == "groundrecall")
+            {
+                return Mathf.Lerp(4f, 2f, player != null ? Mathf.Clamp01((Progress.GetLevel(player) - 15f) / 65f) : 0f);
             }
 
             int level = player != null ? Progress.GetLevel(player) : skill.Level;
@@ -7913,6 +7952,7 @@ namespace ValheimClasses.Gameplay
                 case "shield":
                 case "blink":
                 case "recall":
+                case "groundrecall":
                 case "raise":
                 case "totem":
                 case "cocoon":

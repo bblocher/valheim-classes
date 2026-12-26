@@ -43,7 +43,7 @@ namespace ValheimClasses.Gameplay
                 ZNetView view = local.GetComponent<ZNetView>();
                 if (view != null && view.IsValid() && view.IsOwner())
                 {
-                    bool casting = SkillCast.CastingSpirePortal(local) && !local.IsDead();
+                    bool casting = SkillCast.CastingArcaneTravel(local) && !local.IsDead();
                     ZDO zdo = view.GetZDO();
                     if (zdo != null && zdo.GetBool(CastKey, false) != casting)
                     {
@@ -103,7 +103,7 @@ namespace ValheimClasses.Gameplay
 
             if (player == Player.m_localPlayer)
             {
-                return SkillCast.CastingSpirePortal(player);
+                return SkillCast.CastingArcaneTravel(player);
             }
 
             ZNetView view = player.GetComponent<ZNetView>();

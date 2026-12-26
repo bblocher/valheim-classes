@@ -10,7 +10,7 @@ using ValheimClasses.UI;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Pins the unlocked world spires on a wizard's map and lets Spire Portal pick one by clicking it.
+    /// Pins the discovered world spires on a wizard's map and lets Spire Portal pick one by clicking it.
     /// </summary>
     internal static class SpireMap
     {
@@ -34,11 +34,11 @@ namespace ValheimClasses.Gameplay
         private static GameObject prompt;
 
         /// <summary>
-        /// The class level a wizard needs before a biome's spires show.
+        /// The class level a wizard needs before the astrolabe can seek a biome's spires.
         /// </summary>
         /// <param name="biome">The biome the spire stands in.</param>
         /// <returns>The unlocking level.</returns>
-        private static int UnlockLevel(Heightmap.Biome biome)
+        internal static int UnlockLevel(Heightmap.Biome biome)
         {
             switch (biome)
             {
@@ -83,7 +83,7 @@ namespace ValheimClasses.Gameplay
             return visitedCache;
         }
 
-        private static bool HasVisited(Player player, Vector3 position)
+        internal static bool HasVisited(Player player, Vector3 position)
         {
             string all = Visited(player);
             if (string.IsNullOrEmpty(all))
@@ -102,6 +102,24 @@ namespace ValheimClasses.Gameplay
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Marks a world spire as discovered by this wizard, which pins it and opens it to Spire Portal.
+        /// </summary>
+        /// <param name="player">The local wizard.</param>
+        /// <param name="position">Where the spire stands.</param>
+        internal static void Discover(Player player, Vector3 position)
+        {
+            if (player == null || HasVisited(player, position))
+            {
+                return;
+            }
+
+            string saved = Visited(player);
+            visitedCache = string.IsNullOrEmpty(saved) ? Key(position) : saved + ";" + Key(position);
+            SaveSync.Write(player, VisitedKey, visitedCache);
+            stale = true;
         }
 
         // A wizard who comes within a short walk of a world spire has visited it, whether on foot or by Spire Portal.
@@ -123,14 +141,12 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                string saved = Visited(player);
-                visitedCache = string.IsNullOrEmpty(saved) ? Key(all[i].Position) : saved + ";" + Key(all[i].Position);
-                SaveSync.Write(player, VisitedKey, visitedCache);
-                stale = true;
+                Discover(player, all[i].Position);
+                EffectVisuals.Say(player, "You have discovered the " + Label(all[i].Biome) + ".");
             }
         }
 
-        private static string Label(Heightmap.Biome biome)
+        internal static string Label(Heightmap.Biome biome)
         {
             switch (biome)
             {
@@ -212,13 +228,13 @@ namespace ValheimClasses.Gameplay
             IReadOnlyList<SpireWorld.Entry> all = SpireWorld.All;
             for (int i = 0; i < all.Count; i++)
             {
-                if (level < UnlockLevel(all[i].Biome))
+                if (!HasVisited(player, all[i].Position))
                 {
                     continue;
                 }
 
                 // Not saved, so the pins never pile up in the character's map data.
-                string label = HasVisited(player, all[i].Position) ? Label(all[i].Biome) : "Unknown Spire";
+                string label = Label(all[i].Biome);
                 Minimap.PinData data = owner.AddPin(all[i].Position, Minimap.PinType.Icon4, label, false, false);
                 if (icon != null)
                 {
@@ -261,7 +277,7 @@ namespace ValheimClasses.Gameplay
             Refresh();
             if (pins.Count == 0)
             {
-                EffectVisuals.Say(player, "No Wizard Spires are known yet.");
+                EffectVisuals.Say(player, SpireWorld.All.Count == 0 ? "No Wizard Spires are known yet." : "You have not discovered any Wizard Spires yet.");
                 return;
             }
 

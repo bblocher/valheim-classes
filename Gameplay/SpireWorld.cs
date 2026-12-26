@@ -489,8 +489,19 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private void OnDestroy()
+        {
+            ArcaneTravel.RemoveAnchor(this);
+        }
+
         private void Start()
         {
+            ZNetView live = GetComponent<ZNetView>();
+            if (live != null && live.IsValid())
+            {
+                ArcaneTravel.AddAnchor(this);
+            }
+
             InvokeRepeating(nameof(Settle), 0.1f, 1f);
         }
 

@@ -88,7 +88,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (player.TeleportTo(target, transform.rotation, true))
+            if (ArcaneTravel.Go(player, target, transform.rotation))
             {
                 nextTeleport = Time.time + PlayerCooldown;
             }

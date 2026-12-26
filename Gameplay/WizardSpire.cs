@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Builds the four Wizard Spire hammer pieces at runtime and keeps them on the hammer.
+    /// Builds the four Wizard Spire prefabs at runtime. They are placed with the world and cannot be crafted.
     /// The templates live under an inactive holder so they never appear in the world by themselves.
     /// </summary>
     internal static class WizardSpire
@@ -65,71 +65,10 @@ namespace ValheimClasses.Gameplay
                 try
                 {
                     UseSceneStone(__instance);
-                    AddToHammer();
-                    ReportHammer();
                 }
                 catch (System.Exception ex)
                 {
-                    Debug.LogWarning("Valheim Classes could not add the Wizard Spire to the hammer: " + ex.Message);
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(ObjectDB), "Awake")]
-        private static class DbAwake
-        {
-            private static void Postfix()
-            {
-                TryAddToHammer();
-            }
-        }
-
-        [HarmonyPatch(typeof(ObjectDB), "CopyOtherDB")]
-        private static class DbCopy
-        {
-            private static void Postfix()
-            {
-                TryAddToHammer();
-            }
-        }
-
-        // The hammer only lists pieces whose name the character has learned, and the game only learns new ones when
-        // the inventory changes. The spires cost nothing, so they are learned whenever the hammer list is rebuilt.
-        [HarmonyPatch(typeof(PieceTable), nameof(PieceTable.UpdateAvailable))]
-        private static class TableUpdate
-        {
-            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies)
-            {
-                try
-                {
-                    if (knownRecipies == null || __instance.m_pieces == null)
-                    {
-                        return;
-                    }
-
-                    if (__instance == HammerTable())
-                    {
-                        AddToHammer();
-                    }
-
-                    for (int i = 0; i < __instance.m_pieces.Count; i++)
-                    {
-                        GameObject entry = __instance.m_pieces[i];
-                        if (entry == null || !entry.name.StartsWith(PrefabName, System.StringComparison.Ordinal))
-                        {
-                            continue;
-                        }
-
-                        Piece spire = entry.GetComponent<Piece>();
-                        if (spire != null)
-                        {
-                            knownRecipies.Add(spire.m_name);
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning("Valheim Classes could not list the Wizard Spires on the hammer: " + ex);
+                    Debug.LogWarning("Valheim Classes could not skin the Wizard Spires: " + ex.Message);
                 }
             }
         }
@@ -213,19 +152,7 @@ namespace ValheimClasses.Gameplay
             return prefab;
         }
 
-        private static void TryAddToHammer()
-        {
-            try
-            {
-                AddToHammer();
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogWarning("Valheim Classes could not add the Wizard Spire to the hammer: " + ex);
-            }
-        }
-
-        private static PieceTable HammerTable()
+        internal static PieceTable HammerTable()
         {
             GameObject hammer = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab("Hammer") : null;
             if (hammer == null && ZNetScene.instance != null)
@@ -235,68 +162,6 @@ namespace ValheimClasses.Gameplay
 
             ItemDrop drop = hammer != null ? hammer.GetComponent<ItemDrop>() : null;
             return drop != null && drop.m_itemData != null && drop.m_itemData.m_shared != null ? drop.m_itemData.m_shared.m_buildPieces : null;
-        }
-
-        // Says in the log how many spires made it, so a missing one is never silent.
-        private static void ReportHammer()
-        {
-            PieceTable table = HammerTable();
-            int count = 0;
-            for (int i = 0; table != null && table.m_pieces != null && i < prefabs.Length; i++)
-            {
-                if (prefabs[i] != null && table.m_pieces.Contains(prefabs[i]))
-                {
-                    count++;
-                }
-            }
-
-            string message = "Valheim Classes Wizard Spires on the hammer: " + count + " of " + prefabs.Length + ".";
-            if (count == prefabs.Length)
-            {
-                Debug.Log(message);
-            }
-            else
-            {
-                Debug.LogWarning(message + (table == null ? " The hammer piece table was not found." : string.Empty));
-            }
-        }
-
-        private static void AddToHammer()
-        {
-            if (prefabs[0] == null)
-            {
-                EnsurePrefabs(ZNetScene.instance);
-            }
-
-            PieceTable table = HammerTable();
-            if (table == null || table.m_pieces == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < prefabs.Length; i++)
-            {
-                if (prefabs[i] == null)
-                {
-                    continue;
-                }
-
-                bool there = false;
-                for (int p = 0; p < table.m_pieces.Count; p++)
-                {
-                    GameObject existing = table.m_pieces[p];
-                    if (existing != null && existing.name == prefabs[i].name)
-                    {
-                        there = true;
-                        break;
-                    }
-                }
-
-                if (!there)
-                {
-                    table.m_pieces.Add(prefabs[i]);
-                }
-            }
         }
 
         // Floor collider, floor, arch stone, and rune grooves of one variation, shared by every copy.
@@ -520,7 +385,7 @@ namespace ValheimClasses.Gameplay
 
         // A plain opaque stone material. Cloning a Valheim piece material left ragged see-through patches, so only
         // its texture is borrowed, with alpha forced solid, and nothing of its cutout settings comes along.
-        private static Material Stone(ZNetScene scene)
+        internal static Material Stone(ZNetScene scene)
         {
             if (stone != null && stone.shader != null)
             {
@@ -603,7 +468,7 @@ namespace ValheimClasses.Gameplay
         }
 
         // A fully opaque copy of a game texture. Null when it cannot be read or has cut-out areas.
-        private static Texture2D Solid(Texture source)
+        internal static Texture2D Solid(Texture source)
         {
             if (source == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {

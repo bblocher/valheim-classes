@@ -266,7 +266,7 @@ namespace ValheimClasses.Gameplay
 
         // On the spire's platform, a short way from the center so nobody lands inside the middle of the design.
         // The platform tops sit between 0.15 m and 0.36 m above the spire's root, so 0.45 m clears every design.
-        private static Vector3 Arrival(Vector3 spire)
+        internal static Vector3 Arrival(Vector3 spire)
         {
             Vector3 point = spire + new Vector3(2.2f, 0.45f, 0f);
             return point;
