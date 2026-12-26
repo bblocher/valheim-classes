@@ -6328,6 +6328,12 @@ namespace ValheimClasses.Gameplay
 
         private static bool SkipStat(string key, float value)
         {
+            // Sacrificial Rites keeps sacrifice=1, but the hover should not show the scaled flag.
+            if (key == "sacrifice")
+            {
+                return true;
+            }
+
             if (Mathf.Abs(value - 1f) > 0.001f && Mathf.Abs(value) > 0.001f)
             {
                 return false;
