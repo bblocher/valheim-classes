@@ -15,9 +15,16 @@ namespace ValheimClasses.Gameplay
         private const float LandGraceSeconds = 0.35f;
         private static Player landPlayer;
         private static float landSince = -1f;
-        private const float SwimSpeedMul = 2.8f;
+        // Cruising Fish Form swims 1.8 times a normal swim; holding Sprint raises that to 3 times.
+        private const float SwimSpeedMul = 1.8f;
+        private const float SprintSpeedMul = 3f;
         private const float LandSpeedMul = 0.45f;
         private const float SwimStaminaShare = 0.08f;
+        // Extra stamina per second while sprinting, before the Fish Form swim stamina share is applied.
+        private const float SprintStaminaPerSecond = 4f;
+        private static bool sprintHeld;
+        private static Player accelPlayer;
+        private static float accelBase = -1f;
 
         /// <summary>
         /// True when this player is wearing Tuna Form.
@@ -69,14 +76,18 @@ namespace ValheimClasses.Gameplay
             Player player = Player.m_localPlayer;
             if (player == null || player.IsDead() || !IsAnglerfish(player))
             {
+                RestoreAcceleration();
                 landPlayer = null;
                 landSince = -1f;
                 return;
             }
 
+            UpdateAcceleration(player);
+
             if (InWater(player))
             {
                 landSince = -1f;
+                DrainSprintStamina(player);
                 return;
             }
 
@@ -98,6 +109,79 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Say(player, "Fish Form ends out of water.");
         }
 
+        /// <summary>
+        /// True when Fish Form is sprinting: Sprint is held, the player is moving and swimming, and stamina is left.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True while the Fish Form sprint boost applies.</returns>
+        public static bool IsSprinting(Player player)
+        {
+            return sprintHeld && player != null && player == Player.m_localPlayer && IsAnglerfish(player)
+                && player.IsSwimming() && player.HaveStamina()
+                && new Vector3(player.GetVelocity().x, 0f, player.GetVelocity().z).magnitude > 0.1f;
+        }
+
+        private static void DrainSprintStamina(Player player)
+        {
+            if (IsSprinting(player))
+            {
+                // UseStamina passes through the swim stamina share, so the sprint cost stays small.
+                player.UseStamina(SprintStaminaPerSecond * Time.deltaTime);
+            }
+        }
+
+        private static void UpdateAcceleration(Player player)
+        {
+            // Swim acceleration is a lerp share per physics step, so raising it with the speed keeps the faster swim from feeling sluggish.
+            if (accelPlayer != player)
+            {
+                RestoreAcceleration();
+                accelPlayer = player;
+                accelBase = player.m_swimAcceleration;
+            }
+
+            if (accelBase < 0f)
+            {
+                return;
+            }
+
+            float mul = 1f;
+            if (player.IsSwimming())
+            {
+                mul = IsSprinting(player) ? SprintSpeedMul : SwimSpeedMul;
+            }
+
+            player.m_swimAcceleration = Mathf.Min(1f, accelBase * mul);
+        }
+
+        private static void RestoreAcceleration()
+        {
+            if (accelPlayer != null && accelBase >= 0f)
+            {
+                accelPlayer.m_swimAcceleration = accelBase;
+            }
+
+            accelPlayer = null;
+            accelBase = -1f;
+        }
+
+        [HarmonyPatch(typeof(Player), nameof(Player.SetControls))]
+        private static class ControlsPatch
+        {
+            /// <summary>
+            /// Remembers whether Sprint is held. Vanilla swimming never reads this, so Fish Form reads it here.
+            /// </summary>
+            /// <param name="__instance">The player receiving input.</param>
+            /// <param name="run">True while Sprint is held.</param>
+            private static void Postfix(Player __instance, bool run)
+            {
+                if (__instance != null && __instance == Player.m_localPlayer)
+                {
+                    sprintHeld = run;
+                }
+            }
+        }
+
         [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]
         private static class SpeedPatch
         {
@@ -114,7 +198,13 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                speed *= player.IsSwimming() ? SwimSpeedMul : LandSpeedMul;
+                if (!player.IsSwimming())
+                {
+                    speed *= LandSpeedMul;
+                    return;
+                }
+
+                speed *= IsSprinting(player) ? SprintSpeedMul : SwimSpeedMul;
             }
         }
 
