@@ -555,6 +555,28 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private static void EndAllButTethers(Player player, List<Entry> list, float kept)
+        {
+            long id = player.GetPlayerID();
+            spellFloor[id] = kept;
+            temporary[id] = 0f;
+            nextDrop.Remove(id);
+            List<Entry> ending = list.FindAll(entry => entry.StatusName != BloodTether.StatusName);
+            list.RemoveAll(entry => entry.StatusName != BloodTether.StatusName);
+            for (int i = 0; i < ending.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(ending[i].StatusName))
+                {
+                    Statuses.Clear(player, ending[i].StatusName);
+                }
+
+                if (ending[i].End != null)
+                {
+                    ending[i].End();
+                }
+            }
+        }
+
         private static void AddFloor(long id, float amount)
         {
             if (amount <= 0f)
@@ -583,10 +605,36 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (Total(player.GetPlayerID()) >= MeterMax)
+            long id = player.GetPlayerID();
+            if (Total(id) < MeterMax)
             {
-                EndAll(player);
+                return;
             }
+
+            // A lethal hit always fills the meter first, so Sacrificial Rites needs Blood Tether to hold through it.
+            // Tethers that fill the meter by themselves still break.
+            List<Entry> list;
+            if (SkillMath.Stat(player, "sacrifice") > 0f && active.TryGetValue(id, out list))
+            {
+                float kept = 0f;
+                int tethers = 0;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i].StatusName == BloodTether.StatusName)
+                    {
+                        kept += list[i].MeterAdd;
+                        tethers++;
+                    }
+                }
+
+                if (tethers > 0 && kept < MeterMax)
+                {
+                    EndAllButTethers(player, list, kept);
+                    return;
+                }
+            }
+
+            EndAll(player);
         }
     }
 }

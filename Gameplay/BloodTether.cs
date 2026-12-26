@@ -20,7 +20,7 @@ namespace ValheimClasses.Gameplay
         private const float MaxSkillCost = 0.0025f;
         private const float HealShare = 0.01f;
         private const float TickExperience = 0.25f;
-        private const string StatusName = "vc_tether";
+        internal const string StatusName = "vc_tether";
 
         private sealed class Stack
         {
@@ -187,6 +187,13 @@ namespace ValheimClasses.Gameplay
                 {
                     if (!PayTick(stack))
                     {
+                        // Out of health to spend: with Sacrificial Rites the tether holds, without healing, until it can.
+                        if (stack.Caster != null && !stack.Caster.IsDead() && SkillMath.Stat(stack.Caster, "sacrifice") > 0f)
+                        {
+                            stack.NextTick += TickSeconds;
+                            continue;
+                        }
+
                         Player caster = stack.Caster;
                         System.Action end = stack.End;
                         if (caster == null || end == null || !Concentration.Release(caster, end))

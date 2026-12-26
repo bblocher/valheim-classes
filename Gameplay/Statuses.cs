@@ -291,6 +291,8 @@ namespace ValheimClasses.Gameplay
                 case "vc_challenge": return "Challenge";
                 case "vc_orb": return "Orb of Mastery";
                 case "vc_elite": return "Elite";
+                case "vc_fusion": return "Pack Fusion";
+                case "vc_fusion_weak": return "Weakened Pack";
                 case "vc_cast": return "Casting";
                 case "vc_down": return "Downed";
                 case "vc_nock": return "Next shot";

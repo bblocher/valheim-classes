@@ -6,21 +6,36 @@ using UnityEngine.Rendering;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Builds the Wizard Spire hammer piece at runtime and keeps it on the hammer.
-    /// The template lives under an inactive holder so it never appears in the world by itself.
+    /// Builds the four Wizard Spire hammer pieces at runtime and keeps them on the hammer.
+    /// The templates live under an inactive holder so they never appear in the world by themselves.
     /// </summary>
     internal static class WizardSpire
     {
         internal const string PrefabName = "vc_wizard_spire";
 
+        // Meters of rune strip that hold the eight carved runes once.
+        internal const float RuneRepeat = 4.8f;
+        internal const int Segments = 64;
+
+        private static readonly GameObject[] prefabs = new GameObject[SpireGeometry.Variations];
+        private static readonly Sprite[] icons = new Sprite[SpireGeometry.Variations];
+        private static readonly Mesh[][] meshes = new Mesh[SpireGeometry.Variations][];
+        private static readonly string[] Numerals = { "I", "II", "III", "IV" };
+        private static readonly string[] Descriptions =
+        {
+            "Four arcane arches channeling a sphere of blue electricity.",
+            "Cathedral arches and buttresses around a sphere of blue electricity.",
+            "Six curved blades over a stone dais, holding a sphere of blue electricity.",
+            "Twin ribs bearing a stone halo around a sphere of blue electricity."
+        };
+
         private static GameObject holder;
-        private static GameObject prefab;
         private static Material stone;
+        private static Material groove;
         private static Material glow;
         private static Texture2D runeTexture;
-        private static Sprite icon;
-        private static Mesh plinthMesh;
-        private static Mesh archMesh;
+        private static Texture2D grooveTexture;
+        private static Texture2D proceduralStone;
         private static Mesh orbMesh;
 
         [HarmonyPatch(typeof(ZNetScene), "Awake")]
@@ -30,16 +45,18 @@ namespace ValheimClasses.Gameplay
             {
                 try
                 {
-                    EnsurePrefab(__instance);
-                    EnsureBody(__instance);
-                    if (prefab != null && __instance.m_prefabs != null && !__instance.m_prefabs.Contains(prefab))
+                    EnsurePrefabs(__instance);
+                    for (int i = 0; i < prefabs.Length; i++)
                     {
-                        __instance.m_prefabs.Add(prefab);
+                        if (prefabs[i] != null && __instance.m_prefabs != null && !__instance.m_prefabs.Contains(prefabs[i]))
+                        {
+                            __instance.m_prefabs.Add(prefabs[i]);
+                        }
                     }
                 }
                 catch (System.Exception ex)
                 {
-                    Debug.LogWarning("Valheim Classes could not register the Wizard Spire prefab: " + ex.Message);
+                    Debug.LogWarning("Valheim Classes could not register the Wizard Spire prefabs: " + ex.Message);
                 }
             }
 
@@ -47,7 +64,6 @@ namespace ValheimClasses.Gameplay
             {
                 try
                 {
-                    EnsureBody(__instance);
                     UseSceneStone(__instance);
                     AddToHammer();
                 }
@@ -76,10 +92,10 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void EnsurePrefab(ZNetScene scene)
+        private static void EnsurePrefabs(ZNetScene scene)
         {
             // The main menu has an ObjectDB but no scene; building then would cache a fallback stone material.
-            if (prefab != null || scene == null)
+            if (scene == null)
             {
                 return;
             }
@@ -91,25 +107,34 @@ namespace ValheimClasses.Gameplay
                 Object.DontDestroyOnLoad(holder);
             }
 
-            prefab = new GameObject(PrefabName);
+            for (int i = 0; i < prefabs.Length; i++)
+            {
+                if (prefabs[i] == null)
+                {
+                    prefabs[i] = MakePrefab(i + 1, scene);
+                }
+            }
+        }
+
+        private static GameObject MakePrefab(int variation, ZNetScene scene)
+        {
+            GameObject prefab = new GameObject(variation == 1 ? PrefabName : PrefabName + "_" + variation);
             prefab.transform.SetParent(holder.transform, false);
-            prefab.SetActive(true);
-            prefab.transform.localScale = Vector3.one;
 
             ZNetView view = prefab.AddComponent<ZNetView>();
             view.m_persistent = true;
             view.m_type = ZDO.ObjectType.Default;
 
             Piece piece = prefab.AddComponent<Piece>();
-            piece.m_name = "Wizard Spire";
-            piece.m_description = "Four arcane arches channeling a sphere of blue electricity.";
+            piece.m_name = "Wizard Spire " + Numerals[variation - 1];
+            piece.m_description = Descriptions[variation - 1];
             piece.m_category = Piece.PieceCategory.Misc;
             piece.m_resources = new Piece.Requirement[0];
             piece.m_craftingStation = null;
             piece.m_canBeRemoved = true;
             piece.m_canRotate = true;
             piece.m_enabled = true;
-            piece.m_icon = Icon();
+            piece.m_icon = Icon(variation);
 
             WearNTear wear = prefab.AddComponent<WearNTear>();
             wear.m_health = 800f;
@@ -125,40 +150,18 @@ namespace ValheimClasses.Gameplay
             }
 
             prefab.layer = layer;
-            BuildBody(prefab.transform, layer, scene);
-        }
-
-        // Rebuilds the stone body if an earlier attempt stopped before the plinth and arches existed.
-        private static void EnsureBody(ZNetScene scene)
-        {
-            if (prefab == null)
-            {
-                return;
-            }
-
-            prefab.SetActive(true);
-            if (prefab.transform.Find("plinth") != null)
-            {
-                return;
-            }
-
-            int layer = LayerMask.NameToLayer("piece");
-            if (layer < 0)
-            {
-                layer = 0;
-            }
-
-            BuildBody(prefab.transform, layer, scene);
+            BuildBody(prefab.transform, variation, layer, scene);
+            return prefab;
         }
 
         private static void AddToHammer()
         {
-            if (prefab == null)
+            if (prefabs[0] == null)
             {
-                EnsurePrefab(ZNetScene.instance);
+                EnsurePrefabs(ZNetScene.instance);
             }
 
-            if (prefab == null || ObjectDB.instance == null)
+            if (ObjectDB.instance == null)
             {
                 return;
             }
@@ -176,149 +179,324 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            for (int i = 0; i < table.m_pieces.Count; i++)
+            for (int i = 0; i < prefabs.Length; i++)
             {
-                GameObject existing = table.m_pieces[i];
-                if (existing != null && existing.name == PrefabName)
+                if (prefabs[i] == null)
                 {
-                    return;
+                    continue;
+                }
+
+                bool there = false;
+                for (int p = 0; p < table.m_pieces.Count; p++)
+                {
+                    GameObject existing = table.m_pieces[p];
+                    if (existing != null && existing.name == prefabs[i].name)
+                    {
+                        there = true;
+                        break;
+                    }
+                }
+
+                if (!there)
+                {
+                    table.m_pieces.Add(prefabs[i]);
+                }
+            }
+        }
+
+        // Floor collider, floor, arch stone, and rune grooves of one variation, shared by every copy.
+        private static Mesh[] Meshes(int variation)
+        {
+            if (meshes[variation - 1] != null)
+            {
+                return meshes[variation - 1];
+            }
+
+            SpireGeometry.Design design = SpireGeometry.Build(variation);
+            SpireGeometry.Solid rock = new SpireGeometry.Solid();
+            SpireGeometry.Solid cuts = new SpireGeometry.Solid();
+            for (int i = 0; i < design.Ribs.Count; i++)
+            {
+                SpireGeometry.Rib rib = design.Ribs[i];
+                rock.Add(SpireGeometry.Sweep(rib, Segments));
+                if (!rib.Runes)
+                {
+                    continue;
+                }
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    if (rib.RuneSide == 0 || rib.RuneSide == side)
+                    {
+                        cuts.Add(SpireGeometry.Ribbon(rib, Segments, side, SpireGeometry.Proud, 0.96f, RuneRepeat));
+                    }
                 }
             }
 
-            table.m_pieces.Add(prefab);
+            rock.Add(design.Extras);
+            string name = "vc_wizard_spire_" + variation;
+            meshes[variation - 1] = new Mesh[]
+            {
+                ToMesh(design.FloorHit, name + "_floor_hit"),
+                ToMesh(design.Floor, name + "_floor"),
+                ToMesh(rock, name + "_stone"),
+                ToMesh(cuts, name + "_groove")
+            };
+            return meshes[variation - 1];
         }
 
-        private static void BuildBody(Transform root, int layer, ZNetScene scene)
+        internal static Mesh ToMesh(SpireGeometry.Solid solid, string name)
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            mesh.SetVertices(solid.Verts);
+            mesh.SetUVs(0, solid.Uvs);
+            mesh.SetTriangles(solid.Tris, 0);
+            mesh.colors = White(solid.Verts.Count);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void BuildBody(Transform root, int variation, int layer, ZNetScene scene)
         {
             Material rock = Stone(scene);
-            GameObject plinth = new GameObject("plinth");
-            plinth.layer = layer;
-            plinth.transform.SetParent(root, false);
-            plinth.AddComponent<MeshFilter>().sharedMesh = Plinth();
-            plinth.AddComponent<MeshRenderer>().sharedMaterial = rock;
-            MeshCollider plinthHit = plinth.AddComponent<MeshCollider>();
+            Mesh[] shapes = Meshes(variation);
+            GameObject floor = Part(root, "floor", layer, shapes[1], rock);
+            MeshCollider floorHit = floor.AddComponent<MeshCollider>();
             // Player.UpdatePlacementGhost skips non-convex mesh colliders. With none left it moves the ghost
             // to twice the aim point plus 50 m, so every collider here has to be convex or a primitive.
-            plinthHit.convex = true;
-            plinthHit.sharedMesh = Plinth();
+            floorHit.convex = true;
+            floorHit.sharedMesh = shapes[0];
 
-            Mesh arch = Arch();
-            for (int i = 0; i < 4; i++)
-            {
-                GameObject rib = new GameObject("arch");
-                rib.layer = layer;
-                rib.transform.SetParent(root, false);
-                rib.transform.localRotation = Quaternion.Euler(0f, i * 90f, 0f);
-                rib.AddComponent<MeshFilter>().sharedMesh = arch;
-                rib.AddComponent<MeshRenderer>().sharedMaterial = rock;
-                AddArchColliders(rib.transform, layer);
-            }
+            Part(root, "stone", layer, shapes[2], rock);
+            Part(root, "groove", layer, shapes[3], Groove(rock)).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            AddColliders(root, SpireGeometry.Build(variation), layer);
 
             GameObject fx = new GameObject("arcana");
             fx.transform.SetParent(root, false);
-            fx.AddComponent<WizardSpireFx>();
+            fx.AddComponent<WizardSpireFx>().Variation = variation;
         }
 
-        // Short boxes along the curve. A convex hull of the whole arch would fill the opening.
-        private static void AddArchColliders(Transform rib, int layer)
+        private static GameObject Part(Transform root, string name, int layer, Mesh mesh, Material material)
         {
-            const int pieces = 8;
-            for (int i = 0; i < pieces; i++)
+            GameObject part = new GameObject(name);
+            part.layer = layer;
+            part.transform.SetParent(root, false);
+            part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            part.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return part;
+        }
+
+        // Short boxes along each curve. A convex hull of a whole arch would fill the opening.
+        private static void AddColliders(Transform root, SpireGeometry.Design design, int layer)
+        {
+            const int pieces = 12;
+            for (int r = 0; r < design.Ribs.Count; r++)
             {
-                float t = i / (float)pieces;
-                float next = (i + 1) / (float)pieces;
-                Vector3 from = ArchPoint(t);
-                Vector3 to = ArchPoint(next);
-                float mid = (t + next) * 0.5f;
-                float thick = Mathf.Lerp(ArchThickBase, ArchThickTip, mid) * 2f;
-                float width = Mathf.Lerp(ArchWidthBase, ArchWidthTip, mid * mid) * 2f;
-                GameObject part = new GameObject("arch_hit");
-                part.layer = layer;
-                part.transform.SetParent(rib, false);
-                part.transform.localPosition = (from + to) * 0.5f;
-                part.transform.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
-                part.AddComponent<BoxCollider>().size = new Vector3(thick, (to - from).magnitude, width);
+                SpireGeometry.Rib rib = design.Ribs[r];
+                Vector3 side = rib.Turn(Vector3.forward);
+                for (int i = 0; i < pieces; i++)
+                {
+                    float t = i / (float)pieces;
+                    float next = (i + 1) / (float)pieces;
+                    Vector3 from = rib.Turn(rib.Center(t));
+                    Vector3 to = rib.Turn(rib.Center(next));
+                    float mid = (t + next) * 0.5f;
+                    Box(root, layer, (from + to) * 0.5f, Quaternion.LookRotation(side, to - from), new Vector3(rib.Thick(mid) * 1.9f, (to - from).magnitude, rib.Wide(mid) * 1.9f));
+                }
             }
+
+            for (int i = 0; i < design.Pillars.Count; i++)
+            {
+                Vector3 pillar = design.Pillars[i];
+                Box(root, layer, new Vector3(pillar.x, pillar.y * 0.5f, pillar.z), Quaternion.identity, new Vector3(design.PillarRadius * 2f, pillar.y, design.PillarRadius * 2f));
+            }
+
+            if (design.RingRadius > 0f)
+            {
+                const int around = 24;
+                for (int i = 0; i < around; i++)
+                {
+                    float a = i * Mathf.PI * 2f / around;
+                    Vector3 at = new Vector3(Mathf.Cos(a) * design.RingRadius, SpireGeometry.OrbHeight, Mathf.Sin(a) * design.RingRadius);
+                    Vector3 along = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a));
+                    Box(root, layer, at, Quaternion.LookRotation(along, Vector3.up), new Vector3(design.RingTube * 1.8f, design.RingTube * 1.8f, design.RingRadius * 6.3f / around));
+                }
+            }
+        }
+
+        private static void Box(Transform root, int layer, Vector3 position, Quaternion rotation, Vector3 size)
+        {
+            GameObject part = new GameObject("hit");
+            part.layer = layer;
+            part.transform.SetParent(root, false);
+            part.transform.localPosition = position;
+            part.transform.localRotation = rotation;
+            part.AddComponent<BoxCollider>().size = size;
         }
 
         private static void UseSceneStone(ZNetScene scene)
         {
-            if (prefab == null || scene == null)
+            Material rock = Stone(scene);
+            if (rock == null)
             {
                 return;
             }
 
-            Material rock = Stone(scene);
-            MeshRenderer[] renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
+            for (int p = 0; p < prefabs.Length; p++)
             {
-                if (rock != null && renderers[i] != null && (renderers[i].gameObject.name == "plinth" || renderers[i].gameObject.name == "arch"))
+                if (prefabs[p] == null)
                 {
-                    renderers[i].sharedMaterial = rock;
+                    continue;
+                }
+
+                MeshRenderer[] renderers = prefabs[p].GetComponentsInChildren<MeshRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    string part = renderers[i].gameObject.name;
+                    if (part == "floor" || part == "stone")
+                    {
+                        renderers[i].sharedMaterial = rock;
+                    }
+                    else if (part == "groove")
+                    {
+                        renderers[i].sharedMaterial = Groove(rock);
+                    }
                 }
             }
         }
 
+        // A plain opaque stone material. Cloning a Valheim piece material left ragged see-through patches, so only
+        // its texture is borrowed, with alpha forced solid, and nothing of its cutout settings comes along.
         private static Material Stone(ZNetScene scene)
         {
-            if (stone != null && stone.shader != null && (stoneDonor || FindStoneDonor(scene) == null))
+            if (stone != null && stone.shader != null)
             {
                 return stone;
             }
 
+            if (scene == null)
+            {
+                return null;
+            }
+
             Material donor = FindStoneDonor(scene);
-            if (donor != null)
+            Shader shader = StandardShader();
+            string used = "Standard";
+            if (shader == null && donor != null)
             {
-                stone = new Material(donor);
-                stoneDonor = true;
-                // Earlier builds multiplied the stone by a dark blue-gray tint. Keep the donor's own stone color.
-                if (stone.HasProperty("_Color") && donor.HasProperty("_Color"))
-                {
-                    stone.color = donor.color;
-                }
-            }
-            else
-            {
-                if (scene == null)
-                {
-                    return null;
-                }
-
-                Shader shader = Shader.Find("Standard");
-                if (shader == null)
-                {
-                    shader = Shader.Find("Sprites/Default");
-                }
-
-                if (shader == null)
-                {
-                    shader = FindShader();
-                }
-
-                if (shader == null)
-                {
-                    return null;
-                }
-
-                stone = new Material(shader);
-                stone.mainTexture = ProceduralStone();
-                if (stone.HasProperty("_Color"))
-                {
-                    stone.color = Color.white;
-                }
-
-                if (stone.HasProperty("_Glossiness"))
-                {
-                    stone.SetFloat("_Glossiness", 0.08f);
-                }
+                shader = donor.shader;
+                used = shader.name;
             }
 
+            if (shader == null)
+            {
+                shader = FindShader();
+                used = shader != null ? shader.name : string.Empty;
+            }
+
+            if (shader == null)
+            {
+                return null;
+            }
+
+            // A fresh material starts from the shader's defaults, not from the donor's settings.
+            stone = new Material(shader);
             stone.name = "vc_wizard_spire_stone";
+            Texture2D borrowed = donor != null ? Solid(donor.mainTexture) : null;
+            stone.mainTexture = borrowed != null ? borrowed : ProceduralStone();
+            if (stone.HasProperty("_Color"))
+            {
+                stone.color = borrowed != null ? new Color(0.82f, 0.82f, 0.84f, 1f) : Color.white;
+            }
+
+            SetIfPresent(stone, "_Cutoff", 0f);
+            SetIfPresent(stone, "_Glossiness", 0.06f);
+            SetIfPresent(stone, "_Metallic", 0f);
+            SetIfPresent(stone, "_ZWrite", 1f);
+            stone.DisableKeyword("_ALPHATEST_ON");
+            stone.DisableKeyword("_ALPHABLEND_ON");
+            stone.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            stone.renderQueue = (int)RenderQueue.Geometry;
+            Debug.Log("Valheim Classes Wizard Spire stone uses shader " + used + (borrowed != null ? " with Valheim stone texture." : " with generated stone texture."));
             return stone;
         }
 
-        // Copies the material of a real Valheim stone piece. Only the named stone pieces are used, so an
-        // unrelated prefab's material can never stand in for stone. Null when none is loaded yet.
+        private static void SetIfPresent(Material material, string property, float value)
+        {
+            if (material.HasProperty(property))
+            {
+                material.SetFloat(property, value);
+            }
+        }
+
+        private static Shader StandardShader()
+        {
+            Shader shader = Shader.Find("Standard");
+            if (shader != null)
+            {
+                return shader;
+            }
+
+            Material[] loaded = Resources.FindObjectsOfTypeAll<Material>();
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                if (loaded[i] != null && loaded[i].shader != null && loaded[i].shader.name == "Standard")
+                {
+                    return loaded[i].shader;
+                }
+            }
+
+            return null;
+        }
+
+        // A fully opaque copy of a game texture. Null when it cannot be read or has cut-out areas.
+        private static Texture2D Solid(Texture source)
+        {
+            if (source == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                return null;
+            }
+
+            int size = Mathf.Clamp(source.width, 64, 512);
+            RenderTexture target = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32);
+            RenderTexture before = RenderTexture.active;
+            Graphics.Blit(source, target);
+            RenderTexture.active = target;
+            Texture2D copy = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            copy.ReadPixels(new Rect(0f, 0f, size, size), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(target);
+
+            Color32[] pixels = copy.GetPixels32();
+            int holes = 0;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].a < 128)
+                {
+                    holes++;
+                }
+
+                pixels[i].a = 255;
+            }
+
+            if (holes > pixels.Length / 200)
+            {
+                Object.Destroy(copy);
+                return null;
+            }
+
+            copy.SetPixels32(pixels);
+            copy.wrapMode = TextureWrapMode.Repeat;
+            copy.filterMode = FilterMode.Trilinear;
+            copy.name = "vc_wizard_spire_stone_copy";
+            copy.Apply(true);
+            return copy;
+        }
+
+        // Copies the texture of a real Valheim stone piece. Only the named stone pieces are used. Null when none is loaded.
         private static Material FindStoneDonor(ZNetScene scene)
         {
             if (scene == null || scene.m_prefabs == null)
@@ -338,29 +516,13 @@ namespace ValheimClasses.Gameplay
                     }
 
                     MeshRenderer[] renderers = candidate.GetComponentsInChildren<MeshRenderer>(true);
-                    Material fallback = null;
                     for (int i = 0; i < renderers.Length; i++)
                     {
                         Material material = renderers[i] != null ? renderers[i].sharedMaterial : null;
-                        if (material == null || material.shader == null)
-                        {
-                            continue;
-                        }
-
-                        if (material.mainTexture != null)
+                        if (material != null && material.shader != null && material.mainTexture != null)
                         {
                             return material;
                         }
-
-                        if (fallback == null)
-                        {
-                            fallback = material;
-                        }
-                    }
-
-                    if (fallback != null)
-                    {
-                        return fallback;
                     }
                 }
             }
@@ -368,8 +530,194 @@ namespace ValheimClasses.Gameplay
             return null;
         }
 
-        private static bool stoneDonor;
-        private static Texture2D proceduralStone;
+        private static Material Groove(Material rock)
+        {
+            if (groove != null && groove.shader != null)
+            {
+                return groove;
+            }
+
+            if (rock == null)
+            {
+                return null;
+            }
+
+            groove = new Material(rock);
+            groove.name = "vc_wizard_spire_groove";
+            groove.mainTexture = GrooveTexture();
+            if (groove.HasProperty("_Color"))
+            {
+                groove.color = Color.white;
+            }
+
+            return groove;
+        }
+
+        // Eight runes stacked in one repeating strip, white on clear.
+        internal static Texture2D Runes()
+        {
+            if (runeTexture != null)
+            {
+                return runeTexture;
+            }
+
+            const int cell = 32;
+            const int count = 8;
+            runeTexture = new Texture2D(cell, cell * count, TextureFormat.RGBA32, false);
+            runeTexture.wrapModeU = TextureWrapMode.Clamp;
+            runeTexture.wrapModeV = TextureWrapMode.Repeat;
+            runeTexture.filterMode = FilterMode.Bilinear;
+            runeTexture.SetPixels(new Color[cell * cell * count]);
+            for (int i = 0; i < count; i++)
+            {
+                DrawRune(runeTexture, 0, i * cell, cell, i, Color.white);
+            }
+
+            runeTexture.Apply();
+            return runeTexture;
+        }
+
+        // The carved channel: dark stone, a lighter chiselled lip at both edges, and each rune cut wider than its light.
+        private static Texture2D GrooveTexture()
+        {
+            if (grooveTexture != null)
+            {
+                return grooveTexture;
+            }
+
+            Texture2D runes = Runes();
+            int width = runes.width;
+            int height = runes.height;
+            grooveTexture = new Texture2D(width, height, TextureFormat.RGBA32, true);
+            grooveTexture.wrapModeU = TextureWrapMode.Clamp;
+            grooveTexture.wrapModeV = TextureWrapMode.Repeat;
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float shade = 0.2f + (Hash(x, y) * 0.07f);
+                    if (x < 2 || x >= width - 2)
+                    {
+                        shade = 0.46f;
+                    }
+                    else if (x < 4 || x >= width - 4)
+                    {
+                        shade = 0.08f;
+                    }
+
+                    for (int dy = -2; dy <= 2; dy++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int px = Mathf.Clamp(x + dx, 0, width - 1);
+                            if (runes.GetPixel(px, (y + dy + height) % height).a > 0.3f)
+                            {
+                                shade = 0.04f;
+                            }
+                        }
+                    }
+
+                    grooveTexture.SetPixel(x, y, new Color(shade * 0.95f, shade, shade * 1.06f, 1f));
+                }
+            }
+
+            grooveTexture.Apply(true);
+            return grooveTexture;
+        }
+
+        private static Sprite Icon(int variation)
+        {
+            if (icons[variation - 1] != null)
+            {
+                return icons[variation - 1];
+            }
+
+            const int size = 64;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Bilinear;
+            texture.SetPixels(new Color[size * size]);
+            SpireGeometry.Design design = SpireGeometry.Build(variation);
+            Color body = new Color(0.55f, 0.58f, 0.66f, 1f);
+            Color dark = new Color(0.3f, 0.32f, 0.4f, 1f);
+            FillRect(texture, 6, 3, 58, 8, dark);
+            if (variation == 3)
+            {
+                FillRect(texture, 13, 9, 51, 12, dark);
+                FillRect(texture, 20, 13, 44, 15, dark);
+            }
+
+            // The silhouette is the design's own curves, seen from the front.
+            for (int r = 0; r < design.Ribs.Count; r++)
+            {
+                SpireGeometry.Rib rib = design.Ribs[r];
+                for (int i = 0; i <= 60; i++)
+                {
+                    float t = i / 60f;
+                    Vector3 p = rib.Turn(rib.Center(t));
+                    int x = Mathf.RoundToInt(32f + (p.x * 3.7f));
+                    int y = Mathf.RoundToInt(7f + (p.y * 4.9f));
+                    int half = variation == 3 ? Mathf.RoundToInt(Mathf.Lerp(2.4f, 0f, t)) : 1;
+                    FillRect(texture, x - half, y, x + half + 1, y + 2, body);
+                }
+            }
+
+            for (int i = 0; i < design.Pillars.Count; i++)
+            {
+                int x = Mathf.RoundToInt(32f + (design.Pillars[i].x * 3.7f));
+                FillRect(texture, x - 2, 8, x + 3, 38, dark);
+            }
+
+            if (design.RingRadius > 0f)
+            {
+                for (int i = 0; i < 90; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 90f;
+                    int x = Mathf.RoundToInt(32f + (Mathf.Cos(a) * 11f));
+                    int y = Mathf.RoundToInt(50f + (Mathf.Sin(a) * 5f));
+                    FillRect(texture, x - 1, y - 1, x + 1, y + 1, body);
+                }
+            }
+
+            for (int y = 42; y < 58; y++)
+            {
+                for (int x = 24; x < 41; x++)
+                {
+                    float d = Mathf.Sqrt(((x - 32f) * (x - 32f)) + ((y - 50f) * (y - 50f))) / 6f;
+                    if (d < 1.15f)
+                    {
+                        Plot(texture, x, y, d < 0.45f ? new Color(0.85f, 0.97f, 1f, 1f) : new Color(0.3f, 0.7f, 1f, Mathf.Clamp01(1.5f - d)));
+                    }
+                }
+            }
+
+            // Roman numeral on a dark plate in the lower right corner.
+            Color gold = new Color(1f, 0.85f, 0.35f, 1f);
+            FillRect(texture, 40, 0, 64, 20, new Color(0.05f, 0.05f, 0.08f, 0.95f));
+            if (variation == 4)
+            {
+                FillRect(texture, 43, 4, 46, 16, gold);
+                for (int y = 4; y < 16; y++)
+                {
+                    int spread = Mathf.RoundToInt((y - 4) * 0.45f);
+                    FillRect(texture, 54 - spread, y, 57 - spread, y + 1, gold);
+                    FillRect(texture, 54 + spread, y, 57 + spread, y + 1, gold);
+                }
+            }
+            else
+            {
+                int left = 52 - (((variation * 3) + ((variation - 1) * 3)) / 2);
+                for (int n = 0; n < variation; n++)
+                {
+                    FillRect(texture, left + (n * 6), 4, left + (n * 6) + 3, 16, gold);
+                }
+            }
+
+            texture.Apply();
+            Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 64f);
+            sprite.name = "vc_wizard_spire_icon_" + variation;
+            icons[variation - 1] = sprite;
+            return sprite;
+        }
 
         // A tileable gray stone texture with grain, speckles, and darker cracks, used only when no stone piece is loaded.
         private static Texture2D ProceduralStone()
@@ -533,7 +881,7 @@ namespace ValheimClasses.Gameplay
             for (int p = 0; p < scene.m_prefabs.Count; p++)
             {
                 GameObject candidate = scene.m_prefabs[p];
-                if (candidate == null || candidate == prefab || candidate.name == PrefabName)
+                if (candidate == null || candidate.name.StartsWith(PrefabName))
                 {
                     continue;
                 }
@@ -572,40 +920,6 @@ namespace ValheimClasses.Gameplay
             }
 
             return null;
-        }
-
-        internal static Texture2D Runes()
-        {
-            if (runeTexture != null)
-            {
-                return runeTexture;
-            }
-
-            const int cell = 32;
-            const int cells = 4;
-            int size = cell * cells;
-            runeTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            runeTexture.wrapMode = TextureWrapMode.Clamp;
-            runeTexture.filterMode = FilterMode.Bilinear;
-            Color clear = new Color(0.4f, 0.75f, 1f, 0f);
-            Color ink = new Color(0.55f, 0.9f, 1f, 1f);
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    runeTexture.SetPixel(x, y, clear);
-                }
-            }
-
-            for (int i = 0; i < cells * cells; i++)
-            {
-                int ox = (i % cells) * cell;
-                int oy = (i / cells) * cell;
-                DrawRune(runeTexture, ox, oy, cell, i, ink);
-            }
-
-            runeTexture.Apply();
-            return runeTexture;
         }
 
         private static void DrawRune(Texture2D texture, int ox, int oy, int cell, int kind, Color ink)
@@ -689,78 +1003,6 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static Sprite Icon()
-        {
-            if (icon != null)
-            {
-                return icon;
-            }
-
-            const int size = 64;
-            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            texture.filterMode = FilterMode.Bilinear;
-            Color clear = new Color(0f, 0f, 0f, 0f);
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    texture.SetPixel(x, y, clear);
-                }
-            }
-
-            Color stoneColor = new Color(0.18f, 0.2f, 0.28f, 1f);
-            Color edge = new Color(0.35f, 0.55f, 0.85f, 1f);
-            FillRect(texture, 14, 4, 50, 12, stoneColor);
-            FillRect(texture, 18, 12, 46, 16, stoneColor);
-            DrawArchIcon(texture, 20, stoneColor, edge);
-            DrawArchIcon(texture, 44, stoneColor, edge);
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x - 32f) / 8f;
-                    float dy = (y - 46f) / 8f;
-                    float d = Mathf.Sqrt((dx * dx) + (dy * dy));
-                    if (d < 1.15f)
-                    {
-                        float a = Mathf.Clamp01(1.15f - d);
-                        Color orb = new Color(0.35f, 0.75f, 1f, Mathf.Clamp01(0.35f + a));
-                        if (d < 0.45f)
-                        {
-                            orb = new Color(0.8f, 0.95f, 1f, 1f);
-                        }
-
-                        texture.SetPixel(x, y, orb);
-                    }
-                }
-            }
-
-            texture.Apply();
-            icon = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 64f);
-            icon.name = "vc_wizard_spire_icon";
-            return icon;
-        }
-
-        private static void DrawArchIcon(Texture2D texture, int baseX, Color stoneColor, Color edge)
-        {
-            for (int i = 0; i <= 28; i++)
-            {
-                float t = i / 28f;
-                float x = Mathf.Lerp(baseX, 32f + ((baseX < 32) ? -6f : 6f), t * t);
-                float y = Mathf.Lerp(16f, 52f, t);
-                int ix = Mathf.RoundToInt(x);
-                int iy = Mathf.RoundToInt(y);
-                int thick = t > 0.85f ? 1 : 2;
-                for (int dy = -thick; dy <= thick; dy++)
-                {
-                    for (int dx = -thick; dx <= thick; dx++)
-                    {
-                        Plot(texture, ix + dx, iy + dy, dx == 0 ? edge : stoneColor);
-                    }
-                }
-            }
-        }
-
         private static void FillRect(Texture2D texture, int x0, int y0, int x1, int y1, Color color)
         {
             for (int y = y0; y <= y1; y++)
@@ -780,253 +1022,6 @@ namespace ValheimClasses.Gameplay
             }
 
             texture.SetPixel(x, y, color);
-        }
-
-        // Meters of surface per texture tile, so the stone grain keeps its size on the wide floor and the tall arches.
-        private const float StoneTile = 2f;
-
-        private const float FloorRadius = 3.3f;
-        private const float FloorBevel = 3.1f;
-        private const float FloorTop = 0.15f;
-        private const float ArchThickBase = 0.30f;
-        private const float ArchThickTip = 0.06f;
-        private const float ArchWidthBase = 0.38f;
-        private const float ArchWidthTip = 0.07f;
-
-        // A low octagonal floor, 6.6 m across, with a beveled rim 0.15 m high that players walk straight onto.
-        private static Mesh Plinth()
-        {
-            if (plinthMesh != null)
-            {
-                return plinthMesh;
-            }
-
-            const int sides = 8;
-            const float turn = 22.5f;
-            List<Vector3> verts = new List<Vector3>();
-            List<Vector2> uvs = new List<Vector2>();
-            List<int> tris = new List<int>();
-
-            // Beveled rim.
-            for (int i = 0; i < sides; i++)
-            {
-                float a0 = RimAngle(i, sides, turn);
-                float a1 = RimAngle(i + 1, sides, turn);
-                Vector3 b0 = Ring(a0, FloorRadius, 0f);
-                Vector3 b1 = Ring(a1, FloorRadius, 0f);
-                Vector3 t1 = Ring(a1, FloorBevel, FloorTop);
-                Vector3 t0 = Ring(a0, FloorBevel, FloorTop);
-                float d0 = i * EdgeLength(sides, FloorRadius) / StoneTile;
-                float d1 = (i + 1) * EdgeLength(sides, FloorRadius) / StoneTile;
-                int v = verts.Count;
-                verts.Add(b0);
-                verts.Add(b1);
-                verts.Add(t1);
-                verts.Add(t0);
-                uvs.Add(new Vector2(d0, 0f));
-                uvs.Add(new Vector2(d1, 0f));
-                uvs.Add(new Vector2(d1, FloorTop / StoneTile));
-                uvs.Add(new Vector2(d0, FloorTop / StoneTile));
-                tris.Add(v);
-                tris.Add(v + 2);
-                tris.Add(v + 1);
-                tris.Add(v);
-                tris.Add(v + 3);
-                tris.Add(v + 2);
-            }
-
-            // Walkable top and hidden underside, mapped from the floor plane.
-            AddFloorCap(verts, uvs, tris, sides, turn, FloorBevel, FloorTop, true);
-            AddFloorCap(verts, uvs, tris, sides, turn, FloorRadius, 0f, false);
-
-            plinthMesh = new Mesh();
-            plinthMesh.name = "vc_wizard_spire_plinth";
-            plinthMesh.SetVertices(verts);
-            plinthMesh.SetUVs(0, uvs);
-            plinthMesh.SetTriangles(tris, 0);
-            plinthMesh.colors = White(verts.Count);
-            plinthMesh.RecalculateNormals();
-            plinthMesh.RecalculateTangents();
-            plinthMesh.RecalculateBounds();
-            return plinthMesh;
-        }
-
-        private static float RimAngle(int i, int sides, float turn)
-        {
-            return (i + (turn / (360f / sides))) * Mathf.PI * 2f / sides;
-        }
-
-        private static Vector3 Ring(float angle, float radius, float y)
-        {
-            return new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
-        }
-
-        private static float EdgeLength(int sides, float radius)
-        {
-            return 2f * radius * Mathf.Sin(Mathf.PI / sides);
-        }
-
-        private static void AddFloorCap(List<Vector3> verts, List<Vector2> uvs, List<int> tris, int sides, float turn, float radius, float y, bool top)
-        {
-            int center = verts.Count;
-            verts.Add(new Vector3(0f, y, 0f));
-            uvs.Add(new Vector2(0f, 0f));
-            for (int i = 0; i < sides; i++)
-            {
-                Vector3 point = Ring(RimAngle(i, sides, turn), radius, y);
-                verts.Add(point);
-                uvs.Add(new Vector2(point.x / StoneTile, point.z / StoneTile));
-            }
-
-            for (int i = 0; i < sides; i++)
-            {
-                int a = center + 1 + i;
-                int b = center + 1 + ((i + 1) % sides);
-                tris.Add(center);
-                tris.Add(top ? b : a);
-                tris.Add(top ? a : b);
-            }
-        }
-
-        /// <summary>
-        /// Center line of one arch, rising from the outer rim of the floor and curving in over the open floor toward the orb.
-        /// </summary>
-        /// <param name="t">Position along the arch, 0 at the floor and 1 at the tip.</param>
-        /// <returns>The local point on the arch center line.</returns>
-        internal static Vector3 ArchPoint(float t)
-        {
-            Vector3 p0 = new Vector3(2.95f, 0.12f, 0f);
-            Vector3 p1 = new Vector3(4.05f, 4.30f, 0f);
-            Vector3 p2 = new Vector3(2.60f, 10.60f, 0f);
-            Vector3 p3 = new Vector3(1.30f, 9.60f, 0f);
-            float u = 1f - t;
-            return (u * u * u * p0) + (3f * u * u * t * p1) + (3f * u * t * t * p2) + (t * t * t * p3);
-        }
-
-        internal static Vector3 ArchTip()
-        {
-            return ArchPoint(1f) + ((ArchPoint(1f) - ArchPoint(0.96f)).normalized * 0.32f);
-        }
-
-        private static Mesh Arch()
-        {
-            if (archMesh != null)
-            {
-                return archMesh;
-            }
-
-            const int segments = 40;
-            const int sides = 6;
-            List<Vector3> verts = new List<Vector3>();
-            List<Vector2> uvs = new List<Vector2>();
-            List<int> tris = new List<int>();
-            float along = 0f;
-            for (int i = 0; i <= segments; i++)
-            {
-                float t = i / (float)segments;
-                Vector3 center = ArchPoint(t);
-                if (i > 0)
-                {
-                    along += (center - ArchPoint((i - 1) / (float)segments)).magnitude;
-                }
-
-                Vector3 next = ArchPoint(Mathf.Min(1f, t + 0.01f));
-                Vector3 prev = ArchPoint(Mathf.Max(0f, t - 0.01f));
-                Vector3 tangent = (next - prev).normalized;
-                Vector3 side = Vector3.forward;
-                Vector3 outward = Vector3.Cross(tangent, side).normalized;
-
-                float width = Mathf.Lerp(ArchWidthBase, ArchWidthTip, t * t);
-                float thick = Mathf.Lerp(ArchThickBase, ArchThickTip, t);
-
-                // Distance around the cross-section, so the stone tiles evenly around the arch.
-                float[] around = new float[sides + 1];
-                Vector3[] ring = new Vector3[sides];
-                for (int s = 0; s < sides; s++)
-                {
-                    float ang = (s * Mathf.PI * 2f / sides) + (Mathf.PI / sides);
-                    ring[s] = center + (outward * Mathf.Cos(ang) * thick) + (side * Mathf.Sin(ang) * width);
-                }
-
-                for (int s = 0; s < sides; s++)
-                {
-                    around[s + 1] = around[s] + (ring[(s + 1) % sides] - ring[s]).magnitude;
-                }
-
-                // Each face gets its own vertices so the carved edges stay crisp.
-                for (int s = 0; s < sides; s++)
-                {
-                    int n = (s + 1) % sides;
-                    verts.Add(ring[s]);
-                    verts.Add(ring[n]);
-                    uvs.Add(new Vector2(around[s] / StoneTile, along / StoneTile));
-                    uvs.Add(new Vector2(around[s + 1] / StoneTile, along / StoneTile));
-                }
-            }
-
-            int stride = sides * 2;
-            for (int i = 0; i < segments; i++)
-            {
-                for (int s = 0; s < sides; s++)
-                {
-                    int a = (i * stride) + (s * 2);
-                    int b = a + 1;
-                    int c = a + stride;
-                    int d = b + stride;
-                    tris.Add(a);
-                    tris.Add(c);
-                    tris.Add(b);
-                    tris.Add(b);
-                    tris.Add(c);
-                    tris.Add(d);
-                }
-            }
-
-            int last = segments * stride;
-            Vector3 tip = ArchTip();
-            for (int s = 0; s < sides; s++)
-            {
-                int a = last + (s * 2);
-                int b = a + 1;
-                int t = verts.Count;
-                verts.Add(verts[a]);
-                verts.Add(tip);
-                verts.Add(verts[b]);
-                uvs.Add(uvs[a]);
-                uvs.Add(new Vector2((uvs[a].x + uvs[b].x) * 0.5f, uvs[a].y + (0.32f / StoneTile)));
-                uvs.Add(uvs[b]);
-                tris.Add(t);
-                tris.Add(t + 1);
-                tris.Add(t + 2);
-            }
-
-            Vector3 foot = ArchPoint(0f);
-            for (int s = 0; s < sides; s++)
-            {
-                int a = s * 2;
-                int b = a + 1;
-                int c = verts.Count;
-                verts.Add(verts[a]);
-                verts.Add(verts[b]);
-                verts.Add(foot);
-                uvs.Add(uvs[a]);
-                uvs.Add(uvs[b]);
-                uvs.Add(new Vector2((uvs[a].x + uvs[b].x) * 0.5f, 0f));
-                tris.Add(c);
-                tris.Add(c + 1);
-                tris.Add(c + 2);
-            }
-
-            archMesh = new Mesh();
-            archMesh.name = "vc_wizard_spire_arch";
-            archMesh.SetVertices(verts);
-            archMesh.SetUVs(0, uvs);
-            archMesh.SetTriangles(tris, 0);
-            archMesh.colors = White(verts.Count);
-            archMesh.RecalculateNormals();
-            archMesh.RecalculateTangents();
-            archMesh.RecalculateBounds();
-            return archMesh;
         }
 
         internal static Color[] White(int count)
@@ -1091,23 +1086,36 @@ namespace ValheimClasses.Gameplay
             orbMesh.RecalculateBounds();
             return orbMesh;
         }
+
     }
 
     /// <summary>
-    /// Animates the Wizard Spire orb, lightning, light, and the glyph pulse.
-    /// Safe on a placement ghost, which has no live ZNetView.
+    /// Animates a Wizard Spire's orb, lightning, light, rune pulse, and hum.
+    /// Safe on a placement ghost, which has no live ZNetView and stays silent.
     /// </summary>
     internal class WizardSpireFx : MonoBehaviour
     {
-        private static readonly Vector3 OrbCenter = new Vector3(0f, 8.85f, 0f);
-        private readonly List<Renderer> glyphs = new List<Renderer>();
-        private readonly List<float> glyphAlong = new List<float>();
+        // One energy pulse, shared by the orb, the runes, and the looping sound.
+        private const float Period = 2.8f;
+        private const int Rate = 22050;
+
+        private static readonly Vector3 OrbCenter = new Vector3(0f, SpireGeometry.OrbHeight, 0f);
+        private static AudioClip hum;
+
+        /// <summary>Which of the four spire designs this is, 1 to 4.</summary>
+        public int Variation = 1;
+
+        private readonly List<Vector3> tips = new List<Vector3>();
         private readonly List<LineRenderer> tipArcs = new List<LineRenderer>();
         private readonly List<LineRenderer> shellArcs = new List<LineRenderer>();
+        private readonly List<Material> owned = new List<Material>();
         private Transform innerOrb;
         private Transform outerOrb;
         private Light glowLight;
-        private MaterialPropertyBlock block;
+        private Mesh runeMesh;
+        private Color[] runeColors;
+        private Vector3[] runeVerts;
+        private AudioSource sound;
         private float nextBolt;
         private bool built;
 
@@ -1123,16 +1131,14 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            built = true;
-            block = new MaterialPropertyBlock();
             Material glow = WizardSpire.Glow();
             if (glow == null)
             {
                 // No usable material yet; the stone body still shows, and the effects retry on a later frame.
-                built = false;
                 return;
             }
 
+            built = true;
             try
             {
                 BuildEffects(glow);
@@ -1145,6 +1151,18 @@ namespace ValheimClasses.Gameplay
 
         private void BuildEffects(Material glow)
         {
+            // The piece name also says which design this is, in case the field was not carried onto the copy.
+            string piece = transform.parent != null ? transform.parent.name : string.Empty;
+            for (int v = 2; v <= SpireGeometry.Variations; v++)
+            {
+                if (piece.StartsWith(WizardSpire.PrefabName + "_" + v))
+                {
+                    Variation = v;
+                }
+            }
+
+            SpireGeometry.Design design = SpireGeometry.Build(Variation);
+            tips.AddRange(design.Tips);
             innerOrb = OrbPart("orb_inner", 1.24f, new Color(0.45f, 0.82f, 1f, 0.55f), glow);
             outerOrb = OrbPart("orb_shell", 1.72f, new Color(0.25f, 0.6f, 1f, 0.28f), glow);
 
@@ -1154,20 +1172,55 @@ namespace ValheimClasses.Gameplay
             glowLight = lightObject.AddComponent<Light>();
             glowLight.type = LightType.Point;
             glowLight.color = new Color(0.35f, 0.7f, 1f);
-            glowLight.range = 16f;
+            glowLight.range = 18f;
             glowLight.intensity = 1.6f;
             glowLight.shadows = LightShadows.None;
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < tips.Count; i++)
             {
                 tipArcs.Add(MakeArc("tip_arc", new Color(0.55f, 0.85f, 1f, 0.95f)));
-                AddGlyphs(i);
             }
 
             for (int i = 0; i < 3; i++)
             {
                 shellArcs.Add(MakeArc("shell_arc", new Color(0.7f, 0.9f, 1f, 0.8f)));
             }
+
+            AddRunes(design, glow);
+        }
+
+        // The lit runes lie in the carved channels, one mesh per copy so their colors can travel.
+        private void AddRunes(SpireGeometry.Design design, Material glow)
+        {
+            SpireGeometry.Solid strips = new SpireGeometry.Solid();
+            for (int i = 0; i < design.Ribs.Count; i++)
+            {
+                SpireGeometry.Rib rib = design.Ribs[i];
+                for (int side = -1; rib.Runes && side <= 1; side += 2)
+                {
+                    if (rib.RuneSide == 0 || rib.RuneSide == side)
+                    {
+                        strips.Add(SpireGeometry.Ribbon(rib, WizardSpire.Segments, side, SpireGeometry.GlowProud, 0.8f, WizardSpire.RuneRepeat));
+                    }
+                }
+            }
+
+            runeMesh = WizardSpire.ToMesh(strips, "vc_wizard_spire_runes");
+            runeMesh.MarkDynamic();
+            runeVerts = runeMesh.vertices;
+            runeColors = runeMesh.colors;
+
+            GameObject go = new GameObject("runes");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = runeMesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            Material material = new Material(glow);
+            material.mainTexture = WizardSpire.Runes();
+            material.color = Color.white;
+            owned.Add(material);
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         private Transform OrbPart(string name, float scale, Color color, Material glow)
@@ -1180,6 +1233,7 @@ namespace ValheimClasses.Gameplay
             MeshRenderer renderer = part.AddComponent<MeshRenderer>();
             Material material = new Material(glow);
             material.color = color;
+            owned.Add(material);
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
@@ -1204,58 +1258,95 @@ namespace ValheimClasses.Gameplay
             return line;
         }
 
-        private void AddGlyphs(int arch)
+        // Only a placed spire has a live network view; the placement ghost does not.
+        private void StartSound()
         {
-            Texture2D runes = WizardSpire.Runes();
-            Quaternion turn = Quaternion.Euler(0f, arch * 90f, 0f);
-            const int count = 7;
-            for (int i = 0; i < count; i++)
+            ZNetView view = GetComponentInParent<ZNetView>();
+            if (view == null || !view.IsValid())
             {
-                float t = 0.12f + (i * 0.11f);
-                Vector3 center = WizardSpire.ArchPoint(t);
-                Vector3 tangent = (WizardSpire.ArchPoint(Mathf.Min(1f, t + 0.02f)) - WizardSpire.ArchPoint(Mathf.Max(0f, t - 0.02f))).normalized;
-                float width = Mathf.Lerp(0.38f, 0.10f, t * t);
-                for (int side = -1; side <= 1; side += 2)
+                return;
+            }
+
+            GameObject go = new GameObject("hum");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 2f, 0f);
+            sound = go.AddComponent<AudioSource>();
+            sound.playOnAwake = false;
+            sound.clip = Hum();
+            sound.loop = true;
+            sound.spatialBlend = 1f;
+            sound.dopplerLevel = 0f;
+            sound.rolloffMode = AudioRolloffMode.Linear;
+            sound.minDistance = 3f;
+            sound.maxDistance = 22f;
+            sound.volume = 0.4f;
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups != null && groups.Length > 0)
                 {
-                    GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                    Collider col = quad.GetComponent<Collider>();
-                    if (col != null)
-                    {
-                        Object.Destroy(col);
-                    }
-
-                    quad.name = "glyph";
-                    quad.transform.SetParent(transform, false);
-                    Vector3 local = center + (Vector3.forward * side * (width + 0.024f));
-                    quad.transform.localPosition = turn * local;
-                    Vector3 face = turn * (Vector3.forward * side);
-                    Vector3 up = turn * tangent;
-                    quad.transform.rotation = Quaternion.LookRotation(face, up);
-                    float size = Mathf.Lerp(0.56f, 0.28f, t);
-                    quad.transform.localScale = new Vector3(size, size * 1.15f, 1f);
-                    MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
-                    Material material = new Material(WizardSpire.Glow());
-                    material.mainTexture = runes;
-                    renderer.sharedMaterial = material;
-                    renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    renderer.receiveShadows = false;
-                    int cell = (arch + i + (side > 0 ? 3 : 0)) % 16;
-                    float cu = (cell % 4) / 4f;
-                    float cv = (cell / 4) / 4f;
-                    Mesh mesh = Object.Instantiate(quad.GetComponent<MeshFilter>().sharedMesh);
-                    Vector2[] uv = mesh.uv;
-                    for (int u = 0; u < uv.Length; u++)
-                    {
-                        uv[u] = new Vector2(cu + (uv[u].x * 0.25f), cv + (uv[u].y * 0.25f));
-                    }
-
-                    mesh.uv = uv;
-                    mesh.colors = WizardSpire.White(mesh.vertexCount);
-                    quad.GetComponent<MeshFilter>().sharedMesh = mesh;
-                    glyphs.Add(renderer);
-                    glyphAlong.Add(1f - t);
+                    sound.outputAudioMixerGroup = groups[0];
                 }
             }
+
+            sound.Play();
+            sound.time = Mathf.Repeat(Time.time, Period);
+        }
+
+        // One pulse period: a deep hum that swells, with a burst of crackle as the energy leaves the orb.
+        private static AudioClip Hum()
+        {
+            if (hum != null)
+            {
+                return hum;
+            }
+
+            int length = Mathf.RoundToInt(Rate * Period);
+            float[] data = new float[length];
+            System.Random random = new System.Random(3371);
+            float crack = 0f;
+            float low = 0f;
+            for (int i = 0; i < length; i++)
+            {
+                float t = i / (float)Rate;
+                float phase = i / (float)length;
+                float pulse = 0.5f + (0.5f * Mathf.Cos(phase * Mathf.PI * 2f));
+                // Every tone fits a whole number of cycles in the clip, so the loop has no click.
+                float tone = (Wave(55f, t) * 0.5f) + (Wave(82.5f, t) * 0.25f) + (Wave(110.5f, t) * 0.18f) + (Wave(221f, t) * 0.07f * pulse);
+                float sample = tone * (0.22f + (0.3f * pulse * pulse));
+
+                float after = phase * Period;
+                float burst = Mathf.Exp(-after * 3.2f) * Mathf.Clamp01(after / 0.01f);
+                if (random.NextDouble() < 0.004 * burst)
+                {
+                    crack = 1f;
+                }
+
+                crack *= 0.985f;
+                float noise = ((float)random.NextDouble() * 2f) - 1f;
+                low = Mathf.Lerp(low, noise, 0.5f);
+                float zap = Mathf.Sin(Mathf.PI * 2f * ((720f * after) - (500f * after * after))) * Mathf.Sign(Wave(30f, t));
+                sample += (noise - low) * crack * 0.45f * Mathf.Clamp01(burst * 3f);
+                sample += zap * burst * burst * 0.07f;
+                data[i] = Mathf.Clamp(sample, -0.9f, 0.9f);
+            }
+
+            int next = 0;
+            hum = AudioClip.Create("vc_wizard_spire_hum", length, 1, Rate, false, delegate (float[] buffer)
+            {
+                for (int i = 0; i < buffer.Length; i++)
+                {
+                    buffer[i] = data[next % data.Length];
+                    next++;
+                }
+            });
+            return hum;
+        }
+
+        private static float Wave(float frequency, float time)
+        {
+            float cycles = Mathf.Round(frequency * Period);
+            return Mathf.Sin(Mathf.PI * 2f * cycles * time / Period);
         }
 
         private void Update()
@@ -1263,10 +1354,17 @@ namespace ValheimClasses.Gameplay
             if (!built)
             {
                 Build();
+                return;
+            }
+
+            if (sound == null)
+            {
+                StartSound();
             }
 
             float time = Time.time;
-            float pulse = 0.5f + (0.5f * Mathf.Sin(time * 2.2f));
+            float phase = Mathf.Repeat(time / Period, 1f);
+            float pulse = 0.5f + (0.5f * Mathf.Cos(phase * Mathf.PI * 2f));
             if (innerOrb != null)
             {
                 innerOrb.localScale = Vector3.one * (1.16f + (0.16f * pulse));
@@ -1284,30 +1382,32 @@ namespace ValheimClasses.Gameplay
                 glowLight.intensity = 1.15f + (1.1f * pulse);
             }
 
-            float wave = Mathf.Repeat(time * 0.35f, 1.35f);
-            for (int i = 0; i < glyphs.Count; i++)
-            {
-                Renderer glyph = glyphs[i];
-                if (glyph == null)
-                {
-                    continue;
-                }
-
-                float dist = Mathf.Abs(glyphAlong[i] - wave);
-                float lit = Mathf.Clamp01(1f - (dist / 0.22f));
-                float bright = 0.18f + (0.82f * lit) + (0.12f * pulse);
-                Color color = new Color(0.35f * bright, 0.75f * bright, 1f * bright, Mathf.Clamp01(0.25f + bright));
-                glyph.GetPropertyBlock(block);
-                block.SetColor("_Color", color);
-                glyph.SetPropertyBlock(block);
-            }
-
             if (time >= nextBolt)
             {
                 nextBolt = time + 0.07f;
                 JitterTips();
                 JitterShell(time);
+                PulseRunes(phase, pulse);
             }
+        }
+
+        // A band of light runs down the carved runes from the tips to the floor once per pulse.
+        private void PulseRunes(float phase, float pulse)
+        {
+            if (runeMesh == null)
+            {
+                return;
+            }
+
+            float wave = 11.5f - (phase * 13.5f);
+            for (int i = 0; i < runeColors.Length; i++)
+            {
+                float lit = Mathf.Clamp01(1f - (Mathf.Abs(runeVerts[i].y - wave) / 2f));
+                float bright = 0.2f + (0.8f * lit) + (0.1f * pulse);
+                runeColors[i] = new Color(0.35f * bright, 0.75f * bright, bright, Mathf.Clamp01(0.3f + bright));
+            }
+
+            runeMesh.colors = runeColors;
         }
 
         private void JitterTips()
@@ -1320,7 +1420,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                Vector3 tip = Quaternion.Euler(0f, i * 90f, 0f) * WizardSpire.ArchTip();
+                Vector3 tip = tips[i];
                 Vector3 end = OrbCenter + ((tip - OrbCenter).normalized * 0.56f);
                 int count = line.positionCount;
                 for (int p = 0; p < count; p++)
@@ -1358,6 +1458,19 @@ namespace ValheimClasses.Gameplay
                     point += Random.insideUnitSphere * 0.05f;
                     line.SetPosition(p, OrbCenter + point);
                 }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (runeMesh != null)
+            {
+                Destroy(runeMesh);
+            }
+
+            for (int i = 0; i < owned.Count; i++)
+            {
+                Destroy(owned[i]);
             }
         }
     }

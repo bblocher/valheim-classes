@@ -44,6 +44,7 @@ namespace ValheimClasses.Gameplay
                 ElementalSkill.Register();
                 RecklessAttack.Register();
                 BloodSavage.Register();
+                PackFusion.Register();
                 Infect.Register();
                 xpRegistered = true;
             }
@@ -84,6 +85,7 @@ namespace ValheimClasses.Gameplay
             GrimPossession.Tick();
             SkillCast.TickPetOrders();
             PetService.SweepLegacy();
+            PackFusion.Tick();
             Fieldwork.TickSmelters();
             quietHeal++;
             bool quiet = quietHeal >= 2;

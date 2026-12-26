@@ -21,4 +21,4 @@ Test in level order. (P) skills stay off the bar. Pack, Savage, and Peel need a 
 13. **Savage Roar, level 62.** `vclevel 62`. `spawn Greyling 3`. Use Savage Roar. Nearby foes should slow, and some should be stunned.
 14. **Cinder Bond (P), level 66.** `vclevel 66`. `vchit fire 40` and `vchit fire pet 40`. You and the wolf should take less fire than at `vclevel 65`.
 15. **Spirit Bond (P), level 73.** `vclevel 73`. `vchp 40`. `spawn Greyling 3`. `vchit blunt pet 500`. If the wolf dies, you should heal and burst. Summon it again. `vchp 25`. If you drop low, the wolf should taunt.
-16. **Savage Lord, level 80.** `vclevel 80`. Use Savage Lord. The wolf should become stronger until it dies. `spawn Greyling`. Use the slow. It should also cut enemy damage. Let the slowed foe hit you, or `vcswing` is your own swing, so compare a greyling hit before and after the slow.
+16. **Pack Fusion, level 80.** `vclevel 80`. Summon the Warder, then use Pack Fusion. One alpha wolf replaces the pack for 45 seconds or until it dies. Summon the Warder again inside 2 minutes; the pack should be weaker.

@@ -429,6 +429,14 @@ namespace ValheimClasses.Gameplay
                 case "cocoon":
                     Cocoon(player, skill);
                     break;
+                case "fusion":
+                    if (PackFusion.Request(player))
+                    {
+                        EffectVisuals.Say(player, skill.Name + ".");
+                        Accept();
+                    }
+
+                    break;
                 case "elite":
                     if (!PetService.AnyLiving(player))
                     {
@@ -3154,10 +3162,6 @@ namespace ValheimClasses.Gameplay
                 cut = 0.1f;
             }
 
-            if (cut <= 0f && Statuses.Has(player, "vc_elite") && ClassSave.GetClassId(player) == "beastlord")
-            {
-                cut = 0.15f;
-            }
             if (skill.Arg.IndexOf("area") >= 0 || skill.Arg.IndexOf("aggro") >= 0 || skill.Arg.IndexOf("stun") >= 0)
             {
                 bool fear = skill.Arg.IndexOf("aggro") >= 0;
@@ -3869,6 +3873,19 @@ namespace ValheimClasses.Gameplay
             string element = ElementOf(player, skill);
             bool bleed = skill.Arg.IndexOf("bleed") >= 0;
             string look = LookOf(skill);
+            float baseHealth = skill.A;
+            if (skill.ClassId == "necromancer" && skill.Name == "Bones")
+            {
+                // Bones starts from the swamp skeleton's own health and sword, then grows like any summon.
+                look = PetService.BonesLook;
+                GameObject model = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(prefab) : null;
+                Character body = model != null ? model.GetComponent<Character>() : null;
+                if (body != null)
+                {
+                    baseHealth = body.m_health;
+                }
+            }
+
             if (skill.ClassId == "druid" && skill.Button == "spirit")
             {
                 string[] animals = { "Boar", "Wolf", "Neck" };
@@ -3876,7 +3893,7 @@ namespace ValheimClasses.Gameplay
                 bleed = false;
                 look = "nature";
             }
-            float hp = PetAmount(player, skill.A);
+            float hp = PetAmount(player, baseHealth);
             float bonus = PetAmount(player, skill.B);
             if (Statuses.Has(player, "vc_elite"))
             {
@@ -6648,6 +6665,9 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Health", 40f + skill.A, player == null ? 40f + skill.A : Mathf.Max(20f, (40f + skill.A) * PetService.HealthScale(Progress.GetLevel(player))));
                     AddPair(lines, "Seconds", Mathf.Max(4f, skill.B), Mathf.Max(4f, skill.B));
                     break;
+                case "fusion":
+                    AddPair(lines, "Seconds", PackFusion.Duration, PackFusion.Duration);
+                    break;
                 case "elite":
                     if (arg.IndexOf("dots") >= 0)
                     {
@@ -7409,6 +7429,7 @@ namespace ValheimClasses.Gameplay
                 case "cocoon":
                 case "explode":
                 case "elite":
+                case "fusion":
                 case "decoy":
                 case "bond":
                     return true;
@@ -7504,6 +7525,11 @@ namespace ValheimClasses.Gameplay
             if (skill != null && skill.ClassId == "necromancer" && skill.Button == "tap")
             {
                 return 7f;
+            }
+
+            if (skill != null && skill.ClassId == "beastlord" && skill.Button == "lord")
+            {
+                return 50f;
             }
 
             string op = skill.Op;

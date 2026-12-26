@@ -89,7 +89,7 @@ necromancer|8|Tiny Bones|Pet|Summon a tiny skeleton ally. Recast replaces it.|ti
 necromancer|11|Infect|Active|Poisons a foe and stops it from regenerating health. If it dies while infected, you gain a little life. Bosses still regenerate.|plague|dot|5|12|12|poison:eitr|1|25
 necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4|20|5|dot:eitr|1|20
 necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
-necromancer|25|Skeleton|Pet|A permanent skeleton. Recast replaces it.|summon|pet|80|8|14|Skeleton:pierce:eitr|1|45
+necromancer|25|Bones|Pet|A permanent skeleton. Recast replaces it.|summon|pet|40|0|14|Skeleton:pierce:eitr|1|45
 necromancer|30|Draugr|Pet|A permanent draugr. It clubs and chills.|summon|pet|110|10|14|Draugr:frost:eitr|0|55
 necromancer|39|Invoke Death|Active|Detonate your dots. Poison-immune foes take the burst as frost.|invoke|detonate|20|4|16|eitr|1|60
 necromancer|34|Soul Bond|Active|Bond one ally. A quarter of the damage they take hits the ally you choose.|bond|bond|0.25|0|16|eitr|1|50
@@ -189,4 +189,4 @@ beastlord|58|Peel|Passive|While the warder is alive, you take less pierce.|peel|
 beastlord|62|Savage Roar|Active|Nearby foes slow, and some are stunned.|roar|slow|0.6|5|14|sta:stun|1
 beastlord|66|Cinder Bond|Passive|You and the warder take less fire.|cinder|stats|0|0|0|fire=0.3|0
 beastlord|73|Spirit Bond|Passive|If the warder dies, you heal and burst. If you drop low, the warder taunts.|spirit|stats|0|0|0|petDeath=40;petSave=1|0
-beastlord|80|Savage Lord|Upgrade|The warder becomes elite until it dies, and your slow also cuts enemy damage.|lord|elite|0.15|0|12|sta|1
+beastlord|80|Pack Fusion|Active|Combines your wolf pack into one larger, stronger alpha wolf for 45 seconds.|lord|fusion|0|45|60|sta|1

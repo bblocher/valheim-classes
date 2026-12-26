@@ -21,6 +21,9 @@ namespace ValheimClasses.Gameplay
         public string Element = "blunt";
         public bool Bleed;
         public bool Elite;
+        // Pack Fusion strength for the alpha wolf; 0 for every other pet.
+        public float Fused;
+        public bool AppliedWeak;
         public int Slot;
         public string PrefabName = string.Empty;
         public string Look = string.Empty;
@@ -97,6 +100,18 @@ namespace ValheimClasses.Gameplay
 
             PetMark mark = __instance.GetComponent<PetMark>();
             ZNetView view = __instance.GetComponent<ZNetView>();
+            bool bones = mark != null && mark.Look == PetService.BonesLook;
+            if (!bones && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetBool(PetService.BonesKey, false))
+            {
+                bones = true;
+            }
+
+            if (bones)
+            {
+                PetService.BonesGear(__instance.gameObject);
+                return false;
+            }
+
             bool tiny = mark != null && mark.Look == PetService.TinyLook;
             if (!tiny && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetFloat(PetService.TinyDamageKey, 0f) > 0f)
             {
@@ -130,6 +145,10 @@ namespace ValheimClasses.Gameplay
         internal const int TinySlot = 2;
         private const string TinyName = "Tiny Bones";
         private const float TinySize = 0.5f;
+        internal const string BonesLook = "bones";
+        internal const string BonesKey = "vc_bones";
+        private const string BonesHelmet = "HelmetIron";
+        private const string FusedKey = "vc_fused";
         private static readonly Dictionary<int, Vector3> remoteBaseScale = new Dictionary<int, Vector3>();
         private static bool registered;
         private static int legacyLeft = 20;
@@ -687,7 +706,7 @@ namespace ValheimClasses.Gameplay
             long id = owner.GetPlayerID();
             PetMark lead = Get(owner, 0);
             Character leadWolf = lead != null ? lead.GetComponent<Character>() : null;
-            if (lead == null || leadWolf == null || leadWolf.IsDead() || lead.PrefabName != "Wolf" || lead.Look == "nature")
+            if (lead == null || leadWolf == null || leadWolf.IsDead() || lead.PrefabName != "Wolf" || lead.Look == "nature" || lead.Fused > 0f)
             {
                 return;
             }
@@ -784,6 +803,48 @@ namespace ValheimClasses.Gameplay
         /// <param name="go">The Tiny Bones skeleton.</param>
         internal static void TinyBonesSword(GameObject go)
         {
+            SwordOnly(go, null);
+        }
+
+        /// <summary>
+        /// Gives Bones only the skeleton sword and an iron helmet.
+        /// </summary>
+        /// <param name="go">The Bones skeleton.</param>
+        internal static void BonesGear(GameObject go)
+        {
+            SwordOnly(go, BonesHelmet);
+            Humanoid human = go != null ? go.GetComponent<Humanoid>() : null;
+            GameObject prefab = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(BonesHelmet) : null;
+            if (human == null || prefab == null || human.GetInventory() == null)
+            {
+                return;
+            }
+
+            ItemDrop.ItemData helmet = null;
+            List<ItemDrop.ItemData> items = human.GetInventory().GetAllItems();
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i] != null && items[i].m_dropPrefab != null && items[i].m_dropPrefab.name == BonesHelmet)
+                {
+                    helmet = items[i];
+                    break;
+                }
+            }
+
+            if (helmet == null)
+            {
+                helmet = human.PickupPrefab(prefab, 0, false);
+            }
+
+            if (helmet != null)
+            {
+                human.EquipItem(helmet, false);
+            }
+        }
+
+        // Removes every item but one skeleton sword and, when named, one kept piece of gear.
+        private static void SwordOnly(GameObject go, string keep)
+        {
             Humanoid human = go != null ? go.GetComponent<Humanoid>() : null;
             if (human == null || ObjectDB.instance == null)
             {
@@ -805,6 +866,11 @@ namespace ValheimClasses.Gameplay
                 if (name == TinySword && sword == null)
                 {
                     sword = item;
+                    continue;
+                }
+
+                if (keep != null && name == keep)
+                {
                     continue;
                 }
 
@@ -946,6 +1012,152 @@ namespace ValheimClasses.Gameplay
                     DestroyPet(creature.gameObject);
                 }
             }
+        }
+
+        private static void Name(GameObject go, string name, string flag)
+        {
+            ZNetView view = go.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            if (zdo != null)
+            {
+                zdo.Set(flag, true);
+                zdo.Set(ZDOVars.s_tamedName, name);
+                zdo.Set(ZDOVars.s_overrideHoverName, name);
+            }
+        }
+
+        /// <summary>
+        /// Living unfused pack wolves stamped with this owner. Works on any client.
+        /// </summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        /// <returns>The number of wolves.</returns>
+        internal static int CountPack(long ownerId)
+        {
+            int count = 0;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character wolf = all[i];
+                if (wolf == null || wolf.IsDead() || !wolf.name.StartsWith("Wolf"))
+                {
+                    continue;
+                }
+
+                ZNetView view = wolf.GetComponent<ZNetView>();
+                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && !zdo.GetBool(FusedKey, false))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// Replaces the living pack with one alpha wolf in the Warder's slot. Runs on the server.
+        /// </summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        /// <returns>The alpha wolf's mark, or null when there were fewer than two wolves.</returns>
+        internal static PetMark FusePack(long ownerId)
+        {
+            Player owner = FindPlayer(ownerId);
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Wolf") : null;
+            if (owner == null || prefab == null)
+            {
+                return null;
+            }
+
+            List<Character> pack = PackWolves(owner);
+            if (pack.Count < 2)
+            {
+                return null;
+            }
+
+            PetMark source = pack[0].GetComponent<PetMark>();
+            float baseHealth = source.BaseHealth;
+            float baseBonus = source.BaseBonus;
+            string element = source.Element;
+            bool bleed = source.Bleed;
+            Vector3 pos = pack[0].transform.position;
+            float strength = PackFusion.Strength(pack.Count);
+            float size = PackFusion.Size(pack.Count);
+            for (int i = 0; i < pack.Count; i++)
+            {
+                EffectVisuals.Flash(pack[i].transform.position, "blood", 3f);
+            }
+
+            for (int i = 0; i < PackSlots.Length; i++)
+            {
+                Clear(ownerId, PackSlots[i]);
+            }
+
+            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            int level = Progress.GetLevel(owner);
+            float health = Mathf.Max(20f, baseHealth * HealthScale(level)) * strength;
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_faction = Character.Faction.Players;
+                character.SetTamed(true);
+                character.SetMaxHealth(health);
+                character.SetHealth(health);
+                character.m_name = "Alpha Wolf";
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            PetMark mark = go.AddComponent<PetMark>();
+            mark.OwnerId = ownerId;
+            mark.Bonus = baseBonus;
+            mark.BaseBonus = baseBonus;
+            mark.BaseHealth = baseHealth * strength;
+            mark.AppliedLevel = level < 1 ? 1 : level;
+            mark.Element = element;
+            mark.Bleed = bleed;
+            mark.Slot = 0;
+            mark.PrefabName = "Wolf";
+            mark.Fused = strength;
+            mark.BaseScale = go.transform.localScale;
+            go.transform.localScale = mark.BaseScale * size;
+            Remember(mark);
+            Stamp(go, ownerId);
+            Name(go, "Alpha Wolf", FusedKey);
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().Set(SizeKey, size);
+            }
+
+            EffectVisuals.Flash(pos, "blood", 6f);
+            return mark;
+        }
+
+        /// <summary>
+        /// Takes a finished alpha wolf out of the world.
+        /// </summary>
+        /// <param name="mark">The alpha wolf.</param>
+        internal static void RemoveFused(PetMark mark)
+        {
+            Character wolf = mark != null ? mark.GetComponent<Character>() : null;
+            if (wolf == null || wolf.IsDead())
+            {
+                return;
+            }
+
+            long ownerId = mark.OwnerId;
+            PetMark current;
+            if (primary.TryGetValue(ownerId, out current) && current == mark)
+            {
+                Clear(ownerId, 0);
+            }
+
+            OnCompanionDied(FindPlayer(ownerId));
         }
 
         private static void Stamp(GameObject go, long ownerId)
@@ -1093,8 +1305,14 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Clear(ownerId, slot);
             bool beastlordWarder = slot == 0 && prefabName == "Wolf" && ClassSave.GetClassId(owner) == "beastlord" && (parts.Length <= 8 || parts[8] != "nature");
+            if (beastlordWarder)
+            {
+                // Summoning again ends a live alpha wolf first, so the new pack is inside the weakened window.
+                PackFusion.End(ownerId);
+            }
+
+            Clear(ownerId, slot);
             if (beastlordWarder)
             {
                 ClearPack(ownerId);
@@ -1169,6 +1387,11 @@ namespace ValheimClasses.Gameplay
             mark.Elite = Statuses.Has(owner, "vc_elite");
             Remember(mark);
             Stamp(go, ownerId);
+            if (look == BonesLook)
+            {
+                Name(go, "Bones", BonesKey);
+                BonesGear(go);
+            }
             ApplyElementalSize(go, mark, level < 1 ? 1 : level);
             StampPetLook(owner, look);
             if (look == "nature")
@@ -1234,6 +1457,8 @@ namespace ValheimClasses.Gameplay
             bool greater = Greater(look);
             switch (Body(look))
             {
+                case BonesLook:
+                    return "Bones";
                 case "air":
                     return greater ? "Greater Air Elemental" : "Air Elemental";
                 case "water":
@@ -1597,12 +1822,13 @@ namespace ValheimClasses.Gameplay
             }
 
             float skillScale = SkillScale(owner);
-            if (mark.AppliedLevel == level && Mathf.Abs(mark.AppliedSkill - skillScale) < 0.001f)
+            bool weak = mark.Fused <= 0f && IsPackWolf(mark) && PackFusion.Weakened(mark.OwnerId);
+            if (mark.AppliedLevel == level && mark.AppliedWeak == weak && Mathf.Abs(mark.AppliedSkill - skillScale) < 0.001f)
             {
                 return;
             }
 
-            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale);
+            float target = Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f);
             float fraction = 1f;
             float max = character.GetMaxHealth();
             if (max > 1f)
@@ -1614,6 +1840,7 @@ namespace ValheimClasses.Gameplay
             character.SetHealth(Mathf.Max(1f, target * fraction));
             mark.AppliedLevel = level;
             mark.AppliedSkill = skillScale;
+            mark.AppliedWeak = weak;
         }
 
         private static void Pull(Player player, int slot)

@@ -14,7 +14,7 @@ Test in level order. (P) skills stay off the bar.
 4. **Plague, level 11.** `vclevel 11`. `spawn Greyling`. Use Plague. A poison over time.
 5. **Curse, level 16.** `vclevel 16`. `spawn Greyling`. Put Plague on it, then use Curse. The ticks should hit harder.
 6. **Feign Death, level 20.** `vclevel 20`. `spawn Greyling`. Use Feign Death. Foes should drop you, and you should lie still. It spends stamina.
-7. **Skeleton, level 25.** `vclevel 25`. `spawn Greyling`. Use Skeleton and wait out the cast. A permanent skeleton. Use it again. Recast should replace it.
+7. **Bones, level 25.** `vclevel 25`. `spawn Greyling`. Use Bones and wait out the cast. A permanent skeleton with one sword and an iron helmet. Use it again. Recast should replace it.
 8. **Draugr, level 30.** `vclevel 30`. Press the shared summon button until Draugr is ready, then cast it. A permanent draugr. It should club and chill.
 9. **Invoke Death, level 34.** `vclevel 34`. `spawn Greyling`. Put Plague on it, then use Invoke Death. `spawn Wraith` and do the same. A foe that is immune to poison should take the burst as frost.
 10. **Soul Bond, level 39.** `vclevel 39`. `vcalle`. Look at the ally and use Soul Bond. `vchit blunt ally 40`. A quarter of the damage they take should hit the ally you choose. Confirm you picked who takes the share.
