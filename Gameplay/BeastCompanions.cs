@@ -6,7 +6,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Numbers for the Beastlord's Asksvin, Lox, snow leopard, and Primal Menagerie.
+    /// Numbers for the Beastlord's Asksvin, Lox, snow leopard, crocodile, and Primal Menagerie.
     /// </summary>
     public static class BeastCompanions
     {
@@ -15,16 +15,19 @@ namespace ValheimClasses.Gameplay
         internal const string AsksvinPrefab = "Asksvin";
         internal const string LoxPrefab = "Lox";
         internal const int LoxSlot = 10;
+        internal const int CrocodileSlot = 18;
+        internal const string CrocodilePrefab = "Neck";
         internal static readonly int[] AsksvinSlots = { 7, 8, 9 };
         internal static readonly int[] Slots =
         {
             7, 8, 9, LoxSlot, Menagerie.LeopardSlot, Menagerie.WolfSlot, Menagerie.BearSlot,
-            Menagerie.SpottedSlot, Menagerie.LoxSlot, Menagerie.AsksvinSlot, Menagerie.FusedSlot
+            Menagerie.SpottedSlot, Menagerie.LoxSlot, Menagerie.AsksvinSlot, Menagerie.FusedSlot, CrocodileSlot
         };
 
         private const int ReptileLevel = 66;
         private const int LoxLevel = 50;
         private const int LeopardLevel = 40;
+        private const int CrocodileLevel = 28;
         private const int MenagerieLevel = 75;
         private const float CarryRange = 30f;
 
@@ -62,6 +65,8 @@ namespace ValheimClasses.Gameplay
                 case Menagerie.LeopardSlot:
                 case Menagerie.SpottedSlot:
                     return Grow(level, LeopardLevel, 250f, 550f);
+                case CrocodileSlot:
+                    return Grow(level, CrocodileLevel, 150f, 400f);
                 case Menagerie.WolfSlot:
                     return Grow(level, MenagerieLevel, 250f, 300f);
                 case Menagerie.BearSlot:
@@ -73,7 +78,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        /// <summary>Damage of one hit from a snow leopard or menagerie beast; 0 for Reptile Master and Shaggy.</summary>
+        /// <summary>Damage of one hit from a snow leopard, crocodile, or menagerie beast; 0 for Reptile Master and Shaggy.</summary>
         /// <param name="slot">The pet slot.</param>
         /// <param name="level">The Beastlord's level.</param>
         /// <returns>The damage.</returns>
@@ -84,6 +89,8 @@ namespace ValheimClasses.Gameplay
                 case Menagerie.LeopardSlot:
                 case Menagerie.SpottedSlot:
                     return Grow(level, LeopardLevel, 45f, 95f);
+                case CrocodileSlot:
+                    return Grow(level, CrocodileLevel, 50f, 90f);
                 case Menagerie.WolfSlot:
                     return Grow(level, MenagerieLevel, 75f, 85f);
                 case Menagerie.BearSlot:

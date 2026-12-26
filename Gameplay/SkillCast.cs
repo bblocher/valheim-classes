@@ -500,6 +500,9 @@ namespace ValheimClasses.Gameplay
                 case "shaggy":
                     SummonBeast(player, skill, BeastCompanions.LoxPrefab, BeastCompanions.LoxSlot);
                     break;
+                case "crocodile":
+                    SummonBeast(player, skill, BeastCompanions.CrocodilePrefab, BeastCompanions.CrocodileSlot);
+                    break;
                 case "leopard":
                     SummonBeast(player, skill, "Wolf", Menagerie.LeopardSlot);
                     break;
@@ -1414,6 +1417,10 @@ namespace ValheimClasses.Gameplay
             else if (skill.Op == "shaggy")
             {
                 slots = new int[] { BeastCompanions.LoxSlot };
+            }
+            else if (skill.Op == "crocodile")
+            {
+                slots = new int[] { BeastCompanions.CrocodileSlot };
             }
             else if (skill.Op == "leopard")
             {
@@ -4192,7 +4199,7 @@ namespace ValheimClasses.Gameplay
         {
             string[] runners = skill.Op == "menagerie"
                 ? new[] { BeastArrival.Wolf, BeastArrival.Bear, BeastArrival.Leopard, BeastArrival.Lox, BeastArrival.Asksvin }
-                : new[] { skill.Op == "leopard" ? BeastArrival.Leopard : skill.Op == "shaggy" ? BeastArrival.Lox : BeastArrival.Asksvin };
+                : new[] { skill.Op == "crocodile" ? BeastArrival.Crocodile : skill.Op == "leopard" ? BeastArrival.Leopard : skill.Op == "shaggy" ? BeastArrival.Lox : BeastArrival.Asksvin };
             // The animal is seen running in, and joins where it stops.
             BeastArrival.Call(player, runners, delegate
             {
@@ -7146,6 +7153,11 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.LoxSlot, skill.Level), BeastCompanions.Health(BeastCompanions.LoxSlot, loxLevel));
                     AddPair(lines, "Carry", BeastCompanions.Carry(skill.Level), BeastCompanions.Carry(loxLevel));
                     break;
+                case "crocodile":
+                    int crocodileLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                    AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.CrocodileSlot, skill.Level), BeastCompanions.Health(BeastCompanions.CrocodileSlot, crocodileLevel));
+                    AddPair(lines, "Damage", BeastCompanions.HitDamage(BeastCompanions.CrocodileSlot, skill.Level), BeastCompanions.HitDamage(BeastCompanions.CrocodileSlot, crocodileLevel));
+                    break;
                 case "leopard":
                     int leopardLevel = player == null ? skill.Level : Progress.GetLevel(player);
                     AddPair(lines, "Health", BeastCompanions.Health(Menagerie.LeopardSlot, skill.Level), BeastCompanions.Health(Menagerie.LeopardSlot, leopardLevel));
@@ -8168,7 +8180,7 @@ namespace ValheimClasses.Gameplay
             {
                 cost = 18f + (skill.B * 0.15f);
             }
-            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy" || op == "leopard")
+            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "crocodile")
             {
                 cost = 14f + (power * 0.04f);
             }
@@ -10135,7 +10147,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_demister_start";
             }
 
-            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "menagerie")
+            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "crocodile" || op == "menagerie")
             {
                 if (skill.ClassId == "magician")
                 {

@@ -200,7 +200,8 @@ namespace ValheimClasses.Gameplay
             { Menagerie.SpottedSlot, new Dictionary<long, PetMark>() },
             { Menagerie.LoxSlot, new Dictionary<long, PetMark>() },
             { Menagerie.AsksvinSlot, new Dictionary<long, PetMark>() },
-            { Menagerie.FusedSlot, new Dictionary<long, PetMark>() }
+            { Menagerie.FusedSlot, new Dictionary<long, PetMark>() },
+            { BeastCompanions.CrocodileSlot, new Dictionary<long, PetMark>() }
         };
 
         private static Dictionary<long, PetMark> MapFor(int slot)
@@ -456,10 +457,10 @@ namespace ValheimClasses.Gameplay
 
         private static readonly int[] SavageSlots =
         {
-            0, 3, 4, 5, 6, 7, 8, 9, Menagerie.LeopardSlot, Menagerie.WolfSlot, Menagerie.SpottedSlot, Menagerie.AsksvinSlot
+            0, 3, 4, 5, 6, 7, 8, 9, Menagerie.LeopardSlot, Menagerie.WolfSlot, Menagerie.SpottedSlot, Menagerie.AsksvinSlot, BeastCompanions.CrocodileSlot
         };
 
-        // Savage is shared with wolves, the snow leopard, and Asksvin; not the Lox, the bear, or the Behemoth.
+        // Savage is shared with wolves, the snow leopard, the crocodile, and Asksvin; not the Lox, the bear, or the Behemoth.
         internal static bool SharesSavage(PetMark mark)
         {
             return mark != null && System.Array.IndexOf(SavageSlots, mark.Slot) >= 0;
@@ -1773,15 +1774,21 @@ namespace ValheimClasses.Gameplay
             "Bamse", "Brumm", "Ursa", "Bruin", "Mosi", "Arkt"
         };
 
-        // One Lox or snow leopard that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
+        private static readonly string[] CrocodileNames =
+        {
+            "Sobek", "Snapjaw", "Mugger", "Old Scute", "Nile", "Ammit"
+        };
+
+        // One Lox, snow leopard, or crocodile that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
         private static void SpawnBeast(Player owner, GameObject prefab, string prefabName, int asked)
         {
             long id = owner.GetPlayerID();
             int level = Progress.GetLevel(owner);
             bool leopard = asked == Menagerie.LeopardSlot;
+            bool croc = asked == BeastCompanions.CrocodileSlot;
             bool lox = !leopard && prefabName == BeastCompanions.LoxPrefab;
-            int slot = leopard ? Menagerie.LeopardSlot : BeastCompanions.LoxSlot;
-            if (!lox && !leopard)
+            int slot = croc ? BeastCompanions.CrocodileSlot : leopard ? Menagerie.LeopardSlot : BeastCompanions.LoxSlot;
+            if (!lox && !leopard && !croc)
             {
                 int hurt = BeastCompanions.AsksvinSlots[0];
                 float lowest = float.MaxValue;
@@ -1820,7 +1827,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            string[] pool = leopard ? LeopardNames : lox ? new[] { LoxName } : AsksvinNames;
+            string[] pool = croc ? CrocodileNames : leopard ? LeopardNames : lox ? new[] { LoxName } : AsksvinNames;
             List<string> free = new List<string>();
             for (int i = 0; i < pool.Length; i++)
             {
@@ -1831,8 +1838,9 @@ namespace ValheimClasses.Gameplay
             }
 
             string name = free[UnityEngine.Random.Range(0, free.Count)];
-            Vector3 pos = owner.transform.position + (owner.transform.forward * (lox ? 4f : 3f)) + Vector3.up;
-            SpawnCompanion(owner, prefab, prefabName, slot, name, pos, leopard ? "Leopard" : prefabName, leopard ? BeastForm.Leopard : null);
+            Vector3 pos = owner.transform.position + (owner.transform.forward * (lox ? 4f : croc ? 3.5f : 3f)) + Vector3.up;
+            SpawnCompanion(owner, prefab, prefabName, slot, name, pos, croc ? "Crocodile" : leopard ? "Leopard" : prefabName,
+                croc ? BeastForm.Crocodile : leopard ? BeastForm.Leopard : null);
         }
 
         // Primal Menagerie: one of every beast at once, each in its own slot.

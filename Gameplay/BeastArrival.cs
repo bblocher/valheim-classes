@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ValheimClasses.Gameplay
 {
-    // Shaggy, the snow leopard, Asksvin, and the menagerie are seen running to their Beastlord before they join.
+    // Shaggy, the snow leopard, the crocodile, Asksvin, and the menagerie are seen running to their Beastlord before they join.
     // The runners are pictures only, like the Warder's pack: no body to hit, no AI, and no network record.
     // The real animal is asked for where the runner stops. Pack Fusion and the Primal Behemoth never run in.
     internal static class BeastArrival
@@ -13,6 +13,7 @@ namespace ValheimClasses.Gameplay
         internal const string Leopard = "leopard";
         internal const string Lox = "lox";
         internal const string Asksvin = "asksvin";
+        internal const string Crocodile = "crocodile";
 
         private const string RunRpc = "VC_BeastRun";
         private const float RunSeconds = 3f;
@@ -82,7 +83,7 @@ namespace ValheimClasses.Gameplay
             float linger = RunSeconds + (System.Array.IndexOf(kinds, Leopard) >= 0 ? ShakeSeconds : 0f) + 0.25f;
             for (int i = 0; i < kinds.Length && i < 5; i++)
             {
-                string name = kinds[i] == Bear ? "Bjorn" : kinds[i] == Lox ? BeastCompanions.LoxPrefab : kinds[i] == Asksvin ? BeastCompanions.AsksvinPrefab : "Wolf";
+                string name = kinds[i] == Bear ? "Bjorn" : kinds[i] == Lox ? BeastCompanions.LoxPrefab : kinds[i] == Asksvin ? BeastCompanions.AsksvinPrefab : kinds[i] == Crocodile ? BeastCompanions.CrocodilePrefab : "Wolf";
                 GameObject prefab = ZNetScene.instance.GetPrefab(name);
                 if (prefab == null)
                 {
@@ -98,7 +99,7 @@ namespace ValheimClasses.Gameplay
 
                 // The same spots the real animals are spawned on.
                 float turn = kinds.Length > 1 ? (i - 2) * 55f : 0f;
-                float reach = kinds.Length > 1 ? 4.5f : kinds[i] == Lox ? 4f : 3f;
+                float reach = kinds.Length > 1 ? 4.5f : kinds[i] == Lox ? 4f : kinds[i] == Crocodile ? 3.5f : 3f;
                 float speed = kinds[i] == Lox ? 4.5f : 4.2f;
                 Vector3 local = Quaternion.Euler(0f, turn, 0f) * new Vector3(0f, 0f, reach);
                 Vector3 from = owner.transform.position + (owner.transform.rotation * (local.normalized * (reach + (speed * RunSeconds))));
@@ -109,6 +110,10 @@ namespace ValheimClasses.Gameplay
                 if (kinds[i] == Leopard)
                 {
                     BeastForm.DressRunner(body, prefab);
+                }
+                else if (kinds[i] == Crocodile)
+                {
+                    CrocBody.Dress(body, prefab);
                 }
 
                 body.AddComponent<Runner>().Set(owner, kinds[i], local, from, linger, kinds[i] == Lox ? FootSounds(prefab) : null);

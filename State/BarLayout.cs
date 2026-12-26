@@ -40,6 +40,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
                 SaveSync.Write(player, BeastKey2, "1");
+                SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
                 return;
             }
@@ -54,6 +55,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
                 SaveSync.Write(player, BeastKey2, "1");
+                SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
                 return;
             }
@@ -79,6 +81,14 @@ namespace ValheimClasses.State
                 Fill(classId, slots, "leopard", level);
                 Fill(classId, slots, "menagerie", level);
                 SaveSync.Write(player, BeastKey2, "1");
+                dirty = true;
+            }
+
+            // The crocodile is new at 28, so a Beastlord already past it gets it once.
+            if (classId == "beastlord" && SaveSync.Read(player, BeastKey3) != "1")
+            {
+                Fill(classId, slots, "crocodile", level);
+                SaveSync.Write(player, BeastKey3, "1");
                 dirty = true;
             }
 
@@ -121,6 +131,7 @@ namespace ValheimClasses.State
 
         private const string BeastKey = "ValheimClasses.BarBeasts";
         private const string BeastKey2 = "ValheimClasses.BarBeasts2";
+        private const string BeastKey3 = "ValheimClasses.BarBeasts3";
         private const string NecroKey = "ValheimClasses.BarPossess";
 
         private static void Fill(string classId, string[] slots, string button, int level)

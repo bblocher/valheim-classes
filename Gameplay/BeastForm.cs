@@ -14,6 +14,7 @@ namespace ValheimClasses.Gameplay
         internal const string Key = "vc_form";
         internal const string Leopard = "leopard";
         internal const string Chimera = "chimera";
+        internal const string Crocodile = "crocodile";
         internal const string DamageKey = "vc_damage";
 
         private const float ChimeraScale = 1.35f;
@@ -100,6 +101,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (form == Crocodile)
+            {
+                SetUpCrocodile(go, prefab, character, model);
+                return;
+            }
+
             if (form != Chimera)
             {
                 return;
@@ -120,6 +127,55 @@ namespace ValheimClasses.Gameplay
                 ai.m_fleeIfHurtWhenTargetCantBeReached = false;
                 ai.m_afraidOfFire = false;
                 ai.m_avoidFire = false;
+            }
+        }
+
+        // A Neck underneath: it already walks, swims, and bites. Bigger, braver, and faster here.
+        private static void SetUpCrocodile(GameObject go, GameObject prefab, Character character, Character model)
+        {
+            Speed(character, model, 1.4f);
+            character.m_swimDepth = 0.55f;
+            character.m_swimSpeed = 4f;
+            character.m_swimAcceleration = 0.1f;
+            character.m_deathEffects = new EffectList();
+            GameObject wolf = ZNetScene.instance.GetPrefab("Wolf");
+            Character tough = wolf != null ? wolf.GetComponent<Character>() : null;
+            if (tough != null)
+            {
+                // No Neck weakness to fire or spirit.
+                character.m_damageModifiers = tough.m_damageModifiers;
+            }
+
+            CapsuleCollider hull = go.GetComponent<CapsuleCollider>();
+            if (hull != null)
+            {
+                hull.radius = 0.55f;
+                hull.height = 1.2f;
+                hull.center = new Vector3(0f, 0.6f, 0f);
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.m_viewRange = 30f;
+                ai.m_hearRange = 9999f;
+                ai.m_alertRange = 20f;
+                ai.m_fleeIfLowHealth = 0f;
+                ai.m_fleeIfNotAlerted = false;
+                ai.m_fleeIfHurtWhenTargetCantBeReached = false;
+                ai.m_afraidOfFire = false;
+                ai.m_avoidFire = false;
+                ai.m_avoidWater = false;
+                ai.m_idleSound = new EffectList();
+            }
+
+            try
+            {
+                CrocBody.Dress(go, prefab);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("Valheim Classes could not dress a crocodile: " + e);
             }
         }
 
@@ -175,6 +231,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (form == Crocodile)
+            {
+                // The long jaws reach well past a Neck's.
+                shared.m_aiAttackRange = 2.2f;
+                shared.m_aiAttackInterval = 2f;
+                shared.m_attack = Jaws(shared.m_attack);
+                item.m_shared = shared;
+                return;
+            }
+
             shared.m_aiAttackRange *= ChimeraReach;
             shared.m_attack = Reach(shared.m_attack);
             shared.m_secondaryAttack = Reach(shared.m_secondaryAttack);
@@ -196,6 +262,21 @@ namespace ValheimClasses.Gameplay
             copy.m_attackRayWidth = attack.m_attackRayWidth * ChimeraReach;
             copy.m_hitTerrain = false;
             copy.m_lowerDamagePerHit = false;
+            return copy;
+        }
+
+        private static Attack Jaws(Attack attack)
+        {
+            if (attack == null)
+            {
+                return null;
+            }
+
+            Attack copy = attack.Clone();
+            copy.m_attackRange = 2.4f;
+            copy.m_attackHeight = 0.6f;
+            copy.m_attackRayWidth = 0.55f;
+            copy.m_hitTerrain = false;
             return copy;
         }
 

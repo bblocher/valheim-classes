@@ -24,6 +24,8 @@ Test in level order. (P) skills stay off the bar. Pack and Savage need a living 
 15. **Spirit Bond (P), level 73.** `vclevel 73`. `vchp 40`. `spawn Greyling 3`. `vchit blunt pet 500`. If the wolf dies, you should heal and burst. Summon it again. `vchp 25`. If you drop low, the wolf should taunt.
 16. **Pack Fusion, level 80.** `vclevel 80`. Summon the Warder, then use Pack Fusion with at least two wolves alive. One alpha wolf replaces the pack until it dies. Summon the Warder again inside 2 minutes after; the pack should be weaker.
 
+**Crocodile, level 28.** `vclevel 28`. Use Crocodile. A crocodile runs in and joins you. Spawn a tough foe: the first two bites are chomps and the third is a death roll, then it repeats. Try it on land and in shallow water. Press again to dismiss it.
+
 **Snow Leopard, level 40.** `vclevel 40`. Use Snow Leopard. A named, spotted cat joins you and fights. Press again to dismiss it.
 
 **Shaggy Companion, level 50.** `vclevel 50`. Use Shaggy Companion. A Lox named Shaggy joins you (press again to dismiss it) and your max carry weight rises while it is near. Walk away from it or let it die and the bonus should drop.
