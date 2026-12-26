@@ -566,6 +566,13 @@ namespace ValheimClasses.Gameplay
                 case "bond":
                     Bond(player, skill);
                     break;
+                case "painlink":
+                    if (PainDistribution.Begin(player, skill, Look(player, Reach(player, skill))))
+                    {
+                        Accept();
+                    }
+
+                    break;
                 case "decoy":
                     Decoy(player, skill);
                     break;
@@ -4108,6 +4115,19 @@ namespace ValheimClasses.Gameplay
 
             if (other == null)
             {
+                // Bones is the only undead with its own row now, so the second one can be another Bones.
+                for (int i = 0; i < all.Count; i++)
+                {
+                    SkillDef row = all[i];
+                    if (row.ClassId == "necromancer" && row.Op == "pet" && SkillMath.Unlocked(player, row))
+                    {
+                        other = row;
+                    }
+                }
+            }
+
+            if (other == null)
+            {
                 EffectVisuals.Say(player, "You need two different undead.");
                 return;
             }
@@ -6320,6 +6340,11 @@ namespace ValheimClasses.Gameplay
                 return PetService.Pet(player, 0) != null;
             }
 
+            if (skill.Op == "painlink")
+            {
+                return PainDistribution.Linkable(player, Look(player, Reach(player, skill)));
+            }
+
             if (skill.Op == "bond")
             {
                 return NearestPlayer(player, player, Reach(player, skill)) != null;
@@ -6347,6 +6372,7 @@ namespace ValheimClasses.Gameplay
                 case "charm":
                 case "healpet":
                 case "bond":
+                case "painlink":
                 case "command":
                     return true;
                 case "root":
@@ -6919,6 +6945,10 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "bond":
                     AddPair(lines, "Share", skill.A, skill.A);
+                    break;
+                case "painlink":
+                    AddPair(lines, "Share", PainDistribution.Share(player), PainDistribution.Share(player));
+                    lines.Add("Concentration 5");
                     break;
                 case "feign":
                     // Feign Death and Death Peace last until a key is pressed, so they list no seconds.
@@ -7909,6 +7939,11 @@ namespace ValheimClasses.Gameplay
                 return 35f - (5f * (player != null ? Possession.Limit(player) : 1));
             }
 
+            if (op == "painlink")
+            {
+                return PainDistribution.Cooldown(player != null ? Progress.GetLevel(player) : skill.Level);
+            }
+
             if (op == "cannibalize")
             {
                 return 12f;
@@ -8106,7 +8141,7 @@ namespace ValheimClasses.Gameplay
                 return TouchReach;
             }
 
-            if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond")
+            if (skill.Op == "heal" || skill.Op == "hot" || skill.Op == "shield" || skill.Op == "bond" || skill.Op == "painlink")
             {
                 return AidReach;
             }

@@ -132,8 +132,6 @@ necromancer|cold|blood
 necromancer|grave|shield
 necromancer|harm|hand
 necromancer|ash|flame
-necromancer|ghoul|claw
-necromancer|revenant|ghost
 necromancer|army|skulls
 necromancer|shadow|soul
 paladin|oath|shield

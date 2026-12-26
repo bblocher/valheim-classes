@@ -555,14 +555,19 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private static bool HoldsForRites(string statusName)
+        {
+            return statusName == BloodTether.StatusName || statusName == PainDistribution.StatusName;
+        }
+
         private static void EndAllButTethers(Player player, List<Entry> list, float kept)
         {
             long id = player.GetPlayerID();
             spellFloor[id] = kept;
             temporary[id] = 0f;
             nextDrop.Remove(id);
-            List<Entry> ending = list.FindAll(entry => entry.StatusName != BloodTether.StatusName);
-            list.RemoveAll(entry => entry.StatusName != BloodTether.StatusName);
+            List<Entry> ending = list.FindAll(entry => !HoldsForRites(entry.StatusName));
+            list.RemoveAll(entry => !HoldsForRites(entry.StatusName));
             for (int i = 0; i < ending.Count; i++)
             {
                 if (!string.IsNullOrEmpty(ending[i].StatusName))
@@ -611,8 +616,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // A lethal hit always fills the meter first, so Sacrificial Rites needs Blood Tether to hold through it.
-            // Tethers that fill the meter by themselves still break.
+            // A lethal hit always fills the meter first, so Sacrificial Rites needs Blood Tether and Pain Distribution to hold through it.
+            // Links that fill the meter by themselves still break.
             List<Entry> list;
             if (SkillMath.Stat(player, "sacrifice") > 0f && active.TryGetValue(id, out list))
             {
@@ -620,7 +625,7 @@ namespace ValheimClasses.Gameplay
                 int tethers = 0;
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (list[i].StatusName == BloodTether.StatusName)
+                    if (HoldsForRites(list[i].StatusName))
                     {
                         kept += list[i].MeterAdd;
                         tethers++;

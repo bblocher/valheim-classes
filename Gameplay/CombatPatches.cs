@@ -98,7 +98,7 @@ namespace ValheimClasses.Gameplay
                 ApplyUndead(attacker, __instance, hit);
             }
 
-            if (hit.m_statusEffectHash == 4242)
+            if (hit.m_statusEffectHash == 4242 || hit.m_statusEffectHash == PainDistribution.HitMark)
             {
                 if (attacker != null && hit.GetTotalDamage() > 0.5f)
                 {

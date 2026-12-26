@@ -69,7 +69,7 @@ namespace ValheimClasses.Gameplay
             stack.Caster = player;
             stack.Target = target;
             stack.NextTick = Time.time + TickSeconds;
-            stack.Chain = BuildChain();
+            stack.Chain = BuildChain("vc-blood-tether", new Color(0.55f, 0.04f, 0.06f, 0.38f));
             stacks.Add(stack);
             DrawChain(stack);
             HealTarget(stack);
@@ -92,7 +92,7 @@ namespace ValheimClasses.Gameplay
 
 
         /// <summary>
-        /// Sacrifices the living non-player creature this caster has tethered with Blood Tether that has the lowest current health as a percentage of its max health.
+        /// Sacrifices the living non-player creature this caster has tethered with Blood Tether or linked with Pain Distribution, whichever has the lowest current health as a percentage of its max health.
         /// </summary>
         /// <param name="player">The necromancer whose Blood Tether stacks are searched.</param>
         /// <param name="leftover">The sacrificed creature's remaining health.</param>
@@ -122,6 +122,16 @@ namespace ValheimClasses.Gameplay
                 {
                     chosen = stack.Target;
                     best = ratio;
+                }
+            }
+
+            Character linked = PainDistribution.Linked(player);
+            if (linked != null)
+            {
+                float max = Mathf.Max(1f, linked.GetMaxHealth());
+                if (chosen == null || Mathf.Clamp(linked.GetHealth(), 0f, max) / max < best)
+                {
+                    chosen = linked;
                 }
             }
 
@@ -240,10 +250,9 @@ namespace ValheimClasses.Gameplay
             stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare, false);
         }
 
-        private static GameObject BuildChain()
+        internal static GameObject BuildChain(string name, Color blood)
         {
-            GameObject root = new GameObject("vc-blood-tether");
-            Color blood = new Color(0.55f, 0.04f, 0.06f, 0.38f);
+            GameObject root = new GameObject(name);
             LineRenderer cord = root.AddComponent<LineRenderer>();
             cord.useWorldSpace = true;
             cord.positionCount = 2;
@@ -262,14 +271,22 @@ namespace ValheimClasses.Gameplay
 
         private static void DrawChain(Stack stack)
         {
-            if (stack == null || stack.Chain == null || stack.Caster == null || stack.Target == null)
+            if (stack != null)
+            {
+                DrawChain(stack.Chain, stack.Caster, stack.Target);
+            }
+        }
+
+        internal static void DrawChain(GameObject chain, Player caster, Character target)
+        {
+            if (chain == null || caster == null || target == null)
             {
                 return;
             }
 
-            Vector3 from = stack.Caster.transform.position + (Vector3.up * 1.1f);
-            Vector3 to = stack.Target.transform.position + (Vector3.up * 1.0f);
-            LineRenderer cord = stack.Chain.GetComponent<LineRenderer>();
+            Vector3 from = caster.transform.position + (Vector3.up * 1.1f);
+            Vector3 to = target.transform.position + (Vector3.up * 1.0f);
+            LineRenderer cord = chain.GetComponent<LineRenderer>();
             if (cord != null)
             {
                 cord.SetPosition(0, from);
@@ -279,14 +296,16 @@ namespace ValheimClasses.Gameplay
             Vector3 delta = to - from;
             float length = delta.magnitude;
             int links = Mathf.Clamp(Mathf.RoundToInt(length / 0.42f), 1, 24);
-            while (stack.Chain.transform.childCount < links)
+            while (chain.transform.childCount < links)
             {
-                AddLink(stack.Chain.transform, stack.Chain.transform.childCount);
+                Color cordColor = cord != null ? cord.startColor : new Color(0.55f, 0.04f, 0.06f, 0.38f);
+                // The rings sit a shade brighter than the cord.
+                AddLink(chain.transform, chain.transform.childCount, cordColor + new Color(0.07f, 0.01f, 0.01f, 0.04f));
             }
 
-            for (int i = 0; i < stack.Chain.transform.childCount; i++)
+            for (int i = 0; i < chain.transform.childCount; i++)
             {
-                Transform link = stack.Chain.transform.GetChild(i);
+                Transform link = chain.transform.GetChild(i);
                 bool show = i < links && length > 0.05f;
                 link.gameObject.SetActive(show);
                 if (!show)
@@ -308,7 +327,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void AddLink(Transform parent, int index)
+        private static void AddLink(Transform parent, int index, Color blood)
         {
             GameObject link = new GameObject("vc-blood-link");
             link.transform.SetParent(parent, false);
@@ -327,7 +346,6 @@ namespace ValheimClasses.Gameplay
 
             ring.startWidth = 0.025f;
             ring.endWidth = 0.025f;
-            Color blood = new Color(0.62f, 0.05f, 0.07f, 0.42f);
             ring.startColor = blood;
             ring.endColor = blood;
             Shader shader = Shader.Find("Sprites/Default");
