@@ -446,7 +446,7 @@ namespace ValheimClasses.Gameplay
         private const int AstrolabeLevel = 20;
 
         private const string StoneRefusal = "An ancient arcane resonance hums within the copper veins - a vast, unfamiliar power beyond your grasp.";
-        private const string AstrolabeRefusal = "The sphere stirs and regards you, unmoved. A great and unknown power sleeps within, far beyond your reach.";
+        private const string AstrolabeRefusal = "A great and unknown power sleeps within, far beyond your reach.";
 
         private readonly List<Material> owned = new List<Material>();
         private Transform inner;
@@ -495,7 +495,17 @@ namespace ValheimClasses.Gameplay
         /// <returns>The hover text.</returns>
         public string GetHoverText()
         {
-            return Localization.instance.Localize(GetHoverName() + "\n[<color=yellow><b>$KEY_Use</b></color>] " + (Astrolabe ? "Touch the sphere" : "Ground yourself"));
+            string use = Astrolabe ? "Touch the sphere" : "Ground yourself";
+            if (Astrolabe)
+            {
+                long left = CallingOrbCooldown.Remaining(Player.m_localPlayer);
+                if (left > 0)
+                {
+                    use += " (" + CallingOrbCooldown.Format(left) + ")";
+                }
+            }
+
+            return Localization.instance.Localize(GetHoverName() + "\n[<color=yellow><b>$KEY_Use</b></color>] " + use);
         }
 
         /// <summary>
@@ -524,6 +534,14 @@ namespace ValheimClasses.Gameplay
 
             if (astrolabe)
             {
+                long left = CallingOrbCooldown.Remaining(player);
+                if (left > 0)
+                {
+                    player.Message(MessageHud.MessageType.Center, "The Calling Orb is recharging (" + CallingOrbCooldown.Format(left) + " remaining).");
+                    ArcaneSounds.Play(ArcaneSounds.Refuse(), transform.position, 0.7f);
+                    return true;
+                }
+
                 Seek(player);
             }
             else
@@ -749,6 +767,80 @@ namespace ValheimClasses.Gameplay
             line.endColor = faded;
             line.startWidth = Mathf.Lerp(0.14f, 0.02f, t);
             line.endWidth = line.startWidth;
+        }
+    }
+
+    /// <summary>
+    /// The Calling Orb's per-player 60 minute cooldown, kept as a UTC Unix expiry in the character save so relogging does not clear it.
+    /// </summary>
+    internal static class CallingOrbCooldown
+    {
+        private const string Key = "ValheimClasses.CallingOrbReady";
+        private const long Seconds = 3600L;
+
+        /// <summary>
+        /// Seconds left on this player's Calling Orb cooldown.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>Seconds remaining, or zero when the orb is ready.</returns>
+        internal static long Remaining(Player player)
+        {
+            if (player == null || ClassSave.GetClassId(player) != "wizard" || Progress.GetLevel(player) < 20)
+            {
+                return 0L;
+            }
+
+            string raw = SaveSync.Read(player, Key);
+            long expiry;
+            if (string.IsNullOrEmpty(raw) || !long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out expiry))
+            {
+                return 0L;
+            }
+
+            long left = expiry - Now();
+            if (left <= 0L)
+            {
+                return 0L;
+            }
+
+            // A clock set backwards cannot hold the orb longer than one full cooldown.
+            return left > Seconds ? Seconds : left;
+        }
+
+        /// <summary>
+        /// Starts the 60 minute cooldown after the orb has carried this player to a spire.
+        /// </summary>
+        /// <param name="player">The wizard who was sent to a spire.</param>
+        internal static void Start(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            SaveSync.Write(player, Key, (Now() + Seconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// A short remaining-time label such as "42m 15s" or "15s".
+        /// </summary>
+        /// <param name="seconds">Seconds remaining.</param>
+        /// <returns>The label.</returns>
+        internal static string Format(long seconds)
+        {
+            long minutes = seconds / 60L;
+            long rest = seconds % 60L;
+            if (minutes <= 0L)
+            {
+                return rest + "s";
+            }
+
+            return minutes + "m " + rest + "s";
+        }
+
+        private static long Now()
+        {
+            return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         }
     }
 }

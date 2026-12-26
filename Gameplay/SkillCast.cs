@@ -6624,11 +6624,24 @@ namespace ValheimClasses.Gameplay
 
             if (cd > 0f)
             {
-                string cdLabel = cd.ToString("0") + "s";
+                string cdLabel = skill.Op == "groundrecall" ? MinutesLabel(cd) : cd.ToString("0") + "s";
                 line = line.Length == 0 ? cdLabel : line + ", " + cdLabel;
             }
 
             return line;
+        }
+
+        private static string MinutesLabel(float seconds)
+        {
+            int total = Mathf.RoundToInt(seconds);
+            int minutes = total / 60;
+            int rest = total % 60;
+            if (minutes <= 0)
+            {
+                return rest + "s";
+            }
+
+            return rest == 0 ? minutes + "m" : minutes + "m " + rest + "s";
         }
 
         private static string Seconds(float seconds)
@@ -8211,6 +8224,13 @@ namespace ValheimClasses.Gameplay
             if (op == "painlink")
             {
                 return PainDistribution.Cooldown(player != null ? Progress.GetLevel(player) : skill.Level);
+            }
+
+            // Recall takes 30 minutes when learned at 15, falling evenly to 5 minutes at level 80.
+            if (op == "groundrecall")
+            {
+                int recallLevel = player != null ? Progress.GetLevel(player) : skill.Level;
+                return 1800f - ((Mathf.Clamp(recallLevel, 15, 80) - 15f) / 65f) * 1500f;
             }
 
             if (op == "cannibalize")

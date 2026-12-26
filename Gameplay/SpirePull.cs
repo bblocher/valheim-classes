@@ -165,6 +165,7 @@ namespace ValheimClasses.Gameplay
             }
 
             SpireMap.Discover(player, spire.Position);
+            CallingOrbCooldown.Start(player);
             doneAt = Time.time;
             for (int i = 0; i < Streams; i++)
             {
