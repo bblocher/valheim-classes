@@ -3803,6 +3803,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (Curse.IsCurse(skill))
+            {
+                if (Curse.Cast(player, skill, target))
+                {
+                    Accept();
+                }
+
+                return;
+            }
+
             string mark = skill.Arg.IndexOf("bow") >= 0 ? "bow" : skill.Arg.IndexOf("spell") >= 0 ? "spell" : skill.Arg.IndexOf("dot") >= 0 ? "dot" : "blunt";
             Statuses.FromSkill(target, "vc_mark", mark, SkillMath.Lasting(player, skill), skill.A * SkillMath.Power(player) * SkillMath.GrowthMild(player), skill, true);
 

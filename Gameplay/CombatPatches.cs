@@ -955,6 +955,7 @@ namespace ValheimClasses.Gameplay
         {
             GrimPossession.OnDeath(__instance);
             Infect.OnDeath(__instance);
+            Curse.OnDeath(__instance);
         }
 
         public static bool Prefix(Character __instance)

@@ -1,0 +1,478 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Necromancer Curse, the level 16 spell on the curse button.
+    /// Each Curse stack on a creature either strips one of its resistances to Normal, or, when it has no resistance left, makes it Weak to one random combat damage type.
+    /// A creature holds up to 5 stacks. The stacks last 10 seconds and the timer restarts whenever a stack is placed or refreshed.
+    /// Curse costs eitr plus health: 5% of the caster's current health, plus 1% of the caster's max health for each Curse stack already on that same target.
+    /// Each caster keeps Curse on one target at a time. Casting it on a new target removes every Curse stack from the old one.
+    /// The stacks, their changes, the end time, and the caster are written to the creature's ZDO by its owner, so the debuff applies on whichever client owns the creature.
+    /// </summary>
+    public static class Curse
+    {
+        private const string UntilKey = "vc_curse_until";
+        private const string StacksKey = "vc_curse_stacks";
+        private const string ChangesKey = "vc_curse_changes";
+        private const string CasterKey = "vc_curse_caster";
+        private const string ApplyRpc = "VC_CurseApply";
+        private const string ClearRpc = "VC_CurseClear";
+
+        /// <summary>
+        /// Most Curse stacks one creature can hold.
+        /// </summary>
+        public const int MaxStacks = 5;
+
+        /// <summary>
+        /// Seconds a Curse lasts. Placing or refreshing a stack restarts this timer.
+        /// </summary>
+        public const float Seconds = 10f;
+
+        private const int NoChange = 0x10;
+        private const float CurrentHealthShare = 0.05f;
+        private const float MaxHealthPerStack = 0.01f;
+
+        private static readonly HitData.DamageType[] CombatTypes =
+        {
+            HitData.DamageType.Blunt,
+            HitData.DamageType.Slash,
+            HitData.DamageType.Pierce,
+            HitData.DamageType.Fire,
+            HitData.DamageType.Frost,
+            HitData.DamageType.Lightning,
+            HitData.DamageType.Poison,
+            HitData.DamageType.Spirit
+        };
+
+        private static readonly Dictionary<long, ZDOID> casterTargets = new Dictionary<long, ZDOID>();
+        private static ZRoutedRpc listening;
+
+        private struct State
+        {
+            public int Stacks;
+            public int Changes;
+            public long Caster;
+        }
+
+        /// <summary>
+        /// True when this skill row is the Necromancer's Curse.
+        /// </summary>
+        /// <param name="skill">The skill being cast.</param>
+        /// <returns>True for the necromancer curse button.</returns>
+        public static bool IsCurse(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "necromancer" && skill.Button == "curse";
+        }
+
+        /// <summary>
+        /// Registers the routed messages that let the creature's owner write or clear Curse. Each world joined brings a new message router, so this registers once on each.
+        /// </summary>
+        public static void Register()
+        {
+            if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
+            {
+                return;
+            }
+
+            listening = ZRoutedRpc.instance;
+            listening.Register<ZPackage>(ApplyRpc, OnApply);
+            listening.Register<ZDOID>(ClearRpc, OnClear);
+            casterTargets.Clear();
+        }
+
+        /// <summary>
+        /// Casts Curse on the foe the necromancer is looking at.
+        /// </summary>
+        /// <param name="player">The necromancer casting Curse.</param>
+        /// <param name="skill">The Curse skill.</param>
+        /// <param name="target">The foe in reach.</param>
+        /// <returns>True when Curse landed and the cast should spend eitr and start its cooldown.</returns>
+        public static bool Cast(Player player, SkillDef skill, Character target)
+        {
+            if (player == null || skill == null || target == null || target.IsDead())
+            {
+                return false;
+            }
+
+            ZDO zdo = ZdoOf(target);
+            if (zdo == null || ZNet.instance == null)
+            {
+                return false;
+            }
+
+            Register();
+            long casterId = player.GetPlayerID();
+            State state = Read(zdo);
+            float cost = HealthCost(player, state.Stacks);
+            if (player.GetHealth() <= cost)
+            {
+                EffectVisuals.Say(player, "Not enough health.");
+                return false;
+            }
+
+            ZDOID targetId = zdo.m_uid;
+            ZDOID oldId;
+            if (casterTargets.TryGetValue(casterId, out oldId) && oldId != targetId)
+            {
+                ClearIfCaster(oldId, casterId);
+            }
+
+            string change = AddStack(target, ref state);
+            state.Caster = casterId;
+            SendApply(zdo, state);
+            casterTargets[casterId] = targetId;
+            player.SetHealth(player.GetHealth() - cost);
+
+            EffectVisuals.Flash(target.transform.position, "green", 3f);
+            EffectVisuals.Say(player, "Curse " + state.Stacks + "/" + MaxStacks + change + ".");
+            Debug.Log("VC Curse " + player.GetPlayerName() + " stacks " + state.Stacks + " health cost " + cost.ToString("0.#") + change);
+            return true;
+        }
+
+        /// <summary>
+        /// Health Curse costs: 5% of the caster's current health plus 1% of the caster's max health for each Curse stack already on the target.
+        /// </summary>
+        /// <param name="player">The necromancer casting Curse.</param>
+        /// <param name="stacks">Curse stacks already on the target.</param>
+        /// <returns>The health the cast spends.</returns>
+        public static float HealthCost(Player player, int stacks)
+        {
+            if (player == null)
+            {
+                return 0f;
+            }
+
+            return (player.GetHealth() * CurrentHealthShare) + (player.GetMaxHealth() * MaxHealthPerStack * Mathf.Clamp(stacks, 0, MaxStacks));
+        }
+
+        /// <summary>
+        /// Curse stacks on a creature now, or 0 when Curse is not on it or has run out.
+        /// </summary>
+        /// <param name="target">The creature to check.</param>
+        /// <returns>The stack count from 0 to 5.</returns>
+        public static int Stacks(Character target)
+        {
+            return Read(ZdoOf(target)).Stacks;
+        }
+
+        /// <summary>
+        /// Applies the creature's active Curse changes on top of the damage modifiers the game worked out for a hit.
+        /// </summary>
+        /// <param name="target">The creature being hit.</param>
+        /// <param name="mods">The modifiers from Character.GetDamageModifiers, changed in place.</param>
+        public static void ApplyToHit(Character target, ref HitData.DamageModifiers mods)
+        {
+            ZDO zdo = ZdoOf(target);
+            if (zdo == null)
+            {
+                return;
+            }
+
+            State state = Read(zdo);
+            for (int i = 0; i < state.Stacks; i++)
+            {
+                ApplyChange(ref mods, (state.Changes >> (i * 5)) & 0x1F);
+            }
+        }
+
+        /// <summary>
+        /// Clears Curse from a creature that died, and forgets it as any caster's current Curse target.
+        /// </summary>
+        /// <param name="dead">The creature that died.</param>
+        public static void OnDeath(Character dead)
+        {
+            ZDO zdo = ZdoOf(dead);
+            if (zdo == null)
+            {
+                return;
+            }
+
+            List<long> forget = new List<long>();
+            foreach (KeyValuePair<long, ZDOID> pair in casterTargets)
+            {
+                if (pair.Value == zdo.m_uid)
+                {
+                    forget.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < forget.Count; i++)
+            {
+                casterTargets.Remove(forget[i]);
+            }
+
+            if (zdo.IsOwner() && zdo.GetInt(StacksKey, 0) > 0)
+            {
+                WriteClear(zdo);
+            }
+        }
+
+        private static string AddStack(Character target, ref State state)
+        {
+            if (state.Stacks >= MaxStacks)
+            {
+                state.Stacks = MaxStacks;
+                return ": refreshed";
+            }
+
+            // GetDamageModifiers already includes the Curse changes from the postfix, so this is the current effective set.
+            HitData.DamageModifiers mods = target.GetDamageModifiers();
+            List<int> resistant = new List<int>();
+            List<int> open = new List<int>();
+            for (int i = 0; i < CombatTypes.Length; i++)
+            {
+                HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
+                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant)
+                {
+                    resistant.Add(i);
+                }
+
+                if (mod != HitData.DamageModifier.Weak && mod != HitData.DamageModifier.VeryWeak && mod != HitData.DamageModifier.Immune)
+                {
+                    open.Add(i);
+                }
+            }
+
+            int change;
+            string text;
+            if (resistant.Count > 0)
+            {
+                int pick = resistant[Random.Range(0, resistant.Count)];
+                change = pick;
+                text = ": lost " + Name(pick) + " resistance";
+            }
+            else if (open.Count > 0)
+            {
+                int pick = open[Random.Range(0, open.Count)];
+                change = pick | 0x8;
+                text = ": weak to " + Name(pick);
+            }
+            else
+            {
+                change = NoChange;
+                text = string.Empty;
+            }
+
+            state.Changes = (state.Changes & ~(0x1F << (state.Stacks * 5))) | (change << (state.Stacks * 5));
+            state.Stacks++;
+            return text;
+        }
+
+        private static void ApplyChange(ref HitData.DamageModifiers mods, int change)
+        {
+            int type = change & 0x7;
+            if (change == NoChange || type >= CombatTypes.Length)
+            {
+                return;
+            }
+
+            HitData.DamageModifier value = (change & 0x8) != 0 ? HitData.DamageModifier.Weak : HitData.DamageModifier.Normal;
+            switch (CombatTypes[type])
+            {
+                case HitData.DamageType.Blunt:
+                    mods.m_blunt = value;
+                    break;
+                case HitData.DamageType.Slash:
+                    mods.m_slash = value;
+                    break;
+                case HitData.DamageType.Pierce:
+                    mods.m_pierce = value;
+                    break;
+                case HitData.DamageType.Fire:
+                    mods.m_fire = value;
+                    break;
+                case HitData.DamageType.Frost:
+                    mods.m_frost = value;
+                    break;
+                case HitData.DamageType.Lightning:
+                    mods.m_lightning = value;
+                    break;
+                case HitData.DamageType.Poison:
+                    mods.m_poison = value;
+                    break;
+                case HitData.DamageType.Spirit:
+                    mods.m_spirit = value;
+                    break;
+            }
+        }
+
+        private static string Name(int index)
+        {
+            return CombatTypes[index].ToString().ToLowerInvariant();
+        }
+
+        private static State Read(ZDO zdo)
+        {
+            State state = new State();
+            if (zdo == null || ZNet.instance == null)
+            {
+                return state;
+            }
+
+            float until = zdo.GetFloat(UntilKey, 0f);
+            if (until <= 0f || ZNet.instance.GetTimeSeconds() >= until)
+            {
+                return state;
+            }
+
+            state.Stacks = Mathf.Clamp(zdo.GetInt(StacksKey, 0), 0, MaxStacks);
+            state.Changes = zdo.GetInt(ChangesKey, 0);
+            state.Caster = zdo.GetLong(CasterKey, 0L);
+            return state;
+        }
+
+        private static void SendApply(ZDO zdo, State state)
+        {
+            if (zdo.IsOwner())
+            {
+                WriteApply(zdo, state);
+                return;
+            }
+
+            if (ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            ZPackage package = new ZPackage();
+            package.Write(zdo.m_uid);
+            package.Write(state.Stacks);
+            package.Write(state.Changes);
+            package.Write(state.Caster);
+            ZRoutedRpc.instance.InvokeRoutedRPC(zdo.GetOwner(), ApplyRpc, package);
+        }
+
+        private static void OnApply(long sender, ZPackage package)
+        {
+            if (package == null || ZDOMan.instance == null)
+            {
+                return;
+            }
+
+            ZDOID id = package.ReadZDOID();
+            State state = new State();
+            state.Stacks = package.ReadInt();
+            state.Changes = package.ReadInt();
+            state.Caster = package.ReadLong();
+            ZDO zdo = ZDOMan.instance.GetZDO(id);
+            if (zdo == null)
+            {
+                return;
+            }
+
+            if (!zdo.IsOwner())
+            {
+                zdo.SetOwner(ZDOMan.GetSessionID());
+            }
+
+            WriteApply(zdo, state);
+        }
+
+        private static void WriteApply(ZDO zdo, State state)
+        {
+            if (ZNet.instance == null)
+            {
+                return;
+            }
+
+            zdo.Set(UntilKey, (float)(ZNet.instance.GetTimeSeconds() + Seconds));
+            zdo.Set(StacksKey, Mathf.Clamp(state.Stacks, 0, MaxStacks));
+            zdo.Set(ChangesKey, state.Changes);
+            zdo.Set(CasterKey, state.Caster);
+        }
+
+        private static void ClearIfCaster(ZDOID id, long casterId)
+        {
+            if (ZDOMan.instance == null)
+            {
+                return;
+            }
+
+            ZDO zdo = ZDOMan.instance.GetZDO(id);
+            if (zdo == null)
+            {
+                return;
+            }
+
+            State state = Read(zdo);
+            if (state.Stacks <= 0 || state.Caster != casterId)
+            {
+                return;
+            }
+
+            if (zdo.IsOwner())
+            {
+                WriteClear(zdo);
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(zdo.GetOwner(), ClearRpc, id);
+            }
+        }
+
+        private static void OnClear(long sender, ZDOID id)
+        {
+            if (ZDOMan.instance == null)
+            {
+                return;
+            }
+
+            ZDO zdo = ZDOMan.instance.GetZDO(id);
+            if (zdo == null)
+            {
+                return;
+            }
+
+            if (!zdo.IsOwner())
+            {
+                zdo.SetOwner(ZDOMan.GetSessionID());
+            }
+
+            WriteClear(zdo);
+        }
+
+        private static void WriteClear(ZDO zdo)
+        {
+            zdo.Set(UntilKey, 0f);
+            zdo.Set(StacksKey, 0);
+            zdo.Set(ChangesKey, 0);
+            zdo.Set(CasterKey, 0L);
+        }
+
+        private static ZDO ZdoOf(Character target)
+        {
+            ZNetView view = GameRefs.View(target);
+            if (view == null || !view.IsValid())
+            {
+                return null;
+            }
+
+            return view.GetZDO();
+        }
+    }
+
+    /// <summary>
+    /// Adds the active Necromancer Curse changes to the damage modifiers a hit uses.
+    /// Character.RPC_Damage, which runs on the creature's owner, reads Character.GetDamageModifiers and passes the result to HitData.ApplyResistance, so changing that result changes the damage the hit deals.
+    /// </summary>
+    [HarmonyPatch(typeof(Character), nameof(Character.GetDamageModifiers))]
+    public static class CurseDamageModsPatch
+    {
+        /// <summary>
+        /// Applies the creature's Curse stacks to the returned modifiers.
+        /// </summary>
+        /// <param name="__instance">The creature whose modifiers were read.</param>
+        /// <param name="__result">The modifiers the game worked out, including armor and status effect changes.</param>
+        public static void Postfix(Character __instance, ref HitData.DamageModifiers __result)
+        {
+            Curse.ApplyToHit(__instance, ref __result);
+        }
+    }
+}
