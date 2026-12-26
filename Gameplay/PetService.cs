@@ -934,10 +934,10 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Vector3 offset = Quaternion.Euler(0f, index * 72f, 0f) * (owner.transform.forward * 2.2f);
-            Vector3 pos = owner.transform.position + offset;
-            pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
-            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            Vector3 pos;
+            Quaternion facing;
+            PackSpot(owner, index, out pos, out facing);
+            GameObject go = Object.Instantiate(prefab, pos, facing);
             int level = Progress.GetLevel(owner);
             UnifyWolfCharisma(lead, owner);
             float shownHp = Mathf.Max(20f, lead.BaseHealth * HealthScale(level)) * CharismaFactor(owner);
@@ -1631,10 +1631,11 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 pos = owner.transform.position + (owner.transform.forward * 2f);
+            Quaternion facing = owner.transform.rotation;
             if (beastlordWarder)
             {
-                // The pack was just seen running in and stopping on the ground; stand the real wolves there too.
-                pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
+                // The pack was just seen running in and stopping on the ground; stand the real wolves there, facing the same way.
+                PackSpot(owner, 0, out pos, out facing);
             }
             else
             {
@@ -1642,7 +1643,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string look = parts.Length > 8 ? parts[8] : string.Empty;
-            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            GameObject go = Object.Instantiate(prefab, pos, facing);
             if (look == BigBones.Look)
             {
                 BigBones.SetUp(go, owner);
@@ -1756,6 +1757,9 @@ namespace ValheimClasses.Gameplay
         {
             "Cinder", "Scorch", "Slag", "Basalt", "Surt", "Sizzle", "Fafnir", "Nidhogg", "Scale", "Magma", "Soot", "Ignis"
         };
+
+        // The share of the pet damage scale a Beastlord's pack wolf keeps.
+        internal const float PackBite = 0.25f;
 
         private const string LoxName = "Shaggy";
 
@@ -1929,6 +1933,70 @@ namespace ValheimClasses.Gameplay
             }
 
             return found;
+        }
+
+        // Where each pack wolf stops and stands: in an arc ahead of the Beastlord, on the ground, facing them.
+        // The running pictures and the real wolves both use it, so the hand-off does not move.
+        internal static void PackSpot(Player owner, int index, out Vector3 pos, out Quaternion facing)
+        {
+            float[] turns = { 0f, -45f, 45f, -90f, 90f };
+            Vector3 way = Quaternion.Euler(0f, turns[Mathf.Clamp(index, 0, turns.Length - 1)], 0f) * owner.transform.forward;
+            way.y = 0f;
+            way.Normalize();
+            pos = owner.transform.position + (way * (index == 0 ? 2.2f : 2.4f));
+            pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
+            facing = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(-way) : owner.transform.rotation;
+        }
+
+        // Every creature here that carries this player's summon stamp. Read from the network record, so it works on any client.
+        internal static HashSet<Character> StampedNow(long ownerId)
+        {
+            HashSet<Character> found = new HashSet<Character>();
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (StampedBy(all[i], ownerId))
+                {
+                    found.Add(all[i]);
+                }
+            }
+
+            return found;
+        }
+
+        // True once a summon that was not here before stands at this spot.
+        internal static bool Joined(long ownerId, Vector3 spot, HashSet<Character> before)
+        {
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character creature = all[i];
+                if (!StampedBy(creature, ownerId) || before.Contains(creature))
+                {
+                    continue;
+                }
+
+                Vector3 gap = creature.transform.position - spot;
+                gap.y = 0f;
+                if (gap.sqrMagnitude < 6.25f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool StampedBy(Character creature, long ownerId)
+        {
+            if (creature == null || creature is Player)
+            {
+                return false;
+            }
+
+            ZNetView view = creature.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            return zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId;
         }
 
         // Ground height under a point, or the fallback when nothing solid is below it.

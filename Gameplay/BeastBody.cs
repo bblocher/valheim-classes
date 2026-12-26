@@ -24,6 +24,15 @@ namespace ValheimClasses.Gameplay
         };
 
         private static readonly float[] TailRadius = { 0.15f, 0.115f, 0.125f, 0.135f, 0.145f, 0.15f, 0.152f, 0.148f, 0.13f, 0.085f };
+        // The snow leopard's own tail: a flared base that covers the whole rump opening, then the same long tail.
+        private static readonly Vector3[] LeopardTailPath =
+        {
+            new Vector3(0f, 0.83f, -0.54f), new Vector3(0f, 0.84f, -0.70f), new Vector3(0f, 0.88f, -0.84f), new Vector3(0f, 0.87f, -0.98f),
+            new Vector3(0f, 0.78f, -1.12f), new Vector3(0f, 0.62f, -1.32f), new Vector3(0f, 0.50f, -1.53f), new Vector3(0f, 0.47f, -1.74f),
+            new Vector3(0f, 0.53f, -1.93f), new Vector3(0f, 0.66f, -2.05f), new Vector3(0f, 0.80f, -2.08f)
+        };
+
+        private static readonly float[] LeopardTailRadius = { 0.11f, 0.18f, 0.148f, 0.13f, 0.135f, 0.147f, 0.151f, 0.152f, 0.148f, 0.13f, 0.085f };
         private static readonly string[] HeadBones = { "Head", "Jaw", "Tongue", "Eye L", "Eye R", "L Cheek", "R Cheek", "L Ear", "R Ear" };
 
         private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
@@ -53,8 +62,9 @@ namespace ValheimClasses.Gameplay
 
             body.sharedMaterial = coat;
 
-            // The long tail hangs from the wolf's own tail bones, so it swings with them.
-            string[] names = { "Tail", "Tail1", "Tail2", "Tail3" };
+            // The long tail hangs from the wolf's own tail bones, so it swings with them. Its base is held by the hips,
+            // the same bone as the rump around it, so the join cannot pull open while the tail swings.
+            string[] names = { "Pelvis", "Tail", "Tail1", "Tail2", "Tail3" };
             Transform[] bones = new Transform[names.Length];
             Matrix4x4[] binds = new Matrix4x4[names.Length];
             float[] along = new float[names.Length];
@@ -71,7 +81,12 @@ namespace ValheimClasses.Gameplay
                 along[i] = Rest(prefab, rest).GetColumn(3).z;
             }
 
-            Mesh mesh = TailMesh();
+            // Where each bone takes over along the tail, measured from the wolf's own tail joints.
+            along[0] = along[1] + 0.03f;
+            along[1] -= 0.15f;
+            along[2] -= 0.10f;
+
+            Mesh mesh = LeopardTailMesh();
             if (mesh == null)
             {
                 return;
@@ -97,7 +112,7 @@ namespace ValheimClasses.Gameplay
             Mesh skinned = UnityEngine.Object.Instantiate(mesh);
             skinned.boneWeights = weights;
             skinned.bindposes = binds;
-            Skin(bones[0], "tail", skinned, bones, TailMaterial(source.sharedMaterial));
+            Skin(bones[1], "tail", skinned, bones, TailMaterial(source.sharedMaterial));
         }
 
         /// <summary>
@@ -124,16 +139,16 @@ namespace ValheimClasses.Gameplay
             {
                 Material dark = Tinted("wolfhead", wolfBody.sharedMaterial, new Color(0.66f, 0.58f, 0.52f, 1f));
                 Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(0f, 1.78f, 1.00f), Vector3.zero, 2.3f,
-                    null, new[] { dark }, delegate (string bone) { return bone == "Jaw" || bone == "Tongue" ? "Jaw" : bone == "Neck" ? "Neck" : "Head"; });
+                    null, new[] { dark }, delegate (string bone) { return "Neck"; }, 0);
 
                 // Snow leopard head, looking out from the left shoulder.
                 Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(-0.66f, 1.88f, 0.90f), new Vector3(-3f, -30f, 8f), 1.9f,
-                    CatMesh(wolf, wolfBody), new[] { Coat(wolfBody.sharedMaterial) }, delegate (string bone) { return "Chest"; });
+                    CatMesh(wolf, wolfBody), new[] { Coat(wolfBody.sharedMaterial) }, delegate (string bone) { return "Chest"; }, 1);
             }
 
             // Asksvin head and neck from the right shoulder.
             Graft(go, prefab, asksvin, "LavaNeck.001", new[] { "Neck1", "Neck2", "Head", "Jaw", "Waddle" }, "Neck1", new Vector3(0.60f, 1.96f, 0.84f),
-                new Vector3(-30f, 30f, -4f), 0.86f, null, null, delegate (string bone) { return "Chest"; });
+                new Vector3(-30f, 30f, -4f), 0.86f, null, null, delegate (string bone) { return "Chest"; }, 2);
 
             // The lox's shaggy mane over the shoulders.
             Graft(go, prefab, lox, "Furr1", new[] { "Hair", "Neck", "Spine2", "Shoulder.l", "Shoulder.r" }, "Spine2", new Vector3(0f, 1.98f, 0.30f),
@@ -202,8 +217,9 @@ namespace ValheimClasses.Gameplay
 
         // Draws only the wanted part of a donor's skin. Its kept bones are copied, at rest, under the host's bones;
         // every other bone becomes a point at the root of the part, so the rest of the donor folds away inside it.
+        // A head (0 or more) keeps the donor's bone chain, so it can be animated as one piece; -1 is a still part.
         private static void Graft(GameObject go, GameObject prefab, GameObject donor, string meshName, string[] keep, string anchor,
-            Vector3 target, Vector3 euler, float scale, Mesh mesh, Material[] skin, Func<string, string> hostFor)
+            Vector3 target, Vector3 euler, float scale, Mesh mesh, Material[] skin, Func<string, string> hostFor, int head = -1)
         {
             SkinnedMeshRenderer source = Renderer(donor, meshName);
             Transform root = source != null ? Find(donor.transform, anchor) : null;
@@ -227,29 +243,82 @@ namespace ValheimClasses.Gameplay
 
             Transform[] from = source.bones;
             Transform[] bones = new Transform[from.Length];
+            GraftedHead living = head >= 0 ? sink.gameObject.AddComponent<GraftedHead>() : null;
+            if (living != null)
+            {
+                living.Order = head;
+                living.Turn = Quaternion.Euler(euler);
+            }
+
+            // Parents come before their children, so a head's bones can hang from each other as they do on the donor.
+            List<int> order = new List<int>();
             for (int i = 0; i < from.Length; i++)
             {
                 bones[i] = sink;
-                if (from[i] == null || Array.IndexOf(keep, from[i].name) < 0)
+                if (from[i] != null && Array.IndexOf(keep, from[i].name) >= 0)
                 {
-                    continue;
+                    order.Add(i);
+                }
+            }
+
+            order.Sort(delegate (int x, int y) { return Depth(from[x]).CompareTo(Depth(from[y])); });
+            Dictionary<Transform, Transform> made = new Dictionary<Transform, Transform>();
+            Dictionary<Transform, Matrix4x4> placed = new Dictionary<Transform, Matrix4x4>();
+            for (int k = 0; k < order.Count; k++)
+            {
+                int i = order[k];
+                Matrix4x4 world = place * Rest(donor, from[i]);
+                Transform above = living != null ? from[i].parent : null;
+                while (above != null && !made.ContainsKey(above))
+                {
+                    above = above.parent;
                 }
 
-                string hostName = hostFor(from[i].name);
-                Transform host = Find(go.transform, hostName);
-                Transform rest = Find(prefab.transform, hostName);
-                if (host == null || rest == null)
+                Transform parent;
+                Matrix4x4 parentWorld;
+                if (above != null)
                 {
-                    continue;
+                    parent = made[above];
+                    parentWorld = placed[above];
+                }
+                else
+                {
+                    string hostName = hostFor(from[i].name);
+                    parent = Find(go.transform, hostName);
+                    Transform rest = Find(prefab.transform, hostName);
+                    if (parent == null || rest == null)
+                    {
+                        continue;
+                    }
+
+                    parentWorld = Rest(prefab, rest);
                 }
 
-                Transform bone = Child(host, from[i].name);
-                Set(bone, Rest(prefab, rest).inverse * place * Rest(donor, from[i]));
+                Transform bone = Child(parent, from[i].name);
+                Set(bone, parentWorld.inverse * world);
                 bones[i] = bone;
+                made[from[i]] = bone;
+                placed[from[i]] = world;
+                if (living != null)
+                {
+                    living.Add(from[i].name, bone, parentWorld.rotation);
+                }
             }
 
             SkinnedMeshRenderer added = Skin(anchorHost, meshName, mesh != null ? mesh : source.sharedMesh, bones, source.sharedMaterial);
             added.sharedMaterials = skin != null ? skin : source.sharedMaterials;
+        }
+
+        private static int Depth(Transform t)
+        {
+            int depth = 0;
+            while (t.parent != null)
+            {
+                depth++;
+                t = t.parent;
+            }
+
+            return depth;
         }
 
         // Obsidian-green plates with lit tips down the spine, wearing the Asksvin's hide.
@@ -338,7 +407,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static Mesh Tube(List<Vector3> centers, float[] radius, int sides)
+        private static Mesh Tube(List<Vector3> centers, float[] radius, int sides, bool sealRoot = false)
         {
             List<Vector3> points = new List<Vector3>();
             List<Vector2> uv = new List<Vector2>();
@@ -365,6 +434,17 @@ namespace ValheimClasses.Gameplay
                     int b = a + sides + 1;
                     Face(points, tris, centers[k], a, a + 1, b);
                     Face(points, tris, centers[k], a + 1, b + 1, b);
+                }
+            }
+
+            if (sealRoot)
+            {
+                int hub = points.Count;
+                points.Add(centers[0]);
+                uv.Add(new Vector2(0.5f, 0f));
+                for (int k = 0; k < sides; k++)
+                {
+                    Face(points, tris, centers[1], k, k + 1, hub);
                 }
             }
 
@@ -411,31 +491,40 @@ namespace ValheimClasses.Gameplay
 
         private static Mesh TailMesh()
         {
+            return SweptTail("tail", TailPath, TailRadius, 30, 12, false);
+        }
+
+        private static Mesh LeopardTailMesh()
+        {
+            return SweptTail("leopard_tail", LeopardTailPath, LeopardTailRadius, 36, 14, true);
+        }
+
+        private static Mesh SweptTail(string key, Vector3[] path, float[] thickness, int rings, int sides, bool sealRoot)
+        {
             Mesh cached;
-            if (meshes.TryGetValue("tail", out cached) && cached != null)
+            if (meshes.TryGetValue(key, out cached) && cached != null)
             {
                 return cached;
             }
 
-            const int rings = 30;
             List<Vector3> centers = new List<Vector3>();
             float[] radius = new float[rings];
-            int last = TailPath.Length - 1;
+            int last = path.Length - 1;
             for (int k = 0; k < rings; k++)
             {
                 float s = k / (float)(rings - 1) * last;
                 int i = Mathf.Min((int)s, last - 1);
                 float t = s - i;
-                Vector3 p0 = TailPath[Mathf.Max(i - 1, 0)];
-                Vector3 p1 = TailPath[i];
-                Vector3 p2 = TailPath[i + 1];
-                Vector3 p3 = TailPath[Mathf.Min(i + 2, last)];
+                Vector3 p0 = path[Mathf.Max(i - 1, 0)];
+                Vector3 p1 = path[i];
+                Vector3 p2 = path[i + 1];
+                Vector3 p3 = path[Mathf.Min(i + 2, last)];
                 centers.Add(0.5f * ((2f * p1) + ((p2 - p0) * t) + (((2f * p0) - (5f * p1) + (4f * p2) - p3) * t * t) + (((3f * p1) - p0 - (3f * p2) + p3) * t * t * t)));
-                radius[k] = Mathf.Lerp(TailRadius[i], TailRadius[i + 1], t);
+                radius[k] = Mathf.Lerp(thickness[i], thickness[i + 1], t);
             }
 
-            Mesh mesh = Tube(centers, radius, 12);
-            meshes["tail"] = mesh;
+            Mesh mesh = Tube(centers, radius, sides, sealRoot);
+            meshes[key] = mesh;
             return mesh;
         }
 
@@ -534,24 +623,52 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            float[] bush = Weigh(bones, weights, "Tail1", "Tail2", "Tail3");
-            float[] base_ = Weigh(bones, weights, "Tail");
+            // The wolf's bushy tail is folded into one point just behind the rump, so the rump closes over as a rounded
+            // end. The rump then follows the hips alone, so a swinging tail cannot drag it open.
+            float[] tailed = Weigh(bones, weights, "Tail", "Tail1", "Tail2", "Tail3");
             Vector3 root = Joint(prefab, "Tail");
-            float level = Joint(prefab, "Tail1").y;
+            int hips = Array.FindIndex(bones, delegate (Transform bone) { return bone != null && bone.name == "Pelvis"; });
+            BoneWeight[] bound = (BoneWeight[])weights.Clone();
             for (int v = 0; v < at.Length; v++)
             {
-                float pull = Mathf.Clamp01(bush[v] + (0.6f * base_[v] * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.2f, root.z - at[v].z))));
-                Vector3 axis = new Vector3(0f, level, Mathf.Max(at[v].z, root.z - 0.25f));
-                at[v] += (axis - at[v]) * (pull * 0.93f);
+                if (hips >= 0 && tailed[v] > 0f)
+                {
+                    if (tailed[v] > 0.5f && at[v].z < root.z + 0.07f)
+                    {
+                        at[v] = new Vector3(0f, root.y - 0.075f, root.z + 0.02f);
+                    }
+
+                    BoneWeight w = bound[v];
+                    w.boneIndex0 = IsTail(bones[w.boneIndex0]) ? hips : w.boneIndex0;
+                    w.boneIndex1 = IsTail(bones[w.boneIndex1]) ? hips : w.boneIndex1;
+                    w.boneIndex2 = IsTail(bones[w.boneIndex2]) ? hips : w.boneIndex2;
+                    w.boneIndex3 = IsTail(bones[w.boneIndex3]) ? hips : w.boneIndex3;
+                    bound[v] = w;
+                    Matrix4x4 m = new Matrix4x4();
+                    for (int e = 0; e < 16; e++)
+                    {
+                        m[e] = (pose[w.boneIndex0][e] * w.weight0) + (pose[w.boneIndex1][e] * w.weight1)
+                            + (pose[w.boneIndex2][e] * w.weight2) + (pose[w.boneIndex3][e] * w.weight3);
+                    }
+
+                    skin[v] = m;
+                }
+
                 points[v] = skin[v].inverse.MultiplyPoint3x4(at[v]);
             }
 
             Mesh cat = UnityEngine.Object.Instantiate(wolf);
             cat.name = "vc_snow_leopard";
             cat.vertices = points;
+            cat.boneWeights = bound;
             cat.RecalculateBounds();
             meshes["cat"] = cat;
             return cat;
+        }
+
+        private static bool IsTail(Transform bone)
+        {
+            return bone != null && bone.name.StartsWith("Tail", StringComparison.Ordinal);
         }
 
         private static float[] Weigh(Transform[] bones, BoneWeight[] weights, params string[] names)

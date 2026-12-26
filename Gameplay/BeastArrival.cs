@@ -166,8 +166,7 @@ namespace ValheimClasses.Gameplay
             private List<AudioClip> sounds;
             private AudioSource voice;
             private Animator[] animators;
-            private float look;
-            private bool joined;
+            private HashSet<Character> before;
 
             public void Set(Player caster, string animal, Vector3 spot, Vector3 start, float seconds, List<AudioClip> footfalls)
             {
@@ -177,6 +176,7 @@ namespace ValheimClasses.Gameplay
                 from = start;
                 linger = seconds;
                 sounds = footfalls;
+                before = PetService.StampedNow(owner.GetPlayerID());
                 animators = GetComponentsInChildren<Animator>(true);
                 if (kind == Lox)
                 {
@@ -199,27 +199,10 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                // Hold the picture until the real animal stands where it stopped, so nothing blinks out and back in.
-                if (age > linger)
-                {
-                    look -= Time.deltaTime;
-                    if (look <= 0f)
-                    {
-                        look = 0.1f;
-                        joined = RealArrived();
-                    }
-
-                    if (joined)
-                    {
-                        Destroy(gameObject);
-                        return;
-                    }
-                }
-
                 Vector3 to = owner.transform.position + (owner.transform.rotation * local);
                 float along = Mathf.Clamp01(age / RunSeconds);
                 Vector3 next = Vector3.Lerp(from, to, along);
-                next.y = Ground(next, next.y);
+                next.y = Ground(next, along >= 1f ? owner.transform.position.y : next.y);
                 Vector3 way = along >= 1f ? owner.transform.position - next : to - next;
                 way.y = 0f;
                 Quaternion face = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : transform.rotation;
@@ -238,36 +221,16 @@ namespace ValheimClasses.Gameplay
                 Animate(along < 1f ? Vector3.Distance(from, to) / RunSeconds : 0f);
             }
 
-            private bool RealArrived()
+            // Holds the picture until the real animal stands where it stopped, and is gone on that same frame.
+            private void LateUpdate()
             {
-                List<Character> all = Character.GetAllCharacters();
-                long id = owner.GetPlayerID();
-                for (int i = 0; i < all.Count; i++)
+                if (owner != null && age >= linger - 0.75f && PetService.Joined(owner.GetPlayerID(), transform.position, before))
                 {
-                    Character creature = all[i];
-                    if (creature == null || creature is Player)
-                    {
-                        continue;
-                    }
-
-                    PetMark mark = creature.GetComponent<PetMark>();
-                    if (mark == null || mark.OwnerId != id)
-                    {
-                        continue;
-                    }
-
-                    Vector3 gap = creature.transform.position - transform.position;
-                    gap.y = 0f;
-                    if (gap.sqrMagnitude < 3f * 3f)
-                    {
-                        return true;
-                    }
+                    gameObject.SetActive(false);
+                    Destroy(gameObject);
                 }
-
-                return false;
             }
 
-            // A wet-dog shudder that throws the snow off, strongest in the middle.
             private void Shake(ref Quaternion face, Vector3 at)
             {
                 float t = Mathf.Clamp01((age - RunSeconds) / ShakeSeconds);

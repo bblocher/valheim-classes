@@ -784,10 +784,10 @@ namespace ValheimClasses.Gameplay
                 scale *= 1.45f;
             }
 
-            // Beastlord wolves deal about half of what they used to.
+            // Beastlord wolves bite for a quarter of the full pet scale.
             if (PetService.IsPackWolf(mark))
             {
-                scale *= 0.5f * PackFusion.DamageFactor(mark);
+                scale *= PetService.PackBite * PackFusion.DamageFactor(mark);
                 float savage = owner != null ? BloodSavage.Bonus(owner) : 0f;
                 if (savage > 0f)
                 {

@@ -11,6 +11,7 @@ namespace ValheimClasses.Gameplay
     {
         private const string RunRpc = "VC_WolfRun";
         private const string StopRpc = "VC_WolfStop";
+        private const string ArriveRpc = "VC_WolfArrive";
 
         // Metres a second, so a 10 second cast starts 35 m out and a 5 second cast 17.5 m out.
         private const float Speed = 3.5f;
@@ -18,11 +19,12 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, List<GameObject>> packs = new Dictionary<long, List<GameObject>>();
         private static readonly HashSet<long> calling = new HashSet<long>();
 
-        /// <summary>Registers the start and stop messages.</summary>
+        /// <summary>Registers the start, arrive, and stop messages.</summary>
         public static void Register()
         {
             ZRoutedRpc.instance.Register<long, int, float>(RunRpc, OnRun);
             ZRoutedRpc.instance.Register<long>(StopRpc, OnStop);
+            ZRoutedRpc.instance.Register<long>(ArriveRpc, OnArrive);
         }
 
         /// <summary>Shows everyone this caster's wolves setting out.</summary>
@@ -40,7 +42,45 @@ namespace ValheimClasses.Gameplay
             ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, RunRpc, ownerId, count, seconds);
         }
 
-        /// <summary>Removes the runners when the cast finishes or is broken.</summary>
+        /// <summary>Lets the runners stand on their spots until the real wolves take their places.</summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        public static void Arrive(long ownerId)
+        {
+            if (calling.Remove(ownerId) && ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, ArriveRpc, ownerId);
+            }
+        }
+
+        private static void OnArrive(long sender, long ownerId)
+        {
+            List<GameObject> runners;
+            if (!packs.TryGetValue(ownerId, out runners))
+            {
+                return;
+            }
+
+            packs.Remove(ownerId);
+            for (int i = 0; i < runners.Count; i++)
+            {
+                if (runners[i] == null)
+                {
+                    continue;
+                }
+
+                Runner runner = runners[i].GetComponent<Runner>();
+                if (runner != null)
+                {
+                    runner.Arrive();
+                }
+                else
+                {
+                    Object.Destroy(runners[i]);
+                }
+            }
+        }
+
+        /// <summary>Removes the runners when the cast is broken.</summary>
         /// <param name="ownerId">The Beastlord's player id.</param>
         public static void Stop(long ownerId)
         {
@@ -99,13 +139,16 @@ namespace ValheimClasses.Gameplay
                 GameObject wolf = Object.Instantiate(prefab, hold.transform);
                 wolf.name = "vc-wolf-runner";
                 ShapeBody.Strip(wolf);
-                float bearing = (i - ((count - 1) * 0.5f)) * 18f;
-                Vector3 ahead = Quaternion.Euler(0f, bearing, 0f) * owner.transform.forward;
-                Vector3 from = owner.transform.position + (ahead * (Speed * seconds));
+                Vector3 spot;
+                Quaternion facing;
+                PetService.PackSpot(owner, i, out spot, out facing);
+                // Straight in toward the Beastlord, so it arrives already facing the way the real wolf will.
+                Vector3 from = spot - (facing * Vector3.forward * (Speed * seconds));
                 from.y = Ground(from, owner.transform.position.y);
                 wolf.transform.SetParent(null, false);
                 wolf.transform.position = from;
                 Object.DestroyImmediate(hold);
+                wolf.transform.rotation = facing;
                 wolf.AddComponent<Runner>().Set(owner, i, from, seconds);
                 runners.Add(wolf);
             }
@@ -127,6 +170,25 @@ namespace ValheimClasses.Gameplay
             private float seconds;
             private float age;
             private Animator[] animators;
+            private HashSet<Character> before;
+            private float waited = -1f;
+
+            public void Arrive()
+            {
+                age = seconds;
+                waited = 0f;
+                Place();
+            }
+
+            private void LateUpdate()
+            {
+                // Gone on the same frame the real wolf stands here.
+                if (owner != null && age >= seconds - 0.5f && PetService.Joined(owner.GetPlayerID(), transform.position, before))
+                {
+                    gameObject.SetActive(false);
+                    Destroy(gameObject);
+                }
+            }
 
             public void Set(Player caster, int slot, Vector3 start, float time)
             {
@@ -134,36 +196,45 @@ namespace ValheimClasses.Gameplay
                 index = slot;
                 from = start;
                 seconds = time;
+                before = PetService.StampedNow(owner.GetPlayerID());
                 animators = GetComponentsInChildren<Animator>(true);
             }
 
             private void Update()
             {
                 age += Time.deltaTime;
-                // The extra seconds only matter if the caster's stop message is lost.
-                if (owner == null || owner.IsDead() || age > seconds + 1.5f)
+                if (waited >= 0f)
+                {
+                    waited += Time.deltaTime;
+                }
+
+                // The extra seconds only matter if the real wolf or the caster's message is lost.
+                if (owner == null || owner.IsDead() || waited > 1.5f || age > seconds + 3f)
                 {
                     Destroy(gameObject);
                     return;
                 }
 
+                Place();
+            }
+
+            private void Place()
+            {
+                if (owner == null)
+                {
+                    return;
+                }
+
                 // The same spots the real wolves are spawned on.
-                Vector3 to = owner.transform.position + (index == 0 ? owner.transform.forward * 2f : Quaternion.Euler(0f, index * 72f, 0f) * (owner.transform.forward * 2.2f));
+                Vector3 to;
+                Quaternion facing;
+                PetService.PackSpot(owner, index, out to, out facing);
                 float along = Mathf.Clamp01(age / seconds);
                 Vector3 next = Vector3.Lerp(from, to, along);
-                next.y = Ground(next, next.y);
+                next.y = along >= 1f ? to.y : Ground(next, next.y);
                 Vector3 way = to - next;
-                if (along >= 1f)
-                {
-                    way = owner.transform.forward;
-                }
-
                 way.y = 0f;
-                if (way.sqrMagnitude > 0.01f)
-                {
-                    transform.rotation = Quaternion.LookRotation(way);
-                }
-
+                transform.rotation = along < 1f && way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : facing;
                 transform.position = next;
                 float pace = along < 1f ? Vector3.Distance(from, to) / seconds : 0f;
                 for (int i = 0; i < animators.Length; i++)

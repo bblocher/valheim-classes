@@ -1071,6 +1071,7 @@ namespace ValheimClasses.Gameplay
             if (WarderSummon(skill))
             {
                 PackArrival.Start(id, PetService.PackSize(Progress.GetLevel(player)), time);
+                EffectVisuals.Say(player, "A Full Moon Shines");
             }
 
             return true;
@@ -1570,26 +1571,42 @@ namespace ValheimClasses.Gameplay
             }
 
             casts.Remove(id);
-            StopSummonBed(id);
             Player player = PlayerById(id);
             if (player != null)
             {
                 Statuses.Clear(player, "vc_cast");
             }
 
+            bool pack = WarderSummon(cast.Skill);
             if (player == null || player.IsDead() || cast.Skill == null)
             {
+                StopSummonBed(id);
                 return;
+            }
+
+            // The Warder's runners stay on their spots while the real wolves are spawned.
+            if (!pack)
+            {
+                StopSummonBed(id);
             }
 
             delivering = true;
             try
             {
+                accepted = false;
                 Use(player, cast.Skill, cast.KeepArg);
+                if (pack && accepted)
+                {
+                    PackArrival.Arrive(id);
+                }
             }
             finally
             {
                 delivering = false;
+                if (pack)
+                {
+                    StopSummonBed(id);
+                }
             }
         }
 
@@ -4146,7 +4163,12 @@ namespace ValheimClasses.Gameplay
             PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, look);
             SkillAudit.Detail("pet " + prefab + " hp " + hp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " bonus " + bonus.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + element);
             // The Beastlord's wolf summon announces itself with its own line.
-            EffectVisuals.Say(player, WarderSummon(skill) ? "A Full Moon Shines" : skill.Name + ".");
+            // The Beastlord's wolf summon said its own line when the cast began.
+            if (!WarderSummon(skill))
+            {
+                EffectVisuals.Say(player, skill.Name + ".");
+            }
+
             Accept();
         }
 
@@ -6608,7 +6630,8 @@ namespace ValheimClasses.Gameplay
                 resource = nowCost.ToString("0") + " " + kind;
             }
 
-            float cd = CooldownOf(player, skill);
+            // The wolf summon's line shows only its cost and cast time.
+            float cd = WarderSummon(skill) ? 0f : CooldownOf(player, skill);
             float castNow = CastSeconds(player, skill);
             string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
             if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
@@ -7028,12 +7051,13 @@ namespace ValheimClasses.Gameplay
 
                     if (WarderSummon(skill))
                     {
+                        // The same numbers the summoned wolf gets: its health, and one bite.
                         float cha = player == null ? 1f : PetService.CharismaFactor(player);
-                        AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, 1f) / OldPetCharisma(player) * cha);
-                        if (skill.B > 0f)
-                        {
-                            AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B) / OldPetCharisma(player) * cha);
-                        }
+                        float power = player == null ? 1f : SkillMath.Power(player);
+                        int wolfLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                        AddPair(lines, "Health", skill.A, Mathf.Max(20f, skill.A * power * PetService.HealthScale(wolfLevel)) * cha);
+                        float bite = (WolfBite() + (skill.B * power)) * PetService.DamageScale(wolfLevel) * PetService.PackBite * cha;
+                        AddPair(lines, "Damage", skill.B, bite);
 
                         break;
                     }
@@ -7496,6 +7520,16 @@ namespace ValheimClasses.Gameplay
 
             int level = Progress.GetLevel(player);
             return Mathf.Max(20f, PetAmount(player, amount) * PetService.HealthScale(level) * skillScale);
+        }
+
+        // The damage of one bite from Valheim's own wolf.
+        private static float WolfBite()
+        {
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Wolf") : null;
+            Humanoid wolf = prefab != null ? prefab.GetComponent<Humanoid>() : null;
+            GameObject attack = wolf != null && wolf.m_defaultItems != null && wolf.m_defaultItems.Length > 0 ? wolf.m_defaultItems[0] : null;
+            ItemDrop item = attack != null ? attack.GetComponent<ItemDrop>() : null;
+            return item != null ? item.m_itemData.m_shared.m_damages.GetTotalDamage() : 70f;
         }
 
         private static float NowPetDamage(Player player, float amount)
@@ -8085,6 +8119,12 @@ namespace ValheimClasses.Gameplay
             if (skill != null && skill.Op == "menagerie")
             {
                 return 50f;
+            }
+
+            // Summoning the Beastlord's wolf.
+            if (WarderSummon(skill))
+            {
+                return 20f;
             }
 
             string op = skill.Op;
