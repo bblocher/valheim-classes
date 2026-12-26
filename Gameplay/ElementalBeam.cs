@@ -7,19 +7,22 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// The wizard's concentration beams: Earthen Grasp, Ray of Frost, Witch Bolt, and Immolation.
-    /// Each one damages its foe on cast and every second after, adds 10 concentration, and lasts
-    /// until concentration breaks, the foe dies, or the foe gets out of reach.
+    /// Each one damages its foe on cast and every second after, holds 50 concentration at the level it is
+    /// learned falling to 20 at level 80, and lasts until concentration breaks, the foe dies, or the foe gets out of reach.
     /// Each tick grants 0.25 Elemental Magic experience.
     /// </summary>
     public static class ElementalBeam
     {
-        private const float MeterAdd = 10f;
+        private const float LearnedCost = 50f;
+        private const float MasteredCost = 20f;
+        private const int MasteredLevel = 80;
         private const float TickSeconds = 1f;
         private const float TickExperience = 0.25f;
 
         private sealed class Beam
         {
             public Player Caster;
+            public long CasterId;
             public Character Target;
             public SkillDef Skill;
             public string Element;
@@ -30,6 +33,23 @@ namespace ValheimClasses.Gameplay
         }
 
         private static readonly List<Beam> beams = new List<Beam>();
+
+        /// <summary>
+        /// Concentration one beam holds: 50 at the level it is learned, falling to 20 at level 80.
+        /// </summary>
+        /// <param name="player">The wizard. Null gives the learned cost.</param>
+        /// <param name="skill">The beam's catalog row.</param>
+        /// <returns>Concentration points.</returns>
+        public static float Cost(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return LearnedCost;
+            }
+
+            float along = Mathf.InverseLerp(skill.Level, MasteredLevel, Progress.GetLevel(player));
+            return Mathf.Round(Mathf.Lerp(LearnedCost, MasteredCost, along));
+        }
 
         /// <summary>
         /// Starts a concentration beam from the wizard to a foe.
@@ -58,6 +78,7 @@ namespace ValheimClasses.Gameplay
 
             Beam beam = new Beam();
             beam.Caster = player;
+            beam.CasterId = player.GetPlayerID();
             beam.Target = target;
             beam.Skill = skill;
             beam.Element = element;
@@ -75,7 +96,7 @@ namespace ValheimClasses.Gameplay
                 beams.Remove(beam);
             };
             Strike(beam);
-            Concentration.Remember(player, status, beam.End, MeterAdd, true);
+            Concentration.Remember(player, status, beam.End, Cost(player, skill), true);
             EffectVisuals.Say(player, skill.Name + ".");
             return true;
         }
@@ -95,11 +116,20 @@ namespace ValheimClasses.Gameplay
                 Beam beam = beams[i];
                 if (Broken(beam) || FeignBody.Lying(beam.Caster))
                 {
-                    if (beam.Caster == null || !Concentration.Release(beam.Caster, beam.End))
+                    // A dead caster's body is already gone, so the meter is freed through the living player with the same id.
+                    Player holder = beam.Caster != null ? beam.Caster : Player.m_localPlayer;
+                    if (holder == null || holder.GetPlayerID() != beam.CasterId || !Concentration.Release(holder, beam.End))
                     {
                         beam.End();
                     }
 
+                    continue;
+                }
+
+                // Levelling mid-cast lowers the cost right away. A full meter ends this beam too.
+                Concentration.SetMeter(beam.Caster, beam.End, Cost(beam.Caster, beam.Skill));
+                if (!beams.Contains(beam))
+                {
                     continue;
                 }
 

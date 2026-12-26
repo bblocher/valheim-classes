@@ -26,6 +26,8 @@ namespace ValheimClasses.Gameplay
             ElementalBeam.Tick();
             FieldZones.Register();
             FieldZones.Tick();
+            AreaStorm.Register();
+            AreaStorm.Tick();
             CreatureHealthBars.Tick();
             SkillCast.TickForms();
             Statuses.Flush();

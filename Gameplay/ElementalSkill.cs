@@ -69,10 +69,10 @@ namespace ValheimClasses.Gameplay
             return op == "bolt" || op == "manifest" || op == "explode" || op == "pet" ? Factor(player) : 1f;
         }
 
-        // Concussion and Hex are not elements, so they stay on level alone.
+        // Hex is not an element, so it stays on level alone.
         private static bool WizardElemental(SkillDef skill)
         {
-            if (skill.Op == "triad" || skill.Button == "earthbolt" || skill.Button == "earthgrasp")
+            if (skill.Op == "triad" || skill.Op == "storm" || skill.Button == "earthbolt" || skill.Button == "earthgrasp")
             {
                 return true;
             }

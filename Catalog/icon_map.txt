@@ -216,11 +216,12 @@ warrior|blade|greatsword
 wizard|evocation|staff
 wizard|light|spark
 wizard|bolt|icicle
-wizard|concussion|fist
 wizard|hex|eye
 wizard|meditate|lotus
 wizard|blink|portal
+wizard|avalanche|avalanche
 wizard|blizzard|blizzard
+wizard|lightningstorm|lightningstorm
 wizard|meteor|meteor
 wizard|sheetofice|glass
 wizard|elemresist|glowshield
@@ -232,8 +233,6 @@ wizard|frostray|snow
 wizard|witchbolt|witchbolt
 wizard|immolation|flame
 wizard|evacuate|hearth
-wizard|lightning|lightning
-wizard|harvest|soul
 wizard|triad|triad
 wizard|pen|pierce
 monk|stone|armor

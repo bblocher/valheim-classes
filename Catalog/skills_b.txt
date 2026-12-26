@@ -20,24 +20,23 @@ shaman|80|Torpor|Upgrade|Malaise becomes a long slow that also cuts attack speed
 wizard|1|Evocation|Passive|More spell damage and less health.|evocation|stats|0|0|0|eitr=45;spell=0.15|0
 wizard|2|Stone Strike|Active|A bolt of earth.|earthbolt|bolt|22|0|1|blunt:eitr|1
 wizard|5|Spark|Toggle|A spark circles you.|light|light|6|0|0|blue|1
-wizard|42|Earthen Grasp|Active|Concentrate on a chain of stone that crushes one foe.|earthgrasp|beam|6|0|2|blunt:eitr|1|20
+wizard|31|Earthen Grasp|Active|Concentrate on a chain of stone that crushes one foe.|earthgrasp|beam|6|0|2|blunt:eitr|1|20
 wizard|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1|20
-wizard|12|Concussion|Active|A bolt that stuns briefly.|concussion|bolt|22|1.2|12|blunt:eitr:stun|1|30
 wizard|17|Hex|Active|The target takes more damage from your spells.|hex|mark|0.25|20|12|spell:eitr|1|35
-wizard|52|Ray of Frost|Active|Concentrate on a freezing chain that bites one foe.|frostray|beam|8|0|2|frost:eitr|1|30
+wizard|36|Ray of Frost|Active|Concentrate on a freezing chain that bites one foe.|frostray|beam|8|0|2|frost:eitr|1|30
 wizard|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1|25
 wizard|22|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
 wizard|26|Blink|Active|A short teleport forward.|blink|blink|8|0|10|eitr|1|30
-wizard|62|Witch Bolt|Active|Concentrate on a lightning arc that shocks one foe.|witchbolt|beam|10|0|2|lightning:eitr|1|40
-wizard|31|Blizzard|Active|A frost ground blast.|blizzard|burst|36|6|18|frost:eitr|1|65
+wizard|42|Witch Bolt|Active|Concentrate on a lightning arc that shocks one foe.|witchbolt|beam|10|0|2|lightning:eitr|1|40
+wizard|56|Avalanche|Active|Bring boulders down on an area.|avalanche|storm|20|7|18|blunt:eitr|1|60
+wizard|60|Blizzard|Active|A frost ground blast.|blizzard|storm|20|7|18|frost:eitr|1|65
 wizard|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
-wizard|36|Meteor|Active|A delayed fire blast.|meteor|burst|50|4.5|20|fire:eitr:delay|1|80
-wizard|72|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
+wizard|66|Lightning Storm|Active|Call a storm of lightning down on an area.|lightningstorm|storm|24|7|20|lightning:eitr|1|75
+wizard|72|Meteor Storm|Active|A delayed fire blast.|meteor|storm|28|7|20|fire:eitr|1|80
+wizard|48|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
 wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|40
 wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|25|eitr|1|80
-wizard|56|Lightning|Active|A lightning strike.|lightning|bolt|60|0|18|lightning:eitr|1|90
-wizard|60|Harvest|Passive|Kills restore eitr.|harvest|stats|0|0|0|killEitr=15|0
 wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad|40|4|28|eitr|1|135
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
 wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0|160

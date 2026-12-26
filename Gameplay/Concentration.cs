@@ -32,6 +32,46 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Changes the meter value of one running concentration spell, such as a storm that grows heavier.
+        /// The meter reaching its cap ends every concentration spell.
+        /// </summary>
+        /// <param name="player">The player holding the spell.</param>
+        /// <param name="end">The cleanup the spell was recorded with.</param>
+        /// <param name="meterAdd">Concentration points the spell now holds.</param>
+        public static void SetMeter(Player player, System.Action end, float meterAdd)
+        {
+            if (player == null || end == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            List<Entry> list;
+            if (!active.TryGetValue(id, out list))
+            {
+                return;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].End != end)
+                {
+                    continue;
+                }
+
+                Entry entry = list[i];
+                float next = meterAdd > 0f ? meterAdd : 0f;
+                float floor;
+                spellFloor.TryGetValue(id, out floor);
+                spellFloor[id] = Mathf.Max(0f, floor + next - entry.MeterAdd);
+                entry.MeterAdd = next;
+                list[i] = entry;
+                BreakIfFull(player);
+                return;
+            }
+        }
+
+        /// <summary>
         /// Records a concentration spell this player has cast.
         /// </summary>
         /// <param name="player">The player who cast the concentration spell.</param>

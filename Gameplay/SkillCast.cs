@@ -391,6 +391,10 @@ namespace ValheimClasses.Gameplay
                     FieldZones.Cast(player, skill, FieldCenter(player));
                     Accept();
                     break;
+                case "storm":
+                    AreaStorm.Cast(player, skill, FieldCenter(player));
+                    Accept();
+                    break;
                 case "beam":
                     Beam(player, skill);
                     break;
@@ -740,7 +744,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs" && pair.Value.name != "vc-wizard-orbs")
+                if (pair.Value.name != "vc-grim-skull" && pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs" && pair.Value.name != "vc-wizard-orbs")
                 {
                     pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
                 }
@@ -749,6 +753,9 @@ namespace ValheimClasses.Gameplay
                     Vector3 at = pair.Value.transform.localPosition;
                     at.y = 1.6f + (Mathf.Sin(Time.time * 2.2f) * 0.12f);
                     pair.Value.transform.localPosition = at;
+                    // The candle hangs on the player, so a local turn is measured from the way the player faces.
+                    float look = Mathf.Sin(Time.time * (Mathf.PI * 2f / SkullLookSeconds)) * SkullLookDegrees;
+                    pair.Value.transform.localRotation = Quaternion.Euler(0f, look, 0f);
                 }
             }
 
@@ -1944,8 +1951,10 @@ namespace ValheimClasses.Gameplay
         private static Material skullSocket;
         private static Material skullFlame;
 
-        // The skeleton trophy skull is 30% larger than its earlier 0.55 size.
-        private const float SkullScale = 0.715f;
+        // The skeleton trophy skull: 0.55, then 30% larger, then 15% larger again.
+        private const float SkullScale = 0.715f * 1.15f;
+        private const float SkullLookDegrees = 22f;
+        private const float SkullLookSeconds = 6f;
 
         /// <summary>
         /// Builds a floating skull with green flames in its eyes on the necromancer light.
@@ -4928,6 +4937,29 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Damages every foe under one falling object of a concentration storm and trains Elemental Magic per foe hit.
+        /// </summary>
+        /// <param name="player">The casting wizard.</param>
+        /// <param name="skill">The storm's catalog row.</param>
+        /// <param name="point">Where the object landed.</param>
+        /// <param name="splash">Reach of the impact in meters.</param>
+        /// <param name="element">Damage element name.</param>
+        public static void StormHit(Player player, SkillDef skill, Vector3 point, float splash, string element)
+        {
+            if (player == null || skill == null)
+            {
+                return;
+            }
+
+            float damage = HitAmount(player, skill, skill.A);
+            EachEnemy(point, splash, player, delegate (Character foe)
+            {
+                EffectVisuals.Hit(foe, player, element, damage, false, Skills.SkillType.ElementalMagic);
+                player.RaiseSkill(Skills.SkillType.ElementalMagic, 0.25f);
+            });
+        }
+
+        /// <summary>
         /// The damage one second of a concentration beam deals right now, matching its tooltip.
         /// </summary>
         /// <param name="player">The wizard holding the beam.</param>
@@ -6161,6 +6193,12 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "beam":
                     AddPair(lines, "Damage per second", skill.A, NowHit(player, skill, skill.A));
+                    lines.Add("Concentration " + Number(ElementalBeam.Cost(player, skill)));
+                    break;
+                case "storm":
+                    AddPair(lines, "Damage per hit", skill.A, NowHit(player, skill, skill.A));
+                    lines.Add("Radius " + Number(skill.B) + " m");
+                    lines.Add("Concentration " + Number(AreaStorm.StartCost) + " and rising");
                     break;
                 case "bolt":
                 case "lifetap":
