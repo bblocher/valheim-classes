@@ -125,6 +125,17 @@ namespace ValheimClasses.Gameplay
         public override string GetTooltipString()
         {
             StringBuilder text = new StringBuilder();
+            if (name == "vc_feign")
+            {
+                // The effects menu shows this line instead of the held-still and silent benefits.
+                return "Playing dead is more effective than it sounds.";
+            }
+
+            if (name == "vc_light" && m_name == "Grave Candle")
+            {
+                Line(text, "An animated skull whose fire is fueled by the souls of the damned.");
+            }
+
             AddBenefitLines(text);
             if (ShowTimer && m_ttl > 1f)
             {

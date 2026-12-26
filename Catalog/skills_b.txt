@@ -84,7 +84,7 @@ enchanter|80|Grand Entrance|Upgrade|The boss slow lasts longer.|entrance|charm|1
 # Necromancer
 necromancer|1|Deathly|Passive|More health and stronger drains and dots.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
-necromancer|5|Grave Candle|Toggle|A grave candle circles you.|light|light|6|0|0|green|1
+necromancer|5|Grave Candle|Toggle|An animated skull whose fire is fueled by the souls of the damned.|light|light|6|0|0|green|1
 necromancer|11|Plague|Active|A poison dot.|plague|dot|5|12|12|poison:eitr|1|25
 necromancer|16|Curse|Active|Your dots tick harder on that target.|curse|mark|0.4|20|12|dot:eitr|1|30
 necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
