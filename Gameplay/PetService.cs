@@ -72,7 +72,44 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.Flash(transform.position, "spirit", 6f);
             }
 
+            PetService.NotePackDeath(GetComponent<PetMark>());
             PetService.OnCompanionDied(owner);
+        }
+    }
+
+    /// <summary>
+    /// Gives Tiny Bones its gear itself, so the Meadows skeleton's random bow, shield, or other weapon never appears.
+    /// </summary>
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.GiveDefaultItems))]
+    public static class TinyBonesGearPatch
+    {
+        /// <summary>
+        /// Replaces the random skeleton gear with the single skeleton sword on Tiny Bones.
+        /// </summary>
+        /// <param name="__instance">The creature receiving its default gear.</param>
+        /// <returns>False for Tiny Bones, which gets only the sword.</returns>
+        public static bool Prefix(Humanoid __instance)
+        {
+            if (__instance == null)
+            {
+                return true;
+            }
+
+            PetMark mark = __instance.GetComponent<PetMark>();
+            ZNetView view = __instance.GetComponent<ZNetView>();
+            bool tiny = mark != null && mark.Look == PetService.TinyLook;
+            if (!tiny && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetFloat(PetService.TinyDamageKey, 0f) > 0f)
+            {
+                tiny = true;
+            }
+
+            if (!tiny)
+            {
+                return true;
+            }
+
+            PetService.TinyBonesSword(__instance.gameObject);
+            return false;
         }
     }
 
@@ -99,10 +136,105 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, PetMark> primary = new Dictionary<long, PetMark>();
         private static readonly Dictionary<long, PetMark> second = new Dictionary<long, PetMark>();
         private static readonly Dictionary<long, PetMark> tiny = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> pack3 = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> pack4 = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> pack5 = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> pack6 = new Dictionary<long, PetMark>();
+
+        /// <summary>
+        /// Slots of a Beastlord pack: the Warder itself, then up to four more wolves.
+        /// </summary>
+        internal static readonly int[] PackSlots = { 0, 3, 4, 5, 6 };
 
         private static Dictionary<long, PetMark> MapFor(int slot)
         {
-            return slot == 0 ? primary : slot == TinySlot ? tiny : second;
+            switch (slot)
+            {
+                case 0: return primary;
+                case TinySlot: return tiny;
+                case 3: return pack3;
+                case 4: return pack4;
+                case 5: return pack5;
+                case 6: return pack6;
+                default: return second;
+            }
+        }
+
+        /// <summary>
+        /// How many wolves a Beastlord has: 1 before level 20, then one more at levels 20, 40, 60, and 80, up to 5.
+        /// </summary>
+        /// <param name="level">The Beastlord's level.</param>
+        /// <returns>The pack size, from 1 to 5.</returns>
+        public static int PackSize(int level)
+        {
+            if (level >= 80)
+            {
+                return 5;
+            }
+
+            if (level >= 60)
+            {
+                return 4;
+            }
+
+            if (level >= 40)
+            {
+                return 3;
+            }
+
+            if (level >= 20)
+            {
+                return 2;
+            }
+
+            return 1;
+        }
+
+        /// <summary>
+        /// True for a Beastlord's Warder or another wolf in that Beastlord's pack.
+        /// </summary>
+        /// <param name="mark">The pet mark to check. Null is not a pack wolf.</param>
+        /// <returns>True when the mark belongs to a Beastlord pack wolf.</returns>
+        public static bool IsPackWolf(PetMark mark)
+        {
+            if (mark == null || mark.PrefabName != "Wolf" || mark.Look == "nature" || System.Array.IndexOf(PackSlots, mark.Slot) < 0)
+            {
+                return false;
+            }
+
+            Player owner = FindPlayer(mark.OwnerId);
+            return owner == null || ClassSave.GetClassId(owner) == "beastlord";
+        }
+
+        /// <summary>
+        /// Living wolves in this Beastlord's pack, the Warder first.
+        /// </summary>
+        /// <param name="player">The Beastlord.</param>
+        /// <returns>The living pack wolves. Empty when none are alive.</returns>
+        public static List<Character> PackWolves(Player player)
+        {
+            List<Character> wolves = new List<Character>();
+            if (player == null)
+            {
+                return wolves;
+            }
+
+            for (int i = 0; i < PackSlots.Length; i++)
+            {
+                PetMark mark = Get(player, PackSlots[i]);
+                if (mark == null || !IsPackWolf(mark))
+                {
+                    continue;
+                }
+
+                Character wolf = mark.GetComponent<Character>();
+                if (wolf != null && !wolf.IsDead())
+                {
+                    wolves.Add(wolf);
+                }
+            }
+
+            return wolves;
         }
 
         public static void Register()
@@ -207,6 +339,11 @@ namespace ValheimClasses.Gameplay
 
         public static bool IsAlive(Player player)
         {
+            if (player != null && ClassSave.GetClassId(player) == "beastlord" && PackWolves(player).Count > 0)
+            {
+                return true;
+            }
+
             PetMark mark = Get(player, 0);
             if (mark == null)
             {
@@ -239,6 +376,11 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when a companion is alive.</returns>
         public static bool AnyLiving(Player player)
         {
+            if (player != null && ClassSave.GetClassId(player) == "beastlord" && PackWolves(player).Count > 0)
+            {
+                return true;
+            }
+
             return player != null && (Living(player, 0) || Living(player, 1));
         }
 
@@ -354,7 +496,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PetMark mark = self.GetComponent<PetMark>();
-            if (mark == null || mark.Slot != 0 || mark.PrefabName != "Wolf" || mark.Look == "nature")
+            if (!IsPackWolf(mark) || mark.PrefabName != "Wolf" || mark.Look == "nature")
             {
                 return;
             }
@@ -422,6 +564,12 @@ namespace ValheimClasses.Gameplay
             Pull(player, 0);
             Pull(player, 1);
             Pull(player, TinySlot);
+            for (int i = 1; i < PackSlots.Length; i++)
+            {
+                Pull(player, PackSlots[i]);
+            }
+
+            EnsurePack(player);
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
                 StampLivingLook(player);
@@ -518,6 +666,166 @@ namespace ValheimClasses.Gameplay
             return follow == null ? null : follow.GetComponent<Player>();
         }
 
+        private static void ClearPack(long ownerId)
+        {
+            for (int i = 1; i < PackSlots.Length; i++)
+            {
+                Clear(ownerId, PackSlots[i]);
+            }
+        }
+
+        private static readonly HashSet<long> packLost = new HashSet<long>();
+
+        // Keeps a Beastlord's pack at the size for their level while the Warder is alive.
+        private static void EnsurePack(Player owner)
+        {
+            if (owner == null || ZNet.instance == null || !ZNet.instance.IsServer() || ClassSave.GetClassId(owner) != "beastlord")
+            {
+                return;
+            }
+
+            long id = owner.GetPlayerID();
+            PetMark lead = Get(owner, 0);
+            Character leadWolf = lead != null ? lead.GetComponent<Character>() : null;
+            if (lead == null || leadWolf == null || leadWolf.IsDead() || lead.PrefabName != "Wolf" || lead.Look == "nature")
+            {
+                return;
+            }
+
+            int want = PackSize(Progress.GetLevel(owner));
+            for (int i = 1; i < PackSlots.Length; i++)
+            {
+                int slot = PackSlots[i];
+                PetMark extra = Get(owner, slot);
+                Character wolf = extra != null ? extra.GetComponent<Character>() : null;
+                bool alive = wolf != null && !wolf.IsDead();
+                if (i >= want)
+                {
+                    if (extra != null)
+                    {
+                        Clear(id, slot);
+                    }
+
+                    continue;
+                }
+
+                if (alive || extra != null || packLost.Contains((id * 10) + slot))
+                {
+                    // A dead pack wolf stays gone until the Warder is summoned again.
+                    continue;
+                }
+
+                SpawnPackWolf(owner, lead, slot, i);
+            }
+        }
+
+        private static void SpawnPackWolf(Player owner, PetMark lead, int slot, int index)
+        {
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Wolf") : null;
+            if (prefab == null)
+            {
+                return;
+            }
+
+            Vector3 offset = Quaternion.Euler(0f, index * 72f, 0f) * (owner.transform.forward * 2.2f);
+            Vector3 pos = owner.transform.position + offset + Vector3.up;
+            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            int level = Progress.GetLevel(owner);
+            float shownHp = Mathf.Max(20f, lead.BaseHealth * HealthScale(level));
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_faction = Character.Faction.Players;
+                character.SetTamed(true);
+                character.SetMaxHealth(shownHp);
+                character.SetHealth(shownHp);
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            PetMark mark = go.AddComponent<PetMark>();
+            mark.OwnerId = owner.GetPlayerID();
+            mark.Bonus = lead.BaseBonus;
+            mark.BaseBonus = lead.BaseBonus;
+            mark.BaseHealth = lead.BaseHealth;
+            mark.AppliedLevel = level < 1 ? 1 : level;
+            mark.Element = lead.Element;
+            mark.Bleed = lead.Bleed;
+            mark.Slot = slot;
+            mark.PrefabName = "Wolf";
+            mark.Look = string.Empty;
+            mark.Elite = lead.Elite;
+            Remember(mark);
+            Stamp(go, owner.GetPlayerID());
+        }
+
+        /// <summary>
+        /// Notes that a pack wolf died, so the pack does not replace it until the Warder is summoned again.
+        /// </summary>
+        /// <param name="mark">The pack wolf that was destroyed.</param>
+        public static void NotePackDeath(PetMark mark)
+        {
+            if (mark != null && mark.Slot >= 3 && mark.Slot <= 6)
+            {
+                packLost.Add((mark.OwnerId * 10) + mark.Slot);
+            }
+        }
+
+        private const string TinySword = "skeleton_sword";
+
+        /// <summary>
+        /// Leaves Tiny Bones with only the skeleton sword: removes bows, shields, and other gear, and equips the sword.
+        /// </summary>
+        /// <param name="go">The Tiny Bones skeleton.</param>
+        internal static void TinyBonesSword(GameObject go)
+        {
+            Humanoid human = go != null ? go.GetComponent<Humanoid>() : null;
+            if (human == null || ObjectDB.instance == null)
+            {
+                return;
+            }
+
+            Inventory inventory = human.GetInventory();
+            if (inventory == null)
+            {
+                return;
+            }
+
+            ItemDrop.ItemData sword = null;
+            List<ItemDrop.ItemData> items = new List<ItemDrop.ItemData>(inventory.GetAllItems());
+            for (int i = 0; i < items.Count; i++)
+            {
+                ItemDrop.ItemData item = items[i];
+                string name = item != null && item.m_dropPrefab != null ? item.m_dropPrefab.name : string.Empty;
+                if (name == TinySword && sword == null)
+                {
+                    sword = item;
+                    continue;
+                }
+
+                inventory.RemoveItem(item);
+            }
+
+            if (sword == null)
+            {
+                GameObject prefab = ObjectDB.instance.GetItemPrefab(TinySword);
+                if (prefab != null)
+                {
+                    sword = human.PickupPrefab(prefab, 0, false);
+                }
+            }
+
+            if (sword != null && human.RightItem != sword)
+            {
+                human.EquipItem(sword, false);
+            }
+        }
+
         public static void Remember(PetMark mark)
         {
             if (mark == null)
@@ -590,6 +898,10 @@ namespace ValheimClasses.Gameplay
             primary.Clear();
             second.Clear();
             tiny.Clear();
+            pack3.Clear();
+            pack4.Clear();
+            pack5.Clear();
+            pack6.Clear();
             DestroyMatches(0L, true);
         }
 
@@ -618,6 +930,7 @@ namespace ValheimClasses.Gameplay
             Clear(ownerId, 0);
             Clear(ownerId, 1);
             Clear(ownerId, TinySlot);
+            ClearPack(ownerId);
             DestroyMatches(ownerId, true);
         }
 
@@ -781,6 +1094,16 @@ namespace ValheimClasses.Gameplay
             }
 
             Clear(ownerId, slot);
+            bool beastlordWarder = slot == 0 && prefabName == "Wolf" && ClassSave.GetClassId(owner) == "beastlord" && (parts.Length <= 8 || parts[8] != "nature");
+            if (beastlordWarder)
+            {
+                ClearPack(ownerId);
+                for (int i = 3; i <= 6; i++)
+                {
+                    packLost.Remove((ownerId * 10) + i);
+                }
+            }
+
             Vector3 pos = owner.transform.position + (owner.transform.forward * 2f) + Vector3.up;
             string look = parts.Length > 8 ? parts[8] : string.Empty;
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
@@ -788,6 +1111,7 @@ namespace ValheimClasses.Gameplay
             {
                 // For Tiny Bones the two numbers are health and damage scales.
                 SetUpTinyBones(go, owner, hp, bonus);
+                TinyBonesSword(go);
                 EffectVisuals.Flash(pos, parts[4], 3f);
                 return;
             }
@@ -851,6 +1175,11 @@ namespace ValheimClasses.Gameplay
             {
                 NatureLife life = go.AddComponent<NatureLife>();
                 life.Seconds = 30f;
+            }
+
+            if (beastlordWarder)
+            {
+                EnsurePack(owner);
             }
 
             EffectVisuals.Flash(pos, parts[4], 5f);

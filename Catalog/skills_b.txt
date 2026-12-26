@@ -175,7 +175,7 @@ bard|73|Resilience|Song|Armor and stagger resistance.|resilience|song|14|0|0|arm
 bard|80|Aria|Active|For a short time, every song you are playing is doubled.|aria|aria|12|0|0|song|1
 # Beastlord
 beastlord|1|Warder|Pet|A permanent wolf. Recast replaces it.|warder|pet|70|7|8|Wolf:sta|1
-beastlord|2|Claw|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
+beastlord|2|Slash|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
 beastlord|8|Malaise|Active|A slow. Spends stamina.|malaise|slow|0.7|6|10|sta|1
 beastlord|15|Mend|Active|A small heal split between you and the warder. Spends stamina.|mend|healsplit|28|0|12|sta|1
 beastlord|19|Feral Haste|Active|You swing faster for a short time.|haste|buff|0.15|12|12|attackSpeed:sta|1
@@ -184,7 +184,7 @@ beastlord|30|Feral Strike|Passive|Your hits and the warder's hits apply a bleed.
 beastlord|37|Savage|Passive|You and the warder both hit harder while you share a target.|savage|stats|0|0|0|focus=0.12;need=pet|0
 beastlord|41|Hide|Active|Nearby foes lose sight of you.|hide|stealth|0|6|10|sta|1
 beastlord|44|Howl|Active|The warder taunts briefly.|howl|howl|8|4|12|sta|1
-beastlord|51|Winter Bond|Passive|You and the warder weather freezing better.|winter|stats|0|0|0|frost=0.3|0
+beastlord|51|Blood Savage|Passive|Kills by you and your pack raise your attack damage and attack speed for a short time. The bonus grows as you level.|winter|stats|0|0|0||0
 beastlord|58|Peel|Passive|While the warder is alive, you take less pierce.|peel|stats|0|0|0|pierce=0.25;need=pet|0
 beastlord|62|Savage Roar|Active|Nearby foes slow, and some are stunned.|roar|slow|0.6|5|14|sta:stun|1
 beastlord|66|Cinder Bond|Passive|You and the warder take less fire.|cinder|stats|0|0|0|fire=0.3|0

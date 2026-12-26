@@ -2,6 +2,7 @@ using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
 using ValheimClasses.Gameplay;
+using ValheimClasses.State;
 
 namespace ValheimClasses.UI
 {
@@ -14,6 +15,9 @@ namespace ValheimClasses.UI
         private Image fill;
         private Text title;
         private Text time;
+        private RectTransform trackRect;
+        private readonly System.Collections.Generic.List<RawImage> paws = new System.Collections.Generic.List<RawImage>();
+        private const int PawCount = 12;
 
         /// <summary>
         /// Shows the local player's channel, and hides the bar when nothing is being cast.
@@ -49,8 +53,115 @@ namespace ValheimClasses.UI
 
             root.SetActive(true);
             fill.fillAmount = fraction;
+            ShowPaws(player != null && ClassSave.GetClassId(player) == "beastlord", fraction);
             title.text = name;
             time.text = left >= 10f ? Mathf.Ceil(left).ToString("0") : left.ToString("0.0");
+        }
+
+        // Beastlord casts show wolf paw prints that walk from the left end of the bar toward the right as the cast fills.
+        private void ShowPaws(bool beastlord, float fraction)
+        {
+            if (beastlord && paws.Count == 0 && trackRect != null)
+            {
+                Texture2D paw = PawTexture();
+                for (int i = 0; i < PawCount; i++)
+                {
+                    GameObject go = new GameObject("paw", typeof(RectTransform));
+                    go.transform.SetParent(trackRect, false);
+                    RawImage image = go.AddComponent<RawImage>();
+                    image.texture = paw;
+                    image.raycastTarget = false;
+                    RectTransform rect = image.rectTransform;
+                    rect.anchorMin = new Vector2((i + 0.5f) / PawCount, 0.5f);
+                    rect.anchorMax = rect.anchorMin;
+                    rect.pivot = new Vector2(0.5f, 0.5f);
+                    rect.sizeDelta = new Vector2(26f, 26f);
+                    // Alternate left and right paws, the right ones a little higher, like a walking trail.
+                    rect.anchoredPosition = new Vector2(0f, (i % 2 == 0) ? -7f : 7f);
+                    paws.Add(image);
+                }
+
+                time.transform.SetAsLastSibling();
+            }
+
+            float step = 1f / PawCount;
+            for (int i = 0; i < paws.Count; i++)
+            {
+                RawImage paw = paws[i];
+                if (paw == null)
+                {
+                    continue;
+                }
+
+                paw.gameObject.SetActive(beastlord);
+                if (!beastlord)
+                {
+                    continue;
+                }
+
+                float at = (i + 0.5f) * step;
+                float alpha = 0f;
+                if (fraction >= at)
+                {
+                    // The newest print is brightest, older prints fade but stay visible.
+                    float behind = (fraction - at) / step;
+                    alpha = Mathf.Lerp(1f, 0.45f, Mathf.Clamp01(behind / 4f));
+                }
+                else if (fraction > at - step)
+                {
+                    alpha = 0.25f * Mathf.Clamp01((fraction - (at - step)) / step);
+                }
+
+                paw.color = new Color(0.36f, 0.2f, 0.08f, alpha);
+            }
+
+            if (beastlord)
+            {
+                fill.color = new Color(0.95f, 0.78f, 0.28f, 0.55f);
+            }
+            else
+            {
+                fill.color = new Color(0.95f, 0.78f, 0.28f, 0.98f);
+            }
+        }
+
+        private static Texture2D pawTexture;
+
+        private static Texture2D PawTexture()
+        {
+            if (pawTexture != null)
+            {
+                return pawTexture;
+            }
+
+            const int size = 48;
+            pawTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            pawTexture.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) / size;
+                    float py = (y + 0.5f) / size;
+                    float a = Ellipse(px, py, 0.5f, 0.34f, 0.30f, 0.22f);
+                    a = Mathf.Max(a, Ellipse(px, py, 0.20f, 0.66f, 0.09f, 0.11f));
+                    a = Mathf.Max(a, Ellipse(px, py, 0.40f, 0.78f, 0.09f, 0.12f));
+                    a = Mathf.Max(a, Ellipse(px, py, 0.60f, 0.78f, 0.09f, 0.12f));
+                    a = Mathf.Max(a, Ellipse(px, py, 0.80f, 0.66f, 0.09f, 0.11f));
+                    pawTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+
+            pawTexture.Apply();
+            return pawTexture;
+        }
+
+        private static float Ellipse(float x, float y, float cx, float cy, float rx, float ry)
+        {
+            float dx = (x - cx) / rx;
+            float dy = (y - cy) / ry;
+            float d = Mathf.Sqrt((dx * dx) + (dy * dy));
+            return Mathf.Clamp01((1f - d) * 6f);
         }
 
         private void Build()
@@ -76,7 +187,7 @@ namespace ValheimClasses.UI
             track.sprite = White();
             track.color = new Color(0.05f, 0.04f, 0.03f, 0.94f);
             track.raycastTarget = false;
-            RectTransform trackRect = track.rectTransform;
+            trackRect = track.rectTransform;
             trackRect.anchorMin = Vector2.zero;
             trackRect.anchorMax = Vector2.one;
             trackRect.offsetMin = new Vector2(3f, 3f);

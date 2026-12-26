@@ -522,6 +522,18 @@ namespace ValheimClasses.Gameplay
                 mul *= Mathf.Max(0.1f, 1f + shape.HitMul);
             }
 
+            float knuckles = BloodyKnuckles.Bonus(attacker);
+            if (knuckles > 0f)
+            {
+                mul *= 1f + knuckles;
+            }
+
+            float savage = BloodSavage.Bonus(attacker);
+            if (savage > 0f)
+            {
+                mul *= 1f + savage;
+            }
+
             hit.m_damage.m_blunt *= mul * (1f + SkillMath.Stat(attacker, "blunt"));
             hit.m_damage.m_slash *= mul * (1f + SkillMath.Stat(attacker, "slash"));
             hit.m_damage.m_pierce *= mul;
@@ -759,6 +771,17 @@ namespace ValheimClasses.Gameplay
             if (mark.Elite)
             {
                 scale *= 1.45f;
+            }
+
+            // Beastlord wolves deal about half of what they used to.
+            if (PetService.IsPackWolf(mark))
+            {
+                scale *= 0.5f;
+                float savage = owner != null ? BloodSavage.Bonus(owner) : 0f;
+                if (savage > 0f)
+                {
+                    scale *= 1f + savage;
+                }
             }
 
             if (owner != null && PassiveHooks.RecentFocus(owner, victim))
@@ -1264,6 +1287,12 @@ namespace ValheimClasses.Gameplay
             if (pack != null)
             {
                 form += pack.AttackSpeedAdd;
+            }
+
+            float savageSpeed = BloodSavage.Bonus(player);
+            if (savageSpeed > 0f)
+            {
+                form += savageSpeed;
             }
 
             ClassStatus recklessAttack = Statuses.Find(player, RecklessAttack.Status);

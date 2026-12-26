@@ -2774,11 +2774,20 @@ namespace ValheimClasses.Gameplay
         {
             float amount = MendHeal(player);
             player.Heal(amount * 0.5f, true);
-            Character pet = PetService.Pet(player, 0);
-            if (pet != null)
+            List<Character> pack = PetService.PackWolves(player);
+            if (pack.Count == 0)
             {
-                pet.Heal(amount * 0.5f, true);
-                EffectVisuals.Flash(pet.transform.position, "heal", 3f);
+                Character pet = PetService.Pet(player, 0);
+                if (pet != null)
+                {
+                    pack.Add(pet);
+                }
+            }
+
+            for (int i = 0; i < pack.Count; i++)
+            {
+                pack[i].Heal(amount * 0.5f, true);
+                EffectVisuals.Flash(pack[i].transform.position, "heal", 3f);
             }
 
             EffectVisuals.Flash(player.transform.position, "heal", 3f);
@@ -5368,6 +5377,15 @@ namespace ValheimClasses.Gameplay
             Character source = pet != null ? pet : player;
             Taunt(player, skill.A, source);
             EffectVisuals.Flash(source.transform.position, "orange", 5f);
+            List<Character> howlPack = PetService.PackWolves(player);
+            for (int i = 0; i < howlPack.Count; i++)
+            {
+                if (howlPack[i] != source)
+                {
+                    Taunt(player, skill.A, howlPack[i]);
+                    EffectVisuals.Flash(howlPack[i].transform.position, "orange", 5f);
+                }
+            }
             Accept();
         }
 
@@ -7879,7 +7897,9 @@ namespace ValheimClasses.Gameplay
 
         private static float PhysicalAmount(Player player, float amount)
         {
-            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + (Progress.AttributePoints(player, "str") * 0.003f));
+            float knuckles = player != null ? BloodyKnuckles.Bonus(player) : 0f;
+            float savage = player != null ? BloodSavage.Bonus(player) : 0f;
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + (Progress.AttributePoints(player, "str") * 0.003f)) * (1f + knuckles) * (1f + savage);
         }
 
         private static bool IsPhysicalElement(string element)

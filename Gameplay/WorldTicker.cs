@@ -43,11 +43,14 @@ namespace ValheimClasses.Gameplay
                 PetService.Register();
                 ElementalSkill.Register();
                 RecklessAttack.Register();
+                BloodSavage.Register();
                 Infect.Register();
                 xpRegistered = true;
             }
 
             ElementalSkill.Publish(Player.m_localPlayer);
+            BloodSavage.PublishHaste(Player.m_localPlayer);
+            BloodSavage.Tick(Player.m_localPlayer);
             wait += Time.deltaTime;
             if (wait < 1f)
             {
