@@ -252,12 +252,12 @@ namespace ValheimClasses.Gameplay
 
     /// <summary>
     /// Keeps the Primal Behemoth from crowding the Beastlord it follows. Valheim's own follow stops 3 m away,
-    /// which leaves the large chimera standing on top of its owner, so it stops about 7 m away instead.
+    /// which leaves the large chimera standing on top of its owner, so it stops about 10 m away instead.
     /// </summary>
     [HarmonyPatch(typeof(BaseAI), "Follow")]
     internal static class BehemothFollowPatch
     {
-        private const float StopDistance = 7f;
+        private const float StopDistance = 10f;
 
         /// <summary>
         /// Stops the Primal Behemoth once it is within its wider following distance.
