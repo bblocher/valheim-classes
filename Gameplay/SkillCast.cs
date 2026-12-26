@@ -2946,6 +2946,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // What lands on this foe: after its resistance, and no more than the health it has left.
+            float dealt = Mathf.Min(damage * EffectVisuals.ElementFactor(target, element), target.GetHealth());
             if (skill.ClassId == "necromancer" && skill.Button == "harm")
             {
                 EffectVisuals.HitHalfSpirit(target, player, damage, true);
@@ -2964,7 +2966,7 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                float healed = necroTap ? LifeTapHeal(player, damage) : damage * 0.45f * HealPower(player);
+                float healed = necroTap ? dealt * 0.75f : damage * 0.45f * HealPower(player);
                 player.Heal(healed, true);
                 if (necroTap)
                 {
@@ -7734,13 +7736,6 @@ namespace ValheimClasses.Gameplay
             }
 
             return SpellReach;
-        }
-
-        // Necromancer Lifetap heal: 75% of its damage * level/80 * blood magic/100.
-        private static float LifeTapHeal(Player player, float damage)
-        {
-            // LifeTapDamage is 50 * the level and blood factors, so dividing by 50 gives level/80 * blood magic/100.
-            return 0.75f * damage * (LifeTapDamage(player) / 50f);
         }
 
         // Necromancer Lifetap: 50 * level/80 * blood magic/100.
