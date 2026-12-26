@@ -5930,6 +5930,32 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// True while this player is casting a magician elemental summon on this client.
+        /// </summary>
+        /// <param name="player">The caster. Only the client running the cast has the pending cast.</param>
+        /// <param name="fraction">How far the summon cast has come, from 0 at the start to 1 at the end.</param>
+        /// <returns>True while that player is still casting an elemental summon.</returns>
+        public static bool SummoningElemental(Player player, out float fraction)
+        {
+            fraction = 0f;
+            if (player == null)
+            {
+                return false;
+            }
+
+            PendingCast cast;
+            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || !ElementalSummon(cast.Skill))
+            {
+                return false;
+            }
+
+            float span = cast.End - cast.Started;
+            float left = Mathf.Max(0f, cast.End - Time.time);
+            fraction = span <= 0.05f ? 1f : Mathf.Clamp01(1f - (left / span));
+            return true;
+        }
+
+        /// <summary>
         /// How much of the cooldown is still left, from 1 just after use down to 0 when it is ready.
         /// </summary>
         /// <param name="player">The player who used the skill.</param>
