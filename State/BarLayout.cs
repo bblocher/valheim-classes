@@ -39,6 +39,7 @@ namespace ValheimClasses.State
                 Write(player, classId, level, fresh);
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
+                SaveSync.Write(player, BeastKey2, "1");
                 return;
             }
 
@@ -51,6 +52,7 @@ namespace ValheimClasses.State
                 Write(player, classId, level, slots);
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
+                SaveSync.Write(player, BeastKey2, "1");
                 return;
             }
 
@@ -61,6 +63,20 @@ namespace ValheimClasses.State
                 Fill(classId, slots, "peel", level);
                 Fill(classId, slots, "cinder", level);
                 SaveSync.Write(player, BeastKey, "1");
+                dirty = true;
+            }
+
+            // Snow Leopard, Primal Menagerie, and Shaggy's move to 50 reach Beastlords already past those levels once.
+            if (classId == "beastlord" && SaveSync.Read(player, BeastKey2) != "1")
+            {
+                if (seen < 58)
+                {
+                    Fill(classId, slots, "peel", level);
+                }
+
+                Fill(classId, slots, "leopard", level);
+                Fill(classId, slots, "menagerie", level);
+                SaveSync.Write(player, BeastKey2, "1");
                 dirty = true;
             }
 
@@ -94,6 +110,7 @@ namespace ValheimClasses.State
         }
 
         private const string BeastKey = "ValheimClasses.BarBeasts";
+        private const string BeastKey2 = "ValheimClasses.BarBeasts2";
 
         private static void Fill(string classId, string[] slots, string button, int level)
         {

@@ -251,7 +251,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (!Ready(player, skill))
+            // The summon starts Primal Menagerie's cooldown, but the fusing cast is allowed through it.
+            if (!Ready(player, skill) && !(skill.Op == "menagerie" && Menagerie.AllAlive(player)))
             {
                 SkillAudit.Fail(player, skill, "not ready");
                 EffectVisuals.Say(player, skill.Name + " is not ready.");
@@ -475,6 +476,21 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "shaggy":
                     SummonBeast(player, skill, BeastCompanions.LoxPrefab, BeastCompanions.LoxSlot);
+                    break;
+                case "leopard":
+                    SummonBeast(player, skill, "Wolf", Menagerie.LeopardSlot);
+                    break;
+                case "menagerie":
+                    if (!Menagerie.AllAlive(player))
+                    {
+                        SummonBeast(player, skill, "Wolf", Menagerie.WolfSlot);
+                    }
+                    else if (Menagerie.Request(player))
+                    {
+                        EffectVisuals.Say(player, skill.Name + ".");
+                        Accept();
+                    }
+
                     break;
                 case "explode":
                     Explode(player, skill);
@@ -1363,6 +1379,23 @@ namespace ValheimClasses.Gameplay
             else if (skill.Op == "shaggy")
             {
                 slots = new int[] { BeastCompanions.LoxSlot };
+            }
+            else if (skill.Op == "leopard")
+            {
+                slots = new int[] { Menagerie.LeopardSlot };
+            }
+            else if (skill.Op == "menagerie")
+            {
+                // With all five alive the cast fuses them; with none left it summons again.
+                slots = Menagerie.AllSlots;
+                int members = PetService.LivingIn(player, Menagerie.MemberSlots);
+                bool giant = PetService.LivingIn(player, new int[] { Menagerie.FusedSlot }) > 0;
+                if (!giant && (members == 0 || members >= Menagerie.MemberSlots.Length))
+                {
+                    return false;
+                }
+
+                full = 1;
             }
             else if (skill.Op == "reptile")
             {
@@ -6887,6 +6920,16 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.LoxSlot, skill.Level), BeastCompanions.Health(BeastCompanions.LoxSlot, loxLevel));
                     AddPair(lines, "Carry", BeastCompanions.Carry(skill.Level), BeastCompanions.Carry(loxLevel));
                     break;
+                case "leopard":
+                    int leopardLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                    AddPair(lines, "Health", BeastCompanions.Health(Menagerie.LeopardSlot, skill.Level), BeastCompanions.Health(Menagerie.LeopardSlot, leopardLevel));
+                    AddPair(lines, "Damage", BeastCompanions.HitDamage(Menagerie.LeopardSlot, skill.Level), BeastCompanions.HitDamage(Menagerie.LeopardSlot, leopardLevel));
+                    break;
+                case "menagerie":
+                    int menagerieLevel = player == null ? skill.Level : Progress.GetLevel(player);
+                    AddPair(lines, "Health", BeastCompanions.Health(Menagerie.FusedSlot, skill.Level), BeastCompanions.Health(Menagerie.FusedSlot, menagerieLevel));
+                    AddPair(lines, "Damage", BeastCompanions.HitDamage(Menagerie.FusedSlot, skill.Level), BeastCompanions.HitDamage(Menagerie.FusedSlot, menagerieLevel));
+                    break;
                 case "elite":
                     if (arg.IndexOf("dots") >= 0)
                     {
@@ -7751,6 +7794,11 @@ namespace ValheimClasses.Gameplay
                 return 50f;
             }
 
+            if (skill != null && skill.Op == "menagerie")
+            {
+                return 50f;
+            }
+
             string op = skill.Op;
             float power = skill.A;
             float cost = 14f;
@@ -7792,7 +7840,7 @@ namespace ValheimClasses.Gameplay
             {
                 cost = 18f + (skill.B * 0.15f);
             }
-            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy")
+            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy" || op == "leopard")
             {
                 cost = 14f + (power * 0.04f);
             }
@@ -9747,7 +9795,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_demister_start";
             }
 
-            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy")
+            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "menagerie")
             {
                 if (skill.ClassId == "magician")
                 {

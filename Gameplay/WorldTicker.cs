@@ -45,6 +45,7 @@ namespace ValheimClasses.Gameplay
                 RecklessAttack.Register();
                 BloodSavage.Register();
                 PackFusion.Register();
+                Menagerie.Register();
                 PackArrival.Register();
                 Infect.Register();
                 xpRegistered = true;
@@ -57,6 +58,7 @@ namespace ValheimClasses.Gameplay
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
                 PackFusion.Frame();
+                Menagerie.Frame();
             }
             wait += Time.deltaTime;
             if (wait < 1f)
@@ -66,6 +68,7 @@ namespace ValheimClasses.Gameplay
 
             wait = 0f;
             Possession.Tick();
+            BeastForm.Sweep();
             if (ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 if (ZNet.instance != null)

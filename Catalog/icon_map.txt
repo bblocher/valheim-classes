@@ -22,6 +22,8 @@ beastlord|peel|lox
 beastlord|cinder|lizard
 beastlord|spirit|bond
 beastlord|lord|crown
+beastlord|leopard|snowleopard
+beastlord|menagerie|menagerie
 berserker|frenzy|axe
 berserker|thrown|axethrow
 berserker|skin|armor

@@ -6,7 +6,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Numbers for the Beastlord's Asksvin (Reptile Master) and Lox (Shaggy Companion).
+    /// Numbers for the Beastlord's Asksvin, Lox, snow leopard, and Primal Menagerie.
     /// </summary>
     public static class BeastCompanions
     {
@@ -16,10 +16,16 @@ namespace ValheimClasses.Gameplay
         internal const string LoxPrefab = "Lox";
         internal const int LoxSlot = 10;
         internal static readonly int[] AsksvinSlots = { 7, 8, 9 };
-        internal static readonly int[] Slots = { 7, 8, 9, LoxSlot };
+        internal static readonly int[] Slots =
+        {
+            7, 8, 9, LoxSlot, Menagerie.LeopardSlot, Menagerie.WolfSlot, Menagerie.BearSlot,
+            Menagerie.SpottedSlot, Menagerie.LoxSlot, Menagerie.AsksvinSlot, Menagerie.FusedSlot
+        };
 
         private const int ReptileLevel = 66;
-        private const int LoxLevel = 58;
+        private const int LoxLevel = 50;
+        private const int LeopardLevel = 40;
+        private const int MenagerieLevel = 75;
         private const float CarryRange = 30f;
 
         private static float carry;
@@ -36,7 +42,7 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>Extra carry weight while the Lox is alive and near.</summary>
         /// <param name="level">The Beastlord's level.</param>
-        /// <returns>300 at level 58, rising to 600 at level 80.</returns>
+        /// <returns>300 at level 50, rising to 600 at level 80.</returns>
         public static float Carry(int level)
         {
             return Grow(level, LoxLevel, 300f, 600f);
@@ -48,7 +54,87 @@ namespace ValheimClasses.Gameplay
         /// <returns>The health.</returns>
         public static float Health(int slot, int level)
         {
-            return slot == LoxSlot ? Grow(level, LoxLevel, 600f, 1500f) : Grow(level, ReptileLevel, 300f, 600f);
+            switch (slot)
+            {
+                case LoxSlot:
+                case Menagerie.LoxSlot:
+                    return Grow(level, LoxLevel, 600f, 1500f);
+                case Menagerie.LeopardSlot:
+                case Menagerie.SpottedSlot:
+                    return Grow(level, LeopardLevel, 250f, 550f);
+                case Menagerie.WolfSlot:
+                    return Grow(level, MenagerieLevel, 250f, 300f);
+                case Menagerie.BearSlot:
+                    return Grow(level, MenagerieLevel, 800f, 1000f);
+                case Menagerie.FusedSlot:
+                    return Combined(Menagerie.MemberSlots, level, Health);
+                default:
+                    return Grow(level, ReptileLevel, 300f, 600f);
+            }
+        }
+
+        /// <summary>Damage of one hit from a snow leopard or menagerie beast; 0 for Reptile Master and Shaggy.</summary>
+        /// <param name="slot">The pet slot.</param>
+        /// <param name="level">The Beastlord's level.</param>
+        /// <returns>The damage.</returns>
+        public static float HitDamage(int slot, int level)
+        {
+            switch (slot)
+            {
+                case Menagerie.LeopardSlot:
+                case Menagerie.SpottedSlot:
+                    return Grow(level, LeopardLevel, 45f, 95f);
+                case Menagerie.WolfSlot:
+                    return Grow(level, MenagerieLevel, 75f, 85f);
+                case Menagerie.BearSlot:
+                    return Grow(level, MenagerieLevel, 110f, 130f);
+                case Menagerie.LoxSlot:
+                    return Grow(level, LoxLevel, 90f, 130f);
+                case Menagerie.AsksvinSlot:
+                    return Grow(level, ReptileLevel, 65f, 100f);
+                case Menagerie.FusedSlot:
+                    return Combined(Menagerie.MemberSlots, level, HitDamage);
+                default:
+                    return 0f;
+            }
+        }
+
+        private static float Combined(int[] slots, int level, System.Func<int, int, float> stat)
+        {
+            float total = 0f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                total += stat(slots[i], level);
+            }
+
+            return total;
+        }
+
+        /// <summary>The multiplier on a companion's hit.</summary>
+        /// <param name="slot">The pet slot.</param>
+        /// <param name="level">The Beastlord's level.</param>
+        /// <param name="attacker">The companion that swung.</param>
+        /// <returns>The multiplier.</returns>
+        public static float Scale(int slot, int level, Character attacker)
+        {
+            float wanted = HitDamage(slot, level);
+            if (wanted <= 0f)
+            {
+                return DamageFactor(slot, level);
+            }
+
+            Humanoid human = attacker as Humanoid;
+            ItemDrop.ItemData weapon = human != null ? human.GetCurrentWeapon() : null;
+            if (weapon == null)
+            {
+                return 1f;
+            }
+
+            HitData.DamageTypes damage = weapon.GetDamage();
+            damage.m_chop = 0f;
+            damage.m_pickaxe = 0f;
+            float basis = damage.GetTotalDamage();
+            return basis > 1f ? wanted / basis : 1f;
         }
 
         /// <summary>Share of the creature's own Valheim attack a companion deals.</summary>

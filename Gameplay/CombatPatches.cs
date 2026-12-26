@@ -768,7 +768,7 @@ namespace ValheimClasses.Gameplay
             if (owner != null)
             {
                 scale = BeastCompanions.IsBeast(mark)
-                    ? BeastCompanions.DamageFactor(mark.Slot, Progress.GetLevel(owner))
+                    ? BeastCompanions.Scale(mark.Slot, Progress.GetLevel(owner), attacker)
                     : PetService.DamageScale(Progress.GetLevel(owner));
             }
 

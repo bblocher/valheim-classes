@@ -19,8 +19,13 @@ Test in level order. (P) skills stay off the bar. Pack and Savage need a living 
 9. **Savage (P), level 37.** `vclevel 37`. `spawn Greyling`. Attack the same foe the wolf is attacking. You and the wolf should both hit harder while you share a target. Hit a different foe and compare.
 10. **Hide, level 41.** `vclevel 41`. `spawn Greyling`. Use Hide. Nearby foes should lose sight of you.
 11. **Howl, level 44.** `vclevel 44`. `spawn Greyling 3`. Use Howl. The wolf should taunt briefly.
-12. **Shaggy Companion, level 58.** `vclevel 58`. Use Shaggy Companion. A Lox named Shaggy joins you (press again to dismiss it) and your max carry weight rises while it is near. Walk away from it or let it die and the bonus should drop.
 13. **Savage Roar, level 62.** `vclevel 62`. `spawn Greyling 3`. Use Savage Roar. Nearby foes should slow, and some should be stunned.
 14. **Reptile Master, level 66.** `vclevel 66`. Use Reptile Master. One named Asksvin joins you; press again with all of them out to dismiss them. At 73 you can have two, at 80 three.
 15. **Spirit Bond (P), level 73.** `vclevel 73`. `vchp 40`. `spawn Greyling 3`. `vchit blunt pet 500`. If the wolf dies, you should heal and burst. Summon it again. `vchp 25`. If you drop low, the wolf should taunt.
 16. **Pack Fusion, level 80.** `vclevel 80`. Summon the Warder, then use Pack Fusion with at least two wolves alive. One alpha wolf replaces the pack until it dies. Summon the Warder again inside 2 minutes after; the pack should be weaker.
+
+**Snow Leopard, level 40.** `vclevel 40`. Use Snow Leopard. A named, spotted cat joins you and fights. Press again to dismiss it.
+
+**Shaggy Companion, level 50.** `vclevel 50`. Use Shaggy Companion. A Lox named Shaggy joins you (press again to dismiss it) and your max carry weight rises while it is near. Walk away from it or let it die and the bonus should drop.
+
+**Primal Menagerie, level 75.** `vclevel 75`. Use Primal Menagerie. A wolf, bear, snow leopard, lox, and Asksvin join you. Use it again with all five alive: they fuse. Use it again, or with one of the five dead: they are dismissed and the cooldown starts.

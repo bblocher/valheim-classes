@@ -173,7 +173,14 @@ namespace ValheimClasses.Gameplay
             { 7, new Dictionary<long, PetMark>() },
             { 8, new Dictionary<long, PetMark>() },
             { 9, new Dictionary<long, PetMark>() },
-            { BeastCompanions.LoxSlot, new Dictionary<long, PetMark>() }
+            { BeastCompanions.LoxSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.LeopardSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.WolfSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.BearSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.SpottedSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.LoxSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.AsksvinSlot, new Dictionary<long, PetMark>() },
+            { Menagerie.FusedSlot, new Dictionary<long, PetMark>() }
         };
 
         private static Dictionary<long, PetMark> MapFor(int slot)
@@ -1260,7 +1267,9 @@ namespace ValheimClasses.Gameplay
 
                 ZNetView view = wolf.GetComponent<ZNetView>();
                 ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
-                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && zdo.GetBool(FusedKey, false) == fused)
+                // Other Beastlord beasts are built on the wolf too, so only the pack's own slots count.
+                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && zdo.GetBool(FusedKey, false) == fused
+                    && System.Array.IndexOf(PackSlots, zdo.GetInt(SlotKey, 0)) >= 0)
                 {
                     found.Add(wolf);
                 }
@@ -1529,7 +1538,13 @@ namespace ValheimClasses.Gameplay
 
             if (parts.Length > 8 && parts[8] == BeastCompanions.Look)
             {
-                SpawnBeast(owner, prefab, prefabName);
+                if (System.Array.IndexOf(Menagerie.MemberSlots, slot) >= 0)
+                {
+                    SpawnMenagerie(owner);
+                    return;
+                }
+
+                SpawnBeast(owner, prefab, prefabName, slot);
                 return;
             }
 
@@ -1655,44 +1670,42 @@ namespace ValheimClasses.Gameplay
 
         private const string LoxName = "Shaggy";
 
-        // One Lox that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
-        private static void SpawnBeast(Player owner, GameObject prefab, string prefabName)
+        private static readonly string[] LeopardNames =
         {
-            if (ClassSave.GetClassId(owner) != "beastlord")
-            {
-                return;
-            }
+            "Nival", "Rime", "Sleet", "Skadi", "Yuki", "Mist", "Glacier", "Frostpaw"
+        };
 
+        private static readonly string[] BearNames =
+        {
+            "Bamse", "Brumm", "Ursa", "Bruin", "Mosi", "Arkt"
+        };
+
+        // One Lox or snow leopard that a recast replaces. Asksvin add up to the level's limit, then a recast replaces the most hurt one.
+        private static void SpawnBeast(Player owner, GameObject prefab, string prefabName, int asked)
+        {
             long id = owner.GetPlayerID();
-            int level = Mathf.Max(1, Progress.GetLevel(owner));
-            bool lox = prefabName == BeastCompanions.LoxPrefab;
-            int slot = BeastCompanions.LoxSlot;
-            HashSet<string> taken = new HashSet<string>();
-            if (!lox)
+            int level = Progress.GetLevel(owner);
+            bool leopard = asked == Menagerie.LeopardSlot;
+            bool lox = !leopard && prefabName == BeastCompanions.LoxPrefab;
+            int slot = leopard ? Menagerie.LeopardSlot : BeastCompanions.LoxSlot;
+            if (!lox && !leopard)
             {
-                slot = -1;
                 int hurt = BeastCompanions.AsksvinSlots[0];
-                float least = 2f;
+                float lowest = float.MaxValue;
+                slot = -1;
                 for (int i = 0; i < BeastCompanions.MaxAsksvin(level); i++)
                 {
                     int next = BeastCompanions.AsksvinSlots[i];
-                    PetMark held = Get(owner, next);
-                    Character body = held != null ? held.GetComponent<Character>() : null;
-                    if (body == null || body.IsDead())
+                    Character live = Pet(owner, next);
+                    if (live == null || live.IsDead())
                     {
-                        if (slot < 0)
-                        {
-                            slot = next;
-                        }
-
-                        continue;
+                        slot = next;
+                        break;
                     }
 
-                    taken.Add(body.m_name);
-                    float left = body.GetHealth() / Mathf.Max(1f, body.GetMaxHealth());
-                    if (left < least)
+                    if (live.GetHealth() < lowest)
                     {
-                        least = left;
+                        lowest = live.GetHealth();
                         hurt = next;
                     }
                 }
@@ -1704,7 +1717,17 @@ namespace ValheimClasses.Gameplay
             }
 
             Clear(id, slot);
-            string[] pool = lox ? new[] { LoxName } : AsksvinNames;
+            HashSet<string> taken = new HashSet<string>();
+            for (int i = 0; i < BeastCompanions.AsksvinSlots.Length; i++)
+            {
+                Character other = Pet(owner, BeastCompanions.AsksvinSlots[i]);
+                if (other != null && !other.IsDead())
+                {
+                    taken.Add(other.m_name);
+                }
+            }
+
+            string[] pool = leopard ? LeopardNames : lox ? new[] { LoxName } : AsksvinNames;
             List<string> free = new List<string>();
             for (int i = 0; i < pool.Length; i++)
             {
@@ -1716,6 +1739,113 @@ namespace ValheimClasses.Gameplay
 
             string name = free[UnityEngine.Random.Range(0, free.Count)];
             Vector3 pos = owner.transform.position + (owner.transform.forward * (lox ? 4f : 3f)) + Vector3.up;
+            SpawnCompanion(owner, prefab, prefabName, slot, name, pos, leopard ? "Leopard" : prefabName, leopard ? BeastForm.Leopard : null);
+        }
+
+        // Primal Menagerie: one of every beast at once, each in its own slot.
+        private static void SpawnMenagerie(Player owner)
+        {
+            string[] prefabs = { "Wolf", "Bjorn", "Wolf", BeastCompanions.LoxPrefab, BeastCompanions.AsksvinPrefab };
+            string[][] names = { WolfNames, BearNames, LeopardNames, new[] { "Bristle", "Tuft", "Moss" }, AsksvinNames };
+            GameObject[] found = new GameObject[prefabs.Length];
+            for (int i = 0; i < prefabs.Length; i++)
+            {
+                found[i] = ZNetScene.instance.GetPrefab(prefabs[i]);
+                if (found[i] == null)
+                {
+                    EffectVisuals.Say(owner, "That summon is missing.");
+                    return;
+                }
+            }
+
+            long id = owner.GetPlayerID();
+            for (int i = 0; i < Menagerie.AllSlots.Length; i++)
+            {
+                Clear(id, Menagerie.AllSlots[i]);
+            }
+
+            for (int i = 0; i < prefabs.Length; i++)
+            {
+                int slot = Menagerie.MemberSlots[i];
+                Vector3 offset = Quaternion.Euler(0f, (i - 2) * 55f, 0f) * (owner.transform.forward * 4.5f);
+                string name = names[i][UnityEngine.Random.Range(0, names[i].Length)];
+                SpawnCompanion(owner, found[i], prefabs[i], slot, name, owner.transform.position + offset + Vector3.up,
+                    "menagerie", slot == Menagerie.SpottedSlot ? BeastForm.Leopard : null);
+            }
+        }
+
+        /// <summary>
+        /// Replaces the five menagerie beasts with one giant that keeps their combined health and damage.
+        /// </summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        /// <returns>True when the giant arrived. False unless all five were alive.</returns>
+        internal static bool FuseMenagerie(long ownerId)
+        {
+            Player owner = FindPlayer(ownerId);
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Neck") : null;
+            if (owner == null || prefab == null)
+            {
+                return false;
+            }
+
+            Vector3 center = Vector3.zero;
+            for (int i = 0; i < Menagerie.MemberSlots.Length; i++)
+            {
+                Character member = Pet(owner, Menagerie.MemberSlots[i]);
+                if (member == null || member.IsDead())
+                {
+                    return false;
+                }
+
+                center += member.transform.position;
+            }
+
+            center /= Menagerie.MemberSlots.Length;
+            for (int i = 0; i < Menagerie.MemberSlots.Length; i++)
+            {
+                EffectVisuals.Flash(Pet(owner, Menagerie.MemberSlots[i]).transform.position, "blood", 3f);
+                Clear(ownerId, Menagerie.MemberSlots[i]);
+            }
+
+            Clear(ownerId, Menagerie.FusedSlot);
+            SpawnCompanion(owner, prefab, "Neck", Menagerie.FusedSlot, "Primal Behemoth", center + Vector3.up, "menagerie", BeastForm.Giant);
+            EffectVisuals.Flash(center, "blood", 8f);
+            return true;
+        }
+
+        /// <summary>
+        /// This Beastlord's living summons in the given slots. Works on every client.
+        /// </summary>
+        /// <param name="ownerId">The Beastlord's player id.</param>
+        /// <param name="slots">The pet slots to match.</param>
+        /// <returns>The creatures.</returns>
+        internal static List<Character> Stamped(long ownerId, int[] slots)
+        {
+            List<Character> found = new List<Character>();
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character creature = all[i];
+                if (creature == null || creature is Player || creature.IsDead())
+                {
+                    continue;
+                }
+
+                ZNetView view = creature.GetComponent<ZNetView>();
+                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+                if (zdo != null && zdo.GetLong(OwnerKey, 0L) == ownerId && System.Array.IndexOf(slots, zdo.GetInt(SlotKey, -1)) >= 0)
+                {
+                    found.Add(creature);
+                }
+            }
+
+            return found;
+        }
+
+        private static void SpawnCompanion(Player owner, GameObject prefab, string prefabName, int slot, string name, Vector3 pos, string kind, string form)
+        {
+            long id = owner.GetPlayerID();
+            int level = Progress.GetLevel(owner);
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             float health = BeastCompanions.Health(slot, level);
             Character character = go.GetComponent<Character>();
@@ -1745,10 +1875,22 @@ namespace ValheimClasses.Gameplay
             Remember(mark);
             Stamp(go, id);
             Name(go, name, NamedKey);
+            // A summoned beast never breeds.
+            Procreation breeding = go.GetComponent<Procreation>();
+            if (breeding != null)
+            {
+                Object.Destroy(breeding);
+            }
+
             ZNetView view = go.GetComponent<ZNetView>();
             if (view != null && view.IsValid() && view.GetZDO() != null)
             {
-                view.GetZDO().Set(BeastCompanions.Key, prefabName);
+                view.GetZDO().Set(BeastCompanions.Key, kind);
+            }
+
+            if (form != null)
+            {
+                BeastForm.Set(go, form);
             }
 
             EffectVisuals.Flash(pos, "blood", 5f);
@@ -2247,7 +2389,7 @@ namespace ValheimClasses.Gameplay
             float distance = Vector3.Distance(character.transform.position, player.transform.position);
             if (distance > 35f)
             {
-                character.transform.position = player.transform.position + (player.transform.forward * 2f) + Vector3.up;
+                character.transform.position = player.transform.position + (player.transform.forward * (slot == Menagerie.FusedSlot ? 6f : 2f)) + Vector3.up;
             }
 
             MonsterAI ai = character.GetComponent<MonsterAI>();
