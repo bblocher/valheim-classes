@@ -5,7 +5,7 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Concentration spells a player currently has cast, and that player's concentration meter.
-    /// The meter is the sum of active concentration spell values plus temporary concentration from damage.
+    /// The meter is the sum of active concentration spell values plus temporary concentration from damage, movement, and dodging.
     /// It starts at 0, caps at 100, and ends every concentration spell when it reaches 100.
     /// Temporary concentration falls by one point each second after 3 seconds without taking damage,
     /// and never falls below the sum of the active concentration spells.
@@ -17,6 +17,12 @@ namespace ValheimClasses.Gameplay
 
         private const float DecayDelay = 3f;
         private const float DecayTick = 1f;
+        private const float WalkPerSecond = 1f;
+        private const float SprintPerSecond = 3f;
+        private const float DodgeAmount = 10f;
+        private const float MovingSpeed = 0.3f;
+
+        private static bool wasDodging;
 
         private static readonly Dictionary<long, List<Entry>> active = new Dictionary<long, List<Entry>>();
         private static readonly Dictionary<long, float> spellFloor = new Dictionary<long, float>();
@@ -29,6 +35,49 @@ namespace ValheimClasses.Gameplay
             public System.Action End;
             public float MeterAdd;
             public bool Damaging;
+        }
+
+        /// <summary>
+        /// Adds temporary concentration while a player holding a concentration spell walks, sprints, or dodges.
+        /// Call once a frame for the local player.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <param name="dt">Seconds since the last frame.</param>
+        public static void TickMovement(Player player, float dt)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            bool dodging = player.InDodge();
+            bool started = dodging && !wasDodging;
+            wasDodging = dodging;
+            if (player.IsDead() || !Any(player))
+            {
+                return;
+            }
+
+            if (started)
+            {
+                AddTemporary(player, DodgeAmount);
+                return;
+            }
+
+            if (dodging || dt <= 0f || player.IsAttached() || player.IsRiding() || player.IsSwimming())
+            {
+                return;
+            }
+
+            // Both the movement input and real travel are needed, so a moving ship or a wall does not count.
+            Vector3 velocity = player.GetVelocity();
+            velocity.y = 0f;
+            if (player.GetMoveDir().sqrMagnitude < 0.01f || velocity.magnitude < MovingSpeed)
+            {
+                return;
+            }
+
+            AddTemporary(player, (player.IsRunning() ? SprintPerSecond : WalkPerSecond) * dt);
         }
 
         /// <summary>

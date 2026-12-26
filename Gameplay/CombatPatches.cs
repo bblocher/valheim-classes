@@ -8,6 +8,19 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
     public static class DamagePatch
     {
+        // The scale sits on the skeleton's ZDO, so it holds whichever machine is running that skeleton.
+        private static void ScaleTinyBones(HitData hit)
+        {
+            Character source = hit == null ? null : hit.GetAttacker();
+            ZNetView view = source == null ? null : GameRefs.View(source);
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            float scale = zdo == null ? 0f : zdo.GetFloat(PetService.TinyDamageKey, 0f);
+            if (scale > 0f)
+            {
+                hit.ApplyModifier(scale);
+            }
+        }
+
         public static void Prefix(Character __instance, HitData hit, out float __state)
         {
             __state = __instance != null ? __instance.GetHealth() : 0f;
@@ -17,6 +30,7 @@ namespace ValheimClasses.Gameplay
                 hit.ApplyModifier(0f);
             }
 
+            ScaleTinyBones(hit);
             if (hit == null || __instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 return;
@@ -725,7 +739,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PetMark mark = attacker.GetComponent<PetMark>();
-            if (mark == null)
+            if (mark == null || mark.Slot == PetService.TinySlot)
             {
                 return;
             }

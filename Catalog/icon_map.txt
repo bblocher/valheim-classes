@@ -118,6 +118,7 @@ necromancer|plague|poison
 necromancer|curse|eye
 necromancer|feign|ghost
 necromancer|summon|bones
+necromancer|tinybones|bones
 necromancer|grim|ghost
 necromancer|invoke|explosion
 necromancer|bond|bond

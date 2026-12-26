@@ -99,6 +99,13 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            // Refused before any cost, and before the caster's Curse on another creature is touched.
+            if (target.IsBoss())
+            {
+                EffectVisuals.Say(player, "Bosses cannot be cursed.");
+                return false;
+            }
+
             ZDO zdo = ZdoOf(target);
             if (zdo == null || ZNet.instance == null)
             {
@@ -168,7 +175,7 @@ namespace ValheimClasses.Gameplay
         public static void ApplyToHit(Character target, ref HitData.DamageModifiers mods)
         {
             ZDO zdo = ZdoOf(target);
-            if (zdo == null)
+            if (zdo == null || target.IsBoss())
             {
                 return;
             }
@@ -178,6 +185,43 @@ namespace ValheimClasses.Gameplay
             {
                 ApplyChange(ref mods, (state.Changes >> (i * 5)) & 0x1F);
             }
+        }
+
+        /// <summary>
+        /// Lists the damage types Curse has changed on a creature, one entry per type in the order first changed.
+        /// </summary>
+        /// <param name="target">The creature to read.</param>
+        /// <param name="types">Filled with damage type indexes.</param>
+        /// <param name="weak">Filled with true where that type is now a weakness, false where only its resistance was removed.</param>
+        /// <returns>True when at least one type is changed.</returns>
+        internal static bool ReadChanges(Character target, List<int> types, List<bool> weak)
+        {
+            types.Clear();
+            weak.Clear();
+            State state = Read(ZdoOf(target));
+            for (int i = 0; i < state.Stacks; i++)
+            {
+                int change = (state.Changes >> (i * 5)) & 0x1F;
+                int type = change & 0x7;
+                if (change == NoChange || type >= CombatTypes.Length)
+                {
+                    continue;
+                }
+
+                bool isWeak = (change & 0x8) != 0;
+                int at = types.IndexOf(type);
+                if (at < 0)
+                {
+                    types.Add(type);
+                    weak.Add(isWeak);
+                }
+                else
+                {
+                    weak[at] = isWeak;
+                }
+            }
+
+            return types.Count > 0;
         }
 
         /// <summary>

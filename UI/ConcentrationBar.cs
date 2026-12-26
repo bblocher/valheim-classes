@@ -35,6 +35,7 @@ namespace ValheimClasses.UI
             if (player != null)
             {
                 GrimPossession.SyncCooldown(player);
+                Concentration.TickMovement(player, Time.deltaTime);
             }
 
             Hud hud = Hud.instance;

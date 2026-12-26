@@ -235,7 +235,10 @@ namespace ValheimClasses.Gameplay
             shades.Add(shade);
         }
 
-        private static float BloodMagic(Player owner)
+        /// <summary>Blood magic level as a share of 100, or 0.5 when it cannot be read.</summary>
+        /// <param name="owner">The player to read.</param>
+        /// <returns>A value from 0 to 1.</returns>
+        internal static float BloodMagic(Player owner)
         {
             if (owner == null || owner.GetSkills() == null)
             {

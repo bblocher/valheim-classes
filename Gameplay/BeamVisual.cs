@@ -719,6 +719,13 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // A burning torch flame with no light, for other effects. Null when no torch flame is found.
+        internal static ParticleSystem CloneFlame()
+        {
+            FindTorchParticles();
+            return torchFlame == null ? null : CloneTorchSystem(torchFlame, "vc-torch-flame", torchFlameTurn, torchFlameScale);
+        }
+
         // Finds the flame, smoke, and ember particle systems inside Valheim's torch and fire prefabs, once.
         private static void FindTorchParticles()
         {

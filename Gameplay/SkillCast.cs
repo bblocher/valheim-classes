@@ -383,6 +383,9 @@ namespace ValheimClasses.Gameplay
                 case "pet":
                     Summon(player, skill, 0);
                     break;
+                case "tiny":
+                    SummonTinyBones(player, skill);
+                    break;
                 case "grim":
                     GrimPossession.Begin(player, skill);
                     Accept();
@@ -2020,7 +2023,7 @@ namespace ValheimClasses.Gameplay
         /// and which way the crown is. When the mesh cannot be read, the trophy is tipped forward by 90 degrees.
         /// </summary>
         /// <param name="skull">The instantiated skeleton trophy.</param>
-        private static void FaceSkullForward(GameObject skull)
+        internal static void FaceSkullForward(GameObject skull)
         {
             Vector3 face;
             Vector3 crown;
@@ -3842,6 +3845,26 @@ namespace ValheimClasses.Gameplay
 
             PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, look);
             SkillAudit.Detail("pet " + prefab + " hp " + hp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " bonus " + bonus.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + element);
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        /// <summary>
+        /// Summons Tiny Bones beside any other pet. Its health and damage follow the caster's blood magic:
+        /// the Meadows skeleton's own numbers at level 50, 50% less health and 25% less damage at level 0,
+        /// and 50% more health and 25% more damage at level 100.
+        /// </summary>
+        /// <param name="player">The necromancer casting.</param>
+        /// <param name="skill">The Tiny Bones skill.</param>
+        private static void SummonTinyBones(Player player, SkillDef skill)
+        {
+            float blood = GrimPossession.BloodMagic(player);
+            float healthScale = 0.5f + blood;
+            float damageScale = 0.75f + (blood * 0.5f);
+
+            // Blood magic is only known on the caster's client, so the two scales travel with the request.
+            PetService.Request(player, PetService.TinyPrefab, healthScale, damageScale, "pierce", PetService.TinySlot, false, false, PetService.TinyLook);
+            SkillAudit.Detail("pet tiny bones health x" + healthScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " damage x" + damageScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
         }
@@ -9263,7 +9286,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_demister_start";
             }
 
-            if (op == "pet" || op == "pet2")
+            if (op == "pet" || op == "pet2" || op == "tiny")
             {
                 if (skill.ClassId == "magician")
                 {

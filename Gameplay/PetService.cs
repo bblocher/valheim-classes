@@ -87,11 +87,23 @@ namespace ValheimClasses.Gameplay
         internal const string OwnerKey = "vc_owner";
         private const string SizeKey = "vc_size";
         private const string PetLookKey = "vc_pet";
+        internal const string TinyPrefab = "Skeleton_Meadows";
+        internal const string TinyLook = "tiny";
+        internal const string TinyDamageKey = "vc_tiny_damage";
+        internal const int TinySlot = 2;
+        private const string TinyName = "Tiny Bones";
+        private const float TinySize = 0.5f;
         private static readonly Dictionary<int, Vector3> remoteBaseScale = new Dictionary<int, Vector3>();
         private static bool registered;
         private static int legacyLeft = 20;
         private static readonly Dictionary<long, PetMark> primary = new Dictionary<long, PetMark>();
         private static readonly Dictionary<long, PetMark> second = new Dictionary<long, PetMark>();
+        private static readonly Dictionary<long, PetMark> tiny = new Dictionary<long, PetMark>();
+
+        private static Dictionary<long, PetMark> MapFor(int slot)
+        {
+            return slot == 0 ? primary : slot == TinySlot ? tiny : second;
+        }
 
         public static void Register()
         {
@@ -287,7 +299,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="hp">Health before level scaling, or the current health when <paramref name="scales"/> is false.</param>
         /// <param name="bonus">Bonus damage before level scaling.</param>
         /// <param name="element">Damage element added on each hit.</param>
-        /// <param name="slot">0 for the main pet, 1 for a second pet.</param>
+        /// <param name="slot">0 for the main pet, 1 for a second pet, 2 for Tiny Bones.</param>
         /// <param name="bleed">True when the pet also applies a slash bleed.</param>
         /// <param name="scales">True when health and damage should follow the caster's level.</param>
         /// <param name="look">Elemental body to show: air, water, fire, earth, or empty.</param>
@@ -327,6 +339,7 @@ namespace ValheimClasses.Gameplay
         {
             Pull(player, 0);
             Pull(player, 1);
+            Pull(player, TinySlot);
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
                 StampLivingLook(player);
@@ -430,7 +443,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Dictionary<long, PetMark> map = mark.Slot == 0 ? primary : second;
+            Dictionary<long, PetMark> map = MapFor(mark.Slot);
             map[mark.OwnerId] = mark;
         }
 
@@ -494,6 +507,7 @@ namespace ValheimClasses.Gameplay
 
             primary.Clear();
             second.Clear();
+            tiny.Clear();
             DestroyMatches(0L, true);
         }
 
@@ -521,6 +535,7 @@ namespace ValheimClasses.Gameplay
         {
             Clear(ownerId, 0);
             Clear(ownerId, 1);
+            Clear(ownerId, TinySlot);
             DestroyMatches(ownerId, true);
         }
 
@@ -641,6 +656,7 @@ namespace ValheimClasses.Gameplay
                 || name == "Surtling"
                 || name == "StoneGolem"
                 || name == "Skeleton"
+                || name == TinyPrefab
                 || name == "Draugr"
                 || name == "Draugr_Elite"
                 || name == "Ghost";
@@ -686,6 +702,14 @@ namespace ValheimClasses.Gameplay
             Vector3 pos = owner.transform.position + (owner.transform.forward * 2f) + Vector3.up;
             string look = parts.Length > 8 ? parts[8] : string.Empty;
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            if (look == TinyLook)
+            {
+                // For Tiny Bones the two numbers are health and damage scales.
+                SetUpTinyBones(go, owner, hp, bonus);
+                EffectVisuals.Flash(pos, parts[4], 3f);
+                return;
+            }
+
             int level = Progress.GetLevel(owner);
             bool scales = parts.Length < 8 || parts[7] != "0";
             float hpScale = HealthScale(level);
@@ -748,6 +772,50 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Flash(pos, parts[4], 5f);
+        }
+
+        private static void SetUpTinyBones(GameObject go, Player owner, float healthScale, float damageScale)
+        {
+            long ownerId = owner.GetPlayerID();
+            PetMark mark = go.AddComponent<PetMark>();
+            mark.OwnerId = ownerId;
+            mark.Slot = TinySlot;
+            mark.Element = "pierce";
+            mark.PrefabName = TinyPrefab;
+            mark.Look = TinyLook;
+            mark.BaseScale = go.transform.localScale;
+
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                // The fresh skeleton's own maximum, so it matches a wild one before blood magic.
+                float health = Mathf.Max(1f, character.GetMaxHealth() * healthScale);
+                character.m_faction = Character.Faction.Players;
+                character.SetTamed(true);
+                character.SetMaxHealth(health);
+                character.SetHealth(health);
+                character.m_name = TinyName;
+            }
+
+            MonsterAI ai = go.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+
+            Remember(mark);
+            Stamp(go, ownerId);
+            go.transform.localScale = mark.BaseScale * TinySize;
+            ZNetView view = go.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            if (zdo != null)
+            {
+                zdo.Set(SizeKey, TinySize);
+                zdo.Set(TinyDamageKey, damageScale);
+                zdo.Set(ZDOVars.s_tamedName, TinyName);
+                zdo.Set(ZDOVars.s_overrideHoverName, TinyName);
+            }
         }
 
         private static string ElementalName(string look)
@@ -1092,6 +1160,12 @@ namespace ValheimClasses.Gameplay
 
         private static void ApplyLevel(PetMark mark, Player owner, Character character)
         {
+            // Tiny Bones follows blood magic only, never the class level.
+            if (mark.Slot == TinySlot)
+            {
+                return;
+            }
+
             int level = Progress.GetLevel(owner);
             if (level < 1)
             {
@@ -1176,7 +1250,7 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
-            Dictionary<long, PetMark> map = slot == 0 ? primary : second;
+            Dictionary<long, PetMark> map = MapFor(slot);
             PetMark mark;
             if (map.TryGetValue(id, out mark))
             {
@@ -1200,7 +1274,7 @@ namespace ValheimClasses.Gameplay
         private static void Clear(long ownerId, int slot)
         {
             PetMark mark = null;
-            Dictionary<long, PetMark> map = slot == 0 ? primary : second;
+            Dictionary<long, PetMark> map = MapFor(slot);
             map.TryGetValue(ownerId, out mark);
             map.Remove(ownerId);
             if (mark != null)
@@ -1260,14 +1334,7 @@ namespace ValheimClasses.Gameplay
 
         private static void Forget(long ownerId, int slot)
         {
-            if (slot == 0)
-            {
-                primary.Remove(ownerId);
-            }
-            else
-            {
-                second.Remove(ownerId);
-            }
+            MapFor(slot).Remove(ownerId);
         }
 
         private static void DestroyPet(GameObject go)
