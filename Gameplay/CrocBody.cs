@@ -97,7 +97,7 @@ namespace ValheimClasses.Gameplay
             renderer.bones = bones;
             renderer.rootBone = bones[0];
             renderer.sharedMaterial = material;
-            renderer.localBounds = new Bounds(new Vector3(0f, 0.5f, -0.2f), new Vector3(5f, 3f, 5.5f));
+            renderer.localBounds = new Bounds(new Vector3(0f, 0.5f, -0.25f), new Vector3(5f, 3f, 7f));
         }
 
         private void Start()
@@ -301,7 +301,7 @@ namespace ValheimClasses.Gameplay
         internal Vector3 Mouth(out Quaternion turned)
         {
             turned = bones[4].rotation;
-            return bones[4].TransformPoint(new Vector3(0f, -0.04f, 0.6f));
+            return bones[4].TransformPoint(new Vector3(0f, -0.04f, 0.732f));
         }
 
         /// <summary>Closes on a kill. When the roll is nearly over, one more follows so the kill is seen going round.</summary>
