@@ -436,6 +436,50 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // A jagged crackling arc from one struck creature to the next one the lightning jumps to.
+        internal void Arc(Vector3 from, Vector3 to)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Vector3 span = to - from;
+            float length = span.magnitude;
+            int steps = Mathf.Clamp(Mathf.RoundToInt(length * 1.5f), 4, 12);
+            Vector3 side = Vector3.Cross(span.normalized, Vector3.up);
+            if (side.sqrMagnitude < 0.01f)
+            {
+                side = Vector3.right;
+            }
+
+            side.Normalize();
+            Vector3[] path = new Vector3[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                float along = i / (float)(steps - 1);
+                Vector3 at = Vector3.Lerp(from, to, along);
+                if (i > 0 && i < steps - 1)
+                {
+                    float swing = Mathf.Sin(along * Mathf.PI) * 0.6f;
+                    at += (side * Random.Range(-swing, swing)) + (Vector3.up * Random.Range(-swing, swing) * 0.6f);
+                }
+
+                path[i] = at;
+            }
+
+            Line(path, 0.32f, new Color(0.4f, 0.55f, 1f, 0.4f));
+            Line(path, 0.1f, new Color(0.92f, 0.96f, 1f, 1f));
+            GameObject flash = new GameObject("vc-storm-arc-flash");
+            flash.transform.SetParent(root.transform, false);
+            flash.transform.position = to;
+            Light light = flash.AddComponent<Light>();
+            light.color = new Color(0.72f, 0.82f, 1f);
+            light.range = 8f;
+            light.intensity = 3f;
+            Object.Destroy(flash, 0.14f);
+        }
+
         private void Chips(Vector3 point, Color color, int count)
         {
             for (int i = 0; i < count; i++)

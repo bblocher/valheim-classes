@@ -4962,11 +4962,86 @@ namespace ValheimClasses.Gameplay
             }
 
             float damage = HitAmount(player, skill, skill.A);
+            List<Character> struck = new List<Character>();
             EachEnemy(point, splash, player, delegate (Character foe)
             {
                 EffectVisuals.Hit(foe, player, element, damage, false, Skills.SkillType.ElementalMagic);
                 player.RaiseSkill(Skills.SkillType.ElementalMagic, 0.25f);
+                struck.Add(foe);
+                if (element == "fire" && !foe.IsDead())
+                {
+                    // Meteor Storm impacts set hit foes burning with the game's own 5 second burn.
+                    ApplyBurn(foe, player, Mathf.Max(damage * MeteorBurnShare, 1.5f));
+                }
             });
+
+            if (element == "lightning" && struck.Count > 0)
+            {
+                ChainStormLightning(player, point, damage, struck);
+            }
+        }
+
+        /// <summary>Share of a Meteor Storm impact's damage dealt again as burn damage over the burn's 5 seconds.</summary>
+        private const float MeteorBurnShare = 0.5f;
+
+        private const int StormChainJumps = 3;
+        private const float StormChainReach = 7f;
+        private static readonly float[] StormChainShares = { 0.7f, 0.5f, 0.35f };
+
+        // Lightning Storm: from the struck foe nearest the strike, the bolt jumps to the nearest hostile creature
+        // within reach that this bolt has not hit yet, up to 3 jumps, dealing a shrinking share of the strike.
+        private static void ChainStormLightning(Player player, Vector3 point, float damage, List<Character> struck)
+        {
+            HashSet<Character> hit = new HashSet<Character>(struck);
+            Character from = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < struck.Count; i++)
+            {
+                float d = Vector3.Distance(point, struck[i].transform.position);
+                if (d < best)
+                {
+                    best = d;
+                    from = struck[i];
+                }
+            }
+
+            List<Vector3> arcs = new List<Vector3>();
+            for (int jump = 0; jump < StormChainJumps && from != null; jump++)
+            {
+                Character next = null;
+                float nearest = StormChainReach;
+                Vector3 origin = from.GetCenterPoint();
+                EachEnemy(origin, StormChainReach, player, delegate (Character foe)
+                {
+                    if (hit.Contains(foe))
+                    {
+                        return;
+                    }
+
+                    float d = Vector3.Distance(origin, foe.GetCenterPoint());
+                    if (d <= nearest)
+                    {
+                        nearest = d;
+                        next = foe;
+                    }
+                });
+
+                if (next == null)
+                {
+                    break;
+                }
+
+                hit.Add(next);
+                arcs.Add(origin);
+                arcs.Add(next.GetCenterPoint());
+                EffectVisuals.Hit(next, player, "lightning", damage * StormChainShares[jump], false, Skills.SkillType.ElementalMagic);
+                from = next;
+            }
+
+            if (arcs.Count > 0)
+            {
+                AreaStorm.ShowArcs(arcs);
+            }
         }
 
         /// <summary>

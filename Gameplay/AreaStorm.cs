@@ -19,6 +19,13 @@ namespace ValheimClasses.Gameplay
 
         private const float RampSeconds = 45f;
         private const string Rpc = "VC_Storm";
+        private const string ArcRpc = "VC_StormArc";
+
+        /// <summary>Movement speed a foe keeps while it stands in a Blizzard. Bosses lose half as much.</summary>
+        public const float BlizzardSpeed = 0.6f;
+
+        // A Blizzard flake splashes this far, so foes just past the edge that a flake hits are slowed too.
+        private const float BlizzardEdge = 2.5f;
 
         private sealed class Held
         {
@@ -72,6 +79,7 @@ namespace ValheimClasses.Gameplay
             Clear();
             listening = ZRoutedRpc.instance;
             listening.Register<ZPackage>(Rpc, OnStorm);
+            listening.Register<ZPackage>(ArcRpc, OnArcs);
         }
 
         /// <summary>
@@ -328,6 +336,10 @@ namespace ValheimClasses.Gameplay
             if (Seen(storm))
             {
                 storm.Scene.Impact(point, rate);
+                if (storm.Kind == "avalanche")
+                {
+                    StormSound.RockSmash(point);
+                }
             }
 
             if (local == null || local.GetPlayerID() != storm.CasterId)
@@ -350,6 +362,130 @@ namespace ValheimClasses.Gameplay
         {
             Player local = Player.m_localPlayer;
             return local != null && (storm.Center - local.transform.position).sqrMagnitude < 150f * 150f;
+        }
+
+        /// <summary>
+        /// Shows lightning arcs between chained creatures on every client, sent by the caster who worked out the chain.
+        /// </summary>
+        /// <param name="arcs">Pairs of arc ends, laid out as start, end, start, end.</param>
+        public static void ShowArcs(List<Vector3> arcs)
+        {
+            if (arcs == null || arcs.Count < 2)
+            {
+                return;
+            }
+
+            if (ZRoutedRpc.instance == null)
+            {
+                DrawArcs(arcs);
+                return;
+            }
+
+            ZPackage package = new ZPackage();
+            package.Write(arcs.Count);
+            for (int i = 0; i < arcs.Count; i++)
+            {
+                package.Write(arcs[i]);
+            }
+
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, ArcRpc, package);
+        }
+
+        private static void OnArcs(long sender, ZPackage package)
+        {
+            int count = package.ReadInt();
+            if (count < 2 || count > 64)
+            {
+                return;
+            }
+
+            List<Vector3> arcs = new List<Vector3>();
+            for (int i = 0; i < count; i++)
+            {
+                arcs.Add(package.ReadVector3());
+            }
+
+            DrawArcs(arcs);
+        }
+
+        private static void DrawArcs(List<Vector3> arcs)
+        {
+            for (int i = 0; i + 1 < arcs.Count; i += 2)
+            {
+                Vector3 from = arcs[i];
+                Vector3 to = arcs[i + 1];
+                Storm storm = NearestLightning(from);
+                if (storm != null && Seen(storm))
+                {
+                    storm.Scene.Arc(from, to);
+                }
+            }
+        }
+
+        private static Storm NearestLightning(Vector3 point)
+        {
+            Storm best = null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < storms.Count; i++)
+            {
+                if (storms[i].Kind != "lightningstorm")
+                {
+                    continue;
+                }
+
+                float d = Vector3.Distance(storms[i].Center, point);
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = storms[i];
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Movement speed kept by a creature standing inside a Blizzard, or 1 when it is not in one.
+        /// A Blizzard slows foes by 40 percent, and bosses by 20 percent.
+        /// </summary>
+        /// <param name="character">The creature whose speed is being worked out.</param>
+        /// <returns>The speed multiplier, 1 when no Blizzard covers the creature.</returns>
+        public static float BlizzardSpeedOn(Character character)
+        {
+            if (character == null || character is Player || character.IsTamed() || character.GetFaction() == Character.Faction.Players || storms.Count == 0)
+            {
+                return 1f;
+            }
+
+            Vector3 at = character.transform.position;
+            for (int i = 0; i < storms.Count; i++)
+            {
+                Storm storm = storms[i];
+                if (storm.Kind != "blizzard")
+                {
+                    continue;
+                }
+
+                Vector3 away = at - storm.Center;
+                if (Mathf.Abs(away.y) > 12f)
+                {
+                    continue;
+                }
+
+                away.y = 0f;
+                if (away.magnitude <= storm.Radius + BlizzardEdge)
+                {
+                    float slow = 1f - BlizzardSpeed;
+                    if (character.IsBoss())
+                    {
+                        slow *= 0.5f;
+                    }
+
+                    return 1f - slow;
+                }
+            }
+
+            return 1f;
         }
 
         private static void Dispose(Storm storm)
@@ -446,6 +582,24 @@ namespace ValheimClasses.Gameplay
         {
             Concentration.EndAll(Player.m_localPlayer);
             AreaStorm.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Blizzard's movement slow, applied where the game applies its own speed effects, on the client that moves the creature.
+    /// </summary>
+    [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]
+    public static class BlizzardSlowPatch
+    {
+        /// <summary>
+        /// Slows a foe standing inside a Blizzard.
+        /// </summary>
+        /// <param name="___m_character">The creature the speed belongs to.</param>
+        /// <param name="speed">The speed after status effects.</param>
+        [HarmonyPostfix]
+        public static void Postfix(Character ___m_character, ref float speed)
+        {
+            speed *= AreaStorm.BlizzardSpeedOn(___m_character);
         }
     }
 }
