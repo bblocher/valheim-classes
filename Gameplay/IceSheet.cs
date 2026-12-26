@@ -14,6 +14,7 @@ namespace ValheimClasses.Gameplay
     {
         private const float PieceGap = 1.5f;
         private const float Footing = 1.5f;
+        private const float PlayerRise = 0.5f;
         private const float Limit = 8f;
         private const float Edge = 1f;
         private const float RescanSeconds = 2f;
@@ -66,11 +67,13 @@ namespace ValheimClasses.Gameplay
         private static int sited;
         private static int built;
         private static int stood;
+        private static int flat;
 
         /// <summary>
         /// Levels the terrain in a circle to the height of its middle and clears the grass there, on the caster's client.
-        /// Ground under buildings, inside wards the caster cannot use, inside no-build world locations, under a player's
-        /// feet, and inside dungeons is left alone.
+        /// Ground under buildings, inside wards the caster cannot use, and inside dungeons is left alone, and ground is
+        /// not raised under a player's feet. No-build world locations are leveled too, unlike with the hoe, because the
+        /// ground is put back when the sheet ends.
         /// </summary>
         /// <param name="center">The middle of the circle, on the ground.</param>
         /// <param name="radius">The radius in meters.</param>
@@ -87,7 +90,11 @@ namespace ValheimClasses.Gameplay
             Heightmap.FindHeightmap(center, radius, maps);
             List<Piece> pieces = new List<Piece>();
             Piece.GetAllPiecesInRadius(center, radius + 40f, pieces);
-            pieces.RemoveAll(delegate (Piece piece) { return piece == null || !piece.IsPlacedByPlayer(); });
+            // World-built pieces inside a no-build location keep their footing too, so leveling cannot break them.
+            pieces.RemoveAll(delegate (Piece piece)
+            {
+                return piece == null || (!piece.IsPlacedByPlayer() && !Location.IsInsideNoBuildLocation(piece.transform.position));
+            });
             float target = center.y;
             Heightmap middle = Heightmap.FindHeightmap(center);
             float ground;
@@ -98,7 +105,9 @@ namespace ValheimClasses.Gameplay
 
             int leveled = 0;
             int cleared = 0;
-            warded = sited = built = stood = 0;
+            warded = sited = built = stood = flat = 0;
+            int touched = 0;
+            int unready = 0;
             for (int i = 0; i < maps.Count; i++)
             {
                 Heightmap map = maps[i];
@@ -110,6 +119,7 @@ namespace ValheimClasses.Gameplay
                 TerrainComp comp = map.GetAndCreateTerrainCompiler();
                 if (comp == null || !Open(comp))
                 {
+                    unready++;
                     continue;
                 }
 
@@ -123,14 +133,17 @@ namespace ValheimClasses.Gameplay
                 {
                     leveled += change.Added.Count;
                     cleared += change.Paint.Count;
+                    touched++;
                     grounds.Add(change);
                     sheet.Grounds.Add(change);
                     Publish(comp, map, center, radius);
                 }
             }
 
-            string summary = "leveled " + leveled + " ground points and painted dirt over " + cleared + " points of " + maps.Count
-                + " patches; left alone: ward " + warded + ", location " + sited + ", building " + built + ", player " + stood;
+            string summary = "leveled " + leveled + " ground points and painted dirt over " + cleared + " on " + touched + " of "
+                + maps.Count + " heightmaps (radius " + radius.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                + " m, " + sited + " points in a no-build location included); skipped: ward " + warded + ", building " + built
+                + ", raise under player " + stood + ", already level " + flat + ", heightmaps not ready " + unready;
             ZLog.Log("Sheet of Ice " + summary);
             SkillAudit.Detail(summary);
             return sheet.Id;
@@ -259,7 +272,7 @@ namespace ValheimClasses.Gameplay
                 {
                     Vector3 point = Vertex(origin, x, z, width, map.m_scale);
                     float distance = Utils.DistanceXZ(point, change.Center);
-                    if (distance > change.Radius || Protected(point, pieces))
+                    if (distance > change.Radius || Protected(point, pieces, true))
                     {
                         continue;
                     }
@@ -272,8 +285,21 @@ namespace ValheimClasses.Gameplay
                     float total = level[index] + smooth[index];
                     float next = Mathf.Clamp(total + delta, -Limit, Limit);
                     float added = next - level[index];
+                    // Lowering ground under someone is safe; raising it could bury their feet.
+                    if (delta > PlayerRise && PlayerOn(point))
+                    {
+                        stood++;
+                        continue;
+                    }
+
+                    if (Location.IsInsideNoBuildLocation(point))
+                    {
+                        sited++;
+                    }
+
                     if (Mathf.Abs(added) < 0.01f && smooth[index] == 0f)
                     {
+                        flat++;
                         continue;
                     }
 
@@ -368,14 +394,9 @@ namespace ValheimClasses.Gameplay
             return new Vector3(origin.x + ((x - (width / 2)) * scale), origin.y, origin.z + ((z - (width / 2)) * scale));
         }
 
-        private static bool Protected(Vector3 point, List<Piece> pieces)
-        {
-            return Protected(point, pieces, true);
-        }
-
         private static bool Protected(Vector3 point, List<Piece> pieces, bool count)
         {
-            // The same ground a hoe may not touch: other players' wards and no-build locations.
+            // Another player's ward stays untouched. No-build locations do not: the spell's ground is only borrowed.
             if (!PrivateArea.CheckAccess(point, 0f, false, true))
             {
                 if (count)
@@ -384,30 +405,6 @@ namespace ValheimClasses.Gameplay
                 }
 
                 return true;
-            }
-
-            if (Location.IsInsideNoBuildLocation(point))
-            {
-                if (count)
-                {
-                    sited++;
-                }
-
-                return true;
-            }
-
-            List<Player> players = GameRefs.Players;
-            for (int i = 0; i < players.Count; i++)
-            {
-                if (players[i] != null && Utils.DistanceXZ(players[i].transform.position, point) < Footing)
-                {
-                    if (count)
-                    {
-                        stood++;
-                    }
-
-                    return true;
-                }
             }
 
             for (int i = 0; i < pieces.Count; i++)
@@ -419,6 +416,20 @@ namespace ValheimClasses.Gameplay
                         built++;
                     }
 
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool PlayerOn(Vector3 point)
+        {
+            List<Player> players = GameRefs.Players;
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (players[i] != null && Utils.DistanceXZ(players[i].transform.position, point) < Footing)
+                {
                     return true;
                 }
             }
