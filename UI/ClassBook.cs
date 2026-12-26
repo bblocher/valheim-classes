@@ -450,6 +450,12 @@ namespace ValheimClasses.UI
             string name = Passive(skill) ? skill.Name + " (P)" : skill.Name;
             if (skill.Level <= 1)
             {
+                // Man's Best Friend shows its level like every later row, without the word Class in front of it.
+                if (skill.Button == "warder")
+                {
+                    return skill.Level + "   " + name;
+                }
+
                 return Passive(skill) ? name : "Class   " + name;
             }
 

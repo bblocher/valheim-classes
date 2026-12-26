@@ -126,7 +126,6 @@ necromancer|Bones|bonehelm
 necromancer|Possession|possession
 necromancer|tinybones|bones
 necromancer|grim|ghost
-necromancer|invoke|explosion
 necromancer|bond|bond
 necromancer|cold|blood
 necromancer|grave|shield

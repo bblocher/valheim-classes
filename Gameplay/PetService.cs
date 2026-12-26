@@ -915,7 +915,8 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 offset = Quaternion.Euler(0f, index * 72f, 0f) * (owner.transform.forward * 2.2f);
-            Vector3 pos = owner.transform.position + offset + Vector3.up;
+            Vector3 pos = owner.transform.position + offset;
+            pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             int level = Progress.GetLevel(owner);
             float shownHp = Mathf.Max(20f, lead.BaseHealth * HealthScale(level));
@@ -1591,7 +1592,17 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            Vector3 pos = owner.transform.position + (owner.transform.forward * 2f) + Vector3.up;
+            Vector3 pos = owner.transform.position + (owner.transform.forward * 2f);
+            if (beastlordWarder)
+            {
+                // The pack was just seen running in and stopping on the ground; stand the real wolves there too.
+                pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
+            }
+            else
+            {
+                pos += Vector3.up;
+            }
+
             string look = parts.Length > 8 ? parts[8] : string.Empty;
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             if (look == TinyLook)
@@ -1868,11 +1879,34 @@ namespace ValheimClasses.Gameplay
             return found;
         }
 
+        // Ground height under a point, or the fallback when nothing solid is below it.
+        private static float GroundUnder(Vector3 at, float fallback)
+        {
+            RaycastHit hit;
+            int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain");
+            Vector3 top = new Vector3(at.x, fallback + 20f, at.z);
+            return Physics.Raycast(top, Vector3.down, out hit, 60f, mask) ? hit.point.y : fallback;
+        }
+
         private static void SpawnCompanion(Player owner, GameObject prefab, string prefabName, int slot, string name, Vector3 pos, string kind, string form)
         {
             long id = owner.GetPlayerID();
             int level = Progress.GetLevel(owner);
-            GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
+            Quaternion facing = owner.transform.rotation;
+            if (form != BeastForm.Chimera)
+            {
+                // These beasts were just seen running in and stopping on the ground, turned toward their Beastlord.
+                // Stand the real animal on the same ground, facing the same way, so the hand-off does not snap.
+                pos.y = GroundUnder(pos, owner.transform.position.y);
+                Vector3 toward = owner.transform.position - pos;
+                toward.y = 0f;
+                if (toward.sqrMagnitude > 0.01f)
+                {
+                    facing = Quaternion.LookRotation(toward);
+                }
+            }
+
+            GameObject go = Object.Instantiate(prefab, pos, facing);
             float health = BeastCompanions.Health(slot, level);
             Character character = go.GetComponent<Character>();
             if (character != null)

@@ -17,6 +17,7 @@ namespace ValheimClasses.Gameplay
         private const string RunRpc = "VC_BeastRun";
         private const float RunSeconds = 3f;
         private const float ShakeSeconds = 1.3f;
+        private const float WaitSeconds = 2f;
 
         internal static void Register()
         {
@@ -165,6 +166,8 @@ namespace ValheimClasses.Gameplay
             private List<AudioClip> sounds;
             private AudioSource voice;
             private Animator[] animators;
+            private float look;
+            private bool joined;
 
             public void Set(Player caster, string animal, Vector3 spot, Vector3 start, float seconds, List<AudioClip> footfalls)
             {
@@ -190,10 +193,27 @@ namespace ValheimClasses.Gameplay
             private void Update()
             {
                 age += Time.deltaTime;
-                if (owner == null || owner.IsDead() || age > linger)
+                if (owner == null || owner.IsDead() || age > linger + WaitSeconds)
                 {
                     Destroy(gameObject);
                     return;
+                }
+
+                // Hold the picture until the real animal stands where it stopped, so nothing blinks out and back in.
+                if (age > linger)
+                {
+                    look -= Time.deltaTime;
+                    if (look <= 0f)
+                    {
+                        look = 0.1f;
+                        joined = RealArrived();
+                    }
+
+                    if (joined)
+                    {
+                        Destroy(gameObject);
+                        return;
+                    }
                 }
 
                 Vector3 to = owner.transform.position + (owner.transform.rotation * local);
@@ -216,6 +236,35 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Animate(along < 1f ? Vector3.Distance(from, to) / RunSeconds : 0f);
+            }
+
+            private bool RealArrived()
+            {
+                List<Character> all = Character.GetAllCharacters();
+                long id = owner.GetPlayerID();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Character creature = all[i];
+                    if (creature == null || creature is Player)
+                    {
+                        continue;
+                    }
+
+                    PetMark mark = creature.GetComponent<PetMark>();
+                    if (mark == null || mark.OwnerId != id)
+                    {
+                        continue;
+                    }
+
+                    Vector3 gap = creature.transform.position - transform.position;
+                    gap.y = 0f;
+                    if (gap.sqrMagnitude < 3f * 3f)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
 
             // A wet-dog shudder that throws the snow off, strongest in the middle.

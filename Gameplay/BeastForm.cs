@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 
 namespace ValheimClasses.Gameplay
@@ -36,6 +37,18 @@ namespace ValheimClasses.Gameplay
             }
 
             Apply(go);
+        }
+
+        /// <summary>
+        /// True when this creature is the Primal Behemoth. The form is read from the network record, so it is known on every client.
+        /// </summary>
+        /// <param name="go">The creature.</param>
+        /// <returns>True for the Behemoth.</returns>
+        internal static bool IsChimera(GameObject go)
+        {
+            ZNetView view = go != null ? go.GetComponent<ZNetView>() : null;
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            return zdo != null && zdo.GetString(Key, string.Empty) == Chimera;
         }
 
         /// <summary>
@@ -233,6 +246,44 @@ namespace ValheimClasses.Gameplay
             {
                 Debug.LogWarning("Valheim Classes could not dress a " + form + ": " + e);
             }
+        }
+    }
+
+
+    /// <summary>
+    /// Keeps the Primal Behemoth from crowding the Beastlord it follows. Valheim's own follow stops 3 m away,
+    /// which leaves the large chimera standing on top of its owner, so it stops about 7 m away instead.
+    /// </summary>
+    [HarmonyPatch(typeof(BaseAI), "Follow")]
+    internal static class BehemothFollowPatch
+    {
+        private const float StopDistance = 7f;
+
+        /// <summary>
+        /// Stops the Primal Behemoth once it is within its wider following distance.
+        /// </summary>
+        /// <param name="__instance">The creature deciding whether to walk closer.</param>
+        /// <param name="go">The player or creature being followed.</param>
+        /// <returns>False when the Behemoth is already far enough away and should stand still; otherwise true.</returns>
+        public static bool Prefix(BaseAI __instance, GameObject go)
+        {
+            if (__instance == null || go == null || !(go.GetComponent<Player>() is Player))
+            {
+                return true;
+            }
+
+            if (!BeastForm.IsChimera(__instance.gameObject))
+            {
+                return true;
+            }
+
+            if (Vector3.Distance(go.transform.position, __instance.transform.position) < StopDistance)
+            {
+                __instance.StopMoving();
+                return false;
+            }
+
+            return true;
         }
     }
 }

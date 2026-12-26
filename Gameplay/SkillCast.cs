@@ -546,9 +546,6 @@ namespace ValheimClasses.Gameplay
 
                     Dot(player, skill);
                     break;
-                case "detonate":
-                    Detonate(player, skill);
-                    break;
                 case "possess":
                     Character chosen = Possession.Chosen(player);
                     if (chosen != null && Vector3.Distance(player.transform.position, chosen.transform.position) > Reach(player, skill) + 2.25f)
@@ -5523,37 +5520,6 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void Detonate(Player player, SkillDef skill)
-        {
-            bool found = false;
-            Character[] all = Object.FindObjectsOfType<Character>();
-            for (int i = 0; i < all.Length; i++)
-            {
-                ClassStatus dot = Statuses.Find(all[i], "vc_dot");
-                if (dot == null || all[i] == player)
-                {
-                    continue;
-                }
-
-                found = true;
-                EffectVisuals.Hit(all[i], player, "frost", SpellAmount(player, skill.A + dot.DotDps * 2f), true);
-                if (skill.Arg.IndexOf("curse") >= 0)
-                {
-                    Statuses.FromSkill(all[i], "vc_mark", "dot", 12f, 0.3f, skill, true);
-                }
-
-                Statuses.Clear(all[i], "vc_dot");
-            }
-
-            if (!found)
-            {
-                EffectVisuals.Say(player, "Nothing to detonate.");
-                return;
-            }
-
-            Accept();
-        }
-
         private static void Bond(Player player, SkillDef skill)
         {
             Player ally = Look(player, Reach(player, skill)) as Player;
@@ -6729,7 +6695,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "burst":
                 case "explode":
-                case "detonate":
                 case "triad":
                     float damage = NowHit(player, skill, skill.A);
                     if (op == "triad" && arg.IndexOf("penetrate") >= 0)
@@ -7700,7 +7665,6 @@ namespace ValheimClasses.Gameplay
                 case "recall":
                 case "raise":
                 case "totem":
-                case "detonate":
                 case "cocoon":
                 case "explode":
                 case "elite":
@@ -7840,7 +7804,7 @@ namespace ValheimClasses.Gameplay
             {
                 cost = power >= 8f ? 12f + (power * 0.15f) : 14f;
             }
-            else if (op == "bolt" || op == "lifetap" || op == "burst" || op == "dot" || op == "triad" || op == "explode" || op == "detonate")
+            else if (op == "bolt" || op == "lifetap" || op == "burst" || op == "dot" || op == "triad" || op == "explode")
             {
                 float basis = op == "dot" ? power * 2f : power;
                 cost = 10f + (basis * 0.22f);
