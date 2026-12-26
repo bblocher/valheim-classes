@@ -58,6 +58,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<int, Bar> bars = new Dictionary<int, Bar>();
         private static readonly List<int> stale = new List<int>();
         private static Font font;
+        private const float BarHeight = 0.08f;
 
         /// <summary>
         /// Updates or hides the debug health bars.
@@ -98,7 +99,7 @@ namespace ValheimClasses.Gameplay
                     bar.Root.transform.rotation = Quaternion.LookRotation(bar.Root.transform.position - cam.transform.position);
                 }
 
-                bar.Fill.localScale = new Vector3(Mathf.Max(0.001f, ratio), 1f, 1f);
+                bar.Fill.localScale = new Vector3(Mathf.Max(0.001f, ratio), BarHeight, 1f);
                 bar.Fill.localPosition = new Vector3((ratio - 1f) * 0.5f, 0f, -0.01f);
                 bar.Label.text = Mathf.CeilToInt(hp) + " / " + Mathf.CeilToInt(max);
             }
@@ -148,7 +149,7 @@ namespace ValheimClasses.Gameplay
             fill.name = "fill";
             Object.Destroy(fill.GetComponent<Collider>());
             fill.transform.SetParent(bar.Root.transform, false);
-            fill.transform.localScale = new Vector3(1f, 0.08f, 1f);
+            fill.transform.localScale = new Vector3(1f, BarHeight, 1f);
             SetColor(fill, new Color(0.75f, 0.12f, 0.12f, 0.95f));
             bar.Fill = fill.transform;
 

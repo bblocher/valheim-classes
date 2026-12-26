@@ -17,7 +17,7 @@ namespace ValheimClasses.Gameplay
         private const float SpareSeconds = 5f;
         private const float ToppleSpeed = 1.5f;
         private const float StatusGraceSeconds = 0.5f;
-        private const float CancelGraceSeconds = 0.3f;
+        private const float CancelGraceSeconds = 1.5f;
         private const float OverdueSeconds = 1f;
         private static float restSince = -1f;
 
@@ -48,6 +48,37 @@ namespace ValheimClasses.Gameplay
         public static bool Lying(Player player)
         {
             return lie != null && player != null && lie.Player == player;
+        }
+
+        /// <summary>
+        /// True while this player is feigning death, as a ragdoll or in the rest pose of Death Peace.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True while the Feign Death status is on them or their feign ragdoll is still down.</returns>
+        public static bool Active(Player player)
+        {
+            return player != null && (Lying(player) || Statuses.Has(player, "vc_feign"));
+        }
+
+        /// <summary>
+        /// True during the first moments of Feign Death or Death Peace, when pressing keys does not end it.
+        /// </summary>
+        /// <param name="player">The player who is feigning death.</param>
+        /// <returns>True while key presses are ignored.</returns>
+        public static bool InCancelGrace(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            if (Lying(player))
+            {
+                return Time.time - lie.Started < CancelGraceSeconds;
+            }
+
+            // The rest pose timer starts on the first tick after the cast, so an unset timer is still inside the grace.
+            return restSince < 0f || Time.time - restSince < CancelGraceSeconds;
         }
 
         /// <summary>
@@ -491,7 +522,7 @@ namespace ValheimClasses.Gameplay
             /// </summary>
             private static void Prefix(Player __instance, ref Vector3 movedir, ref bool attack, ref bool attackHold, ref bool secondaryAttack, ref bool secondaryAttackHold, ref bool block, ref bool blockHold, ref bool jump, ref bool crouch, ref bool run, ref bool autoRun, ref bool dodge)
             {
-                if (!Lying(__instance))
+                if (!Active(__instance))
                 {
                     return;
                 }
@@ -512,12 +543,34 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.StartAttack))]
+        private static class AttackPatch
+        {
+            /// <summary>
+            /// Starts no weapon swing, bow draw, or staff attack while Feign Death or Death Peace is active.
+            /// </summary>
+            /// <param name="__instance">The character trying to attack.</param>
+            /// <param name="__result">False while feigning, since no attack starts.</param>
+            /// <returns>False while feigning, so the game starts no attack.</returns>
+            private static bool Prefix(Humanoid __instance, ref bool __result)
+            {
+                Player player = __instance as Player;
+                if (player == null || player != Player.m_localPlayer || !Active(player))
+                {
+                    return true;
+                }
+
+                __result = false;
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(Player), nameof(Player.Interact))]
         private static class InteractPatch
         {
             private static bool Prefix(Player __instance)
             {
-                return !Lying(__instance);
+                return !Active(__instance);
             }
         }
 
@@ -526,7 +579,7 @@ namespace ValheimClasses.Gameplay
         {
             private static bool Prefix(Player __instance)
             {
-                return !Lying(__instance);
+                return !Active(__instance);
             }
         }
 
@@ -535,7 +588,7 @@ namespace ValheimClasses.Gameplay
         {
             private static bool Prefix(Player __instance)
             {
-                return !Lying(__instance);
+                return !Active(__instance);
             }
         }
 

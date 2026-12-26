@@ -154,30 +154,24 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // A limp body casts nothing until it gets up. Using Feign Death again stands it up early, for free.
-            if (!delivering && FeignBody.Lying(player))
+            // A feigning player casts nothing, as a ragdoll or in the Death Peace rest pose. After the 1.5 second grace,
+            // using Feign Death or Death Peace again only stands them up early, for free, and casts nothing.
+            if (!delivering && FeignBody.Active(player))
             {
-                if (skill.Button == "feign")
+                if (skill.Op == "feign" && !FeignBody.InCancelGrace(player))
                 {
-                    FeignBody.Cancel(player);
+                    try
+                    {
+                        Statuses.Clear(player, "vc_feign");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        UnityEngine.Debug.LogWarning("Valheim Classes could not clear the Feign Death status: " + ex.Message);
+                    }
+
+                    FeignBody.Finish(player);
                 }
 
-                return;
-            }
-
-            // Feign Death whose ragdoll is already gone but whose status or rest pose stayed: pressing it again still ends it.
-            if (!delivering && skill.Op == "feign" && Statuses.Has(player, "vc_feign"))
-            {
-                try
-                {
-                    Statuses.Clear(player, "vc_feign");
-                }
-                catch (System.Exception ex)
-                {
-                    UnityEngine.Debug.LogWarning("Valheim Classes could not clear the Feign Death status: " + ex.Message);
-                }
-
-                FeignBody.Finish(player);
                 return;
             }
 
