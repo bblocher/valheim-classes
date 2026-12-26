@@ -95,7 +95,7 @@ namespace ValheimClasses.Gameplay
 
             landSince = -1f;
             SkillCast.EndShape(player, Form);
-            EffectVisuals.Say(player, "Tuna Form ends out of water.");
+            EffectVisuals.Say(player, "Fish Form ends out of water.");
         }
 
         [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]

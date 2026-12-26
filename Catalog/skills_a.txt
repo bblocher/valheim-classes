@@ -109,7 +109,7 @@ druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|th
 druid|25|Wolf Form|Active|Take the form of a wolf.|wolf|shape|0.18|0|8|wolf:eitr|1|35
 druid|30|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|12|eitr|1|40
 druid|30|Lox Form|Active|Take the form of a lox. More health, and you can carry more.|lox|shape|0.15|4|8|lox:eitr|1|45
-druid|35|Tuna Form|Active|Take the form of a tuna. You can only take this form in water, and it ends if you leave the water. You swim much faster, and swimming costs very little stamina.|anglerfish|shape|0.15|4|8|anglerfish:eitr|1|50
+druid|35|Fish Form|Active|Take the form of a fish. You can only take this form in water, and it ends if you leave the water. You swim much faster, and swimming costs very little stamina.|anglerfish|shape|0.15|4|8|anglerfish:eitr|1|50
 druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1|50
 druid|40|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:eitr|1|55
 druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1|60
