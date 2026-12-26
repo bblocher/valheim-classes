@@ -495,9 +495,6 @@ namespace ValheimClasses.Gameplay
                 case "pet2":
                     SummonSecond(player, skill);
                     break;
-                case "reptile":
-                    SummonBeast(player, skill, BeastCompanions.AsksvinPrefab, BeastCompanions.AsksvinSlots[0]);
-                    break;
                 case "shaggy":
                     SummonBeast(player, skill, BeastCompanions.LoxPrefab, BeastCompanions.LoxSlot);
                     break;
@@ -1440,11 +1437,6 @@ namespace ValheimClasses.Gameplay
                 }
 
                 full = 1;
-            }
-            else if (skill.Op == "reptile")
-            {
-                slots = BeastCompanions.AsksvinSlots;
-                full = BeastCompanions.MaxAsksvin(Mathf.Max(1, Progress.GetLevel(player)));
             }
             else
             {
@@ -7148,11 +7140,6 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Health", 40f + skill.A, player == null ? 40f + skill.A : Mathf.Max(20f, (40f + skill.A) * PetService.HealthScale(Progress.GetLevel(player))));
                     AddPair(lines, "Seconds", Mathf.Max(4f, skill.B), Mathf.Max(4f, skill.B));
                     break;
-                case "reptile":
-                    int reptileLevel = player == null ? skill.Level : Progress.GetLevel(player);
-                    AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.AsksvinSlots[0], skill.Level), BeastCompanions.Health(BeastCompanions.AsksvinSlots[0], reptileLevel));
-                    AddPair(lines, "Max", 1f, BeastCompanions.MaxAsksvin(reptileLevel));
-                    break;
                 case "shaggy":
                     int loxLevel = player == null ? skill.Level : Progress.GetLevel(player);
                     AddPair(lines, "Health", BeastCompanions.Health(BeastCompanions.LoxSlot, skill.Level), BeastCompanions.Health(BeastCompanions.LoxSlot, loxLevel));
@@ -8185,7 +8172,7 @@ namespace ValheimClasses.Gameplay
             {
                 cost = 18f + (skill.B * 0.15f);
             }
-            else if (op == "pet" || op == "pet2" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "crocodile")
+            else if (op == "pet" || op == "pet2" || op == "shaggy" || op == "leopard" || op == "crocodile")
             {
                 cost = 14f + (power * 0.04f);
             }
@@ -10152,7 +10139,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_demister_start";
             }
 
-            if (op == "pet" || op == "pet2" || op == "tiny" || op == "reptile" || op == "shaggy" || op == "leopard" || op == "crocodile" || op == "menagerie")
+            if (op == "pet" || op == "pet2" || op == "tiny" || op == "shaggy" || op == "leopard" || op == "crocodile" || op == "menagerie")
             {
                 if (skill.ClassId == "magician")
                 {

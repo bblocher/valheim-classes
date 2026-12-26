@@ -61,11 +61,10 @@ namespace ValheimClasses.State
             }
 
             bool dirty = false;
-            // Shaggy Companion and Reptile Master replaced passives, so a Beastlord already past them gets them once.
+            // Shaggy Companion replaced a passive, so a Beastlord already past it gets it once.
             if (classId == "beastlord" && SaveSync.Read(player, BeastKey) != "1")
             {
                 Fill(classId, slots, "peel", level);
-                Fill(classId, slots, "cinder", level);
                 SaveSync.Write(player, BeastKey, "1");
                 dirty = true;
             }

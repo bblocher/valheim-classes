@@ -107,6 +107,7 @@ namespace ValheimClasses.Gameplay
             GrimPossession.Tick();
             SkillCast.TickPetOrders();
             PetService.SweepLegacy();
+            PetService.DismissRetiredAsksvin();
             PackFusion.Tick();
             Fieldwork.TickSmelters();
             quietHeal++;

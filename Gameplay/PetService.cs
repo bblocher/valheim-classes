@@ -1182,6 +1182,48 @@ namespace ValheimClasses.Gameplay
             DestroyMatches(0L, true);
         }
 
+        // Reptile Master is gone, so its Asksvin in slots 7, 8, and 9 have no button left to dismiss them.
+        private static int retiredAsksvinSweeps = 60;
+
+        /// <summary>
+        /// Sends away any Asksvin left over from the removed Reptile Master summon.
+        /// Checked once a second for the first minute after players are present.
+        /// Primal Menagerie's Asksvin and the Primal Behemoth are not touched.
+        /// </summary>
+        public static void DismissRetiredAsksvin()
+        {
+            if (retiredAsksvinSweeps <= 0 || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            if (GameRefs.Players.Count == 0)
+            {
+                return;
+            }
+
+            retiredAsksvinSweeps--;
+            PetMark[] marks = Object.FindObjectsOfType<PetMark>();
+            for (int i = 0; i < marks.Length; i++)
+            {
+                PetMark mark = marks[i];
+                if (mark == null || System.Array.IndexOf(BeastCompanions.AsksvinSlots, mark.Slot) < 0)
+                {
+                    continue;
+                }
+
+                long ownerId = mark.OwnerId;
+                Dictionary<long, PetMark> map = MapFor(mark.Slot);
+                PetMark held;
+                bool tracked = map.TryGetValue(ownerId, out held) && held == mark;
+                DestroyPet(mark.gameObject);
+                if (tracked)
+                {
+                    map.Remove(ownerId);
+                }
+            }
+        }
+
         /// <summary>
         /// Removes class pets that were saved before a quit. Live pets summoned this session are left alone.
         /// Called once a second for a short time after players are present.
