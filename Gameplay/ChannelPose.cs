@@ -6,9 +6,9 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Arm poses for wizard concentration spells and magician elemental summons.
-    /// Two-handed concentration spells (Avalanche, Blizzard, Lightning Storm, and Meteor Storm) weave both hands in mirrored circles and push them toward and away from the chest.
+    /// Two-handed concentration spells (Avalanche, Blizzard, Lightning Storm, and Meteor Storm) keep the right hand raised high and steady, as if calling a storm down from the sky, while the left hand weaves.
     /// Single-target concentration spells (Earthen Grasp, Ray of Frost, Witch Bolt, and Immolation) circle and push the right hand while the left arm stays relaxed.
-    /// A magician elemental summon raises both arms from low in front of the body into a wide invocation, with the motion growing as the cast goes on, and holds a short flourish when the summon finishes.
+    /// A magician elemental summon reaches both arms out in front, angled down toward the ground, and draws them upward with gentle pulling pulses, then holds a short raised flourish when the summon finishes.
     /// Concentration poses play only while the player stands idle, and drop quickly as soon as the player moves or plays any other animation.
     /// The arms are posed on their bones after the animator runs.
     /// The owner writes the pose, and the summon progress, to its ZDO, so every client shows it on that player.
@@ -44,6 +44,8 @@ namespace ValheimClasses.Gameplay
             public int Pose;
             public float Weight;
             public float SummonAge;
+            public float SummonShown;
+            public bool SummonShownSet;
             public int[] UpperIdle;
             public float UpperChanged;
         }
@@ -84,6 +86,8 @@ namespace ValheimClasses.Gameplay
         private static bool wasSummoning;
         private static float lastSummonLeft;
         private static float flourishUntil;
+        private static float localSummonProgress;
+        private static bool localSummonPose;
 
         /// <summary>
         /// Publishes the local player's arm pose and poses every player whose synced pose is set.
@@ -206,6 +210,8 @@ namespace ValheimClasses.Gameplay
                 progress = 0f;
             }
 
+            localSummonPose = pose == Summon;
+            localSummonProgress = pose == Summon ? Mathf.Clamp01(progress) : 0f;
             int packed = pose == Summon ? Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f) : 0;
             long id = player.GetPlayerID();
             if (pose == written && packed == writtenProgress && id == writtenPlayer && zdo.GetInt(PoseKey, 0) == pose && zdo.GetInt(SummonKey, 0) == packed)
@@ -309,6 +315,7 @@ namespace ValheimClasses.Gameplay
             else if (!show && blend.Weight <= 0f)
             {
                 blend.SummonAge = 0f;
+                blend.SummonShownSet = false;
             }
 
             float goal = show ? 1f : 0f;
@@ -342,13 +349,8 @@ namespace ValheimClasses.Gameplay
             }
             else if (blend.Pose == Summon)
             {
-                float progress = ReadProgress(player);
-                if (progress <= 0f && blend.SummonAge > 0f)
-                {
-                    progress = Mathf.Clamp01(blend.SummonAge / 6f);
-                }
-
-                PoseSummon(player, animator, weight, progress);
+                float progress = ShownSummonProgress(player, blend, dt);
+                PoseSummon(player, animator, weight, progress, blend.SummonAge);
             }
 
             RememberWrittenPose(player, animator);
@@ -555,19 +557,23 @@ namespace ValheimClasses.Gameplay
             float rightY = Mathf.Sin(circle);
             float leftX = Mathf.Cos(circle + Mathf.PI);
             float leftY = Mathf.Sin(circle + Mathf.PI);
+            float slow = time * 0.55f;
+            float slowX = Mathf.Cos(slow);
+            float slowY = Mathf.Sin(slow);
 
-            Vector3 rightUpper = (forward * (0.42f + (reach * 0.22f))) + (right * (0.48f + (rightX * 0.16f))) + (up * (0.2f + (rightY * 0.14f) + (push * 0.06f)));
+            // The right arm stays raised and forward, on the right side of the body, so a held staff points skyward and stays clear of the torso.
+            Vector3 rightUpper = (forward * 0.46f) + (right * (0.5f + (slowX * 0.04f))) + (up * (0.78f + (slowY * 0.04f)));
             Vector3 leftUpper = (forward * (0.42f + (reach * 0.22f))) - (right * (0.48f - (leftX * 0.16f))) + (up * (0.2f + (leftY * 0.14f) + (push * 0.06f)));
-            Vector3 rightLower = (forward * reach) + (right * (-0.08f + (rightX * 0.3f))) + (up * (0.34f + (rightY * 0.34f)));
+            Vector3 rightLower = (forward * (0.5f + (slowY * 0.04f))) + (right * (0.36f + (slowX * 0.05f))) + (up * (1.05f + (slowY * 0.05f)));
             Vector3 leftLower = (forward * reach) - (right * (-0.08f - (leftX * 0.3f))) + (up * (0.34f + (leftY * 0.34f)));
 
-            Aim(animator, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm, (right * 0.85f) + (up * (0.12f + (rightY * 0.1f))) + (forward * 0.15f), weight * 0.45f);
+            Aim(animator, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm, (right * 0.55f) + (up * 0.62f) + (forward * 0.28f), weight * 0.55f);
             Aim(animator, HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, (-right * 0.85f) + (up * (0.12f + (leftY * 0.1f))) + (forward * 0.15f), weight * 0.45f);
             Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, rightUpper, weight);
             Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, leftUpper, weight);
             Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, rightLower, weight);
             Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, leftLower, weight);
-            TurnHand(animator, HumanBodyBones.RightHand, new Vector3(rightY * 32f, rightX * 40f, push * 26f), weight);
+            TurnHand(animator, HumanBodyBones.RightHand, new Vector3(slowY * 6f, slowX * 7f, slowY * 4f), weight);
             TurnHand(animator, HumanBodyBones.LeftHand, new Vector3(leftY * 32f, -leftX * 40f, -push * 26f), weight);
         }
 
@@ -590,38 +596,64 @@ namespace ValheimClasses.Gameplay
             TurnHand(animator, HumanBodyBones.RightHand, new Vector3(cy * 34f, cx * 42f, push * 28f), weight);
         }
 
-        private static void PoseSummon(Player player, Animator animator, float weight, float progress)
+        // The local caster uses the smooth cast fraction.
+        // Other clients only receive that fraction in steps of 1 percent, so the shown progress eases toward each step.
+        private static float ShownSummonProgress(Player player, Blend blend, float dt)
+        {
+            float target;
+            if (player == Player.m_localPlayer && localSummonPose)
+            {
+                target = localSummonProgress;
+            }
+            else
+            {
+                target = ReadProgress(player);
+                if (target <= 0f && blend.SummonAge > 0f && player != Player.m_localPlayer)
+                {
+                    target = Mathf.Clamp01(blend.SummonAge / 6f);
+                }
+            }
+
+            if (!blend.SummonShownSet)
+            {
+                blend.SummonShown = target;
+                blend.SummonShownSet = true;
+                return blend.SummonShown;
+            }
+
+            float follow = 1f - Mathf.Exp(-10f * Mathf.Max(0f, dt));
+            blend.SummonShown = Mathf.Lerp(blend.SummonShown, target, follow);
+            return blend.SummonShown;
+        }
+
+        private static void PoseSummon(Player player, Animator animator, float weight, float progress, float elapsed)
         {
             Transform basis = player.transform;
             Vector3 forward = basis.forward;
             Vector3 right = basis.right;
             Vector3 up = basis.up;
             float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
-            float time = Time.time;
-            float circle = time * (1.7f + (rise * 1.4f));
-            float sweep = 0.08f + (rise * 0.2f);
-            float rx = Mathf.Cos(circle) * sweep;
-            float ry = Mathf.Sin(circle) * sweep;
-            float lx = Mathf.Cos(circle + Mathf.PI) * sweep;
-            float ly = Mathf.Sin(circle + Mathf.PI) * sweep;
+            // Constant frequency, timed from the start of this summon, so the pull stays smooth however long the session has been running.
+            float heave = (Mathf.Sin(elapsed * 2.1f) + 1f) * 0.5f;
+            float pull = heave * 0.07f;
 
-            float outward = Mathf.Lerp(0.16f, 0.78f, rise);
-            float lift = Mathf.Lerp(-0.42f, 0.72f, rise);
-            float reach = Mathf.Lerp(0.42f, 0.62f, rise);
+            float lift = Mathf.Lerp(-0.62f, 0.48f, rise) + pull;
+            float reach = Mathf.Lerp(0.78f, 0.64f, rise);
+            float side = 0.24f;
 
-            Vector3 rightUpper = (forward * 0.38f) + (right * Mathf.Lerp(0.22f, 0.7f, rise)) + (up * Mathf.Lerp(-0.35f, 0.42f, rise));
-            Vector3 leftUpper = (forward * 0.38f) - (right * Mathf.Lerp(0.22f, 0.7f, rise)) + (up * Mathf.Lerp(-0.35f, 0.42f, rise));
-            Vector3 rightLower = (forward * (reach + rx)) + (right * (outward * 0.55f + rx)) + (up * (lift + ry));
-            Vector3 leftLower = (forward * (reach + lx)) - (right * (outward * 0.55f - lx)) + (up * (lift + ly));
+            Vector3 rightUpper = (forward * 0.62f) + (right * 0.26f) + (up * (Mathf.Lerp(-0.48f, 0.22f, rise) + (pull * 0.4f)));
+            Vector3 leftUpper = (forward * 0.62f) - (right * 0.26f) + (up * (Mathf.Lerp(-0.48f, 0.22f, rise) + (pull * 0.4f)));
+            Vector3 rightLower = (forward * reach) + (right * side) + (up * lift);
+            Vector3 leftLower = (forward * reach) - (right * side) + (up * lift);
 
-            Aim(animator, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm, (right * 0.7f) + (up * Mathf.Lerp(-0.15f, 0.45f, rise)) + (forward * 0.1f), weight * 0.55f);
-            Aim(animator, HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, (-right * 0.7f) + (up * Mathf.Lerp(-0.15f, 0.45f, rise)) + (forward * 0.1f), weight * 0.55f);
+            Aim(animator, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm, (right * 0.35f) + (forward * 0.7f) + (up * Mathf.Lerp(-0.28f, 0.18f, rise)), weight * 0.4f);
+            Aim(animator, HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, (-right * 0.35f) + (forward * 0.7f) + (up * Mathf.Lerp(-0.28f, 0.18f, rise)), weight * 0.4f);
             Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, rightUpper, weight);
             Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, leftUpper, weight);
             Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, rightLower, weight);
             Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, leftLower, weight);
-            TurnHand(animator, HumanBodyBones.RightHand, new Vector3(-20f + (rise * 50f) + (ry * 80f), rx * 90f, 18f + (rise * 20f)), weight);
-            TurnHand(animator, HumanBodyBones.LeftHand, new Vector3(-20f + (rise * 50f) + (ly * 80f), -lx * 90f, -18f - (rise * 20f)), weight);
+            TurnHand(animator, HumanBodyBones.RightHand, new Vector3(Mathf.Lerp(10f, -6f, rise), 4f, 6f), weight);
+            TurnHand(animator, HumanBodyBones.LeftHand, new Vector3(Mathf.Lerp(10f, -6f, rise), -4f, -6f), weight);
         }
 
         private static void TurnHand(Animator animator, HumanBodyBones bone, Vector3 euler, float weight)
