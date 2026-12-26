@@ -34,6 +34,7 @@ namespace ValheimClasses.Gameplay
             public float Started;
             public float End;
             public Vector3 Origin;
+            public Vector3 Facing;
         }
 
         private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
@@ -1067,13 +1068,14 @@ namespace ValheimClasses.Gameplay
             cast.Started = Time.time;
             cast.End = Time.time + time;
             cast.Origin = player.transform.position;
+            cast.Facing = player.transform.forward;
             casts[id] = cast;
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
             // After the line above, which clears the last cast and would send the runners away.
             if (WarderSummon(skill))
             {
-                PackArrival.Start(id, PetService.PackSize(Progress.GetLevel(player)), time);
+                PackArrival.Start(id, PetService.PackSize(Progress.GetLevel(player)), time, cast.Origin, cast.Facing);
                 EffectVisuals.Say(player, "A Full Moon Shines");
             }
 
@@ -1601,6 +1603,8 @@ namespace ValheimClasses.Gameplay
             try
             {
                 accepted = false;
+                // The real wolves stand where the runners were sent, not where the Beastlord has walked since.
+                PetService.CastSpot = pack ? SummonSpot.At(cast.Origin, cast.Facing) : null;
                 Use(player, cast.Skill, cast.KeepArg);
                 if (pack && accepted)
                 {
@@ -1610,6 +1614,7 @@ namespace ValheimClasses.Gameplay
             finally
             {
                 delivering = false;
+                PetService.CastSpot = null;
                 if (pack)
                 {
                     StopSummonBed(id);

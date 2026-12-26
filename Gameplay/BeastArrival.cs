@@ -22,20 +22,23 @@ namespace ValheimClasses.Gameplay
 
         internal static void Register()
         {
-            ZRoutedRpc.instance.Register<long, string>(RunRpc, OnRun);
+            ZRoutedRpc.instance.Register<long, string, Vector3, Vector3>(RunRpc, OnRun);
         }
 
         /// <summary>Shows everyone the animals running in, then calls back once they have arrived.</summary>
         internal static void Call(Player caller, string[] kinds, System.Action arrived)
         {
+            // Where the call was made. The runners and the real animals both use it, however far the caller walks.
+            SummonSpot spot = SummonSpot.Of(caller);
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, RunRpc, caller.GetPlayerID(), string.Join(",", kinds));
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, RunRpc, caller.GetPlayerID(), string.Join(",", kinds), spot.Position, spot.Forward);
             }
 
             Waiting waiting = new GameObject("vc-beast-arrival").AddComponent<Waiting>();
             waiting.Caller = caller;
             waiting.Arrived = arrived;
+            waiting.Spot = spot;
             waiting.Delay = RunSeconds + (System.Array.IndexOf(kinds, Leopard) >= 0 ? ShakeSeconds : 0f);
         }
 
@@ -44,6 +47,7 @@ namespace ValheimClasses.Gameplay
             public Player Caller;
             public System.Action Arrived;
             public float Delay;
+            public SummonSpot Spot;
 
             private void Update()
             {
@@ -57,12 +61,20 @@ namespace ValheimClasses.Gameplay
                 if (Delay <= 0f)
                 {
                     Destroy(gameObject);
-                    Arrived();
+                    PetService.CastSpot = Spot;
+                    try
+                    {
+                        Arrived();
+                    }
+                    finally
+                    {
+                        PetService.CastSpot = null;
+                    }
                 }
             }
         }
 
-        private static void OnRun(long sender, long ownerId, string list)
+        private static void OnRun(long sender, long ownerId, string list, Vector3 at, Vector3 forward)
         {
             Player owner = null;
             List<Player> players = Player.GetAllPlayers();
@@ -102,8 +114,10 @@ namespace ValheimClasses.Gameplay
                 float reach = kinds.Length > 1 ? 4.5f : kinds[i] == Lox ? 4f : kinds[i] == Crocodile ? 3.5f : 3f;
                 float speed = kinds[i] == Lox ? 4.5f : 4.2f;
                 Vector3 local = Quaternion.Euler(0f, turn, 0f) * new Vector3(0f, 0f, reach);
-                Vector3 from = owner.transform.position + (owner.transform.rotation * (local.normalized * (reach + (speed * RunSeconds))));
-                from.y = Ground(from, owner.transform.position.y);
+                Quaternion heading = Quaternion.LookRotation(forward);
+                Vector3 from = at + (heading * (local.normalized * (reach + (speed * RunSeconds))));
+                from.y = Ground(from, at.y);
+                Vector3 to = at + (heading * local);
                 body.transform.SetParent(null, false);
                 body.transform.position = from;
                 Object.DestroyImmediate(hold);
@@ -116,7 +130,7 @@ namespace ValheimClasses.Gameplay
                     CrocBody.Dress(body, prefab);
                 }
 
-                body.AddComponent<Runner>().Set(owner, kinds[i], local, from, linger, kinds[i] == Lox ? FootSounds(prefab) : null);
+                body.AddComponent<Runner>().Set(owner, kinds[i], at, to, from, linger, kinds[i] == Lox ? FootSounds(prefab) : null);
             }
         }
 
@@ -161,7 +175,8 @@ namespace ValheimClasses.Gameplay
         {
             private Player owner;
             private string kind;
-            private Vector3 local;
+            private Vector3 anchor;
+            private Vector3 to;
             private Vector3 from;
             private float linger;
             private float age;
@@ -173,11 +188,12 @@ namespace ValheimClasses.Gameplay
             private Animator[] animators;
             private HashSet<Character> before;
 
-            public void Set(Player caster, string animal, Vector3 spot, Vector3 start, float seconds, List<AudioClip> footfalls)
+            public void Set(Player caster, string animal, Vector3 called, Vector3 stop, Vector3 start, float seconds, List<AudioClip> footfalls)
             {
                 owner = caster;
                 kind = animal;
-                local = spot;
+                anchor = called;
+                to = stop;
                 from = start;
                 linger = seconds;
                 sounds = footfalls;
@@ -204,11 +220,10 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                Vector3 to = owner.transform.position + (owner.transform.rotation * local);
                 float along = Mathf.Clamp01(age / RunSeconds);
                 Vector3 next = Vector3.Lerp(from, to, along);
-                next.y = Ground(next, along >= 1f ? owner.transform.position.y : next.y);
-                Vector3 way = along >= 1f ? owner.transform.position - next : to - next;
+                next.y = Ground(next, along >= 1f ? anchor.y : next.y);
+                Vector3 way = along >= 1f ? anchor - next : to - next;
                 way.y = 0f;
                 Quaternion face = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : transform.rotation;
                 if (kind == Leopard && along >= 1f)

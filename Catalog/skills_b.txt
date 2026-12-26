@@ -174,7 +174,7 @@ bard|58|Reprise|Passive|The next song comes sooner, and it starts at full streng
 bard|73|Resilience|Song|Armor and stagger resistance.|resilience|song|14|0|0|armor:stagger|1
 bard|80|Aria|Active|For a short time, every song you are playing is doubled.|aria|aria|12|0|0|song|1
 # Beastlord
-beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|70|7|8|Wolf:sta|1
+beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|84|7|8|Wolf:sta|1
 beastlord|2|Slash|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
 beastlord|8|Malaise|Active|A slow. Spends stamina.|malaise|slow|0.7|6|10|sta|1
 beastlord|15|Mend|Active|A small heal split between you and the warder. Spends stamina.|mend|healsplit|28|0|12|sta|1

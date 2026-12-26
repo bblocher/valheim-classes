@@ -555,6 +555,17 @@ namespace ValheimClasses.Gameplay
                 scales ? "1" : "0",
                 look ?? string.Empty
             });
+            if (CastSpot != null)
+            {
+                packed += "|" + string.Join(";", new string[]
+                {
+                    CastSpot.Position.x.ToString(CultureInfo.InvariantCulture),
+                    CastSpot.Position.y.ToString(CultureInfo.InvariantCulture),
+                    CastSpot.Position.z.ToString(CultureInfo.InvariantCulture),
+                    CastSpot.Forward.x.ToString(CultureInfo.InvariantCulture),
+                    CastSpot.Forward.z.ToString(CultureInfo.InvariantCulture)
+                });
+            }
 
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
@@ -1583,6 +1594,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            Remember(ownerId, parts);
+
             Player owner = FindPlayer(ownerId);
             if (owner == null)
             {
@@ -1838,7 +1851,8 @@ namespace ValheimClasses.Gameplay
             }
 
             string name = free[UnityEngine.Random.Range(0, free.Count)];
-            Vector3 pos = owner.transform.position + (owner.transform.forward * (lox ? 4f : croc ? 3.5f : 3f)) + Vector3.up;
+            SummonSpot called = CalledFrom(owner);
+            Vector3 pos = called.Position + (called.Forward * (lox ? 4f : croc ? 3.5f : 3f)) + Vector3.up;
             SpawnCompanion(owner, prefab, prefabName, slot, name, pos, croc ? "Crocodile" : leopard ? "Leopard" : prefabName,
                 croc ? BeastForm.Crocodile : leopard ? BeastForm.Leopard : null);
         }
@@ -1868,9 +1882,10 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < prefabs.Length; i++)
             {
                 int slot = Menagerie.MemberSlots[i];
-                Vector3 offset = Quaternion.Euler(0f, (i - 2) * 55f, 0f) * (owner.transform.forward * 4.5f);
+                SummonSpot called = CalledFrom(owner);
+                Vector3 offset = Quaternion.Euler(0f, (i - 2) * 55f, 0f) * (called.Forward * 4.5f);
                 string name = names[i][UnityEngine.Random.Range(0, names[i].Length)];
-                SpawnCompanion(owner, found[i], prefabs[i], slot, name, owner.transform.position + offset + Vector3.up,
+                SpawnCompanion(owner, found[i], prefabs[i], slot, name, called.Position + offset + Vector3.up,
                     "menagerie", slot == Menagerie.SpottedSlot ? BeastForm.Leopard : null);
             }
         }
@@ -1943,17 +1958,50 @@ namespace ValheimClasses.Gameplay
             return found;
         }
 
+        // Set while a finished cast is asking for its summons, so they stand where their runners went.
+        internal static SummonSpot CastSpot;
+
+        // The spot each caster's latest request came with. It is only good while those summons are being placed.
+        private static readonly Dictionary<long, KeyValuePair<float, SummonSpot>> calledFrom = new Dictionary<long, KeyValuePair<float, SummonSpot>>();
+
+        private static void Remember(long ownerId, string[] parts)
+        {
+            calledFrom.Remove(ownerId);
+            if (parts.Length < 10)
+            {
+                return;
+            }
+
+            string[] n = parts[9].Split(';');
+            float x, y, z, fx, fz;
+            if (n.Length == 5 && float.TryParse(n[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) && float.TryParse(n[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y) && float.TryParse(n[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z) && float.TryParse(n[3], NumberStyles.Float, CultureInfo.InvariantCulture, out fx) && float.TryParse(n[4], NumberStyles.Float, CultureInfo.InvariantCulture, out fz))
+            {
+                calledFrom[ownerId] = new KeyValuePair<float, SummonSpot>(Time.time + 3f, SummonSpot.At(new Vector3(x, y, z), new Vector3(fx, 0f, fz)));
+            }
+        }
+
+        private static SummonSpot CalledFrom(Player owner)
+        {
+            KeyValuePair<float, SummonSpot> found;
+            return calledFrom.TryGetValue(owner.GetPlayerID(), out found) && Time.time < found.Key ? found.Value : SummonSpot.Of(owner);
+        }
+
         // Where each pack wolf stops and stands: in an arc ahead of the Beastlord, on the ground, facing them.
         // The running pictures and the real wolves both use it, so the hand-off does not move.
         internal static void PackSpot(Player owner, int index, out Vector3 pos, out Quaternion facing)
         {
+            PackSpot(CalledFrom(owner), index, out pos, out facing);
+        }
+
+        internal static void PackSpot(SummonSpot called, int index, out Vector3 pos, out Quaternion facing)
+        {
             float[] turns = { 0f, -45f, 45f, -90f, 90f };
-            Vector3 way = Quaternion.Euler(0f, turns[Mathf.Clamp(index, 0, turns.Length - 1)], 0f) * owner.transform.forward;
+            Vector3 way = Quaternion.Euler(0f, turns[Mathf.Clamp(index, 0, turns.Length - 1)], 0f) * called.Forward;
             way.y = 0f;
             way.Normalize();
-            pos = owner.transform.position + (way * (index == 0 ? 2.2f : 2.4f));
-            pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
-            facing = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(-way) : owner.transform.rotation;
+            pos = called.Position + (way * (index == 0 ? 2.2f : 2.4f));
+            pos.y = GroundUnder(pos + Vector3.up, called.Position.y);
+            facing = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(-way) : Quaternion.LookRotation(called.Forward);
         }
 
         // Every creature here that carries this player's summon stamp. Read from the network record, so it works on any client.
@@ -2020,13 +2068,14 @@ namespace ValheimClasses.Gameplay
         {
             long id = owner.GetPlayerID();
             int level = Progress.GetLevel(owner);
+            SummonSpot from = CalledFrom(owner);
             Quaternion facing = owner.transform.rotation;
             if (form != BeastForm.Chimera)
             {
                 // These beasts were just seen running in and stopping on the ground, turned toward their Beastlord.
                 // Stand the real animal on the same ground, facing the same way, so the hand-off does not snap.
-                pos.y = GroundUnder(pos, owner.transform.position.y);
-                Vector3 toward = owner.transform.position - pos;
+                pos.y = GroundUnder(pos, from.Position.y);
+                Vector3 toward = from.Position - pos;
                 toward.y = 0f;
                 if (toward.sqrMagnitude > 0.01f)
                 {

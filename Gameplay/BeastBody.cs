@@ -62,42 +62,48 @@ namespace ValheimClasses.Gameplay
 
             body.sharedMaterial = coat;
 
-            // The long tail hangs from the wolf's own tail bones, so it swings with them. Its base is held by the hips,
-            // the same bone as the rump around it, so the join cannot pull open while the tail swings.
-            string[] names = { "Pelvis", "Tail", "Tail1", "Tail2", "Tail3" };
-            Transform[] bones = new Transform[names.Length];
-            Matrix4x4[] binds = new Matrix4x4[names.Length];
-            float[] along = new float[names.Length];
-            for (int i = 0; i < names.Length; i++)
-            {
-                bones[i] = Find(go.transform, names[i]);
-                Transform rest = Find(prefab.transform, names[i]);
-                if (bones[i] == null || rest == null)
-                {
-                    return;
-                }
+            LongTail(go, prefab, TailMaterial(source.sharedMaterial));
+        }
 
-                binds[i] = Rest(prefab, rest).inverse;
-                along[i] = Rest(prefab, rest).GetColumn(3).z;
-            }
-
-            // Where each bone takes over along the tail, measured from the wolf's own tail joints.
-            along[0] = along[1] + 0.03f;
-            along[1] -= 0.15f;
-            along[2] -= 0.10f;
-
+        // The long tail hangs from its own bones on the hips, the same bone as the rump around it. The wolf's tail bones
+        // hang from the spine instead and droop hard at a walk, which knotted the long tail up.
+        private static void LongTail(GameObject go, GameObject prefab, Material fur)
+        {
+            Transform hips = Find(go.transform, "Pelvis");
+            Transform hipsRest = Find(prefab.transform, "Pelvis");
+            Transform body = Find(go.transform, "CG");
+            Transform bodyRest = Find(prefab.transform, "CG");
             Mesh mesh = LeopardTailMesh();
-            if (mesh == null)
+            if (hips == null || hipsRest == null || body == null || bodyRest == null || mesh == null)
             {
                 return;
             }
 
+            // Points along the tail's own path where it bends.
+            int[] bends = { 1, 3, 5, 6, 7, 8 };
+            Matrix4x4 rest = Rest(prefab, hipsRest);
+            Transform[] bones = new Transform[bends.Length + 1];
+            Matrix4x4[] binds = new Matrix4x4[bends.Length + 1];
+            bones[0] = hips;
+            binds[0] = rest.inverse;
+            Matrix4x4 above = rest;
+            for (int i = 0; i < bends.Length; i++)
+            {
+                Matrix4x4 at = Matrix4x4.Translate(LeopardTailPath[bends[i]]);
+                bones[i + 1] = Child(bones[i], "tail" + i);
+                Set(bones[i + 1], above.inverse * at);
+                binds[i + 1] = at.inverse;
+                above = at;
+            }
+
+            // Where each bone takes over along the tail, from the hips to the tip.
+            float[] along = { -0.68f, -0.86f, -1.06f, -1.32f, -1.53f, -1.74f, -1.93f };
             Vector3[] points = mesh.vertices;
             BoneWeight[] weights = new BoneWeight[points.Length];
             for (int v = 0; v < points.Length; v++)
             {
                 int low = 0;
-                while (low < names.Length - 2 && points[v].z < along[low + 1])
+                while (low < along.Length - 2 && points[v].z < along[low + 1])
                 {
                     low++;
                 }
@@ -112,7 +118,14 @@ namespace ValheimClasses.Gameplay
             Mesh skinned = UnityEngine.Object.Instantiate(mesh);
             skinned.boneWeights = weights;
             skinned.bindposes = binds;
-            Skin(bones[1], "tail", skinned, bones, TailMaterial(source.sharedMaterial));
+            Skin(hips, "tail", skinned, bones, fur);
+
+            // A still frame that turns with the whole animal, so the tail can tell how far the hips have tipped.
+            Transform level = Child(body.parent, "tail-frame");
+            Set(level, Rest(prefab, bodyRest.parent).inverse);
+            Transform[] joints = new Transform[bends.Length];
+            Array.Copy(bones, 1, joints, 0, joints.Length);
+            go.AddComponent<LeopardTail>().Set(level, hips, rest.rotation, joints);
         }
 
         /// <summary>

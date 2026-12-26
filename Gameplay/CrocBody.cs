@@ -44,6 +44,8 @@ namespace ValheimClasses.Gameplay
         private float growl;
         private int bites = -1;
         private bool snapped;
+        private bool holding;
+        private bool again;
 
         /// <summary>
         /// Hides the creature's own body and gives it the crocodile's.
@@ -182,7 +184,17 @@ namespace ValheimClasses.Gameplay
 
                 if (roll >= CrocPose.RollSeconds)
                 {
-                    roll = -1f;
+                    if (again)
+                    {
+                        // The end of one roll is the start of the next, so a second one follows without a jump.
+                        again = false;
+                        roll -= CrocPose.RollSeconds;
+                    }
+                    else
+                    {
+                        roll = -1f;
+                        holding = false;
+                    }
                 }
             }
 
@@ -195,6 +207,11 @@ namespace ValheimClasses.Gameplay
 
             Lie(dt);
             CrocPose.Pose(clock, stride, move, swim, chomp, roll, turn, shift);
+            if (holding)
+            {
+                // The jaws stay parted around what they have caught.
+                turn[5 * 3] = Mathf.Max(turn[5 * 3], 16f);
+            }
             for (int i = 0; i < bones.Length; i++)
             {
                 bones[i].localRotation = Quaternion.Euler(turn[i * 3], turn[(i * 3) + 1], turn[(i * 3) + 2]);
@@ -256,11 +273,12 @@ namespace ValheimClasses.Gameplay
                 if (now % 3 == 0)
                 {
                     roll = 0f;
+                    again = false;
                     chomp = -1f;
                     spray = 0f;
                     Voice(CrocSounds.Thrash(), 1f, UnityEngine.Random.Range(0.92f, 1.06f));
                 }
-                else
+                else if (!holding)
                 {
                     chomp = 0f;
                     roll = -1f;
@@ -269,6 +287,46 @@ namespace ValheimClasses.Gameplay
             }
 
             bites = now;
+        }
+
+        /// <summary>True while the crocodile is rolling with a kill in its jaws.</summary>
+        internal bool Holding
+        {
+            get { return holding && holder != null; }
+        }
+
+        /// <summary>The middle of the jaws, and how the head is turned.</summary>
+        /// <param name="turned">The head's rotation.</param>
+        /// <returns>The point between the jaws.</returns>
+        internal Vector3 Mouth(out Quaternion turned)
+        {
+            turned = bones[4].rotation;
+            return bones[4].TransformPoint(new Vector3(0f, -0.04f, 0.6f));
+        }
+
+        /// <summary>Closes on a kill. When the roll is nearly over, one more follows so the kill is seen going round.</summary>
+        /// <returns>False when this crocodile can no longer hold anything.</returns>
+        internal bool Seize()
+        {
+            if (holder == null)
+            {
+                return false;
+            }
+
+            holding = true;
+            chomp = -1f;
+            if (roll < 0f)
+            {
+                roll = 0f;
+                spray = 0f;
+                Voice(CrocSounds.Thrash(), 1f, UnityEngine.Random.Range(0.92f, 1.06f));
+            }
+            else
+            {
+                again = CrocPose.RollSeconds - roll < 0.6f;
+            }
+
+            return true;
         }
 
         // Dust on dry ground, spray in water.

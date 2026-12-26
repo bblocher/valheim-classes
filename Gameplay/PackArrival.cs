@@ -22,7 +22,7 @@ namespace ValheimClasses.Gameplay
         /// <summary>Registers the start, arrive, and stop messages.</summary>
         public static void Register()
         {
-            ZRoutedRpc.instance.Register<long, int, float>(RunRpc, OnRun);
+            ZRoutedRpc.instance.Register<ZPackage>(RunRpc, OnRun);
             ZRoutedRpc.instance.Register<long>(StopRpc, OnStop);
             ZRoutedRpc.instance.Register<long>(ArriveRpc, OnArrive);
         }
@@ -31,7 +31,9 @@ namespace ValheimClasses.Gameplay
         /// <param name="ownerId">The Beastlord's player id.</param>
         /// <param name="count">How many wolves are coming.</param>
         /// <param name="seconds">The cast time.</param>
-        public static void Start(long ownerId, int count, float seconds)
+        /// <param name="at">Where the call was made.</param>
+        /// <param name="forward">Which way the Beastlord faced when calling.</param>
+        public static void Start(long ownerId, int count, float seconds, Vector3 at, Vector3 forward)
         {
             if (ZRoutedRpc.instance == null)
             {
@@ -39,7 +41,13 @@ namespace ValheimClasses.Gameplay
             }
 
             calling.Add(ownerId);
-            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, RunRpc, ownerId, count, seconds);
+            ZPackage call = new ZPackage();
+            call.Write(ownerId);
+            call.Write(count);
+            call.Write(seconds);
+            call.Write(at);
+            call.Write(forward);
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, RunRpc, call);
         }
 
         /// <summary>Lets the runners stand on their spots until the real wolves take their places.</summary>
@@ -108,8 +116,13 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void OnRun(long sender, long ownerId, int count, float seconds)
+        private static void OnRun(long sender, ZPackage call)
         {
+            long ownerId = call.ReadLong();
+            int count = call.ReadInt();
+            float seconds = call.ReadSingle();
+            Vector3 at = call.ReadVector3();
+            SummonSpot called = SummonSpot.At(at, call.ReadVector3());
             OnStop(sender, ownerId);
             Player owner = null;
             List<Player> players = Player.GetAllPlayers();
@@ -141,15 +154,15 @@ namespace ValheimClasses.Gameplay
                 ShapeBody.Strip(wolf);
                 Vector3 spot;
                 Quaternion facing;
-                PetService.PackSpot(owner, i, out spot, out facing);
+                PetService.PackSpot(called, i, out spot, out facing);
                 // Straight in toward the Beastlord, so it arrives already facing the way the real wolf will.
                 Vector3 from = spot - (facing * Vector3.forward * (Speed * seconds));
-                from.y = Ground(from, owner.transform.position.y);
+                from.y = Ground(from, called.Position.y);
                 wolf.transform.SetParent(null, false);
                 wolf.transform.position = from;
                 Object.DestroyImmediate(hold);
                 wolf.transform.rotation = facing;
-                wolf.AddComponent<Runner>().Set(owner, i, from, seconds);
+                wolf.AddComponent<Runner>().Set(owner, called, i, from, seconds);
                 runners.Add(wolf);
             }
         }
@@ -165,6 +178,7 @@ namespace ValheimClasses.Gameplay
         private sealed class Runner : MonoBehaviour
         {
             private Player owner;
+            private SummonSpot called;
             private int index;
             private Vector3 from;
             private float seconds;
@@ -190,9 +204,10 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            public void Set(Player caster, int slot, Vector3 start, float time)
+            public void Set(Player caster, SummonSpot spot, int slot, Vector3 start, float time)
             {
                 owner = caster;
+                called = spot;
                 index = slot;
                 from = start;
                 seconds = time;
@@ -228,7 +243,7 @@ namespace ValheimClasses.Gameplay
                 // The same spots the real wolves are spawned on.
                 Vector3 to;
                 Quaternion facing;
-                PetService.PackSpot(owner, index, out to, out facing);
+                PetService.PackSpot(called, index, out to, out facing);
                 float along = Mathf.Clamp01(age / seconds);
                 Vector3 next = Vector3.Lerp(from, to, along);
                 next.y = along >= 1f ? to.y : Ground(next, next.y);

@@ -56,6 +56,7 @@ namespace ValheimClasses.Gameplay
                 Menagerie.Register();
                 PackArrival.Register();
                 BeastArrival.Register();
+                CrocCatch.Register();
                 Infect.Register();
                 xpRegistered = true;
             }
