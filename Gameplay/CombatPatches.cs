@@ -984,6 +984,29 @@ namespace ValheimClasses.Gameplay
         }
     }
 
+    /// <summary>
+    /// Player death does not run Character.OnDeath, because Player overrides OnDeath and does not call the base method.
+    /// This prefix is the death check for players, so Sacrificial Rites, Divine Intervention, and the downed save can hold a lethal hit.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.OnDeath))]
+    public static class PlayerDeathGate
+    {
+        /// <summary>
+        /// Holds this player's death when a death save applies.
+        /// </summary>
+        /// <param name="__instance">The player who is dying.</param>
+        /// <returns>False when the death was held, so the player stays alive.</returns>
+        public static bool Prefix(Player __instance)
+        {
+            if (__instance == null)
+            {
+                return true;
+            }
+
+            return !Rescue.TryIntercept(__instance);
+        }
+    }
+
     [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
     public static class BlockPatch
     {
