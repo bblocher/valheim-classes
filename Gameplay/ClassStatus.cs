@@ -92,6 +92,11 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public bool ShowTimer = true;
 
+        /// <summary>
+        /// Text drawn under the icon instead of the status timer, such as a paused passive cooldown. Null uses the normal timer text.
+        /// </summary>
+        public string IconText;
+
         private float tick;
         private float bleedMarkWait;
 
@@ -163,6 +168,11 @@ namespace ValheimClasses.Gameplay
         /// <returns>The remaining time, or an empty string when this row should not show one.</returns>
         public override string GetIconText()
         {
+            if (IconText != null)
+            {
+                return IconText;
+            }
+
             if (!ShowTimer)
             {
                 return string.Empty;

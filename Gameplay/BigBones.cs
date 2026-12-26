@@ -3,6 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
+using ValheimClasses.UI;
 
 namespace ValheimClasses.Gameplay
 {
@@ -23,6 +24,17 @@ namespace ValheimClasses.Gameplay
         private const float CallSeconds = 45f;
         private const int MaxCalled = 5;
         private const string CalledKey = "vc_bb_called";
+        private const string CoolKey = "vc_bb_cool";
+        private const string FightKey = "vc_bb_fight";
+        private const string StampKey = "vc_bb_stamp";
+        /// <summary>Status id of the Tiny Bones summon cooldown row on the Necromancer's HUD.</summary>
+        internal const string CooldownStatus = "vc_bb_cooldown";
+        private const float KeepSeconds = 3f;
+        private static ZDO shownZdo;
+        private static float shownLeft;
+        private static bool shownFight;
+        private static float shownStamp;
+        private static float shownAt;
         private static readonly int RedirectMark = "vc_bb_redirect".GetStableHashCode();
 
         /// <summary>Share of current health spent to summon, from 50% at level 75 down to 40% at level 80 and after.</summary>
@@ -150,6 +162,7 @@ namespace ValheimClasses.Gameplay
             PetService.TinyBonesSword(go);
             BigBonesBody body = go.AddComponent<BigBonesBody>();
             body.OwnerId = ownerId;
+            WriteCooldown(go.transform, body, false);
             EffectVisuals.Flash(go.transform.position, "slash", 5f);
         }
 
@@ -384,6 +397,7 @@ namespace ValheimClasses.Gameplay
             bool fighting = ai != null && (ai.IsAlerted() || ai.GetTargetCreature() != null);
             if (!fighting)
             {
+                WriteCooldown(big.transform, body, false);
                 return;
             }
 
@@ -393,6 +407,98 @@ namespace ValheimClasses.Gameplay
                 body.Combat -= CallSeconds;
                 CallTiny(big, owner, body.OwnerId);
             }
+
+            WriteCooldown(big.transform, body, true);
+        }
+
+        // The server shares the Tiny Bones call timer on Big Bones' ZDO so the owner's HUD can show it.
+        private static void WriteCooldown(Component big, BigBonesBody body, bool fighting)
+        {
+            ZDO zdo = Zdo(big);
+            if (zdo == null || body == null)
+            {
+                return;
+            }
+
+            float left = Mathf.Clamp(CallSeconds - body.Combat, 0f, CallSeconds);
+            if (Mathf.Abs(zdo.GetFloat(CoolKey, -1f) - left) > 0.01f)
+            {
+                zdo.Set(CoolKey, left);
+            }
+
+            if (zdo.GetBool(FightKey, false) != fighting)
+            {
+                zdo.Set(FightKey, fighting);
+            }
+
+            zdo.Set(StampKey, Time.time);
+        }
+
+        /// <summary>
+        /// Shows the Tiny Bones summon cooldown as a passive status row while the local Necromancer's Big Bones is alive.
+        /// The number counts down only while Big Bones is in combat, matching the server timer, and the row goes away when Big Bones dies or is dismissed.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        public static void ShowCooldown(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            ZDO zdo = null;
+            if (!player.IsDead() && ClassSave.GetClassId(player) == "necromancer")
+            {
+                zdo = FindOwnBigBones(player.GetPlayerID());
+            }
+
+            if (zdo == null)
+            {
+                shownZdo = null;
+                if (Statuses.Has(player, CooldownStatus))
+                {
+                    Statuses.Clear(player, CooldownStatus);
+                }
+
+                return;
+            }
+
+            float left = Mathf.Clamp(zdo.GetFloat(CoolKey, CallSeconds), 0f, CallSeconds);
+            bool fighting = zdo.GetBool(FightKey, false);
+            float stamp = zdo.GetFloat(StampKey, 0f);
+            if (zdo != shownZdo || fighting != shownFight || Mathf.Abs(stamp - shownStamp) > 0.0001f || Mathf.Abs(left - shownLeft) > 0.01f)
+            {
+                shownZdo = zdo;
+                shownLeft = left;
+                shownFight = fighting;
+                shownStamp = stamp;
+                shownAt = Time.time;
+            }
+
+            float display = shownFight ? Mathf.Max(0f, shownLeft - (Time.time - shownAt)) : shownLeft;
+            string text = display > 0.05f ? StatusEffect.GetTimeString(display) : string.Empty;
+            SkillDef skill = SkillMath.Best(player, "pet2");
+            Sprite icon = skill != null && skill.Name == "Big Bones" ? SkillIcons.StatusSprite(skill) : null;
+            Statuses.Apply(player, CooldownStatus, "army", KeepSeconds, 1f, icon, "Tiny Bones Summon", false, row => row.IconText = text);
+        }
+
+        private static ZDO FindOwnBigBones(long ownerId)
+        {
+            foreach (Character c in Character.GetAllCharacters())
+            {
+                if (c == null || c is Player || c.IsDead() || !Is(c))
+                {
+                    continue;
+                }
+
+                ZDO zdo = Zdo(c);
+                if (zdo != null && zdo.GetLong(PetService.OwnerKey, 0L) == ownerId)
+                {
+                    return zdo;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Sets a Big Bones swing to its formula damage, all slash.</summary>

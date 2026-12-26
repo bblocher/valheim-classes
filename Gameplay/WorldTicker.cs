@@ -40,6 +40,7 @@ namespace ValheimClasses.Gameplay
             CreatureHealthBars.Tick();
             SkillCast.TickForms();
             Statuses.Flush();
+            BigBones.ShowCooldown(Player.m_localPlayer);
             if (ZNet.instance != null && ZNet.instance.IsServer())
             {
                 PassiveHooks.RearmAll();
