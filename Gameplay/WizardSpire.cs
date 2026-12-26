@@ -31,6 +31,7 @@ namespace ValheimClasses.Gameplay
                 try
                 {
                     EnsurePrefab(__instance);
+                    EnsureBody(__instance);
                     if (prefab != null && __instance.m_prefabs != null && !__instance.m_prefabs.Contains(prefab))
                     {
                         __instance.m_prefabs.Add(prefab);
@@ -46,6 +47,7 @@ namespace ValheimClasses.Gameplay
             {
                 try
                 {
+                    EnsureBody(__instance);
                     UseSceneStone(__instance);
                     AddToHammer();
                 }
@@ -91,6 +93,7 @@ namespace ValheimClasses.Gameplay
             prefab = new GameObject(PrefabName);
             prefab.transform.SetParent(holder.transform, false);
             prefab.SetActive(true);
+            prefab.transform.localScale = Vector3.one;
 
             ZNetView view = prefab.AddComponent<ZNetView>();
             view.m_persistent = true;
@@ -122,6 +125,190 @@ namespace ValheimClasses.Gameplay
 
             prefab.layer = layer;
             BuildBody(prefab.transform, layer, scene);
+        }
+
+        // Rebuilds the stone body if an earlier attempt stopped before the plinth and arches existed.
+        private static void EnsureBody(ZNetScene scene)
+        {
+            if (prefab == null)
+            {
+                return;
+            }
+
+            prefab.SetActive(true);
+            if (prefab.transform.Find("plinth") != null)
+            {
+                return;
+            }
+
+            int layer = LayerMask.NameToLayer("piece");
+            if (layer < 0)
+            {
+                layer = 0;
+            }
+
+            BuildBody(prefab.transform, layer, scene);
+        }
+
+        /// <summary>
+        /// Makes a spawned Wizard Spire visible: unparented from any inactive holder, active, and carrying its stone body.
+        /// </summary>
+        /// <param name="spawned">The placement ghost or placed piece. Other objects are ignored.</param>
+        internal static void Reveal(GameObject spawned)
+        {
+            if (spawned == null)
+            {
+                return;
+            }
+
+            string name = spawned.name;
+            if (name != PrefabName && name != PrefabName + "(Clone)")
+            {
+                return;
+            }
+
+            try
+            {
+                if (spawned.transform.parent != null && spawned.transform.parent.name == "vc_prefab_holder")
+                {
+                    spawned.transform.SetParent(null, true);
+                }
+
+                if (!spawned.activeSelf)
+                {
+                    spawned.SetActive(true);
+                }
+
+                if (spawned.transform.localScale == Vector3.zero)
+                {
+                    spawned.transform.localScale = Vector3.one;
+                }
+
+                if (spawned.transform.Find("plinth") == null && prefab != null && spawned != prefab)
+                {
+                    Transform source = prefab.transform.Find("plinth");
+                    if (source == null)
+                    {
+                        EnsureBody(ZNetScene.instance);
+                        source = prefab.transform.Find("plinth");
+                    }
+
+                    if (source != null)
+                    {
+                        for (int i = 0; i < prefab.transform.childCount; i++)
+                        {
+                            Transform child = prefab.transform.GetChild(i);
+                            if (spawned.transform.Find(child.name) != null)
+                            {
+                                continue;
+                            }
+
+                            GameObject copy = Object.Instantiate(child.gameObject, spawned.transform, false);
+                            copy.name = child.name;
+                            copy.SetActive(true);
+                        }
+                    }
+                }
+
+                Material rock = Stone(ZNetScene.instance);
+                MeshRenderer[] renderers = spawned.GetComponentsInChildren<MeshRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    MeshRenderer renderer = renderers[i];
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    renderer.enabled = true;
+                    if (!renderer.gameObject.activeSelf)
+                    {
+                        renderer.gameObject.SetActive(true);
+                    }
+
+                    string part = renderer.gameObject.name;
+                    if ((part == "plinth" || part == "arch") && rock != null && (renderer.sharedMaterial == null || renderer.sharedMaterial.shader == null))
+                    {
+                        renderer.sharedMaterial = rock;
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not show the Wizard Spire: " + ex.Message);
+            }
+        }
+
+        [HarmonyPatch(typeof(Player), "SetupPlacementGhost")]
+        private static class GhostShown
+        {
+            private static void Postfix()
+            {
+                // The ghost field is private, so the fresh ghost is found by its prefab name instead.
+                Piece[] pieces = Resources.FindObjectsOfTypeAll<Piece>();
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    Piece candidate = pieces[i];
+                    if (candidate == null || candidate.gameObject == prefab)
+                    {
+                        continue;
+                    }
+
+                    if (candidate.gameObject.name == PrefabName || candidate.gameObject.name == PrefabName + "(Clone)")
+                    {
+                        Reveal(candidate.gameObject);
+                    }
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Player), "PlacePiece")]
+        private static class PiecePlaced
+        {
+            private static void Postfix(Piece piece, Vector3 pos)
+            {
+                if (piece == null || piece.gameObject.name != PrefabName)
+                {
+                    return;
+                }
+
+                RevealPlaced(pos);
+            }
+        }
+
+        [HarmonyPatch(typeof(ZNetScene), "CreateObject")]
+        private static class SceneCreated
+        {
+            private static void Postfix(GameObject __result)
+            {
+                Reveal(__result);
+            }
+        }
+
+        private static void RevealPlaced(Vector3 pos)
+        {
+            Piece[] pieces = Resources.FindObjectsOfTypeAll<Piece>();
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                Piece candidate = pieces[i];
+                if (candidate == null || candidate.gameObject == prefab)
+                {
+                    continue;
+                }
+
+                string name = candidate.gameObject.name;
+                if (name != PrefabName && name != PrefabName + "(Clone)")
+                {
+                    continue;
+                }
+
+                if ((candidate.transform.position - pos).sqrMagnitude > 0.25f)
+                {
+                    continue;
+                }
+
+                Reveal(candidate.gameObject);
+            }
         }
 
         private static void AddToHammer()
@@ -201,7 +388,7 @@ namespace ValheimClasses.Gameplay
             MeshRenderer[] renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] != null && (renderers[i].gameObject.name == "plinth" || renderers[i].gameObject.name == "arch"))
+                if (rock != null && renderers[i] != null && (renderers[i].gameObject.name == "plinth" || renderers[i].gameObject.name == "arch"))
                 {
                     renderers[i].sharedMaterial = rock;
                 }
@@ -210,38 +397,15 @@ namespace ValheimClasses.Gameplay
 
         private static Material Stone(ZNetScene scene)
         {
-            if (stone != null)
+            if (stone != null && stone.shader != null)
             {
                 return stone;
             }
 
-            Material donor = null;
-            string[] names = { "stone_pillar", "stone_wall_2x1", "piece_stonecutter", "stone_floor" };
-            if (scene != null && scene.m_prefabs != null)
+            Material donor = FindDonor(scene, new string[] { "stone_pillar", "stone_wall_2x1", "piece_stonecutter", "stone_floor", "stone_wall_1x1", "stone_stair" }, false);
+            if (donor == null)
             {
-                for (int i = 0; i < names.Length && donor == null; i++)
-                {
-                    GameObject piece = null;
-                    for (int p = 0; p < scene.m_prefabs.Count; p++)
-                    {
-                        GameObject candidate = scene.m_prefabs[p];
-                        if (candidate != null && candidate.name == names[i])
-                        {
-                            piece = candidate;
-                            break;
-                        }
-                    }
-                    if (piece == null)
-                    {
-                        continue;
-                    }
-
-                    MeshRenderer renderer = piece.GetComponentInChildren<MeshRenderer>(true);
-                    if (renderer != null && renderer.sharedMaterial != null && renderer.sharedMaterial.shader != null)
-                    {
-                        donor = renderer.sharedMaterial;
-                    }
-                }
+                donor = FindDonor(scene, null, false);
             }
 
             if (donor != null)
@@ -250,10 +414,10 @@ namespace ValheimClasses.Gameplay
             }
             else
             {
-                Shader shader = Shader.Find("Standard");
+                Shader shader = FindShader();
                 if (shader == null)
                 {
-                    shader = Shader.Find("Sprites/Default");
+                    return stone;
                 }
 
                 stone = new Material(shader);
@@ -270,19 +434,125 @@ namespace ValheimClasses.Gameplay
 
         internal static Material Glow()
         {
-            if (glow == null)
+            if (glow != null && glow.shader != null)
             {
-                Shader shader = Shader.Find("Sprites/Default");
+                return glow;
+            }
+
+            // Prefer a material already loaded with the game, because built-in shaders found by name can be stripped.
+            ZNetScene scene = ZNetScene.instance;
+            Material donor = FindDonor(scene, new string[] { "vfx_Potion_eitr_minor", "fx_eitr", "vfx_spawn", "piece_groundtorch_blue", "wisp" }, true);
+            if (donor == null)
+            {
+                donor = FindDonor(scene, null, true);
+            }
+
+            if (donor != null)
+            {
+                glow = new Material(donor);
+                glow.mainTexture = null;
+            }
+            else
+            {
+                Shader shader = FindShader();
                 if (shader == null)
                 {
-                    shader = Shader.Find("Legacy Shaders/Particles/Additive");
+                    return null;
                 }
 
                 glow = new Material(shader);
-                glow.name = "vc_wizard_spire_glow";
             }
 
+            glow.name = "vc_wizard_spire_glow";
             return glow;
+        }
+
+        private static Shader FindShader()
+        {
+            string[] names = { "Sprites/Default", "Standard", "Unlit/Color", "Legacy Shaders/Particles/Additive", "Particles/Standard Unlit", "UI/Default" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Shader shader = Shader.Find(names[i]);
+                if (shader != null)
+                {
+                    return shader;
+                }
+            }
+
+            return null;
+        }
+
+        // Finds a material with a live shader on a loaded game prefab. Particle materials are preferred for the glow.
+        private static Material FindDonor(ZNetScene scene, string[] names, bool particles)
+        {
+            if (scene == null || scene.m_prefabs == null)
+            {
+                return null;
+            }
+
+            if (names != null)
+            {
+                for (int n = 0; n < names.Length; n++)
+                {
+                    for (int p = 0; p < scene.m_prefabs.Count; p++)
+                    {
+                        GameObject candidate = scene.m_prefabs[p];
+                        if (candidate != null && candidate.name == names[n])
+                        {
+                            Material found = MaterialOn(candidate, particles);
+                            if (found != null)
+                            {
+                                return found;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            for (int p = 0; p < scene.m_prefabs.Count; p++)
+            {
+                GameObject candidate = scene.m_prefabs[p];
+                if (candidate == null || candidate == prefab || candidate.name == PrefabName)
+                {
+                    continue;
+                }
+
+                Material found = MaterialOn(candidate, particles);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private static Material MaterialOn(GameObject candidate, bool particles)
+        {
+            if (particles)
+            {
+                ParticleSystemRenderer[] systems = candidate.GetComponentsInChildren<ParticleSystemRenderer>(true);
+                for (int i = 0; i < systems.Length; i++)
+                {
+                    if (systems[i] != null && systems[i].sharedMaterial != null && systems[i].sharedMaterial.shader != null)
+                    {
+                        return systems[i].sharedMaterial;
+                    }
+                }
+            }
+
+            MeshRenderer[] renderers = candidate.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].sharedMaterial != null && renderers[i].sharedMaterial.shader != null)
+                {
+                    return renderers[i].sharedMaterial;
+                }
+            }
+
+            return null;
         }
 
         internal static Texture2D Runes()
@@ -777,6 +1047,25 @@ namespace ValheimClasses.Gameplay
             built = true;
             block = new MaterialPropertyBlock();
             Material glow = WizardSpire.Glow();
+            if (glow == null)
+            {
+                // No usable material yet; the stone body still shows, and the effects retry on a later frame.
+                built = false;
+                return;
+            }
+
+            try
+            {
+                BuildEffects(glow);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not build the Wizard Spire effects: " + ex.Message);
+            }
+        }
+
+        private void BuildEffects(Material glow)
+        {
             innerOrb = OrbPart("orb_inner", 0.62f, new Color(0.45f, 0.82f, 1f, 0.55f), glow);
             outerOrb = OrbPart("orb_shell", 0.86f, new Color(0.25f, 0.6f, 1f, 0.28f), glow);
 

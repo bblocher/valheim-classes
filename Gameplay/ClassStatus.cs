@@ -188,9 +188,19 @@ namespace ValheimClasses.Gameplay
             if (glow == null && Power > 0f && Token != "attr" && !FaithGlow && !Halo)
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
+                // One-handed concentration beams leave the left hand, so their glow sits there too instead of on the chest.
+                if (glow != null && IsOneHandConcentration(name))
+                {
+                    glow.AddComponent<HandGlow>();
+                }
             }
 
             SyncGlows();
+        }
+
+        private static bool IsOneHandConcentration(string status)
+        {
+            return status == "vc_earthgrasp" || status == "vc_frostray" || status == "vc_witchbolt" || status == "vc_immolation";
         }
 
         // Rows such as heals and shields are shared between skills, so the special glows follow the current flags.
@@ -978,6 +988,39 @@ namespace ValheimClasses.Gameplay
             }
 
             return char.ToUpperInvariant(element[0]) + element.Substring(1);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a one-handed concentration glow on the caster's left hand, falling back to the chest only when that bone is missing.
+    /// </summary>
+    internal sealed class HandGlow : MonoBehaviour
+    {
+        private Transform hand;
+        private Transform body;
+        private bool searched;
+
+        private void LateUpdate()
+        {
+            if (!searched)
+            {
+                searched = true;
+                body = transform.parent;
+                Animator animator = body != null ? body.GetComponentInChildren<Animator>() : null;
+                if (animator != null && animator.isHuman)
+                {
+                    hand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                }
+            }
+
+            if (hand != null)
+            {
+                transform.position = hand.position;
+            }
+            else if (body != null)
+            {
+                transform.position = body.position + (Vector3.up * 1.2f);
+            }
         }
     }
 }
