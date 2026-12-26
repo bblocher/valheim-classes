@@ -1,0 +1,474 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Necromancer Possession. A living enemy is marked on its network record, which no cleanse can reach.
+    /// When it dies it rises for the caster and loses 1% of its max health each second.
+    /// Each possession still waiting on its target holds 20 concentration on the caster's client.
+    /// </summary>
+    public static class Possession
+    {
+        private const string MarkKey = "vc_possess";
+        private const string RisenKey = "vc_risen";
+        private const string RisenDamageKey = "vc_risen_dmg";
+        private const string StatusName = "vc_possess";
+        private const string ArrowName = "vc-possess-mark";
+        private const string RisenName = "Possessed";
+        private const float MeterAdd = 20f;
+        private const float DecayShare = 0.01f;
+
+        private class Hold
+        {
+            public long CasterId;
+            public ZDOID Target;
+            public System.Action End;
+        }
+
+        private static readonly List<Hold> holds = new List<Hold>();
+        private static readonly Dictionary<long, ZDOID> aimed = new Dictionary<long, ZDOID>();
+
+        /// <summary>Possessions this player may hold at once: 1, plus 1 at each of levels 40, 50, and 60.</summary>
+        /// <param name="player">The necromancer.</param>
+        /// <returns>1 to 4.</returns>
+        public static int Limit(Player player)
+        {
+            int level = Progress.GetLevel(player);
+            return 1 + (level >= 40 ? 1 : 0) + (level >= 50 ? 1 : 0) + (level >= 60 ? 1 : 0);
+        }
+
+        /// <summary>Possessions this player is still holding.</summary>
+        /// <param name="player">The necromancer.</param>
+        /// <returns>The number of targets that have not died yet.</returns>
+        public static int Count(Player player)
+        {
+            if (player == null)
+            {
+                return 0;
+            }
+
+            long id = player.GetPlayerID();
+            int count = 0;
+            for (int i = 0; i < holds.Count; i++)
+            {
+                if (holds[i].CasterId == id)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>True when this creature can be possessed: a wild fighter that is not a boss and is not already taken.</summary>
+        /// <param name="target">The creature under the crosshair.</param>
+        /// <returns>True when Possession may be placed on it.</returns>
+        public static bool CanTarget(Character target)
+        {
+            if (target == null || target is Player || target.IsDead() || target.IsBoss() || target.IsTamed())
+            {
+                return false;
+            }
+
+            ZDO zdo = ZdoOf(target);
+            return zdo != null
+                && zdo.GetLong(MarkKey, 0L) == 0L
+                && zdo.GetLong(RisenKey, 0L) == 0L
+                && target.GetComponent<MonsterAI>() != null
+                && target.GetComponent<GrimShade>() == null;
+        }
+
+        /// <summary>
+        /// Checks the cap, the target, and the health price before the cast starts, and remembers the target.
+        /// </summary>
+        /// <param name="player">The necromancer.</param>
+        /// <param name="target">The creature under the crosshair.</param>
+        /// <returns>True when the cast may start.</returns>
+        public static bool Start(Player player, Character target)
+        {
+            float price;
+            if (!Allowed(player, target, out price))
+            {
+                return false;
+            }
+
+            aimed[player.GetPlayerID()] = ZdoOf(target).m_uid;
+            return true;
+        }
+
+        /// <summary>The creature chosen when the cast started, or null when it is gone.</summary>
+        /// <param name="player">The necromancer finishing the cast.</param>
+        /// <returns>The chosen creature, or null.</returns>
+        public static Character Chosen(Player player)
+        {
+            ZDOID id;
+            if (player == null || !aimed.TryGetValue(player.GetPlayerID(), out id) || ZNetScene.instance == null)
+            {
+                return null;
+            }
+
+            GameObject go = ZNetScene.instance.FindInstance(id);
+            return go != null ? go.GetComponent<Character>() : null;
+        }
+
+        /// <summary>
+        /// Places Possession: takes the health price, marks the target, and holds 20 concentration.
+        /// </summary>
+        /// <param name="player">The necromancer.</param>
+        /// <param name="target">The chosen creature.</param>
+        /// <param name="skill">The Possession skill.</param>
+        /// <returns>True when the mark was placed.</returns>
+        public static bool Place(Player player, Character target, SkillDef skill)
+        {
+            float price;
+            if (!Allowed(player, target, out price))
+            {
+                return false;
+            }
+
+            ZNetView view = GameRefs.View(target);
+            view.ClaimOwnership();
+            ZDO zdo = view.GetZDO();
+            long casterId = player.GetPlayerID();
+            zdo.Set(MarkKey, casterId);
+            aimed.Remove(casterId);
+            player.UseHealth(price);
+
+            Hold hold = new Hold { CasterId = casterId, Target = zdo.m_uid };
+            hold.End = delegate
+            {
+                holds.Remove(hold);
+                Unmark(hold);
+            };
+            // Listed before the meter is charged, because a full meter ends it at once.
+            holds.Add(hold);
+            ShowArrow(target);
+            Statuses.FromSkill(player, StatusName, "grim", 99999f, 1f, skill, false);
+            Concentration.Remember(player, StatusName, hold.End, MeterAdd);
+            EffectVisuals.Flash(target.transform.position, "violet", 4f);
+            EffectVisuals.Say(player, skill.Name + " (-" + price.ToString("0") + " health).");
+            SkillAudit.Detail("possess " + target.name + " price " + price.ToString("0.#"));
+            return true;
+        }
+
+        /// <summary>
+        /// Raises a possessed creature for its caster. Runs on the creature's owner before the body is removed.
+        /// </summary>
+        /// <param name="dead">The creature that is dying.</param>
+        public static void OnDeath(Character dead)
+        {
+            if (dead == null || dead is Player || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            ZNetView view = GameRefs.View(dead);
+            ZDO zdo = ZdoOf(dead);
+            if (zdo == null || !view.IsOwner())
+            {
+                return;
+            }
+
+            long casterId = zdo.GetLong(MarkKey, 0L);
+            if (casterId == 0L)
+            {
+                return;
+            }
+
+            zdo.Set(MarkKey, 0L);
+            Player owner = FindPlayer(casterId);
+            GameObject prefab = ZNetScene.instance.GetPrefab(Utils.GetPrefabName(dead.gameObject));
+            if (owner == null || owner.IsDead() || prefab == null)
+            {
+                return;
+            }
+
+            // Grim Possesion leaves this body alone, so one death never raises two.
+            if (dead.GetComponent<GrimShade>() == null)
+            {
+                dead.gameObject.AddComponent<GrimShade>();
+            }
+
+            GameObject go = Object.Instantiate(prefab, dead.transform.position, dead.transform.rotation);
+            Character risen = go.GetComponent<Character>();
+            ZDO made = ZdoOf(risen);
+            if (made == null)
+            {
+                Object.Destroy(go);
+                return;
+            }
+
+            made.Set(RisenKey, casterId);
+            made.Set(RisenDamageKey, NecroFormula.DamageScale(owner));
+            made.Set(ZDOVars.s_tamedName, RisenName);
+            if (dead.GetLevel() > 1)
+            {
+                risen.SetLevel(dead.GetLevel());
+            }
+
+            float health = Mathf.Max(1f, dead.GetMaxHealth() * NecroFormula.HealthScale(owner));
+            risen.SetMaxHealth(health);
+            risen.SetHealth(health);
+            risen.SetTamed(true);
+            Enlist(risen, made, owner);
+        }
+
+        /// <summary>
+        /// Once a second on every client: releases finished possessions, shows the marks, and rots the risen.
+        /// </summary>
+        public static void Tick()
+        {
+            if (ZNet.instance == null || ZDOMan.instance == null)
+            {
+                return;
+            }
+
+            TickHolds();
+            Player local = Player.m_localPlayer;
+            long localId = local != null ? local.GetPlayerID() : 0L;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                Character character = all[i];
+                if (character == null || character is Player || character.IsDead())
+                {
+                    continue;
+                }
+
+                ZDO zdo = ZdoOf(character);
+                if (zdo == null)
+                {
+                    continue;
+                }
+
+                long casterId = zdo.GetLong(MarkKey, 0L);
+                if (casterId != 0L && casterId == localId && !Holds(casterId, zdo.m_uid))
+                {
+                    // A mark left from before a relog is no longer held by anyone.
+                    GameRefs.View(character).ClaimOwnership();
+                    zdo.Set(MarkKey, 0L);
+                    casterId = 0L;
+                }
+
+                if (casterId != 0L)
+                {
+                    ShowArrow(character);
+                }
+                else
+                {
+                    HideArrow(character);
+                }
+
+                long ownerId = zdo.GetLong(RisenKey, 0L);
+                if (ownerId == 0L)
+                {
+                    continue;
+                }
+
+                Enlist(character, zdo, FindPlayer(ownerId));
+                if (GameRefs.View(character).IsOwner())
+                {
+                    character.SetHealth(Mathf.Max(0f, character.GetHealth() - (character.GetMaxHealth() * DecayShare)));
+                }
+            }
+        }
+
+        /// <summary>Ends every possession this player is holding, as when they die.</summary>
+        /// <param name="player">The necromancer.</param>
+        public static void EndAll(Player player)
+        {
+            if (player == null || holds.Count == 0)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            List<Hold> mine = holds.FindAll(hold => hold.CasterId == id);
+            for (int i = 0; i < mine.Count; i++)
+            {
+                if (!Concentration.Release(player, mine[i].End))
+                {
+                    mine[i].End();
+                }
+            }
+        }
+
+        private static bool Allowed(Player player, Character target, out float price)
+        {
+            price = 0f;
+            if (player == null)
+            {
+                return false;
+            }
+
+            if (Count(player) >= Limit(player))
+            {
+                EffectVisuals.Say(player, "You cannot hold another Possession.");
+                return false;
+            }
+
+            if (!CanTarget(target))
+            {
+                EffectVisuals.Say(player, "You cannot possess that.");
+                return false;
+            }
+
+            float share = Mathf.Clamp01(target.GetHealth() / Mathf.Max(1f, target.GetMaxHealth()));
+            price = player.GetMaxHealth() * share / (Count(player) + 1);
+            if (price >= player.GetHealth())
+            {
+                EffectVisuals.Say(player, "Possession would kill you (" + price.ToString("0") + " health).");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void TickHolds()
+        {
+            Player local = Player.m_localPlayer;
+            for (int i = holds.Count - 1; i >= 0; i--)
+            {
+                if (i >= holds.Count)
+                {
+                    continue;
+                }
+
+                Hold hold = holds[i];
+                if (local == null || local.GetPlayerID() != hold.CasterId)
+                {
+                    continue;
+                }
+
+                // The record is gone once the target has died, or if the world removed the creature.
+                ZDO zdo = ZDOMan.instance.GetZDO(hold.Target);
+                bool over = zdo == null || zdo.GetLong(MarkKey, 0L) != hold.CasterId;
+                if (!over && !local.IsDead() && ClassSave.GetClassId(local) == "necromancer")
+                {
+                    continue;
+                }
+
+                if (!Concentration.Release(local, hold.End))
+                {
+                    hold.End();
+                }
+
+                if (!local.IsDead())
+                {
+                    EffectVisuals.Say(local, "Possession ends.");
+                }
+            }
+        }
+
+        private static void Unmark(Hold hold)
+        {
+            ZDO zdo = ZDOMan.instance != null ? ZDOMan.instance.GetZDO(hold.Target) : null;
+            if (zdo == null || zdo.GetLong(MarkKey, 0L) != hold.CasterId)
+            {
+                return;
+            }
+
+            zdo.SetOwner(ZDOMan.GetSessionID());
+            zdo.Set(MarkKey, 0L);
+            GameObject go = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(hold.Target) : null;
+            if (go != null)
+            {
+                HideArrow(go.GetComponent<Character>());
+            }
+        }
+
+        private static bool Holds(long casterId, ZDOID target)
+        {
+            for (int i = 0; i < holds.Count; i++)
+            {
+                if (holds[i].CasterId == casterId && holds[i].Target == target)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Faction and follow target are not saved by the game, so each client restores them from the record.
+        private static void Enlist(Character risen, ZDO zdo, Player owner)
+        {
+            risen.m_faction = Character.Faction.Players;
+            GrimShade shade = risen.GetComponent<GrimShade>();
+            if (shade == null)
+            {
+                shade = risen.gameObject.AddComponent<GrimShade>();
+            }
+
+            shade.OwnerId = zdo.GetLong(RisenKey, 0L);
+            shade.DamageScale = zdo.GetFloat(RisenDamageKey, 1f);
+            MonsterAI ai = risen.GetComponent<MonsterAI>();
+            if (ai != null && owner != null && ai.GetFollowTarget() == null && GameRefs.View(risen).IsOwner())
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.MakeTame();
+            }
+        }
+
+        private static void ShowArrow(Character target)
+        {
+            if (target == null || target.transform.Find(ArrowName) != null)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject(ArrowName);
+            go.transform.SetParent(target.transform, false);
+            go.AddComponent<MarkIndicator>().Build(target, new Color(0.7f, 0.2f, 1f, 1f));
+        }
+
+        private static void HideArrow(Character target)
+        {
+            Transform arrow = target != null ? target.transform.Find(ArrowName) : null;
+            if (arrow != null)
+            {
+                Object.Destroy(arrow.gameObject);
+            }
+        }
+
+        private static ZDO ZdoOf(Character character)
+        {
+            ZNetView view = character != null ? GameRefs.View(character) : null;
+            return view != null && view.IsValid() ? view.GetZDO() : null;
+        }
+
+        private static Player FindPlayer(long id)
+        {
+            foreach (Player player in Player.GetAllPlayers())
+            {
+                if (player != null && player.GetPlayerID() == id)
+                {
+                    return player;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>A risen creature drops nothing, since the living one already dropped its loot.</summary>
+        [HarmonyPatch(typeof(CharacterDrop), nameof(CharacterDrop.GenerateDropList))]
+        private static class NoSecondLoot
+        {
+            private static bool Prefix(CharacterDrop __instance, ref List<KeyValuePair<GameObject, int>> __result)
+            {
+                ZDO zdo = ZdoOf(__instance.GetComponent<Character>());
+                if (zdo == null || zdo.GetLong(RisenKey, 0L) == 0L)
+                {
+                    return true;
+                }
+
+                __result = new List<KeyValuePair<GameObject, int>>();
+                return false;
+            }
+        }
+    }
+}

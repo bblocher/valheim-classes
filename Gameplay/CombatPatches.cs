@@ -1009,6 +1009,8 @@ namespace ValheimClasses.Gameplay
             Player player = __instance as Player;
             if (player == null)
             {
+                // Before the death runs, while the creature's network record still exists.
+                Possession.OnDeath(__instance);
                 return true;
             }
 
@@ -1035,7 +1037,13 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            return !Rescue.TryIntercept(__instance);
+            if (Rescue.TryIntercept(__instance))
+            {
+                return false;
+            }
+
+            Possession.EndAll(__instance);
+            return true;
         }
     }
 

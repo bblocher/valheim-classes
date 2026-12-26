@@ -65,6 +65,7 @@ namespace ValheimClasses.Gameplay
             }
 
             wait = 0f;
+            Possession.Tick();
             if (ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 if (ZNet.instance != null)

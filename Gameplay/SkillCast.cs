@@ -79,7 +79,23 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (choices.Count > 1 && choices[0].Op == "pet")
+            // Possession shares the summon button: aimed at a foe it can take, the button casts it. Otherwise the pets cycle.
+            SkillDef possess = choices.Find(row => row.Op == "possess");
+            if (possess != null)
+            {
+                choices.Remove(possess);
+                if (Possession.Count(player) < Possession.Limit(player))
+                {
+                    Aim aim = FoeAim(player, Reach(player, possess));
+                    if (!aim.TooFar && Possession.CanTarget(aim.Target))
+                    {
+                        Use(player, possess, true);
+                        return;
+                    }
+                }
+            }
+
+            if (choices.Count > 0 && choices[0].Op == "pet")
             {
                 int index;
                 petCycle.TryGetValue(player.GetPlayerID(), out index);
@@ -284,6 +300,23 @@ namespace ValheimClasses.Gameplay
             {
                 SkillAudit.Fail(player, skill, UsesEitr(skill) ? "not enough eitr" : "not enough stamina");
                 return;
+            }
+
+            // The cap, the target, and the health price are checked before the cast starts.
+            if (skill.Op == "possess" && !delivering)
+            {
+                Character foe;
+                PendingCast busy;
+                if (casts.TryGetValue(player.GetPlayerID(), out busy) && busy.Skill != null && busy.Skill.Button == skill.Button && busy.End > Time.time)
+                {
+                    return;
+                }
+
+                if (!Acquire(player, skill, out foe) || !Possession.Start(player, foe))
+                {
+                    SkillAudit.Fail(player, skill, "cannot possess");
+                    return;
+                }
             }
 
             accepted = false;
@@ -510,6 +543,20 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "detonate":
                     Detonate(player, skill);
+                    break;
+                case "possess":
+                    Character chosen = Possession.Chosen(player);
+                    if (chosen != null && Vector3.Distance(player.transform.position, chosen.transform.position) > Reach(player, skill) + 2.25f)
+                    {
+                        EffectVisuals.Say(player, "Target too far.");
+                        break;
+                    }
+
+                    if (Possession.Place(player, chosen, skill))
+                    {
+                        Accept();
+                    }
+
                     break;
                 case "bond":
                     Bond(player, skill);
@@ -2029,7 +2076,20 @@ namespace ValheimClasses.Gameplay
                 return null;
             }
 
-            GameObject skull = Object.Instantiate(prefab, root.transform);
+            // The trophy is a networked item. Waking it that way saves a real skull into the world that
+            // is still lying there after the player leaves, so it is built as a local picture only.
+            bool networking = ZNetView.m_forceDisableInit;
+            ZNetView.m_forceDisableInit = true;
+            GameObject skull;
+            try
+            {
+                skull = Object.Instantiate(prefab, root.transform);
+            }
+            finally
+            {
+                ZNetView.m_forceDisableInit = networking;
+            }
+
             skull.name = "vc-skeleton-skull";
             skull.transform.localPosition = Vector3.zero;
             skull.transform.localRotation = Quaternion.identity;
@@ -2225,6 +2285,11 @@ namespace ValheimClasses.Gameplay
             foreach (Rigidbody body in skull.GetComponentsInChildren<Rigidbody>(true))
             {
                 Object.Destroy(body);
+            }
+
+            foreach (ZSyncTransform sync in skull.GetComponentsInChildren<ZSyncTransform>(true))
+            {
+                Object.Destroy(sync);
             }
 
             foreach (ZNetView view in skull.GetComponentsInChildren<ZNetView>(true))
@@ -6289,6 +6354,11 @@ namespace ValheimClasses.Gameplay
             if (skill != null && skill.ClassId == "druid" && skill.Button == "spike")
             {
                 return 0f;
+            }
+
+            if (skill != null && skill.Op == "possess")
+            {
+                return 3f;
             }
 
             // Wizard Blink is instant.
