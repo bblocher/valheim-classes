@@ -200,6 +200,7 @@ namespace ValheimClasses.Gameplay
             wear.m_burnable = false;
             wear.m_ashDamageImmune = true;
             prefab.AddComponent<WizardSpireUnbreakable>();
+            prefab.AddComponent<SpireGround>();
 
             int layer = LayerMask.NameToLayer("piece");
             if (layer < 0)

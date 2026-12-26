@@ -242,6 +242,7 @@ wizard|immolation|flame
 wizard|evacuate|hearth
 wizard|triad|triad
 wizard|pen|pierce
+wizard|spire_portal|spire_portal
 monk|stone|armor
 monk|flykick|leap
 monk|whole|leaf

@@ -22,6 +22,9 @@ namespace ValheimClasses.Gameplay
             BleedDrips.Tick();
             PackStrength.Tick();
             SkillCast.TickCasts();
+            SpireWorld.Tick();
+            SpireMap.Tick();
+            SpirePortal.Tick();
             BloodTether.Tick();
             PainDistribution.Tick();
             DrainingEssence.Tick();

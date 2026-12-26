@@ -221,6 +221,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Casting Spire Portal again closes the portal, or stops the long cast, for free.
+            if (!delivering && SpirePortal.Is(skill) && !SpirePortal.Chosen && StopSpirePortal(player))
+            {
+                return;
+            }
+
             if (skill.Op == "stats")
             {
                 SkillAudit.Fail(player, skill, "passive");
@@ -310,6 +316,22 @@ namespace ValheimClasses.Gameplay
                 if (!Acquire(player, skill, out foe) || !Possession.Start(player, foe))
                 {
                     SkillAudit.Fail(player, skill, "cannot possess");
+                    return;
+                }
+            }
+
+            // Spire Portal picks its spire on the map before the cast starts. Nothing is spent until the portal opens.
+            if (!delivering && SpirePortal.Is(skill))
+            {
+                if (player.InInterior())
+                {
+                    EffectVisuals.Say(player, "You cannot open a portal indoors.");
+                    return;
+                }
+
+                if (!SpirePortal.Chosen)
+                {
+                    SpireMap.BeginPick(player, skill);
                     return;
                 }
             }
@@ -419,6 +441,13 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "tiny":
                     SummonTinyBones(player, skill);
+                    break;
+                case "spireportal":
+                    if (SpirePortal.Open(player))
+                    {
+                        Accept();
+                    }
+
                     break;
                 case "grim":
                     GrimPossession.Begin(player, skill);
@@ -1474,6 +1503,25 @@ namespace ValheimClasses.Gameplay
                 default:
                     return "sfx_spawn";
             }
+        }
+
+        // True when this press only ended something: the map pick, the running cast, or the open portal.
+        private static bool StopSpirePortal(Player player)
+        {
+            if (SpireMap.Picking)
+            {
+                SpireMap.StopPicking(true);
+                return true;
+            }
+
+            PendingCast pending;
+            if (casts.TryGetValue(player.GetPlayerID(), out pending) && SpirePortal.Is(pending.Skill))
+            {
+                CancelCast(player, "Spire Portal cancelled.");
+                return true;
+            }
+
+            return SpirePortal.Close(player);
         }
 
         private static void CancelCast(Player player, string message)
@@ -6253,11 +6301,12 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// True while this player is casting a magician elemental summon on this client.
+        /// True while this player is casting a magician elemental summon or a wizard Spire Portal on this client.
+        /// Both use the same summoning pose.
         /// </summary>
         /// <param name="player">The caster. Only the client running the cast has the pending cast.</param>
         /// <param name="fraction">How far the summon cast has come, from 0 at the start to 1 at the end.</param>
-        /// <returns>True while that player is still casting an elemental summon.</returns>
+        /// <returns>True while that player is still casting one of them.</returns>
         public static bool SummoningElemental(Player player, out float fraction)
         {
             fraction = 0f;
@@ -6267,7 +6316,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PendingCast cast;
-            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || !ElementalSummon(cast.Skill))
+            if (!casts.TryGetValue(player.GetPlayerID(), out cast) || !(ElementalSummon(cast.Skill) || SpirePortal.Is(cast.Skill)))
             {
                 return false;
             }
@@ -6513,6 +6562,11 @@ namespace ValheimClasses.Gameplay
         // Learned level sets the base. Each level after that shaves 0.03s, and the cast never drops under 0.35s.
         private static float CastSeconds(Player player, SkillDef skill)
         {
+            if (SpirePortal.Is(skill))
+            {
+                return SpirePortal.CastSeconds(player);
+            }
+
             int level = player != null ? Progress.GetLevel(player) : skill.Level;
             return CastSeconds(level, skill);
         }

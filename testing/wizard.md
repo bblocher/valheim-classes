@@ -25,3 +25,5 @@ Test in level order. (P) skills stay off the bar. A step or a hit during a cast 
 17. **Staff of the Four, level 80.** `vclevel 80`. This replaces Triad on the bar. `spawn Draugr`. Use it. More of that cast should ignore resistance than Triad did.
 
 **Wizard Spires.** Place each on a slope: no underside should show. Hit one with an axe: it takes no damage, but the hammer still removes it. Old moss and vines should cover them.
+
+**Spire Portal (level 20).** Cast it, click a spire pin, and stand still through the cast. Esc on the map cancels for free. Walk into the blue portal with a second player: both should land beside the spire. It should close when the concentration bar fills.
