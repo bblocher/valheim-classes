@@ -78,7 +78,8 @@ namespace ValheimClasses.Gameplay
 
         private static void EnsurePrefab(ZNetScene scene)
         {
-            if (prefab != null)
+            // The main menu has an ObjectDB but no scene; building then would cache a fallback stone material.
+            if (prefab != null || scene == null)
             {
                 return;
             }
@@ -150,167 +151,6 @@ namespace ValheimClasses.Gameplay
             BuildBody(prefab.transform, layer, scene);
         }
 
-        /// <summary>
-        /// Makes a spawned Wizard Spire visible: unparented from any inactive holder, active, and carrying its stone body.
-        /// </summary>
-        /// <param name="spawned">The placement ghost or placed piece. Other objects are ignored.</param>
-        internal static void Reveal(GameObject spawned)
-        {
-            if (spawned == null)
-            {
-                return;
-            }
-
-            string name = spawned.name;
-            if (name != PrefabName && name != PrefabName + "(Clone)")
-            {
-                return;
-            }
-
-            try
-            {
-                if (spawned.transform.parent != null && spawned.transform.parent.name == "vc_prefab_holder")
-                {
-                    spawned.transform.SetParent(null, true);
-                }
-
-                if (!spawned.activeSelf)
-                {
-                    spawned.SetActive(true);
-                }
-
-                if (spawned.transform.localScale == Vector3.zero)
-                {
-                    spawned.transform.localScale = Vector3.one;
-                }
-
-                if (spawned.transform.Find("plinth") == null && prefab != null && spawned != prefab)
-                {
-                    Transform source = prefab.transform.Find("plinth");
-                    if (source == null)
-                    {
-                        EnsureBody(ZNetScene.instance);
-                        source = prefab.transform.Find("plinth");
-                    }
-
-                    if (source != null)
-                    {
-                        for (int i = 0; i < prefab.transform.childCount; i++)
-                        {
-                            Transform child = prefab.transform.GetChild(i);
-                            if (spawned.transform.Find(child.name) != null)
-                            {
-                                continue;
-                            }
-
-                            GameObject copy = Object.Instantiate(child.gameObject, spawned.transform, false);
-                            copy.name = child.name;
-                            copy.SetActive(true);
-                        }
-                    }
-                }
-
-                Material rock = Stone(ZNetScene.instance);
-                MeshRenderer[] renderers = spawned.GetComponentsInChildren<MeshRenderer>(true);
-                for (int i = 0; i < renderers.Length; i++)
-                {
-                    MeshRenderer renderer = renderers[i];
-                    if (renderer == null)
-                    {
-                        continue;
-                    }
-
-                    renderer.enabled = true;
-                    if (!renderer.gameObject.activeSelf)
-                    {
-                        renderer.gameObject.SetActive(true);
-                    }
-
-                    string part = renderer.gameObject.name;
-                    if ((part == "plinth" || part == "arch") && rock != null && (renderer.sharedMaterial == null || renderer.sharedMaterial.shader == null))
-                    {
-                        renderer.sharedMaterial = rock;
-                    }
-                }
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogWarning("Valheim Classes could not show the Wizard Spire: " + ex.Message);
-            }
-        }
-
-        [HarmonyPatch(typeof(Player), "SetupPlacementGhost")]
-        private static class GhostShown
-        {
-            private static void Postfix()
-            {
-                // The ghost field is private, so the fresh ghost is found by its prefab name instead.
-                Piece[] pieces = Resources.FindObjectsOfTypeAll<Piece>();
-                for (int i = 0; i < pieces.Length; i++)
-                {
-                    Piece candidate = pieces[i];
-                    if (candidate == null || candidate.gameObject == prefab)
-                    {
-                        continue;
-                    }
-
-                    if (candidate.gameObject.name == PrefabName || candidate.gameObject.name == PrefabName + "(Clone)")
-                    {
-                        Reveal(candidate.gameObject);
-                    }
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(Player), "PlacePiece")]
-        private static class PiecePlaced
-        {
-            private static void Postfix(Piece piece, Vector3 pos)
-            {
-                if (piece == null || piece.gameObject.name != PrefabName)
-                {
-                    return;
-                }
-
-                RevealPlaced(pos);
-            }
-        }
-
-        [HarmonyPatch(typeof(ZNetScene), "CreateObject")]
-        private static class SceneCreated
-        {
-            private static void Postfix(GameObject __result)
-            {
-                Reveal(__result);
-            }
-        }
-
-        private static void RevealPlaced(Vector3 pos)
-        {
-            Piece[] pieces = Resources.FindObjectsOfTypeAll<Piece>();
-            for (int i = 0; i < pieces.Length; i++)
-            {
-                Piece candidate = pieces[i];
-                if (candidate == null || candidate.gameObject == prefab)
-                {
-                    continue;
-                }
-
-                string name = candidate.gameObject.name;
-                if (name != PrefabName && name != PrefabName + "(Clone)")
-                {
-                    continue;
-                }
-
-                if ((candidate.transform.position - pos).sqrMagnitude > 0.25f)
-                {
-                    continue;
-                }
-
-                Reveal(candidate.gameObject);
-            }
-        }
-
         private static void AddToHammer()
         {
             if (prefab == null)
@@ -357,6 +197,9 @@ namespace ValheimClasses.Gameplay
             plinth.AddComponent<MeshFilter>().sharedMesh = Plinth();
             plinth.AddComponent<MeshRenderer>().sharedMaterial = rock;
             MeshCollider plinthHit = plinth.AddComponent<MeshCollider>();
+            // Player.UpdatePlacementGhost skips non-convex mesh colliders. With none left it moves the ghost
+            // to twice the aim point plus 50 m, so every collider here has to be convex or a primitive.
+            plinthHit.convex = true;
             plinthHit.sharedMesh = Plinth();
 
             Mesh arch = Arch();
@@ -368,13 +211,34 @@ namespace ValheimClasses.Gameplay
                 rib.transform.localRotation = Quaternion.Euler(0f, i * 90f, 0f);
                 rib.AddComponent<MeshFilter>().sharedMesh = arch;
                 rib.AddComponent<MeshRenderer>().sharedMaterial = rock;
-                MeshCollider hit = rib.AddComponent<MeshCollider>();
-                hit.sharedMesh = arch;
+                AddArchColliders(rib.transform, layer);
             }
 
             GameObject fx = new GameObject("arcana");
             fx.transform.SetParent(root, false);
             fx.AddComponent<WizardSpireFx>();
+        }
+
+        // Short boxes along the curve. A convex hull of the whole arch would fill the opening.
+        private static void AddArchColliders(Transform rib, int layer)
+        {
+            const int pieces = 5;
+            for (int i = 0; i < pieces; i++)
+            {
+                float t = i / (float)pieces;
+                float next = (i + 1) / (float)pieces;
+                Vector3 from = ArchPoint(t);
+                Vector3 to = ArchPoint(next);
+                float mid = (t + next) * 0.5f;
+                float thick = Mathf.Lerp(0.16f, 0.03f, mid) * 2f;
+                float width = Mathf.Lerp(0.20f, 0.035f, mid * mid) * 2f;
+                GameObject part = new GameObject("arch_hit");
+                part.layer = layer;
+                part.transform.SetParent(rib, false);
+                part.transform.localPosition = (from + to) * 0.5f;
+                part.transform.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
+                part.AddComponent<BoxCollider>().size = new Vector3(thick, (to - from).magnitude, width);
+            }
         }
 
         private static void UseSceneStone(ZNetScene scene)
@@ -439,28 +303,35 @@ namespace ValheimClasses.Gameplay
                 return glow;
             }
 
-            // Prefer a material already loaded with the game, because built-in shaders found by name can be stripped.
-            ZNetScene scene = ZNetScene.instance;
-            Material donor = FindDonor(scene, new string[] { "vfx_Potion_eitr_minor", "fx_eitr", "vfx_spawn", "piece_groundtorch_blue", "wisp" }, true);
-            if (donor == null)
+            // Sprites/Default shows our own color and texture. A borrowed particle material keeps its donor tint.
+            Shader sprite = Shader.Find("Sprites/Default");
+            if (sprite != null)
             {
-                donor = FindDonor(scene, null, true);
-            }
-
-            if (donor != null)
-            {
-                glow = new Material(donor);
-                glow.mainTexture = null;
+                glow = new Material(sprite);
             }
             else
             {
-                Shader shader = FindShader();
-                if (shader == null)
+                Material donor = FindDonor(ZNetScene.instance, new string[] { "vfx_Potion_eitr_minor", "fx_eitr", "vfx_spawn", "piece_groundtorch_blue", "wisp" }, true);
+                if (donor == null)
                 {
-                    return null;
+                    donor = FindDonor(ZNetScene.instance, null, true);
                 }
 
-                glow = new Material(shader);
+                if (donor != null)
+                {
+                    glow = new Material(donor);
+                    glow.mainTexture = null;
+                }
+                else
+                {
+                    Shader shader = FindShader();
+                    if (shader == null)
+                    {
+                        return null;
+                    }
+
+                    glow = new Material(shader);
+                }
             }
 
             glow.name = "vc_wizard_spire_glow";
@@ -798,7 +669,7 @@ namespace ValheimClasses.Gameplay
                 Vector3 b1 = new Vector3(Mathf.Cos(a1) * bottomRadius, y0, Mathf.Sin(a1) * bottomRadius);
                 Vector3 t0 = new Vector3(Mathf.Cos(a0) * topRadius, y1, Mathf.Sin(a0) * topRadius);
                 Vector3 t1 = new Vector3(Mathf.Cos(a1) * topRadius, y1, Mathf.Sin(a1) * topRadius);
-                Vector3 normal = Vector3.Cross(b1 - b0, t0 - b0).normalized;
+                Vector3 normal = Vector3.Cross(t0 - b0, b1 - b0).normalized;
                 int v = verts.Count;
                 verts.Add(b0);
                 verts.Add(b1);
@@ -836,8 +707,8 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < sides; i++)
             {
                 tris.Add(top);
-                tris.Add(top + 1 + i);
                 tris.Add(top + 1 + ((i + 1) % sides));
+                tris.Add(top + 1 + i);
             }
 
             if (y0 <= 0.001f)
@@ -857,8 +728,8 @@ namespace ValheimClasses.Gameplay
                 for (int i = 0; i < sides; i++)
                 {
                     tris.Add(bottom);
-                    tris.Add(bottom + 1 + ((i + 1) % sides));
                     tris.Add(bottom + 1 + i);
+                    tris.Add(bottom + 1 + ((i + 1) % sides));
                 }
             }
 
@@ -895,11 +766,7 @@ namespace ValheimClasses.Gameplay
                 Vector3 prev = ArchPoint(Mathf.Max(0f, t - 0.01f));
                 Vector3 tangent = (next - prev).normalized;
                 Vector3 side = Vector3.forward;
-                Vector3 outward = Vector3.Cross(side, tangent).normalized;
-                if (outward.x < 0f)
-                {
-                    outward = -outward;
-                }
+                Vector3 outward = Vector3.Cross(tangent, side).normalized;
 
                 float width = Mathf.Lerp(0.20f, 0.035f, t * t);
                 float thick = Mathf.Lerp(0.16f, 0.03f, t);
@@ -962,6 +829,17 @@ namespace ValheimClasses.Gameplay
             return archMesh;
         }
 
+        internal static Color[] White(int count)
+        {
+            Color[] colors = new Color[count];
+            for (int i = 0; i < count; i++)
+            {
+                colors[i] = Color.white;
+            }
+
+            return colors;
+        }
+
         internal static Mesh Orb()
         {
             if (orbMesh != null)
@@ -1008,6 +886,7 @@ namespace ValheimClasses.Gameplay
             orbMesh.SetVertices(verts);
             orbMesh.SetUVs(0, uvs);
             orbMesh.SetTriangles(tris, 0);
+            orbMesh.colors = White(verts.Count);
             orbMesh.RecalculateNormals();
             orbMesh.RecalculateBounds();
             return orbMesh;
@@ -1171,6 +1050,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     mesh.uv = uv;
+                    mesh.colors = WizardSpire.White(mesh.vertexCount);
                     quad.GetComponent<MeshFilter>().sharedMesh = mesh;
                     glyphs.Add(renderer);
                     glyphAlong.Add(1f - t);
