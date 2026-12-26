@@ -164,9 +164,54 @@ namespace ValheimClasses.Gameplay
             beam.Caster.RaiseSkill(Skills.SkillType.ElementalMagic, TickExperience);
         }
 
+        /// <summary>
+        /// Finds the foe a wizard is channeling a one-handed concentration beam at.
+        /// </summary>
+        /// <param name="player">The caster.</param>
+        /// <param name="point">The foe's center when a beam is active.</param>
+        /// <returns>True when this player has a live beam target.</returns>
+        public static bool TryTargetPoint(Player player, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (player == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < beams.Count; i++)
+            {
+                Beam beam = beams[i];
+                if (beam.Caster == player && beam.Target != null && !beam.Target.IsDead())
+                {
+                    point = beam.Target.GetCenterPoint();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static Vector3 HandOrigin(Player caster)
+        {
+            Vector3 fallback = caster.transform.position + (Vector3.up * 1.2f);
+            Animator animator = caster.GetComponentInChildren<Animator>();
+            if (animator == null)
+            {
+                return fallback;
+            }
+
+            Transform hand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            if (hand == null)
+            {
+                return fallback;
+            }
+
+            return hand.position;
+        }
+
         private static void Draw(Beam beam)
         {
-            beam.Visual.Draw(beam.Caster.transform.position + (Vector3.up * 1.2f), beam.Target.GetCenterPoint());
+            beam.Visual.Draw(HandOrigin(beam.Caster), beam.Target.GetCenterPoint());
         }
     }
 }

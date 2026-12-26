@@ -7,7 +7,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Arm poses for wizard concentration spells and magician elemental summons.
     /// Two-handed concentration spells (Avalanche, Blizzard, Lightning Storm, and Meteor Storm) keep the right hand raised high and steady, as if calling a storm down from the sky, while the left hand weaves.
-    /// Single-target concentration spells (Earthen Grasp, Ray of Frost, Witch Bolt, and Immolation) circle and push the right hand while the left arm stays relaxed.
+    /// Single-target concentration spells (Earthen Grasp, Ray of Frost, Witch Bolt, and Immolation) circle and push the left hand outward toward the target while the right arm stays relaxed.
     /// A magician elemental summon reaches both arms out in front, angled down toward the ground, and draws them upward with gentle pulling pulses, then holds a short raised flourish when the summon finishes.
     /// Concentration poses play only while the player stands idle, and drop quickly as soon as the player moves or plays any other animation.
     /// The arms are posed on their bones after the animator runs.
@@ -587,13 +587,35 @@ namespace ValheimClasses.Gameplay
             float push = Mathf.Sin(time * 1.8f);
             float reach = 0.62f + (push * 0.36f);
 
-            Vector3 upper = (basis.forward * (0.4f + (reach * 0.28f))) + (basis.right * (0.2f + (cx * 0.18f))) + (basis.up * (0.18f + (cy * 0.16f)));
-            Vector3 lower = (basis.forward * reach) + (basis.right * (0.04f + (cx * 0.32f))) + (basis.up * (0.3f + (cy * 0.36f)));
+            Vector3 aim = basis.forward;
+            Vector3 target;
+            if (ElementalBeam.TryTargetPoint(player, out target))
+            {
+                Vector3 to = target - (basis.position + (basis.up * 1.2f));
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    aim = to.normalized;
+                }
+            }
 
-            Aim(animator, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm, (basis.right * 0.8f) + (basis.up * (0.1f + (cy * 0.12f))) + (basis.forward * 0.2f), weight * 0.4f);
-            Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, upper, weight);
-            Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, lower, weight);
-            TurnHand(animator, HumanBodyBones.RightHand, new Vector3(cy * 34f, cx * 42f, push * 28f), weight);
+            Vector3 side = Vector3.Cross(basis.up, aim);
+            if (side.sqrMagnitude < 0.01f)
+            {
+                side = basis.right;
+            }
+            else
+            {
+                side.Normalize();
+            }
+
+            // Left arm reaches outward toward the target. The right arm stays relaxed.
+            Vector3 upper = (aim * (0.4f + (reach * 0.28f))) - (side * (0.2f + (cx * 0.18f))) + (basis.up * (0.18f + (cy * 0.16f)));
+            Vector3 lower = (aim * reach) - (side * (0.04f + (cx * 0.32f))) + (basis.up * (0.3f + (cy * 0.36f)));
+
+            Aim(animator, HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, (-side * 0.8f) + (basis.up * (0.1f + (cy * 0.12f))) + (aim * 0.2f), weight * 0.4f);
+            Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, upper, weight);
+            Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, lower, weight);
+            TurnHand(animator, HumanBodyBones.LeftHand, new Vector3(cy * 34f, -cx * 42f, -push * 28f), weight);
         }
 
         // The local caster uses the smooth cast fraction.
