@@ -216,6 +216,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (!delivering && CancelConcentration(player, skill))
+            {
+                return;
+            }
+
             if (skill.Op == "stats")
             {
                 SkillAudit.Fail(player, skill, "passive");
@@ -429,6 +434,13 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "beam":
                     Beam(player, skill);
+                    break;
+                case "drain":
+                    if (DrainingEssence.Begin(player, skill, Look(player, Reach(player, skill))))
+                    {
+                        Accept();
+                    }
+
                     break;
                 case "tether":
                     if (BloodTether.Begin(player, skill, Look(player, Reach(player, skill))))
@@ -6140,7 +6152,7 @@ namespace ValheimClasses.Gameplay
                 float staminaBefore = player.GetStamina();
                 float eitrBefore = player.GetEitr();
                 Spend(player, skill);
-                if (skill.Op != "shape" && skill.Op != "grim" && !NatureSpiritSkill(skill))
+                if (skill.Op != "shape" && skill.Op != "grim" && skill.Op != "drain" && !NatureSpiritSkill(skill))
                 {
                     Arm(player, skill);
                 }
@@ -7362,6 +7374,83 @@ namespace ValheimClasses.Gameplay
         /// Starts Grim Possesion's cooldown. It is held until concentration breaks.
         /// </summary>
         /// <param name="player">The necromancer whose concentration just broke.</param>
+        /// <summary>
+        /// Starts the Draining Essence cooldown, which waits until the siphon is cancelled or concentration breaks.
+        /// </summary>
+        /// <param name="player">The necromancer whose siphon ended. Null when that necromancer is gone.</param>
+        /// <param name="skill">The Draining Essence skill that was cast.</param>
+        public static void StartDrainCooldown(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return;
+            }
+
+            Arm(player, skill);
+        }
+
+        /// <summary>
+        /// The reach of Draining Essence, past which the siphon breaks.
+        /// </summary>
+        /// <param name="player">The necromancer.</param>
+        /// <param name="skill">The Draining Essence skill.</param>
+        /// <returns>The reach in meters.</returns>
+        public static float DrainReach(Player player, SkillDef skill)
+        {
+            return player != null && skill != null ? Reach(player, skill) : 16f;
+        }
+
+        // Casting a concentration spell again while looking at the same target cancels it, unless the spell stacks.
+        // Blood Tether stacks, so it is left alone. Grim Possesion already cancels on a recast.
+        private static bool CancelConcentration(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return false;
+            }
+
+            if (skill.Op == "drain")
+            {
+                Character siphoned = DrainingEssence.Target(player);
+                if (siphoned != null && Look(player, Reach(player, skill) + 4f) == siphoned)
+                {
+                    return DrainingEssence.Cancel(player);
+                }
+
+                return false;
+            }
+
+            if (skill.Op == "painlink")
+            {
+                Character linked = PainDistribution.Linked(player);
+                if (linked != null && Look(player, Reach(player, skill)) == linked)
+                {
+                    return PainDistribution.Cancel(player);
+                }
+
+                return false;
+            }
+
+            if (skill.Op == "possess")
+            {
+                Character looked = Look(player, Reach(player, skill) + 2.25f);
+                if (looked != null && Possession.CancelOn(player, looked))
+                {
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (skill.Op == "beam")
+            {
+                Character looked = Look(player, Reach(player, skill));
+                return looked != null && ElementalBeam.CancelOn(player, skill, looked);
+            }
+
+            return false;
+        }
+
         public static void StartGrimCooldown(Player player, ValheimClasses.Catalog.SkillDef skill)
         {
             if (player == null)

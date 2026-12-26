@@ -950,6 +950,7 @@ namespace ValheimClasses.Gameplay
             mark.Elite = lead.Elite;
             Remember(mark);
             Stamp(go, owner.GetPlayerID());
+            MarkBeastSummon(go);
             NameWolf(go, owner.GetPlayerID());
         }
 
@@ -1378,6 +1379,7 @@ namespace ValheimClasses.Gameplay
             go.transform.localScale = mark.BaseScale * size;
             Remember(mark);
             Stamp(go, ownerId);
+            MarkBeastSummon(go);
             Name(go, "Alpha Wolf", FusedKey);
             ZNetView view = go.GetComponent<ZNetView>();
             if (view != null && view.IsValid() && view.GetZDO() != null)
@@ -1410,6 +1412,16 @@ namespace ValheimClasses.Gameplay
             }
 
             OnCompanionDied(FindPlayer(ownerId));
+        }
+
+        // Marks a summoned Beastlord wolf so it leaves no loot behind, like the other Beastlord companions.
+        private static void MarkBeastSummon(GameObject go)
+        {
+            ZNetView view = go != null ? go.GetComponent<ZNetView>() : null;
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().Set(BeastCompanions.Key, "Wolf");
+            }
         }
 
         private static void Stamp(GameObject go, long ownerId)
@@ -1676,6 +1688,7 @@ namespace ValheimClasses.Gameplay
             Stamp(go, ownerId);
             if (beastlordWarder)
             {
+                MarkBeastSummon(go);
                 NameWolf(go, ownerId);
             }
 

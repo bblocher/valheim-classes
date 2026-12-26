@@ -128,6 +128,7 @@ necromancer|tinybones|bones
 necromancer|grim|ghost
 necromancer|bond|bond
 necromancer|cold|blood
+necromancer|essence|disease
 necromancer|grave|shield
 necromancer|harm|hand
 necromancer|ash|flame

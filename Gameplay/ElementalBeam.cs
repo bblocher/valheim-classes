@@ -102,6 +102,40 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Cancels this wizard's beam of the same skill on the foe they are looking at.
+        /// </summary>
+        /// <param name="player">The wizard.</param>
+        /// <param name="skill">The beam skill being cast again.</param>
+        /// <param name="target">The creature under the crosshair.</param>
+        /// <returns>True when that beam was cancelled.</returns>
+        public static bool CancelOn(Player player, SkillDef skill, Character target)
+        {
+            if (player == null || skill == null || target == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < beams.Count; i++)
+            {
+                Beam beam = beams[i];
+                if (beam.CasterId != player.GetPlayerID() || beam.Target != target || beam.Skill.Button != skill.Button)
+                {
+                    continue;
+                }
+
+                if (!Concentration.Release(player, beam.End))
+                {
+                    beam.End();
+                }
+
+                EffectVisuals.Say(player, skill.Name + " ends.");
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Redraws every beam, breaks the ones that can no longer hold, and deals the damage that is due.
         /// </summary>
         public static void Tick()

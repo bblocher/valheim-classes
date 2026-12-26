@@ -93,6 +93,7 @@ necromancer|25|Bones|Pet|A permanent skeleton. Recast replaces it.|summon|pet|40
 necromancer|30|Possession|Active|Possess a foe. When it dies, it rises to fight for you as it rots away. Costs your health. Concentration.|possess|possess|0|0|0|eitr|1|5
 necromancer|34|Pain Distribution|Active|Chain one tame or summon to you. It takes 50% x your level / 80 of the damage you take for you. One link only. Concentration.|bond|painlink|0.5|0|20|eitr|1|25
 necromancer|39|Blood Tether|Active|Drains your health to heal a friendly creature over time. Starts at 1% of your max health and heals 1% of the target's max health over 10 seconds. Blood magic lowers the health cost, down to 0.25% at max blood magic. Stacks. Adds 10 concentration.|cold|tether|1|10|0|health|1
+necromancer|43|Draining Essence|Active|A concentration spell. A dark green drill locks onto a foe and siphons it into you. Each second the foe takes 45 x level / 80 x blood magic / 100 damage, and you heal for that damage and gain 1 x level / 80 eitr. Holds 15 concentration. The 25 second cooldown starts when it is cancelled or concentration breaks.|essence|drain|45|16|25|eitr|1|35
 necromancer|48|Grave Armor|Passive|You take less pierce.|grave|stats|0|0|0|pierce=0.25|0
 necromancer|57|Vampiric Touch|Active|One heavy physical hit that also heals you.|harm|lifetap|80|0|8|blunt:sta|1
 necromancer|62|Grim Possesion|Active|A concentration spell. A creature that dies within 10 m is reanimated as a friendly unit and loses 1% of its max health each second.|grim|grim|60|10|18|eitr|1|100

@@ -24,6 +24,7 @@ namespace ValheimClasses.Gameplay
             SkillCast.TickCasts();
             BloodTether.Tick();
             PainDistribution.Tick();
+            DrainingEssence.Tick();
             ElementalBeam.Tick();
             FieldZones.Register();
             FieldZones.Tick();

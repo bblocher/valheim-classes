@@ -123,6 +123,24 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Cancels this necromancer's Pain Distribution link.
+        /// </summary>
+        /// <param name="player">The necromancer.</param>
+        /// <returns>True when a link was cancelled.</returns>
+        public static bool Cancel(Player player)
+        {
+            Link link;
+            if (player == null || !links.TryGetValue(player.GetPlayerID(), out link))
+            {
+                return false;
+            }
+
+            End(link);
+            EffectVisuals.Say(player, "Pain Distribution ends.");
+            return true;
+        }
+
+        /// <summary>
         /// Keeps each chain drawn and drops a link whose caster left or whose creature died.
         /// </summary>
         public static void Tick()

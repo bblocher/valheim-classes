@@ -283,6 +283,41 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Cancels this necromancer's possession of the creature they are looking at, which removes its mark.
+        /// </summary>
+        /// <param name="player">The necromancer.</param>
+        /// <param name="target">The creature under the crosshair.</param>
+        /// <returns>True when that creature was possessed by this necromancer and the possession was cancelled.</returns>
+        public static bool CancelOn(Player player, Character target)
+        {
+            ZDO zdo = ZdoOf(target);
+            if (player == null || zdo == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            for (int i = 0; i < holds.Count; i++)
+            {
+                Hold hold = holds[i];
+                if (hold.CasterId != id || hold.Target != zdo.m_uid)
+                {
+                    continue;
+                }
+
+                if (!Concentration.Release(player, hold.End))
+                {
+                    hold.End();
+                }
+
+                EffectVisuals.Say(player, "Possession ends.");
+                return true;
+            }
+
+            return false;
+        }
+
         /// <summary>Ends every possession this player is holding, as when they die.</summary>
         /// <param name="player">The necromancer.</param>
         public static void EndAll(Player player)

@@ -209,7 +209,7 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// A summoned Asksvin or Lox leaves no meat, hide, or other loot behind.
+    /// A summoned Beastlord companion, including its wolves, leaves no meat, hide, or other loot behind.
     /// </summary>
     [HarmonyPatch(typeof(CharacterDrop), nameof(CharacterDrop.GenerateDropList))]
     public static class BeastDropPatch
