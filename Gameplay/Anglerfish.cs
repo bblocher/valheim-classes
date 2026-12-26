@@ -1,0 +1,215 @@
+using HarmonyLib;
+using UnityEngine;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Anglerfish Form: the swimming speed and stamina changes, and the swim motion and lure light on the fish model.
+    /// </summary>
+    public static class Anglerfish
+    {
+        internal const string Form = "anglerfish";
+        internal const string Prefab = "Fish9";
+        // Fish9 is about 0.93 m from mouth to tail. Three times that is a little under 2.8 m, about player size.
+        internal const float Scale = 3f;
+        private const float SwimSpeedMul = 2.8f;
+        private const float LandSpeedMul = 0.45f;
+        private const float SwimStaminaShare = 0.08f;
+
+        /// <summary>
+        /// True when this player is wearing Anglerfish Form.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True in Anglerfish Form.</returns>
+        public static bool IsAnglerfish(Player player)
+        {
+            ClassStatus shape = player == null ? null : Statuses.Find(player, "vc_shape");
+            return shape != null && shape.DotElement == Form;
+        }
+
+        /// <summary>
+        /// Turns the copied Fish9 model to face forward, adds the lure light, and starts its swim motion.
+        /// Fish9's head points along the prefab's -Z, so the copy is turned half a circle.
+        /// </summary>
+        /// <param name="body">The shape anchor on the player.</param>
+        /// <param name="mesh">The copied fish model.</param>
+        public static void Dress(Transform body, Transform mesh)
+        {
+            if (body == null || mesh == null)
+            {
+                return;
+            }
+
+            mesh.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            // The fish sits with its belly near the prefab origin, so lift it to swim around the player's middle.
+            mesh.localPosition = new Vector3(0f, 0.25f, 0f);
+
+            GameObject lamp = new GameObject("vc-angler-light");
+            lamp.transform.SetParent(body, false);
+            // The lure bulb hangs in front of and above the head. After the half turn it is in front of the player.
+            lamp.transform.localPosition = new Vector3(0f, 0.25f + (0.72f * Scale), 0.15f * Scale);
+            Light light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.9f, 0.65f, 1f);
+            light.intensity = 1.3f;
+            light.range = 9f;
+            light.shadows = LightShadows.None;
+
+            AnglerfishMotion motion = mesh.gameObject.AddComponent<AnglerfishMotion>();
+            motion.Begin(mesh);
+        }
+
+        [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]
+        private static class SpeedPatch
+        {
+            /// <summary>
+            /// Anglerfish Form swims much faster and moves slowly on land.
+            /// </summary>
+            /// <param name="___m_character">The creature the speed belongs to.</param>
+            /// <param name="speed">The speed after status effects.</param>
+            private static void Postfix(Character ___m_character, ref float speed)
+            {
+                Player player = ___m_character as Player;
+                if (player == null || !IsAnglerfish(player))
+                {
+                    return;
+                }
+
+                speed *= player.IsSwimming() ? SwimSpeedMul : LandSpeedMul;
+            }
+        }
+
+        [HarmonyPatch(typeof(Player), nameof(Player.UseStamina))]
+        private static class StaminaPatch
+        {
+            /// <summary>
+            /// Swimming in Anglerfish Form uses very little stamina.
+            /// </summary>
+            /// <param name="__instance">The player spending stamina.</param>
+            /// <param name="v">The stamina cost about to be spent.</param>
+            private static void Prefix(Player __instance, ref float v)
+            {
+                if (__instance != null && __instance.IsSwimming() && IsAnglerfish(__instance))
+                {
+                    v *= SwimStaminaShare;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Swishes the anglerfish tail while moving and rocks the body gently, including a slow flop on land.
+    /// </summary>
+    public class AnglerfishMotion : MonoBehaviour
+    {
+        private Transform mesh;
+        private MeshFilter filter;
+        private Mesh source;
+        private Mesh work;
+        private Vector3[] rest;
+        private Vector3[] posed;
+        private float tailX;
+        private float noseX;
+        private float phase;
+        private Quaternion baseTurn;
+        private Vector3 basePosition;
+        private Player player;
+
+        /// <summary>
+        /// Remembers the model's rest pose and makes a readable copy of its mesh for the tail swish.
+        /// </summary>
+        /// <param name="model">The copied fish model.</param>
+        public void Begin(Transform model)
+        {
+            mesh = model;
+            baseTurn = model.localRotation;
+            basePosition = model.localPosition;
+            player = GetComponentInParent<Player>();
+            MeshFilter[] filters = model.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i] != null && filters[i].sharedMesh != null && filters[i].gameObject.activeInHierarchy)
+                {
+                    filter = filters[i];
+                    break;
+                }
+            }
+
+            if (filter == null || !filter.sharedMesh.isReadable)
+            {
+                return;
+            }
+
+            source = filter.sharedMesh;
+            work = Object.Instantiate(source);
+            work.name = "vc-anglerfish";
+            rest = work.vertices;
+            posed = new Vector3[rest.Length];
+            // The mesh is turned inside the prefab: prefab Z is the mesh's X, and the tail is at the mesh's +X.
+            Bounds b = work.bounds;
+            tailX = b.max.x;
+            noseX = b.min.x;
+        }
+
+        private void LateUpdate()
+        {
+            if (mesh == null)
+            {
+                return;
+            }
+
+            float speed = 0f;
+            bool swimming = false;
+            if (player != null)
+            {
+                Vector3 v = player.GetVelocity();
+                speed = new Vector3(v.x, 0f, v.z).magnitude;
+                swimming = player.IsSwimming();
+            }
+
+            float rate = swimming ? 3.2f + (speed * 1.1f) : 1.6f + (speed * 0.8f);
+            phase += Time.deltaTime * rate;
+            float amount = Mathf.Clamp01(0.25f + (speed / 4f));
+            float wave = Mathf.Sin(phase);
+
+            float yaw = wave * (swimming ? 5f : 3f) * amount;
+            float roll = Mathf.Sin(phase * 0.5f) * (swimming ? 3f : 6f);
+            mesh.localRotation = baseTurn * Quaternion.Euler(0f, yaw, roll);
+            mesh.localPosition = basePosition + (Vector3.up * (Mathf.Sin(phase * 0.7f) * 0.03f));
+
+            if (work == null || filter == null || rest == null)
+            {
+                return;
+            }
+
+            // Bend the rear part of the body sideways, more toward the tail.
+            float span = Mathf.Max(0.01f, tailX - noseX);
+            float swing = wave * span * 0.16f * amount;
+            for (int i = 0; i < rest.Length; i++)
+            {
+                Vector3 p = rest[i];
+                float along = Mathf.Clamp01((p.x - noseX) / span);
+                float bend = along * along;
+                p.x += swing * bend;
+                posed[i] = p;
+            }
+
+            work.vertices = posed;
+            work.RecalculateNormals();
+            filter.sharedMesh = work;
+        }
+
+        private void OnDestroy()
+        {
+            if (filter != null && source != null)
+            {
+                filter.sharedMesh = source;
+            }
+
+            if (work != null)
+            {
+                Object.Destroy(work);
+            }
+        }
+    }
+}

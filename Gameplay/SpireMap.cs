@@ -55,6 +55,79 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private const string VisitedKey = "ValheimClasses.SpiresVisited";
+        private const float VisitDistance = 14f;
+        private static string visitedCache;
+        private static Player visitedOwner;
+
+        private static string Key(Vector3 position)
+        {
+            return Mathf.RoundToInt(position.x) + "," + Mathf.RoundToInt(position.z);
+        }
+
+        private static string Visited(Player player)
+        {
+            if (player != visitedOwner)
+            {
+                visitedOwner = player;
+                visitedCache = null;
+            }
+
+            if (visitedCache == null)
+            {
+                visitedCache = player == null ? string.Empty : (SaveSync.Read(player, VisitedKey) ?? string.Empty);
+            }
+
+            return visitedCache;
+        }
+
+        private static bool HasVisited(Player player, Vector3 position)
+        {
+            string all = Visited(player);
+            if (string.IsNullOrEmpty(all))
+            {
+                return false;
+            }
+
+            string key = Key(position);
+            string[] parts = all.Split(';');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] == key)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A wizard who comes within a short walk of a world spire has visited it, whether on foot or by Spire Portal.
+        private static void NoteVisits(Player player)
+        {
+            if (player == null || player.IsDead() || ClassSave.GetClassId(player) != "wizard")
+            {
+                return;
+            }
+
+            IReadOnlyList<SpireWorld.Entry> all = SpireWorld.All;
+            Vector3 here = player.transform.position;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Vector3 flat = all[i].Position - here;
+                flat.y = 0f;
+                if (flat.magnitude > VisitDistance || HasVisited(player, all[i].Position))
+                {
+                    continue;
+                }
+
+                string saved = Visited(player);
+                visitedCache = string.IsNullOrEmpty(saved) ? Key(all[i].Position) : saved + ";" + Key(all[i].Position);
+                SaveSync.Write(player, VisitedKey, visitedCache);
+                stale = true;
+            }
+        }
+
         private static string Label(Heightmap.Biome biome)
         {
             switch (biome)
@@ -92,6 +165,7 @@ namespace ValheimClasses.Gameplay
             }
 
             nextRefresh = Time.time + RefreshSeconds;
+            NoteVisits(Player.m_localPlayer);
             Refresh();
             Player player = Player.m_localPlayer;
             if (picking != null && (player == null || player.IsDead() || ClassSave.GetClassId(player) != "wizard"))
@@ -140,7 +214,8 @@ namespace ValheimClasses.Gameplay
                 }
 
                 // Not saved, so the pins never pile up in the character's map data.
-                Minimap.PinData data = owner.AddPin(all[i].Position, Minimap.PinType.Icon4, Label(all[i].Biome), false, false);
+                string label = HasVisited(player, all[i].Position) ? Label(all[i].Biome) : "Unknown Spire";
+                Minimap.PinData data = owner.AddPin(all[i].Position, Minimap.PinType.Icon4, label, false, false);
                 if (icon != null)
                 {
                     data.m_icon = icon;

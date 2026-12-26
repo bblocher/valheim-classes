@@ -15,7 +15,6 @@ namespace ValheimClasses.Gameplay
         internal const string EndKey = "vc_portal_end";
 
         private const string HoldName = "vc_spireportal";
-        private const float ArrivalDistance = 10f;
         private const float CloseSeconds = 0.6f;
 
         private static GameObject holder;
@@ -265,27 +264,12 @@ namespace ValheimClasses.Gameplay
             return ZNet.instance != null ? (long)(ZNet.instance.GetTimeSeconds() * 1000.0) : 0L;
         }
 
-        // A clear spot beside the spire, never inside its stone: the flattest dry side.
+        // On the spire's platform, a short way from the center so nobody lands inside the middle of the design.
+        // The platform tops sit between 0.15 m and 0.36 m above the spire's root, so 0.45 m clears every design.
         private static Vector3 Arrival(Vector3 spire)
         {
-            Vector3 best = spire + new Vector3(ArrivalDistance, 1f, 0f);
-            float score = float.MaxValue;
-            for (int i = 0; i < 8; i++)
-            {
-                float turn = i * Mathf.PI / 4f;
-                Vector3 point = spire + (new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * ArrivalDistance);
-                float height = WorldGenerator.instance != null ? WorldGenerator.instance.GetHeight(point.x, point.z) : spire.y;
-                float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
-                float cost = Mathf.Abs(height - spire.y) + (height < water ? 100f : 0f);
-                if (cost < score)
-                {
-                    score = cost;
-                    point.y = Mathf.Max(height, water) + 1f;
-                    best = point;
-                }
-            }
-
-            return best;
+            Vector3 point = spire + new Vector3(2.2f, 0.45f, 0f);
+            return point;
         }
 
         [HarmonyPatch(typeof(ZNetScene), "Awake")]

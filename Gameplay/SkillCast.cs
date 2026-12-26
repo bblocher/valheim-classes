@@ -5116,7 +5116,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>The added carry weight.</returns>
         private static float LoxCarry(int level)
         {
-            return Mathf.Lerp(600f, 1200f, Mathf.Clamp01((level - 35) / 45f));
+            return Mathf.Lerp(600f, 1200f, Mathf.Clamp01((level - 30) / 50f));
         }
 
         /// <summary>

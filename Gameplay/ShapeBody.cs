@@ -144,22 +144,151 @@ namespace ValheimClasses.Gameplay
 
             missing = 0f;
             DriveAnimator();
-            if (form == "drake")
-            {
-                BeatWings();
-            }
         }
 
         private AudioSource wings;
-        private float nextFlap;
+        private Transform wingBone;
+        private Transform wingBody;
+        private bool wingSearched;
+        private float lastWingHeight;
+        private float wingPeak;
+        private float wingTrough;
+        private bool wingFalling;
+        private bool wingSampled;
+        private float lastFlapSound = -10f;
+        private float lastAnimPhase = -1f;
+        private const float FlapCooldown = 0.15f;
 
-        private void BeatWings()
+        // Finds a wing bone on the copied drake, preferring the outer wing so the swing is largest.
+        private void FindWing()
         {
-            if (Time.time < nextFlap)
+            wingSearched = true;
+            Transform mesh = transform.Find("vc-shape-mesh");
+            if (mesh == null)
             {
                 return;
             }
 
+            Transform[] all = mesh.GetComponentsInChildren<Transform>(true);
+            string[] wanted = { "Mwing.l", "Lwing.l", "Uwing.l", "Mwing.r", "Lwing.r", "Uwing.r" };
+            for (int w = 0; w < wanted.Length && wingBone == null; w++)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] != null && all[i].name == wanted[w])
+                    {
+                        wingBone = all[i];
+                        break;
+                    }
+                }
+            }
+
+            if (wingBone == null)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] != null && all[i].name.ToLowerInvariant().Contains("wing"))
+                    {
+                        wingBone = all[i];
+                        break;
+                    }
+                }
+            }
+
+            wingBody = mesh;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name == "Spine2")
+                {
+                    wingBody = all[i];
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Plays one wing-flap sound on each downward sweep of the drake's wing.
+        /// The wing bone's height relative to the body is followed each frame: a downstroke is the drop from the top
+        /// of a beat, and the sound plays once the wing has fallen past part of that beat. Still or gliding wings stay silent.
+        /// </summary>
+        private void BeatWings()
+        {
+            if (!wingSearched)
+            {
+                FindWing();
+            }
+
+            if (wingBone == null || wingBody == null)
+            {
+                BeatWingsByPhase();
+                return;
+            }
+
+            float height = wingBody.InverseTransformPoint(wingBone.position).y;
+            if (!wingSampled)
+            {
+                wingSampled = true;
+                lastWingHeight = height;
+                wingPeak = height;
+                wingTrough = height;
+                return;
+            }
+
+            float delta = height - lastWingHeight;
+            lastWingHeight = height;
+            float range = wingPeak - wingTrough;
+            if (delta > 0.0005f)
+            {
+                if (wingFalling)
+                {
+                    // Rising again: this low point starts the next beat.
+                    wingFalling = false;
+                    wingTrough = height;
+                    wingPeak = height;
+                }
+
+                wingPeak = Mathf.Max(wingPeak, height);
+            }
+            else if (delta < -0.0005f)
+            {
+                if (!wingFalling)
+                {
+                    wingFalling = true;
+                }
+
+                wingTrough = Mathf.Min(wingTrough, height);
+                // Only a real beat counts, not a small bob. The threshold is a share of the last full swing.
+                float swing = Mathf.Max(range, wingPeak - wingTrough);
+                float drop = wingPeak - height;
+                if (swing > 0.015f && drop > swing * 0.35f && Time.time - lastFlapSound >= FlapCooldown)
+                {
+                    PlayFlap();
+                    // Wait for the next rise before another sound.
+                    wingPeak = height;
+                }
+            }
+        }
+
+        // Fallback when the wing bones are missing: one sound per flap cycle of the animator, at the downstroke part.
+        private void BeatWingsByPhase()
+        {
+            if (animators == null || animators.Length == 0 || animators[0] == null || animators[0].runtimeAnimatorController == null)
+            {
+                return;
+            }
+
+            AnimatorStateInfo state = animators[0].GetCurrentAnimatorStateInfo(0);
+            float phase = state.normalizedTime % 1f;
+            if (lastAnimPhase >= 0f && lastAnimPhase < 0.5f && phase >= 0.5f && Time.time - lastFlapSound >= FlapCooldown)
+            {
+                PlayFlap();
+            }
+
+            lastAnimPhase = phase;
+        }
+
+        private void PlayFlap()
+        {
             if (wings == null)
             {
                 wings = gameObject.AddComponent<AudioSource>();
@@ -177,8 +306,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            bool climbing = player == Player.m_localPlayer && DrakeControls.Climb(player) > 0f;
-            nextFlap = Time.time + (climbing ? 1.3f : 1.8f);
+            lastFlapSound = Time.time;
             wings.pitch = Random.Range(0.92f, 1.08f);
             wings.PlayOneShot(DrakeControls.Flap(), 0.25f);
         }
@@ -297,6 +425,11 @@ namespace ValheimClasses.Gameplay
             }
 
             HoldHidden();
+            if (form == "drake")
+            {
+                BeatWings();
+            }
+
             player.HideHandItems(true, true);
             FitAvatar();
         }
@@ -319,6 +452,10 @@ namespace ValheimClasses.Gameplay
                 case "lox":
                     prefabName = "Lox";
                     scale = 0.6f;
+                    break;
+                case "anglerfish":
+                    prefabName = Anglerfish.Prefab;
+                    scale = Anglerfish.Scale;
                     break;
                 case "drake":
                     prefabName = "Hatchling";
@@ -349,6 +486,11 @@ namespace ValheimClasses.Gameplay
             copy.transform.localScale = Vector3.one * scale;
             Object.DestroyImmediate(hold);
             SetLayer(copy.transform, player.gameObject.layer);
+            if (form == Anglerfish.Form)
+            {
+                Anglerfish.Dress(transform, copy.transform);
+            }
+
             animators = copy.GetComponentsInChildren<Animator>(true);
             SkinnedMeshRenderer[] skins = copy.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             for (int i = 0; i < skins.Length; i++)

@@ -57,6 +57,7 @@ druid|thorns|thorns
 druid|wolf|wolf
 druid|bear|bear
 druid|lox|lox
+druid|anglerfish|anglerfish
 druid|ember|triad
 druid|spirit|naturespirit
 druid|pack|boot
