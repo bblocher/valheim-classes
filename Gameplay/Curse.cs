@@ -8,7 +8,11 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Necromancer Curse, the level 16 spell on the curse button.
-    /// Each Curse stack on a creature picks one random damage type from all of its resisted and neutral types together: a resisted type loses its resistance and becomes Normal, and a neutral type (including one whose resistance an earlier stack removed) becomes Weak.
+    /// Each Curse stack on a creature picks one random damage type from all of its resisted and neutral types together.
+    /// The modifier for a damage type is always the creature's modifier before Curse plus the number of Curse stacks of that type currently on it.
+    /// A type that was Resistant or VeryResistant becomes Normal with 1 stack and Weak with 2 or more stacks.
+    /// A type that was Normal becomes Weak with 1 or more stacks.
+    /// Immune, Weak, and VeryWeak types are never picked and stay unchanged.
     /// A creature holds up to 5 stacks. The stacks last 10 seconds and the timer restarts whenever a stack is placed or refreshed.
     /// Recasting Curse at 5 stacks drops the oldest stack's affinity and rolls a new one from the combined pool, preferring a different affinity when another eligible type remains.
     /// Curse costs eitr plus health: 5% of the caster's current health, plus 1% of the caster's max health for each Curse stack already on that same target.
@@ -186,10 +190,13 @@ namespace ValheimClasses.Gameplay
             }
 
             State state = Read(zdo);
-            for (int i = 0; i < state.Stacks; i++)
+            if (state.Stacks <= 0)
             {
-                ApplyChange(ref mods, (state.Changes >> (i * 5)) & 0x1F);
+                return;
             }
+
+            // mods is the hit's modifiers before Curse. Each type is set from that base and the stacks of that type now on the creature.
+            ApplyCounts(ref mods, state, state.Stacks);
         }
 
         /// <summary>
@@ -204,26 +211,31 @@ namespace ValheimClasses.Gameplay
             types.Clear();
             weak.Clear();
             State state = Read(ZdoOf(target));
+            if (state.Stacks <= 0 || target == null)
+            {
+                return false;
+            }
+
+            HitData.DamageModifiers bases = ModifiersWithoutCurse(target);
+            int[] counts = CountTypes(state, state.Stacks);
             for (int i = 0; i < state.Stacks; i++)
             {
                 int change = (state.Changes >> (i * 5)) & 0x1F;
                 int type = change & 0x7;
-                if (change == NoChange || type >= CombatTypes.Length)
+                if (change == NoChange || type >= CombatTypes.Length || types.Contains(type))
                 {
                     continue;
                 }
 
-                bool isWeak = (change & 0x8) != 0;
-                int at = types.IndexOf(type);
-                if (at < 0)
+                HitData.DamageModifier before = bases.GetModifier(CombatTypes[type]);
+                HitData.DamageModifier now = Effective(before, counts[type]);
+                if (now == before)
                 {
-                    types.Add(type);
-                    weak.Add(isWeak);
+                    continue;
                 }
-                else
-                {
-                    weak[at] = isWeak;
-                }
+
+                types.Add(type);
+                weak.Add(now == HitData.DamageModifier.Weak);
             }
 
             return types.Count > 0;
@@ -270,35 +282,21 @@ namespace ValheimClasses.Gameplay
                 return ReplaceOldest(target, ref state);
             }
 
-            // GetDamageModifiers already includes the Curse changes from the postfix, so this is the current effective set.
-            HitData.DamageModifiers mods = target.GetDamageModifiers();
-            // One combined pool: every resisted or neutral type is equally likely, so a neutral type can become a weakness while resistances remain.
-            List<int> pool = new List<int>();
-            for (int i = 0; i < CombatTypes.Length; i++)
-            {
-                HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
-                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant || mod == HitData.DamageModifier.Normal)
-                {
-                    pool.Add(i);
-                }
-            }
+            HitData.DamageModifiers bases = ModifiersWithoutCurse(target);
+            HitData.DamageModifiers mods = bases;
+            ApplyCounts(ref mods, state, state.Stacks);
+            // One combined pool: every type whose current effective modifier is resisted or neutral is equally likely.
+            List<int> pool = Eligible(mods);
 
             int change;
             string text;
             if (pool.Count > 0)
             {
                 int pick = pool[Random.Range(0, pool.Count)];
-                HitData.DamageModifier picked = mods.GetModifier(CombatTypes[pick]);
-                if (picked == HitData.DamageModifier.Resistant || picked == HitData.DamageModifier.VeryResistant)
-                {
-                    change = pick;
-                    text = ": lost " + Name(pick) + " resistance";
-                }
-                else
-                {
-                    change = pick | 0x8;
-                    text = ": weak to " + Name(pick);
-                }
+                change = pick;
+                int[] counts = CountTypes(state, state.Stacks);
+                HitData.DamageModifier after = Effective(bases.GetModifier(CombatTypes[pick]), counts[pick] + 1);
+                text = after == HitData.DamageModifier.Weak ? ": weak to " + Name(pick) : ": lost " + Name(pick) + " resistance";
             }
             else
             {
@@ -312,30 +310,22 @@ namespace ValheimClasses.Gameplay
         }
 
 
-        // At 5 stacks, drop the oldest recorded change (index 0), shift the rest down, and roll a new affinity into the freed slot.
-        // Each stored change is the modifier that stack wrote (Normal after a resistance was stripped, or Weak), and ApplyToHit replays them in order, so the later write for a type wins.
-        // Dropping an older resistance strip therefore leaves a later weakness on that type in place, and dropping the only change for a type restores that type from the modifiers Curse did not write.
+        // At 5 stacks, drop the oldest recorded stack (index 0), shift the rest down, and roll a new affinity into the freed slot.
+        // The pool is built from the modifiers produced by the 4 remaining stacks, counted by damage type against the creature's modifiers before Curse.
         private static string ReplaceOldest(Character target, ref State state)
         {
             int oldest = state.Changes & 0x1F;
             int remaining = (state.Changes >> 5) & 0xFFFFF;
             const int kept = MaxStacks - 1;
 
-            HitData.DamageModifiers mods = ModifiersWithoutCurse(target);
-            for (int i = 0; i < kept; i++)
-            {
-                ApplyChange(ref mods, (remaining >> (i * 5)) & 0x1F);
-            }
+            State keptState = state;
+            keptState.Changes = remaining;
+            keptState.Stacks = kept;
 
-            List<int> pool = new List<int>();
-            for (int i = 0; i < CombatTypes.Length; i++)
-            {
-                HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
-                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant || mod == HitData.DamageModifier.Normal)
-                {
-                    pool.Add(i);
-                }
-            }
+            HitData.DamageModifiers bases = ModifiersWithoutCurse(target);
+            HitData.DamageModifiers mods = bases;
+            ApplyCounts(ref mods, keptState, kept);
+            List<int> pool = Eligible(mods);
 
             // Prefer a different affinity than the one just dropped when any other eligible type remains.
             int oldestType = oldest & 0x7;
@@ -349,17 +339,10 @@ namespace ValheimClasses.Gameplay
             if (pool.Count > 0)
             {
                 int pick = pool[Random.Range(0, pool.Count)];
-                HitData.DamageModifier picked = mods.GetModifier(CombatTypes[pick]);
-                if (picked == HitData.DamageModifier.Resistant || picked == HitData.DamageModifier.VeryResistant)
-                {
-                    change = pick;
-                    text = ": replaced oldest, lost " + Name(pick) + " resistance";
-                }
-                else
-                {
-                    change = pick | 0x8;
-                    text = ": replaced oldest, weak to " + Name(pick);
-                }
+                change = pick;
+                int[] counts = CountTypes(keptState, kept);
+                HitData.DamageModifier after = Effective(bases.GetModifier(CombatTypes[pick]), counts[pick] + 1);
+                text = after == HitData.DamageModifier.Weak ? ": replaced oldest, weak to " + Name(pick) : ": replaced oldest, lost " + Name(pick) + " resistance";
             }
             else
             {
@@ -386,15 +369,79 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void ApplyChange(ref HitData.DamageModifiers mods, int change)
+        private static List<int> Eligible(HitData.DamageModifiers mods)
         {
-            int type = change & 0x7;
-            if (change == NoChange || type >= CombatTypes.Length)
+            List<int> pool = new List<int>();
+            for (int i = 0; i < CombatTypes.Length; i++)
             {
-                return;
+                HitData.DamageModifier mod = mods.GetModifier(CombatTypes[i]);
+                if (mod == HitData.DamageModifier.Resistant || mod == HitData.DamageModifier.VeryResistant || mod == HitData.DamageModifier.Normal)
+                {
+                    pool.Add(i);
+                }
             }
 
-            HitData.DamageModifier value = (change & 0x8) != 0 ? HitData.DamageModifier.Weak : HitData.DamageModifier.Normal;
+            return pool;
+        }
+
+        private static int[] CountTypes(State state, int stacks)
+        {
+            int[] counts = new int[CombatTypes.Length];
+            int n = Mathf.Clamp(stacks, 0, state.Stacks);
+            for (int i = 0; i < n; i++)
+            {
+                int change = (state.Changes >> (i * 5)) & 0x1F;
+                int type = change & 0x7;
+                if (change == NoChange || type >= CombatTypes.Length)
+                {
+                    continue;
+                }
+
+                counts[type]++;
+            }
+
+            return counts;
+        }
+
+        // Base Resistant or VeryResistant: 1 stack becomes Normal, 2 or more become Weak.
+        // Base Normal: 1 or more stacks become Weak.
+        // Immune, Weak, and VeryWeak stay as they are.
+        private static HitData.DamageModifier Effective(HitData.DamageModifier basis, int count)
+        {
+            if (count <= 0)
+            {
+                return basis;
+            }
+
+            if (basis == HitData.DamageModifier.Resistant || basis == HitData.DamageModifier.VeryResistant)
+            {
+                return count >= 2 ? HitData.DamageModifier.Weak : HitData.DamageModifier.Normal;
+            }
+
+            if (basis == HitData.DamageModifier.Normal)
+            {
+                return HitData.DamageModifier.Weak;
+            }
+
+            return basis;
+        }
+
+        private static void ApplyCounts(ref HitData.DamageModifiers mods, State state, int stacks)
+        {
+            int[] counts = CountTypes(state, stacks);
+            for (int i = 0; i < CombatTypes.Length; i++)
+            {
+                HitData.DamageModifier before = mods.GetModifier(CombatTypes[i]);
+                HitData.DamageModifier after = Effective(before, counts[i]);
+                if (after != before)
+                {
+                    SetModifier(ref mods, i, after);
+                }
+            }
+        }
+
+        private static void SetModifier(ref HitData.DamageModifiers mods, int type, HitData.DamageModifier value)
+        {
             switch (CombatTypes[type])
             {
                 case HitData.DamageType.Blunt:

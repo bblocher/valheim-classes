@@ -3871,7 +3871,7 @@ namespace ValheimClasses.Gameplay
             // Blood magic is only known on the caster's client, so the two scales travel with the request.
             PetService.Request(player, PetService.TinyPrefab, healthScale, damageScale, "pierce", PetService.TinySlot, false, false, PetService.TinyLook);
             SkillAudit.Detail("pet tiny bones health x" + healthScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " damage x" + damageScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
-            EffectVisuals.Say(player, skill.Name + ".");
+            EffectVisuals.Say(player, "Kneel Before Him");
             Accept();
         }
 

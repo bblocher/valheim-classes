@@ -48,6 +48,14 @@ namespace ValheimClasses.Gameplay
             public float UpperChanged;
         }
 
+        private sealed class BonePose
+        {
+            public Transform Bone;
+            public Quaternion BaseLocal;
+            public Quaternion WrittenLocal;
+            public bool Written;
+        }
+
         private sealed class FloatParams
         {
             public bool Forward;
@@ -55,7 +63,20 @@ namespace ValheimClasses.Gameplay
             public bool Turn;
         }
 
+        private static readonly HumanBodyBones[] PosedBones =
+        {
+            HumanBodyBones.RightShoulder,
+            HumanBodyBones.LeftShoulder,
+            HumanBodyBones.RightUpperArm,
+            HumanBodyBones.LeftUpperArm,
+            HumanBodyBones.RightLowerArm,
+            HumanBodyBones.LeftLowerArm,
+            HumanBodyBones.RightHand,
+            HumanBodyBones.LeftHand
+        };
+
         private static readonly Dictionary<int, Blend> blends = new Dictionary<int, Blend>();
+        private static readonly Dictionary<int, BonePose[]> bonePoses = new Dictionary<int, BonePose[]>();
         private static readonly Dictionary<int, FloatParams> floatParams = new Dictionary<int, FloatParams>();
         private static int written = -1;
         private static int writtenProgress = -1;
@@ -293,16 +314,20 @@ namespace ValheimClasses.Gameplay
             float goal = show ? 1f : 0f;
             float speed = show ? RiseSpeed : DropSpeed;
             blend.Weight = Mathf.MoveTowards(blend.Weight, goal, speed * Mathf.Max(0f, dt));
+            Animator animator = GameRefs.AnimatorOf(player);
+            if (animator == null || !animator.isHuman)
+            {
+                return;
+            }
+
+            // Put the arms back on the animator's own pose before writing this frame's pose.
+            // LateUpdate can run more than once between animator steps, and a bone the animator did not rewrite would otherwise keep last frame's rotation and have the pose multiplied onto it again.
+            RestoreBasePose(player, animator);
+
             if (blend.Weight <= 0f)
             {
                 blend.Pose = None;
                 blend.SummonAge = 0f;
-                return;
-            }
-
-            Animator animator = GameRefs.AnimatorOf(player);
-            if (animator == null || !animator.isHuman)
-            {
                 return;
             }
 
@@ -325,6 +350,8 @@ namespace ValheimClasses.Gameplay
 
                 PoseSummon(player, animator, weight, progress);
             }
+
+            RememberWrittenPose(player, animator);
         }
 
         // Standing idle means no movement input or speed, feet on the ground, no action state, and no animator motion or transition.
@@ -606,6 +633,76 @@ namespace ValheimClasses.Gameplay
             }
 
             hand.localRotation = hand.localRotation * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(euler), weight);
+        }
+
+        // If a posed bone still has the local rotation this code wrote, the animator has not replaced it, so restore the rotation captured before that write.
+        // If the bone differs, the animator wrote a new pose, and that pose becomes the base.
+        private static void RestoreBasePose(Player player, Animator animator)
+        {
+            int key = player.GetInstanceID();
+            BonePose[] poses;
+            if (!bonePoses.TryGetValue(key, out poses))
+            {
+                poses = new BonePose[PosedBones.Length];
+                for (int i = 0; i < poses.Length; i++)
+                {
+                    poses[i] = new BonePose();
+                }
+
+                bonePoses[key] = poses;
+            }
+
+            for (int i = 0; i < PosedBones.Length; i++)
+            {
+                Transform bone = animator.GetBoneTransform(PosedBones[i]);
+                BonePose pose = poses[i];
+                if (bone == null)
+                {
+                    pose.Bone = null;
+                    pose.Written = false;
+                    continue;
+                }
+
+                if (pose.Written && pose.Bone == bone && SameRotation(bone.localRotation, pose.WrittenLocal))
+                {
+                    bone.localRotation = pose.BaseLocal;
+                }
+                else
+                {
+                    pose.BaseLocal = bone.localRotation;
+                }
+
+                pose.Bone = bone;
+                pose.Written = false;
+            }
+        }
+
+        private static void RememberWrittenPose(Player player, Animator animator)
+        {
+            BonePose[] poses;
+            if (!bonePoses.TryGetValue(player.GetInstanceID(), out poses))
+            {
+                return;
+            }
+
+            for (int i = 0; i < PosedBones.Length; i++)
+            {
+                Transform bone = animator.GetBoneTransform(PosedBones[i]);
+                BonePose pose = poses[i];
+                if (bone == null || pose.Bone != bone)
+                {
+                    pose.Written = false;
+                    continue;
+                }
+
+                pose.WrittenLocal = bone.localRotation;
+                pose.Written = true;
+            }
+        }
+
+        private static bool SameRotation(Quaternion a, Quaternion b)
+        {
+            return Mathf.Abs(Quaternion.Dot(a, b)) > 0.99999f;
         }
 
         private static void Aim(Animator animator, HumanBodyBones bone, HumanBodyBones child, Vector3 direction, float weight)
