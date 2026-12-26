@@ -40,6 +40,7 @@ namespace ValheimClasses.Gameplay
             }
 
             dressed = true;
+            RoyalTrumpet.PlayIfNew(this);
             WearArmor("ArmorIronChest");
             WearArmor("ArmorIronLegs");
             Crown();
@@ -164,7 +165,13 @@ namespace ValheimClasses.Gameplay
             // Stand the crown upright in the world, resting on the top of the skull.
             crown.transform.rotation = Quaternion.identity;
             crown.transform.position = head.position + (Vector3.up * (0.1f * transform.lossyScale.y));
-            crown.transform.localScale = Vector3.one;
+            // The skeleton's Helmet_attach hangs under an Armature scaled 100x (the player's cancels that with 0.01),
+            // so a crown left at local scale 1 comes out about a hundred times too large.
+            // Size it in world units instead: the crown mesh is about as wide as an iron helmet (0.21 m),
+            // and it grows with Big Bones' own body scale so it sits on his doubled skull.
+            float bone = Mathf.Abs(head.lossyScale.x);
+            float bodyScale = Mathf.Abs(transform.lossyScale.x);
+            crown.transform.localScale = Vector3.one * (bone > 0.0001f ? bodyScale / bone : 1f);
 
             Mesh mesh = CrownMesh();
             crown.AddComponent<MeshFilter>().sharedMesh = mesh;

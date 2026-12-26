@@ -4138,7 +4138,8 @@ namespace ValheimClasses.Gameplay
                 player.SetHealth(player.GetHealth() - hpCost);
                 PetService.Request(player, PetService.TinyPrefab, 0f, 0f, "slash", BigBones.Slot, false, false, BigBones.Look);
                 SkillAudit.Detail("pet big bones");
-                EffectVisuals.Say(player, skill.Name + " (-" + hpCost.ToString("0") + " health).");
+                // Big Bones announces himself with his own line.
+                EffectVisuals.Say(player, "The King Has Arrived");
                 Accept();
                 return;
             }

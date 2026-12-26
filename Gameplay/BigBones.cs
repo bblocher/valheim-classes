@@ -50,13 +50,13 @@ namespace ValheimClasses.Gameplay
             return zdo == null ? 0f : zdo.GetFloat("vc_blood", 0f) * 100f;
         }
 
-        /// <summary>Big Bones' maximum health: 550 x level / 80 x (Blood Magic / 80 x 1.3).</summary>
+        /// <summary>Big Bones' maximum health: 2200 x level / 80 x (Blood Magic / 80 x 1.3).</summary>
         /// <param name="owner">The Necromancer who summoned it.</param>
         /// <returns>The maximum health, at least 1.</returns>
         public static float Health(Player owner)
         {
             float level = owner == null ? 1f : Mathf.Max(1, Progress.GetLevel(owner));
-            return Mathf.Max(1f, 550f * (level / 80f) * (BloodLevel(owner) / 80f * 1.3f));
+            return Mathf.Max(1f, 2200f * (level / 80f) * (BloodLevel(owner) / 80f * 1.3f));
         }
 
         /// <summary>Big Bones' slash damage: 120 x level / 80 x (Blood Magic / 80 x 1.1).</summary>
@@ -137,6 +137,10 @@ namespace ValheimClasses.Gameplay
             {
                 zdo.Set(PetService.OwnerKey, ownerId);
                 zdo.Set(Key, true);
+                if (ZNet.instance != null)
+                {
+                    zdo.Set(RoyalTrumpet.BornKey, (float)ZNet.instance.GetTimeSeconds());
+                }
                 zdo.Set("vc_size", Size);
                 zdo.Set(ZDOVars.s_tamedName, "Big Bones");
                 zdo.Set(ZDOVars.s_overrideHoverName, "Big Bones");
