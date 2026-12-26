@@ -794,6 +794,12 @@ namespace ValheimClasses.Gameplay
                 scale *= 1f + SkillMath.Stat(owner, "focus");
             }
 
+            PetService.UnifyWolfCharisma(mark, owner);
+            if (owner != null && PetService.IsBeastlordCompanion(mark))
+            {
+                scale *= PetService.CharismaFactor(owner);
+            }
+
             hit.ApplyModifier(scale);
             float bonus = (mark.BaseBonus > 0f ? mark.BaseBonus : mark.Bonus) * scale;
             string elemental = PetService.ElementalType(mark.Look);

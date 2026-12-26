@@ -24,6 +24,8 @@ namespace ValheimClasses.Gameplay
         // Pack Fusion strength for the alpha wolf; 0 for every other pet.
         public float Fused;
         public bool AppliedWeak;
+        // Charisma share already folded into a Beastlord companion's health; 1 until it is applied.
+        public float AppliedCha = 1f;
         public int Slot;
         public string PrefabName = string.Empty;
         public string Look = string.Empty;
@@ -919,7 +921,8 @@ namespace ValheimClasses.Gameplay
             pos.y = GroundUnder(pos + Vector3.up, owner.transform.position.y);
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             int level = Progress.GetLevel(owner);
-            float shownHp = Mathf.Max(20f, lead.BaseHealth * HealthScale(level));
+            UnifyWolfCharisma(lead, owner);
+            float shownHp = Mathf.Max(20f, lead.BaseHealth * HealthScale(level)) * CharismaFactor(owner);
             Character character = go.GetComponent<Character>();
             if (character != null)
             {
@@ -951,6 +954,8 @@ namespace ValheimClasses.Gameplay
             Remember(mark);
             Stamp(go, owner.GetPlayerID());
             MarkBeastSummon(go);
+            MarkCharisma(go);
+            mark.AppliedCha = CharismaFactor(owner);
             NameWolf(go, owner.GetPlayerID());
         }
 
@@ -1327,6 +1332,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PetMark source = pack[0].GetComponent<PetMark>();
+            UnifyWolfCharisma(source, owner);
             float baseHealth = source.BaseHealth;
             float baseBonus = source.BaseBonus;
             string element = source.Element;
@@ -1346,7 +1352,7 @@ namespace ValheimClasses.Gameplay
 
             GameObject go = Object.Instantiate(prefab, pos, owner.transform.rotation);
             int level = Progress.GetLevel(owner);
-            float health = Mathf.Max(20f, baseHealth * HealthScale(level)) * strength;
+            float health = Mathf.Max(20f, baseHealth * HealthScale(level)) * strength * CharismaFactor(owner);
             Character character = go.GetComponent<Character>();
             if (character != null)
             {
@@ -1380,6 +1386,8 @@ namespace ValheimClasses.Gameplay
             Remember(mark);
             Stamp(go, ownerId);
             MarkBeastSummon(go);
+            MarkCharisma(go);
+            mark.AppliedCha = CharismaFactor(owner);
             Name(go, "Alpha Wolf", FusedKey);
             ZNetView view = go.GetComponent<ZNetView>();
             if (view != null && view.IsValid() && view.GetZDO() != null)
@@ -1655,6 +1663,11 @@ namespace ValheimClasses.Gameplay
                 shownHp = Mathf.Max(1f, baseHp * skillScale);
             }
 
+            if (beastlordWarder)
+            {
+                shownHp *= CharismaFactor(owner);
+            }
+
             if (character != null)
             {
                 character.m_faction = Character.Faction.Players;
@@ -1689,6 +1702,8 @@ namespace ValheimClasses.Gameplay
             if (beastlordWarder)
             {
                 MarkBeastSummon(go);
+                MarkCharisma(go);
+                mark.AppliedCha = CharismaFactor(owner);
                 NameWolf(go, ownerId);
             }
 
@@ -1920,7 +1935,7 @@ namespace ValheimClasses.Gameplay
             }
 
             GameObject go = Object.Instantiate(prefab, pos, facing);
-            float health = BeastCompanions.Health(slot, level);
+            float health = BeastCompanions.Health(slot, level) * CharismaFactor(owner);
             Character character = go.GetComponent<Character>();
             if (character != null)
             {
@@ -1942,6 +1957,7 @@ namespace ValheimClasses.Gameplay
             mark.OwnerId = id;
             mark.BaseHealth = health;
             mark.AppliedLevel = level;
+            mark.AppliedCha = CharismaFactor(owner);
             mark.Slot = slot;
             mark.PrefabName = prefabName;
             mark.Look = BeastCompanions.Look;
@@ -2323,6 +2339,74 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="level">The caster's level.</param>
         /// <returns>A multiplier for the pet's whole hit, including its bonus damage.</returns>
+        internal const string ChaKey = "vc_cha";
+
+        /// <summary>
+        /// Charisma bonus on a Beastlord companion's health and attack damage: +(Charisma / 100) x 20 percent, up to +20 percent.
+        /// </summary>
+        /// <param name="owner">The Beastlord.</param>
+        /// <returns>The multiplier, 1 when the owner is missing.</returns>
+        public static float CharismaFactor(Player owner)
+        {
+            if (owner == null)
+            {
+                return 1f;
+            }
+
+            return 1f + (0.20f * (Progress.AttributePoints(owner, "cha") / 100f));
+        }
+
+        /// <summary>
+        /// True for any Beastlord companion: Man's Best Friend, the pack wolves, the Pack Fusion alpha, and every beast slot.
+        /// </summary>
+        /// <param name="mark">The pet mark.</param>
+        /// <returns>True for a Beastlord companion.</returns>
+        public static bool IsBeastlordCompanion(PetMark mark)
+        {
+            return mark != null && (BeastCompanions.IsBeast(mark) || IsPackWolf(mark));
+        }
+
+        // Wolves summoned before 0.3.155 carry the old +0.3 percent per Charisma point in their stored health and bonus.
+        // Take that out once, so only the new Charisma bonus applies.
+        internal static void UnifyWolfCharisma(PetMark mark, Player owner)
+        {
+            if (mark == null || owner == null || !IsPackWolf(mark))
+            {
+                return;
+            }
+
+            ZNetView view = mark.GetComponent<ZNetView>();
+            ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+            if (zdo == null || zdo.GetBool(ChaKey, false))
+            {
+                return;
+            }
+
+            float old = 1f + (Progress.AttributePoints(owner, "cha") * 0.003f);
+            if (old > 0.05f)
+            {
+                mark.BaseHealth /= old;
+                mark.BaseBonus /= old;
+                mark.Bonus /= old;
+            }
+
+            if (zdo.IsOwner())
+            {
+                zdo.Set(ChaKey, true);
+            }
+
+            mark.AppliedLevel = 0;
+        }
+
+        private static void MarkCharisma(GameObject go)
+        {
+            ZNetView view = go != null ? go.GetComponent<ZNetView>() : null;
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().Set(ChaKey, true);
+            }
+        }
+
         public static float DamageScale(int level)
         {
             if (level < 1)
@@ -2392,15 +2476,20 @@ namespace ValheimClasses.Gameplay
             }
 
             float skillScale = SkillScale(owner);
+            UnifyWolfCharisma(mark, owner);
+            bool companion = IsBeastlordCompanion(mark);
+            float cha = companion ? CharismaFactor(owner) : 1f;
             bool weak = mark.Fused <= 0f && IsPackWolf(mark) && PackFusion.Weakened(mark.OwnerId);
-            if (mark.AppliedLevel == level && mark.AppliedWeak == weak && Mathf.Abs(mark.AppliedSkill - skillScale) < 0.001f)
+            if (mark.AppliedLevel == level && mark.AppliedWeak == weak && Mathf.Abs(mark.AppliedSkill - skillScale) < 0.001f
+                && Mathf.Abs(mark.AppliedCha - cha) < 0.0005f)
             {
                 return;
             }
 
             float target = BeastCompanions.IsBeast(mark)
-                ? BeastCompanions.Health(mark.Slot, level)
-                : Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f);
+                ? BeastCompanions.Health(mark.Slot, level) * cha
+                : Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f) * cha;
+            mark.AppliedCha = cha;
             float fraction = 1f;
             float max = character.GetMaxHealth();
             if (max > 1f)

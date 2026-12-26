@@ -126,17 +126,17 @@ namespace ValheimClasses.Gameplay
                     null, new[] { dark }, delegate (string bone) { return bone == "Jaw" || bone == "Tongue" ? "Jaw" : bone == "Neck" ? "Neck" : "Head"; });
 
                 // Snow leopard head, looking out from the left shoulder.
-                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(-0.86f, 1.98f, 1.02f), new Vector3(-4f, -38f, 12f), 2f,
+                Graft(go, prefab, wolf, "M", Keep("Neck", HeadBones), "Neck", new Vector3(-0.80f, 1.93f, 1.04f), new Vector3(-3f, -30f, 8f), 1.9f,
                     CatMesh(wolf, wolfBody), new[] { Coat(wolfBody.sharedMaterial) }, delegate (string bone) { return "Chest"; });
             }
 
             // Asksvin head and neck from the right shoulder.
-            Graft(go, prefab, asksvin, "LavaNeck.001", new[] { "Neck1", "Neck2", "Head", "Jaw", "Waddle" }, "Neck1", new Vector3(0.78f, 2.10f, 0.92f),
-                new Vector3(-46f, 34f, -6f), 0.92f, null, null, delegate (string bone) { return "Chest"; });
+            Graft(go, prefab, asksvin, "LavaNeck.001", new[] { "Neck1", "Neck2", "Head", "Jaw", "Waddle" }, "Neck1", new Vector3(0.72f, 2.02f, 0.96f),
+                new Vector3(-30f, 30f, -4f), 0.86f, null, null, delegate (string bone) { return "Chest"; });
 
             // The lox's shaggy mane over the shoulders.
-            Graft(go, prefab, lox, "Furr1", new[] { "Hair", "Neck", "Spine2", "Shoulder.l", "Shoulder.r" }, "Spine2", new Vector3(0f, 2.02f, 0.30f),
-                new Vector3(4f, 0f, 0f), 0.72f, null, null, delegate (string bone) { return "Chest"; });
+            Graft(go, prefab, lox, "Furr1", new[] { "Hair", "Neck", "Spine2", "Shoulder.l", "Shoulder.r" }, "Spine2", new Vector3(0f, 1.98f, 0.30f),
+                new Vector3(4f, 0f, 0f), 0.70f, null, null, delegate (string bone) { return "Chest"; });
 
             SkinnedMeshRenderer asksvinBody = Renderer(asksvin, "LavaNeck.001");
             if (asksvinBody != null)
@@ -256,7 +256,8 @@ namespace ValheimClasses.Gameplay
         {
             string[] host = { "Chest", "Spine_02", "Spine_02", "Spine_01", "Hip", "Hip" };
             float[] back = { 0f, -0.36f, -0.72f, -1.08f, -1.42f, -1.72f };
-            float[] top = { 2.39f, 2.28f, 2.19f, 2.16f, 2.03f, 2.03f };
+            // Sunk a little into the back so each plate grows out of the hide instead of sitting on it.
+            float[] top = { 2.29f, 2.18f, 2.09f, 2.06f, 1.93f, 1.93f };
             float[] high = { 0.55f, 0.66f, 0.70f, 0.60f, 0.46f, 0.34f };
             Material glow = WizardSpire.Glow();
             for (int i = 0; i < host.Length; i++)
@@ -332,7 +333,7 @@ namespace ValheimClasses.Gameplay
                     radius[k] = (size * 0.12f * Mathf.Pow(1f - (k / (float)(rings - 1)), 0.8f)) + 0.004f;
                 }
 
-                Rigid(go, prefab, "Head", "horn", Tube(centers, radius, sides), ivory, Matrix4x4.Translate(new Vector3(side * 0.30f, 2.30f, 1.66f)));
+                Rigid(go, prefab, "Head", "horn", Tube(centers, radius, sides), ivory, Matrix4x4.Translate(new Vector3(side * 0.30f, 2.20f, 1.62f)));
             }
         }
 
@@ -489,7 +490,7 @@ namespace ValheimClasses.Gameplay
             float[] onHead = Weigh(bones, weights, HeadBones);
             for (int v = 0; v < at.Length; v++)
             {
-                at[v].z -= onHead[v] * Mathf.Max(0f, at[v].z - muzzle) * 0.38f;
+                at[v].z -= onHead[v] * Mathf.Max(0f, at[v].z - muzzle) * 0.52f;
                 at[v].x *= 1f + (onHead[v] * (0.14f + (0.10f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(muzzle, muzzle + 0.2f, at[v].z)))));
             }
 
@@ -501,7 +502,7 @@ namespace ValheimClasses.Gameplay
                 for (int v = 0; v < at.Length; v++)
                 {
                     Vector3 d = at[v] - foot;
-                    at[v] += onEar[v] * (Vector3.Scale(d, new Vector3(1.25f, 0.55f, 1.1f)) - d);
+                    at[v] += onEar[v] * (Vector3.Scale(d, new Vector3(1.2f, 0.42f, 1.05f)) - d);
                 }
             }
 

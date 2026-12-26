@@ -4058,8 +4058,9 @@ namespace ValheimClasses.Gameplay
                 bleed = false;
                 look = "nature";
             }
-            float hp = PetAmount(player, baseHealth);
-            float bonus = PetAmount(player, skill.B);
+            // Beastlord companions take the Charisma bonus when they spawn, so the old pet Charisma is left out here.
+            float hp = WarderSummon(skill) ? baseHealth * SkillMath.Power(player) : PetAmount(player, baseHealth);
+            float bonus = WarderSummon(skill) ? skill.B * SkillMath.Power(player) : PetAmount(player, skill.B);
             if (Statuses.Has(player, "vc_elite"))
             {
                 hp *= 1.45f;
@@ -6823,6 +6824,18 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
+                    if (WarderSummon(skill))
+                    {
+                        float cha = player == null ? 1f : PetService.CharismaFactor(player);
+                        AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, 1f) / OldPetCharisma(player) * cha);
+                        if (skill.B > 0f)
+                        {
+                            AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B) / OldPetCharisma(player) * cha);
+                        }
+
+                        break;
+                    }
+
                     AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, ElementalSkill.For(player, skill)));
                     if (skill.B > 0f)
                     {
@@ -7265,6 +7278,11 @@ namespace ValheimClasses.Gameplay
             }
 
             return radius * (1f + (Progress.AttributePoints(player, "cha") * 0.002f));
+        }
+
+        private static float OldPetCharisma(Player player)
+        {
+            return player == null ? 1f : 1f + (Progress.AttributePoints(player, "cha") * 0.003f);
         }
 
         private static float NowPetHealth(Player player, float amount, float skillScale)
