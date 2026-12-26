@@ -6175,6 +6175,12 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            // Wizard Blink is instant.
+            if (skill != null && skill.Op == "blink")
+            {
+                return 0f;
+            }
+
             if (!IsSpell(skill) && !FormCast(skill))
             {
                 return 0f;
