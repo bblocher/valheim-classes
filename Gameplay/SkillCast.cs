@@ -4055,7 +4055,8 @@ namespace ValheimClasses.Gameplay
 
             PetService.Request(player, prefab, hp, bonus, element, slot, bleed, true, look);
             SkillAudit.Detail("pet " + prefab + " hp " + hp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " bonus " + bonus.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + element);
-            EffectVisuals.Say(player, skill.Name + ".");
+            // The Beastlord's wolf summon announces itself with its own line.
+            EffectVisuals.Say(player, WarderSummon(skill) ? "A Full Moon Shines" : skill.Name + ".");
             Accept();
         }
 
