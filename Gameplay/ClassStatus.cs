@@ -73,6 +73,11 @@ namespace ValheimClasses.Gameplay
         public long CasterId;
 
         /// <summary>
+        /// True while this vc_dot row is the Necromancer's Infect.
+        /// </summary>
+        public bool Infected;
+
+        /// <summary>
         /// Eitr cost multiplier while this elite row is up. 1 leaves the cost alone.
         /// </summary>
         public float CostMul = 1f;
@@ -304,6 +309,11 @@ namespace ValheimClasses.Gameplay
             if (name == BleedDrips.Status)
             {
                 BleedDrips.Clear(m_character);
+            }
+
+            if (name == "vc_dot" && Infected)
+            {
+                Infect.Clear(m_character);
             }
 
             base.Stop();

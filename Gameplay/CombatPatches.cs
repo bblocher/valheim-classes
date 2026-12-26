@@ -954,6 +954,7 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(Character __instance)
         {
             GrimPossession.OnDeath(__instance);
+            Infect.OnDeath(__instance);
         }
 
         public static bool Prefix(Character __instance)

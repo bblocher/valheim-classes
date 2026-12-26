@@ -5075,11 +5075,26 @@ namespace ValheimClasses.Gameplay
             float dot = HitAmount(player, skill, skill.A);
             bool chill = skill.Arg.IndexOf("slow") >= 0;
             string row = swarm ? "vc_swarm" : "vc_dot";
+            bool infect = Infect.IsInfect(skill);
+            if (infect)
+            {
+                Infect.Claim(target);
+            }
+
             Statuses.FromSkill(target, row, element, skill.B, skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.DotElement = element;
                 status.DotDps = dot;
                 status.CasterId = player.GetPlayerID();
+                status.Infected = infect;
+                if (infect)
+                {
+                    Infect.Mark(target, player, skill.B);
+                }
+                else
+                {
+                    Infect.Clear(target);
+                }
                 if (chill)
                 {
                     status.SpeedMul = 0.8f;
@@ -6151,7 +6166,7 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    float spell = MostExpensiveEitr(player);
+                    float spell = InnateClassEitr(skill.ClassId);
                     if (spell <= 0f)
                     {
                         continue;
@@ -7153,11 +7168,41 @@ namespace ValheimClasses.Gameplay
             return cost.ToString("0") + " " + kind;
         }
 
-        private const int InnateEitrLevel = 10;
+        /// <summary>
+        /// Flat innate class eitr for Wizard, Magician, Enchanter, and Necromancer.
+        /// </summary>
+        public const float MajorInnateEitr = 15f;
+
+        /// <summary>
+        /// Flat innate class eitr for the other eitr-casting classes: Cleric, Druid, Shaman, and Paladin.
+        /// </summary>
+        public const float MinorInnateEitr = 10f;
+
+        /// <summary>
+        /// Innate class eitr added on top of food and wisdom.
+        /// Wizard, Magician, Enchanter, and Necromancer get 15. Cleric, Druid, Shaman, and Paladin get 10.
+        /// The amount does not depend on level or on which spells are learned. Class stats and eitr auras cannot change it.
+        /// </summary>
+        /// <param name="classId">The class to measure.</param>
+        /// <returns>15 for the four major caster classes, 10 for another eitr-casting class, or 0 when the class has no eitr spell.</returns>
+        public static float InnateClassEitr(string classId)
+        {
+            if (!CastsWithEitr(classId))
+            {
+                return 0f;
+            }
+
+            if (classId == "wizard" || classId == "magician" || classId == "enchanter" || classId == "necromancer")
+            {
+                return MajorInnateEitr;
+            }
+
+            return MinorInnateEitr;
+        }
 
         /// <summary>
         /// True when this class has any eitr spell in the catalog, learned or not.
-        /// Those classes take their pool from unlocked spells only. Other classes keep stat and aura eitr.
+        /// Those classes get a flat innate class eitr. Other classes keep stat and aura eitr.
         /// </summary>
         /// <param name="classId">The class to scan.</param>
         /// <returns>True when at least one row spends eitr.</returns>
@@ -7181,74 +7226,6 @@ namespace ValheimClasses.Gameplay
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// The highest eitr cost among spells this player has unlocked through level 10, before food, attributes, or discounts.
-        /// Spells past level 10 never raise it; wisdom and food have to cover them.
-        /// A later row on the same button replaces the earlier one, so only the row the bar casts is measured.
-        /// When this is above zero it is the whole class portion of the pool. Stats and auras cannot change it.
-        /// </summary>
-        /// <param name="player">The player whose level decides which spells are unlocked.</param>
-        /// <returns>The most expensive unlocked spell's eitr cost through level 10, or 0 when there is none.</returns>
-        public static float MostExpensiveEitr(Player player)
-        {
-            if (player == null)
-            {
-                return 0f;
-            }
-
-            string classId = ClassSave.GetClassId(player);
-            if (string.IsNullOrEmpty(classId))
-            {
-                return 0f;
-            }
-
-            int level = Mathf.Min(Progress.GetLevel(player), InnateEitrLevel);
-            List<SkillDef> skills = SkillCatalog.ForClass(classId);
-            float best = 0f;
-            for (int i = 0; i < skills.Count; i++)
-            {
-                SkillDef skill = skills[i];
-                if (skill == null || skill.Level > level || NoResource(skill) || !UsesEitr(skill) || !CastRow(skills, skill, level))
-                {
-                    continue;
-                }
-
-                float cost = ResourceCost(null, skill);
-                if (cost > best)
-                {
-                    best = cost;
-                }
-            }
-
-            return best;
-        }
-
-        /// <summary>
-        /// True when no higher unlocked row shares this button. That is the row the bar casts.
-        /// </summary>
-        /// <param name="skills">Every row for this class.</param>
-        /// <param name="skill">The row being measured.</param>
-        /// <param name="level">The player's level.</param>
-        /// <returns>True when this row is the one that would be cast.</returns>
-        private static bool CastRow(List<SkillDef> skills, SkillDef skill, int level)
-        {
-            for (int i = 0; i < skills.Count; i++)
-            {
-                SkillDef other = skills[i];
-                if (other == null || other == skill || other.Level > level)
-                {
-                    continue;
-                }
-
-                if (other.Button == skill.Button && other.Level > skill.Level)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private static float ResourceCost(Player player, SkillDef skill)

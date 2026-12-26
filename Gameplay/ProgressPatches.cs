@@ -285,7 +285,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Folds wisdom and the class eitr portion into the stored max.
     /// Without this, the food tick clamps eitr back to food and it counts up again.
-    /// The class portion is one cast of the most expensive spell unlocked through level 10. Food and wisdom still add.
+    /// The class portion is a flat 15 for Wizard, Magician, Enchanter, and Necromancer, and a flat 10 for Cleric, Druid, Shaman, and Paladin. Food and wisdom still add.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.SetMaxEitr))]
     public static class MaxEitrPatch
@@ -307,8 +307,8 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Eitr added on top of food: 1 per wisdom, plus the class portion.
-        /// A class with an eitr spell gets exactly one cast of its most expensive spell unlocked through level 10.
-        /// Before any of those spells are learned, that portion is zero. Class stats and eitr auras cannot raise or lower it.
+        /// A class with an eitr spell gets a flat innate amount: 15 for Wizard, Magician, Enchanter, and Necromancer, 10 for the others.
+        /// Class stats and eitr auras cannot raise or lower it.
         /// A class with no eitr spell keeps its stat and aura.
         /// </summary>
         /// <param name="player">The player to measure.</param>
@@ -317,7 +317,7 @@ namespace ValheimClasses.Gameplay
         {
             string classId = ClassSave.GetClassId(player);
             float fromClass = SkillCast.CastsWithEitr(classId)
-                ? SkillCast.MostExpensiveEitr(player)
+                ? SkillCast.InnateClassEitr(classId)
                 : SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
             return Progress.AttributePoints(player, "wis") + fromClass;
         }
