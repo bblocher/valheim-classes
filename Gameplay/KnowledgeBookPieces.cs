@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -9,22 +10,26 @@ using ValheimClasses.UI;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Registers the five craftable Ancient Book of Knowledge pedestal variations on the Hammer (Misc tab).
-    /// Each pedestal combines a carved stone base carrying bright pulsing runes, a distinct wood top table/lectern,
-    /// and a realistic open worn brown leather tome with dirty white ragged-edge pages that opens the F8 class selection view.
+    /// Registers the eight craftable Ancient Book of Knowledge Volume I–VIII pedestal pieces on the Hammer (Misc tab).
+    /// Each volume combines a biome-themed carved stone base carrying bright pulsing runes, a distinct wood top table/lectern,
+    /// and a solid open worn brown leather tome with dirty-white aged parchment pages that opens the F8 class selection view.
     /// </summary>
     internal static class KnowledgeBookPieces
     {
         internal const string PrefabPrefix = "vc_knowledge_book_";
 
-        private static readonly string[] Numerals = { "I", "II", "III", "IV", "V" };
+        internal static readonly string[] Numerals = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII" };
+
         private static readonly string[] Descriptions =
         {
-            "Runestone Pillar — a carved Nordic stone base with glowing runes, an oak wood tabletop, and an open worn leather tome.",
-            "Stone & Timber Lectern — an iron-bound stone pedestal with glowing runes, a slanted oak reading desk, and an open worn leather tome.",
-            "Basalt Obelisk Lectern — a tapered volcanic stone obelisk with glowing runes, a wood tabletop, and a hovering worn leather tome.",
-            "Mossy Ruin Altar — a moss-streaked stone ruin column with glowing runes, a heavy timber tabletop, and an open worn leather tome.",
-            "Temple Pedestal — a fluted pale stone column with gilded rings, glowing runes, a carved wood tabletop, and an open worn leather tome."
+            "Meadows Runestone Pillar — a carved Nordic stone base with glowing runes, an oak wood tabletop, and an open worn leather tome.",
+            "Black Forest Lectern — an iron-bound stone pedestal with glowing runes, a slanted oak reading desk, and an open worn leather tome.",
+            "Swamp Basalt Obelisk — a tapered volcanic stone obelisk with glowing runes, a wood tabletop, and a hovering worn leather tome.",
+            "Mountain Ruin Altar — a moss-streaked stone ruin column with glowing runes, a heavy timber tabletop, and an open worn leather tome.",
+            "Plains Temple Pedestal — a fluted pale stone column with gilded rings, glowing runes, a carved wood tabletop, and an open worn leather tome.",
+            "Mistlands Marble Pedestal — a hexagonal black marble column with dvergr trim, eitr-glowing runes, a Yggdrasil wood tabletop, and an open worn leather tome.",
+            "Ashlands Grausten Pedestal — a buttressed volcanic grausten pillar with flametal collars, ember-glowing runes, a charred Ashwood tabletop, and an open worn leather tome.",
+            "Deep North Glacier Pedestal — a faceted frost-grausten spire with bloodgold trim, frost-glowing runes, a pale Timberwood tabletop, and an open worn leather tome."
         };
 
         private static readonly string[] BodySkins =
@@ -33,13 +38,19 @@ namespace ValheimClasses.Gameplay
             "knowledge_stone_nordic",
             "knowledge_obsidian",
             "knowledge_stone_mossy",
-            "knowledge_stone_temple"
+            "knowledge_stone_temple",
+            "knowledge_stone_mistlands",
+            "knowledge_stone_ashlands",
+            "knowledge_stone_deepnorth"
         };
 
         private static readonly Color[] BodyTints =
         {
             Color.white,
             new Color(0.76f, 0.77f, 0.80f, 1f),
+            Color.white,
+            Color.white,
+            Color.white,
             Color.white,
             Color.white,
             Color.white
@@ -51,7 +62,126 @@ namespace ValheimClasses.Gameplay
             "knowledge_iron_trim",
             "knowledge_obsidian",
             "knowledge_stone_mossy",
+            "knowledge_gold_trim",
+            "knowledge_gold_trim",
+            "knowledge_iron_trim",
             "knowledge_gold_trim"
+        };
+
+        private static readonly Color[] TrimTints =
+        {
+            new Color(0.84f, 0.84f, 0.86f, 1f),
+            Color.white,
+            Color.white,
+            new Color(0.84f, 0.84f, 0.86f, 1f),
+            Color.white,
+            new Color(0.88f, 0.78f, 0.62f, 1f),
+            new Color(0.95f, 0.62f, 0.44f, 1f),
+            new Color(1.00f, 0.72f, 0.54f, 1f)
+        };
+
+        private static readonly float[] TrimGloss = { 0.14f, 0.45f, 0.14f, 0.14f, 0.58f, 0.52f, 0.50f, 0.60f };
+        private static readonly float[] TrimMetallic = { 0.04f, 0.55f, 0.04f, 0.04f, 0.65f, 0.58f, 0.60f, 0.68f };
+
+        private static readonly Color[] WoodTints =
+        {
+            Color.white,
+            Color.white,
+            Color.white,
+            Color.white,
+            Color.white,
+            new Color(1.04f, 0.92f, 0.76f, 1f),
+            new Color(0.60f, 0.50f, 0.46f, 1f),
+            new Color(0.88f, 0.92f, 0.96f, 1f)
+        };
+
+        private struct RecipeEntry
+        {
+            internal readonly string Prefab;
+            internal readonly string DisplayName;
+            internal readonly int Amount;
+
+            internal RecipeEntry(string prefab, string displayName, int amount)
+            {
+                Prefab = prefab;
+                DisplayName = displayName;
+                Amount = amount;
+            }
+        }
+
+        private static readonly RecipeEntry[][] VolumeRecipes =
+        {
+            // Volume I — Meadows
+            new[]
+            {
+                new RecipeEntry("Wood", "Wood", 10),
+                new RecipeEntry("Stone", "Stone", 10),
+                new RecipeEntry("LeatherScraps", "Leather scraps", 1),
+                new RecipeEntry("Flint", "Flint", 1)
+            },
+            // Volume II — Black Forest
+            new[]
+            {
+                new RecipeEntry("RoundLog", "Core wood", 10),
+                new RecipeEntry("Stone", "Stone", 10),
+                new RecipeEntry("DeerHide", "Deer hide", 1),
+                new RecipeEntry("Bronze", "Bronze", 1),
+                new RecipeEntry("SurtlingCore", "Surtling core", 1)
+            },
+            // Volume III — Swamp
+            new[]
+            {
+                new RecipeEntry("ElderBark", "Ancient bark", 10),
+                new RecipeEntry("Stone", "Stone", 10),
+                new RecipeEntry("TrollHide", "Troll hide", 1),
+                new RecipeEntry("Iron", "Iron", 1),
+                new RecipeEntry("Guck", "Guck", 2)
+            },
+            // Volume IV — Mountain
+            new[]
+            {
+                new RecipeEntry("ElderBark", "Ancient bark", 10),
+                new RecipeEntry("Obsidian", "Obsidian", 10),
+                new RecipeEntry("WolfPelt", "Wolf pelt", 1),
+                new RecipeEntry("Silver", "Silver", 1),
+                new RecipeEntry("Crystal", "Crystal", 1)
+            },
+            // Volume V — Plains
+            new[]
+            {
+                new RecipeEntry("FineWood", "Fine wood", 10),
+                new RecipeEntry("Stone", "Stone", 10),
+                new RecipeEntry("LoxPelt", "Lox pelt", 1),
+                new RecipeEntry("BlackMetal", "Black metal", 1),
+                new RecipeEntry("Tar", "Tar", 2)
+            },
+            // Volume VI — Mistlands
+            new[]
+            {
+                new RecipeEntry("YggdrasilWood", "Yggdrasil wood", 10),
+                new RecipeEntry("BlackMarble", "Black marble", 10),
+                new RecipeEntry("ScaleHide", "Scale hide", 1),
+                new RecipeEntry("Eitr", "Refined eitr", 1),
+                new RecipeEntry("Carapace", "Carapace", 2)
+            },
+            // Volume VII — Ashlands
+            new[]
+            {
+                new RecipeEntry("Blackwood", "Ashwood", 10),
+                new RecipeEntry("Grausten", "Grausten", 10),
+                new RecipeEntry("AskHide", "Asksvin hide", 1),
+                new RecipeEntry("FlametalNew", "Flametal", 1),
+                new RecipeEntry("MoltenCore", "Molten core", 1)
+            },
+            // Volume VIII — Deep North
+            new[]
+            {
+                new RecipeEntry("Frostwood", "Timberwood", 10),
+                new RecipeEntry("Grausten", "Grausten", 10),
+                new RecipeEntry("MooseHide", "Moose hide", 1),
+                new RecipeEntry("Gold", "Bloodgold", 1),
+                new RecipeEntry("FrostCore", "Frostcore", 1)
+            }
         };
 
         private static readonly List<GameObject> prefabs = new List<GameObject>();
@@ -72,7 +202,7 @@ namespace ValheimClasses.Gameplay
             {
                 holder = new GameObject("vc_knowledge_book_holder");
                 holder.SetActive(false);
-                Object.DontDestroyOnLoad(holder);
+                UnityEngine.Object.DontDestroyOnLoad(holder);
             }
 
             for (int v = 1; v <= KnowledgeBookGeometry.Variations; v++)
@@ -81,15 +211,16 @@ namespace ValheimClasses.Gameplay
                 {
                     prefabs.Add(MakePrefab(v, scene));
                 }
-                catch (System.Exception ex)
+                catch (Exception ex)
                 {
-                    Debug.LogWarning("Valheim Classes could not build Ancient Book of Knowledge " + Numerals[v - 1] + ": " + ex);
+                    Debug.LogWarning("Valheim Classes could not build Ancient Book of Knowledge Volume " + Numerals[v - 1] + ": " + ex);
                 }
             }
         }
 
         private static GameObject MakePrefab(int variation, ZNetScene scene)
         {
+            int idx = variation - 1;
             GameObject prefab = new GameObject(PrefabPrefix + variation);
             prefab.transform.SetParent(holder.transform, false);
 
@@ -98,8 +229,8 @@ namespace ValheimClasses.Gameplay
             view.m_type = ZDO.ObjectType.Default;
 
             Piece piece = prefab.AddComponent<Piece>();
-            piece.m_name = "Ancient Book of Knowledge " + Numerals[variation - 1];
-            piece.m_description = Descriptions[variation - 1];
+            piece.m_name = "Ancient Book of Knowledge Volume " + Numerals[idx];
+            piece.m_description = Descriptions[idx];
             piece.m_category = Piece.PieceCategory.Misc;
             piece.m_usage = Piece.UsageTagFlags.Misc;
             piece.m_resources = new Piece.Requirement[0];
@@ -131,14 +262,11 @@ namespace ValheimClasses.Gameplay
             KnowledgeBookGeometry.Design design = KnowledgeBookGeometry.Build(variation);
             string baseName = prefab.name;
 
-            Material bodyMat = SkinnedMaterial(scene, BodySkins[variation - 1], variation == 3 ? 0.30f : 0.08f, variation == 3 ? 0.12f : 0f, BodyTints[variation - 1]);
-            Material trimMat = SkinnedMaterial(
-                scene,
-                TrimSkins[variation - 1],
-                variation == 2 ? 0.45f : (variation == 5 ? 0.58f : 0.14f),
-                variation == 2 ? 0.55f : (variation == 5 ? 0.65f : 0.04f),
-                variation == 1 || variation == 4 ? new Color(0.84f, 0.84f, 0.86f, 1f) : Color.white);
-            Material woodTopMat = SkinnedMaterial(scene, "knowledge_wood_oak", 0.18f, 0f, Color.white);
+            float bodyGloss = variation == 3 ? 0.30f : (variation == 6 ? 0.24f : (variation == 8 ? 0.22f : 0.08f));
+            float bodyMetallic = variation == 3 ? 0.12f : (variation == 6 ? 0.08f : 0f);
+            Material bodyMat = SkinnedMaterial(scene, BodySkins[idx], bodyGloss, bodyMetallic, BodyTints[idx]);
+            Material trimMat = SkinnedMaterial(scene, TrimSkins[idx], TrimGloss[idx], TrimMetallic[idx], TrimTints[idx]);
+            Material woodTopMat = SkinnedMaterial(scene, "knowledge_wood_oak", 0.18f, 0f, WoodTints[idx]);
             Material leatherMat = SkinnedMaterial(scene, "knowledge_book_leather", 0.18f, 0.04f, Color.white);
             Material pagesMat = SkinnedMaterial(scene, "knowledge_book_pages", 0.03f, 0f, Color.white);
             Material runeMat = RuneBaseMaterial();
@@ -152,7 +280,7 @@ namespace ValheimClasses.Gameplay
             AddPart(prefab.transform, "wood_top", layer, WizardSpire.ToMesh(design.WoodTop, baseName + "_wood_top"), woodTopMat);
             AddPart(prefab.transform, "runes", layer, WizardSpire.ToMesh(design.Runes, baseName + "_runes"), runeMat);
 
-            // Book (and floating collar on Variation III) live under a dedicated pivot so Variation III can gently bob.
+            // Book (and floating collar on Volume III) live under a dedicated pivot so Volume III can gently bob.
             GameObject bookPivot = Child(prefab.transform, "book_pivot", layer, Vector3.zero);
             AddPart(bookPivot.transform, "book_cover", layer, WizardSpire.ToMesh(design.BookCover, baseName + "_cover"), leatherMat);
             AddPart(bookPivot.transform, "book_pages", layer, WizardSpire.ToMesh(design.BookPages, baseName + "_pages"), pagesMat);
@@ -220,10 +348,9 @@ namespace ValheimClasses.Gameplay
                     return tex;
                 }
 
-                Object.Destroy(tex);
+                UnityEngine.Object.Destroy(tex);
             }
 
-            // Guaranteed distinct procedural fallback so wood, leather, pages, and runes can never fall back to stone.
             Texture2D fallback = ProceduralFallbackTexture(name, clamp);
             textureCache[name] = fallback;
             return fallback;
@@ -231,7 +358,6 @@ namespace ValheimClasses.Gameplay
 
         private static byte[] ReadTextureBytes(string name)
         {
-            // 1. Prefer loose PNG in textures/ beside the plugin DLL if present.
             string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string path = Path.Combine(folder ?? string.Empty, "textures", name + ".png");
             if (File.Exists(path))
@@ -240,12 +366,11 @@ namespace ValheimClasses.Gameplay
                 {
                     return File.ReadAllBytes(path);
                 }
-                catch (System.Exception)
+                catch (Exception)
                 {
                 }
             }
 
-            // 2. Fallback to PNG embedded directly inside ValheimClasses.dll so DLL-only installs always render properly.
             Assembly asm = typeof(KnowledgeBookPieces).Assembly;
             using (Stream stream = asm.GetManifestResourceStream("ValheimClasses.Textures." + name + ".png"))
             {
@@ -291,7 +416,7 @@ namespace ValheimClasses.Gameplay
                     }
                     else if (isWood)
                     {
-                        float grain = 0.5f + (0.5f * Mathf.Sin((u * 18f + Mathf.PerlinNoise(u * 4f, v * 2f) * 3f) * Mathf.PI));
+                        float grain = 0.5f + (0.5f * Mathf.Sin(((u * 18f) + (Mathf.PerlinNoise(u * 4f, v * 2f) * 3f)) * Mathf.PI));
                         float seam = ((u * 4f) % 1f < 0.04f) ? 0.45f : 1f;
                         float s = (0.72f + (0.28f * grain)) * seam;
                         tex.SetPixel(x, y, new Color(0.54f * s, 0.34f * s, 0.18f * s, 1f));
@@ -339,7 +464,7 @@ namespace ValheimClasses.Gameplay
                     return sprite;
                 }
 
-                Object.Destroy(tex);
+                UnityEngine.Object.Destroy(tex);
             }
 
             Texture2D fallback = new Texture2D(64, 64, TextureFormat.RGBA32, false);
@@ -358,7 +483,7 @@ namespace ValheimClasses.Gameplay
 
         private static Material SkinnedMaterial(ZNetScene scene, string texName, float gloss, float metallic, Color tint)
         {
-            string key = texName + "_" + gloss.ToString("F2") + "_" + metallic.ToString("F2") + "_" + tint.r.ToString("F2");
+            string key = texName + "_" + gloss.ToString("F2") + "_" + metallic.ToString("F2") + "_" + tint.r.ToString("F2") + "_" + tint.g.ToString("F2") + "_" + tint.b.ToString("F2");
             Material cached;
             if (materialCache.TryGetValue(key, out cached) && cached != null && cached.shader != null)
             {
@@ -457,8 +582,8 @@ namespace ValheimClasses.Gameplay
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = ((x + 0.5f) / size - 0.5f) * 2f;
-                    float dy = ((y + 0.5f) / size - 0.5f) * 2f;
+                    float dx = (((x + 0.5f) / size) - 0.5f) * 2f;
+                    float dy = (((y + 0.5f) / size) - 0.5f) * 2f;
                     float dist = Mathf.Sqrt((dx * dx) + (dy * dy));
                     float falloff = Mathf.Clamp01(1f - dist);
                     falloff = falloff * falloff * (3f - (2f * falloff));
@@ -470,42 +595,84 @@ namespace ValheimClasses.Gameplay
             return auraHaloTexture;
         }
 
-        private static GameObject FindItem(string name)
+        private static GameObject FindItem(string prefabName, string displayName)
         {
-            GameObject item = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(name) : null;
+            GameObject item = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(prefabName) : null;
             if (item == null && ZNetScene.instance != null)
             {
-                item = ZNetScene.instance.GetPrefab(name);
+                item = ZNetScene.instance.GetPrefab(prefabName);
             }
 
-            return item;
+            if (item != null)
+            {
+                return item;
+            }
+
+            // Fallback scan of ObjectDB.instance.m_items matching localized display name or prefab name case-insensitively.
+            if (ObjectDB.instance != null && ObjectDB.instance.m_items != null)
+            {
+                string targetDisplay = string.IsNullOrEmpty(displayName) ? string.Empty : displayName.Trim();
+                string compactDisplay = targetDisplay.Replace(" ", string.Empty);
+                for (int i = 0; i < ObjectDB.instance.m_items.Count; i++)
+                {
+                    GameObject candidate = ObjectDB.instance.m_items[i];
+                    if (candidate == null)
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(candidate.name, prefabName, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(compactDisplay) && string.Equals(candidate.name, compactDisplay, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return candidate;
+                    }
+
+                    ItemDrop drop = candidate.GetComponent<ItemDrop>();
+                    if (drop != null && drop.m_itemData != null && drop.m_itemData.m_shared != null && !string.IsNullOrEmpty(targetDisplay))
+                    {
+                        string rawName = drop.m_itemData.m_shared.m_name;
+                        string localized = Localization.instance != null ? Localization.instance.Localize(rawName) : rawName;
+                        if (string.Equals(localized != null ? localized.Trim() : string.Empty, targetDisplay, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+
+            return null;
         }
 
-        // Requires 10 Stone, 10 Wood, and 1 Leather Scraps, fully recoverable on dismantle.
-        private static bool ApplyRecipe(Piece piece)
+        private static bool ApplyRecipe(Piece piece, int variation)
         {
-            if (piece == null)
+            if (piece == null || variation < 1 || variation > VolumeRecipes.Length)
             {
                 return false;
             }
 
-            GameObject stoneGo = FindItem("Stone");
-            GameObject woodGo = FindItem("Wood");
-            GameObject leatherGo = FindItem("LeatherScraps");
-            ItemDrop stone = stoneGo != null ? stoneGo.GetComponent<ItemDrop>() : null;
-            ItemDrop wood = woodGo != null ? woodGo.GetComponent<ItemDrop>() : null;
-            ItemDrop leather = leatherGo != null ? leatherGo.GetComponent<ItemDrop>() : null;
-            if (stone == null || wood == null || leather == null)
+            RecipeEntry[] entries = VolumeRecipes[variation - 1];
+            Piece.Requirement[] reqs = new Piece.Requirement[entries.Length];
+            for (int i = 0; i < entries.Length; i++)
             {
-                return false;
+                GameObject go = FindItem(entries[i].Prefab, entries[i].DisplayName);
+                ItemDrop drop = go != null ? go.GetComponent<ItemDrop>() : null;
+                if (drop == null)
+                {
+                    Debug.LogWarning(
+                        "Valheim Classes Ancient Book of Knowledge Volume " + Numerals[variation - 1] +
+                        " could not resolve ingredient '" + entries[i].Prefab + "' ('" + entries[i].DisplayName + "').");
+                    return false;
+                }
+
+                reqs[i] = new Piece.Requirement
+                {
+                    m_resItem = drop,
+                    m_amount = entries[i].Amount,
+                    m_recover = true
+                };
             }
 
-            piece.m_resources = new[]
-            {
-                new Piece.Requirement { m_resItem = stone, m_amount = 10, m_recover = true },
-                new Piece.Requirement { m_resItem = wood, m_amount = 10, m_recover = true },
-                new Piece.Requirement { m_resItem = leather, m_amount = 1, m_recover = true }
-            };
+            piece.m_resources = reqs;
             return true;
         }
 
@@ -521,7 +688,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < prefabs.Count; i++)
             {
                 Piece piece = prefabs[i].GetComponent<Piece>();
-                if (ApplyRecipe(piece) && !table.m_pieces.Contains(prefabs[i]))
+                if (ApplyRecipe(piece, i + 1) && !table.m_pieces.Contains(prefabs[i]))
                 {
                     table.m_pieces.Add(prefabs[i]);
                 }
@@ -544,7 +711,7 @@ namespace ValheimClasses.Gameplay
                         }
                     }
                 }
-                catch (System.Exception ex)
+                catch (Exception ex)
                 {
                     Debug.LogWarning("Valheim Classes could not register Ancient Book of Knowledge prefabs: " + ex);
                 }
@@ -562,9 +729,9 @@ namespace ValheimClasses.Gameplay
                         count += table != null && table.m_pieces != null && table.m_pieces.Contains(prefab) ? 1 : 0;
                     }
 
-                    Debug.Log("Valheim Classes Ancient Book of Knowledge variations on hammer: " + count + " of " + KnowledgeBookGeometry.Variations + ".");
+                    Debug.Log("Valheim Classes Ancient Book of Knowledge volumes on hammer: " + count + " of " + KnowledgeBookGeometry.Variations + ".");
                 }
-                catch (System.Exception ex)
+                catch (Exception ex)
                 {
                     Debug.LogWarning("Valheim Classes could not add Ancient Book of Knowledge to hammer: " + ex);
                 }
@@ -593,7 +760,7 @@ namespace ValheimClasses.Gameplay
                         }
                     }
                 }
-                catch (System.Exception ex)
+                catch (Exception ex)
                 {
                     Debug.LogWarning("Valheim Classes could not list Ancient Book of Knowledge on hammer: " + ex);
                 }
@@ -602,21 +769,44 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Live placed Ancient Book of Knowledge pedestal: animates bright pulsing multi-color runes on the stone pedestal sides,
+    /// Live placed Ancient Book of Knowledge pedestal: animates bright pulsing runes on the stone pedestal sides,
     /// emits a pedestal rune glow and soft aura with rising motes from the open tome, and opens the F8 class selection view.
     /// </summary>
     internal sealed class KnowledgeBookBehaviour : MonoBehaviour, Hoverable, Interactable
     {
         private const int MoteCount = 10;
 
-        private static readonly string[] Numerals = { "I", "II", "III", "IV", "V" };
-        private static readonly Color[] RunePalette =
+        private static readonly Color[] ArcanePalette =
         {
             new Color(0.28f, 0.94f, 1.00f, 1f), // Arcane Cyan
             new Color(0.42f, 0.64f, 1.00f, 1f), // Deep Sapphire
             new Color(0.84f, 0.46f, 1.00f, 1f), // Mystic Violet
             new Color(1.00f, 0.84f, 0.36f, 1f), // Ancient Gold
             new Color(0.36f, 1.00f, 0.68f, 1f)  // Runic Emerald
+        };
+
+        private static readonly Color[] MistlandsPalette =
+        {
+            new Color(0.86f, 0.42f, 1.00f, 1f), // Eitr Violet
+            new Color(1.00f, 0.46f, 0.86f, 1f), // Arcane Magenta
+            new Color(0.56f, 0.62f, 1.00f, 1f), // Mist Sapphire
+            new Color(0.76f, 0.84f, 1.00f, 1f)  // Pale Lavender
+        };
+
+        private static readonly Color[] AshlandsPalette =
+        {
+            new Color(1.00f, 0.48f, 0.16f, 1f), // Molten Ember
+            new Color(1.00f, 0.28f, 0.18f, 1f), // Volcanic Crimson
+            new Color(1.00f, 0.78f, 0.28f, 1f), // Forged Flametal Gold
+            new Color(1.00f, 0.56f, 0.20f, 1f)  // Ash Amber
+        };
+
+        private static readonly Color[] DeepNorthPalette =
+        {
+            new Color(0.38f, 0.96f, 1.00f, 1f), // Glacial Cyan
+            new Color(0.76f, 0.96f, 1.00f, 1f), // Frost White-Blue
+            new Color(0.34f, 0.72f, 1.00f, 1f), // Boreal Ice
+            new Color(0.58f, 0.88f, 1.00f, 1f)  // Arctic Mist
         };
 
         internal int VariationIndex = 1;
@@ -651,8 +841,23 @@ namespace ValheimClasses.Gameplay
                 }
 
                 int at = KnowledgeBookPieces.PrefabPrefix.Length;
-                int parsed = name.Length > at ? name[at] - '0' : 1;
-                return parsed >= 1 && parsed <= KnowledgeBookGeometry.Variations ? parsed : 1;
+                if (name.Length > at)
+                {
+                    int end = at;
+                    while (end < name.Length && char.IsDigit(name[end]))
+                    {
+                        end++;
+                    }
+
+                    int parsed;
+                    if (end > at && int.TryParse(name.Substring(at, end - at), out parsed) &&
+                        parsed >= 1 && parsed <= KnowledgeBookGeometry.Variations)
+                    {
+                        return parsed;
+                    }
+                }
+
+                return 1;
             }
         }
 
@@ -662,7 +867,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>The pedestal display name.</returns>
         public string GetHoverName()
         {
-            return "Ancient Book of Knowledge " + Numerals[SafeVariation - 1];
+            return "Ancient Book of Knowledge Volume " + KnowledgeBookPieces.Numerals[SafeVariation - 1];
         }
 
         /// <summary>
@@ -739,8 +944,7 @@ namespace ValheimClasses.Gameplay
 
             float t = Time.time + seedOffset;
 
-            // Smoothly cycle ancient symbols through vivid arcane hues with a clear luminous pulse.
-            Color runeColor = SamplePalette(t * 0.18f);
+            Color runeColor = SamplePalette(PaletteForVolume(SafeVariation), t * 0.18f);
             float runePulse = 0.80f + (0.28f * (0.5f + (0.5f * Mathf.Sin(t * 2.1f))));
             if (runeMat != null)
             {
@@ -762,10 +966,9 @@ namespace ValheimClasses.Gameplay
                 runeLight.intensity = 0.95f + (0.55f * (0.5f + (0.5f * Mathf.Sin(t * 2.1f))));
             }
 
-            // Soft pulsing aura above the open book.
             float auraPulse = 0.5f + (0.5f * Mathf.Sin(t * 1.65f));
             Color warmBook = new Color(1.00f, 0.90f, 0.64f, 1f);
-            Color auraColor = Color.Lerp(warmBook, runeColor, 0.35f);
+            Color auraColor = Color.Lerp(warmBook, runeColor, 0.40f);
 
             if (auraLight != null)
             {
@@ -786,14 +989,12 @@ namespace ValheimClasses.Gameplay
                 haloMat.color = new Color(auraColor.r, auraColor.g, auraColor.b, 0.24f + (0.18f * auraPulse));
             }
 
-            // Variation III (Basalt Obelisk) gently bobs its hovering tome and collar.
             if (HoverBook && bookPivot != null)
             {
                 float bob = Mathf.Sin(t * 1.8f) * 0.025f;
                 bookPivot.localPosition = new Vector3(0f, bob, 0f);
             }
 
-            // Soft rising luminous motes drifting upward from the open book pages.
             for (int i = 0; i < MoteCount; i++)
             {
                 if (motes[i] == null || moteMats[i] == null)
@@ -818,7 +1019,6 @@ namespace ValheimClasses.Gameplay
         {
             liveBuilt = true;
 
-            // Give this placed pedestal its own unlit glowing rune material instance and clear any WearNTear property block.
             Transform runesChild = transform.Find("runes");
             runeRenderer = runesChild != null ? runesChild.GetComponent<MeshRenderer>() : null;
             if (runeRenderer != null)
@@ -831,7 +1031,6 @@ namespace ValheimClasses.Gameplay
                 runeRenderer.SetPropertyBlock(null);
             }
 
-            // Accent point light at pedestal shaft height so the glowing runes illuminate the carved stone around them.
             GameObject runeLightGo = new GameObject("pedestal_rune_light");
             runeLightGo.transform.SetParent(transform, false);
             runeLightGo.transform.localPosition = RuneLightLocalPos;
@@ -841,7 +1040,6 @@ namespace ValheimClasses.Gameplay
             runeLight.intensity = 1.1f;
             runeLight.shadows = LightShadows.None;
 
-            // Soft point light above the open book.
             GameObject lightGo = new GameObject("book_aura_light");
             lightGo.transform.SetParent(transform, false);
             lightGo.transform.localPosition = BookAuraLocalPos + new Vector3(0f, 0.14f, 0f);
@@ -851,7 +1049,6 @@ namespace ValheimClasses.Gameplay
             auraLight.intensity = 1.1f;
             auraLight.shadows = LightShadows.None;
 
-            // Soft translucent radial aura halo over the open pages.
             Material glowBase = WizardSpire.Glow();
             if (glowBase != null)
             {
@@ -892,15 +1089,26 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static Color SamplePalette(float t)
+        private static Color[] PaletteForVolume(int variation)
         {
-            int count = RunePalette.Length;
+            switch (variation)
+            {
+                case 6: return MistlandsPalette;
+                case 7: return AshlandsPalette;
+                case 8: return DeepNorthPalette;
+                default: return ArcanePalette;
+            }
+        }
+
+        private static Color SamplePalette(Color[] palette, float t)
+        {
+            int count = palette.Length;
             float scaled = Mathf.Repeat(t, count);
             int idx = Mathf.FloorToInt(scaled) % count;
             int next = (idx + 1) % count;
             float frac = scaled - Mathf.Floor(scaled);
             frac = frac * frac * (3f - (2f * frac));
-            return Color.Lerp(RunePalette[idx], RunePalette[next], frac);
+            return Color.Lerp(palette[idx], palette[next], frac);
         }
 
         private static Mesh sharedQuad;
@@ -939,7 +1147,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (ownedMaterials[i] != null)
                 {
-                    Object.Destroy(ownedMaterials[i]);
+                    UnityEngine.Object.Destroy(ownedMaterials[i]);
                 }
             }
 

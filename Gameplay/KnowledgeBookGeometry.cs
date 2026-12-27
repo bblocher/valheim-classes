@@ -5,13 +5,13 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Procedural skinned 3D geometry for the five Ancient Book of Knowledge pedestal variations.
-    /// Every variation pairs a carved stone pedestal base carrying glowing runes with a distinct wood top table/lectern
-    /// and an open worn brown leather tome with dirty white pages and ragged torn page edges.
+    /// Procedural skinned 3D geometry for all eight Ancient Book of Knowledge pedestal volumes (I through VIII).
+    /// Every volume pairs a carved stone pedestal base carrying glowing runes with a distinct wood top table/lectern
+    /// and a solid, watertight open worn brown leather tome with aged dirty-white parchment pages and layered deckle edges.
     /// </summary>
     internal static class KnowledgeBookGeometry
     {
-        internal const int Variations = 5;
+        internal const int Variations = 8;
 
         internal struct HitBox
         {
@@ -35,9 +35,9 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Builds the geometry solids and collider bounds for one variation (1 through 5).
+        /// Builds the geometry solids and collider bounds for one volume (1 through 8).
         /// </summary>
-        /// <param name="variation">1-based variation index.</param>
+        /// <param name="variation">1-based volume index.</param>
         /// <returns>The assembled design.</returns>
         internal static Design Build(int variation)
         {
@@ -47,30 +47,28 @@ namespace ValheimClasses.Gameplay
                 case 3: return BuildObsidianObelisk();
                 case 4: return BuildMossyAltar();
                 case 5: return BuildGildedTemple();
+                case 6: return BuildMistlandsPedestal();
+                case 7: return BuildAshlandsPedestal();
+                case 8: return BuildDeepNorthPedestal();
                 default: return BuildRunestonePillar();
             }
         }
 
-        // Variation I: Runestone Pillar — stepped Nordic stone base & shaft, glowing runes, oak wood table top, open tome.
+        // Volume I (Meadows): Runestone Pillar — stepped Nordic stone base & shaft, glowing runes, oak wood table top, open tome.
         private static Design BuildRunestonePillar()
         {
             Design d = new Design();
-            // Stone base plinth + tapered 4-sided runestone shaft
             AddBox(d.Body, new Vector3(0f, -0.10f, 0f), new Vector3(0.92f, 0.36f, 0.92f), 1.4f);
             AddBox(d.Body, new Vector3(0f, 0.16f, 0f), new Vector3(0.76f, 0.18f, 0.76f), 1.4f);
             AddFrustum(d.Body, 4, 0.25f, 1.04f, 0.44f, 0.36f, Mathf.PI * 0.25f, 1.2f);
-            // Stone capital collar
             AddFrustum(d.Trim, 4, 1.02f, 1.12f, 0.38f, 0.48f, Mathf.PI * 0.25f, 1.4f);
 
-            // Distinct wood top table slab + wooden book cradle
             AddBox(d.WoodTop, new Vector3(0f, 1.17f, 0f), new Vector3(0.84f, 0.10f, 0.72f), 1.5f);
             AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.64f, 0.04f, 0.50f), 1.6f);
 
-            // 4 proud glowing rune panels on the 4 cardinal stone faces
             AddCardinalRunePanels(d.Runes, 0.34f, 0.96f, 0.312f, 0.256f, 0.26f);
             d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
 
-            // Open worn leather book with dirty white torn pages
             Vector3 bookPos = new Vector3(0f, 1.27f, 0f);
             AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.0f);
             d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
@@ -81,19 +79,16 @@ namespace ValheimClasses.Gameplay
             return d;
         }
 
-        // Variation II: Stone & Timber Lectern — dark carved stone base with iron bands, slanted oak reading desk, open tome.
+        // Volume II (Black Forest): Stone & Timber Lectern — carved stone base with forged bands, slanted wood reading desk, open tome.
         private static Design BuildIronboundLectern()
         {
             Design d = new Design();
-            // Stepped stone pedestal base & stout stone column
             AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(0.94f, 0.30f, 0.94f), 1.4f);
             AddBox(d.Body, new Vector3(0f, 0.14f, 0f), new Vector3(0.70f, 0.16f, 0.70f), 1.4f);
             AddBox(d.Body, new Vector3(0f, 0.64f, 0f), new Vector3(0.46f, 0.88f, 0.46f), 1.4f);
-            // Forged iron collar bands on the stone shaft
             AddBox(d.Trim, new Vector3(0f, 0.25f, 0f), new Vector3(0.52f, 0.07f, 0.52f), 2.0f);
             AddBox(d.Trim, new Vector3(0f, 1.02f, 0f), new Vector3(0.52f, 0.07f, 0.52f), 2.0f);
 
-            // Slanted wooden reading desk + wooden support corbels + bottom book lip
             Quaternion deskRot = Quaternion.Euler(24f, 0f, 0f);
             AddBox(d.WoodTop, new Vector3(0f, 1.09f, 0f), new Vector3(0.62f, 0.07f, 0.48f), 1.5f);
             AddOrientedBox(d.WoodTop, new Vector3(0f, 1.17f, 0.02f), deskRot, new Vector3(0.84f, 0.08f, 0.60f), 1.5f);
@@ -101,7 +96,6 @@ namespace ValheimClasses.Gameplay
             AddBox(d.Trim, new Vector3(-0.28f, 1.08f, 0f), new Vector3(0.06f, 0.14f, 0.36f), 2.0f);
             AddBox(d.Trim, new Vector3(0.28f, 1.08f, 0f), new Vector3(0.06f, 0.14f, 0.36f), 2.0f);
 
-            // 4 glowing rune panels on the 4 flat stone shaft sides between iron bands
             AddCardinalRunePanels(d.Runes, 0.32f, 0.95f, 0.232f, 0.232f, 0.26f);
             d.RuneLightPos = new Vector3(0f, 0.64f, 0f);
 
@@ -115,28 +109,23 @@ namespace ValheimClasses.Gameplay
             return d;
         }
 
-        // Variation III: Basalt Obelisk Lectern — dark volcanic stone pillar, glowing runes, carved wood tabletop, hovering tome.
+        // Volume III (Swamp): Basalt Obelisk Lectern — dark stone pillar, glowing runes, carved wood tabletop, hovering tome.
         private static Design BuildObsidianObelisk()
         {
             Design d = new Design();
             d.HoverBook = true;
-            // Octagonal dark basalt stone base + tapered 4-sided stone obelisk shaft
             AddFrustum(d.Body, 8, -0.22f, 0.14f, 0.56f, 0.52f, Mathf.PI / 8f, 1.3f);
             AddFrustum(d.Body, 8, 0.14f, 0.26f, 0.46f, 0.40f, Mathf.PI / 8f, 1.3f);
             AddFrustum(d.Body, 4, 0.26f, 1.08f, 0.42f, 0.28f, Mathf.PI * 0.25f, 1.2f);
 
-            // Carved octagonal wood table crown atop the stone obelisk
             AddFrustum(d.WoodTop, 8, 1.06f, 1.18f, 0.34f, 0.46f, Mathf.PI / 8f, 1.5f);
             AddBox(d.WoodTop, new Vector3(0f, 1.20f, 0f), new Vector3(0.76f, 0.07f, 0.64f), 1.5f);
 
-            // Floating dark stone collar around upper neck (bobs gently with hovering book)
             AddHollowRing(d.FloatingTrim, 8, 0.94f, 1.00f, 0.33f, 0.39f, Mathf.PI / 8f, 1.8f);
 
-            // 4 tall glowing rune panels along the tapered stone cardinal faces
             AddCardinalRunePanels(d.Runes, 0.32f, 1.00f, 0.296f, 0.200f, 0.22f);
             d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
 
-            // Hovering open worn leather tome slightly above the wood tabletop
             Vector3 bookPos = new Vector3(0f, 1.34f, 0f);
             AddOpenBook(d.BookCover, d.BookPages, bookPos, 18f, 1.02f);
             d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
@@ -147,24 +136,20 @@ namespace ValheimClasses.Gameplay
             return d;
         }
 
-        // Variation IV: Mossy Ruin Altar — mossy carved stone ruin column, glowing runes, heavy timber plank table top, open tome.
+        // Volume IV (Mountain): Mossy Ruin Altar — mossy carved stone ruin column, glowing runes, heavy timber plank table top, open tome.
         private static Design BuildMossyAltar()
         {
             Design d = new Design();
-            // Wide weathered stone ruin base + 8-sided ancient mossy stone column
             AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(1.02f, 0.32f, 1.02f), 1.2f);
             AddFrustum(d.Body, 8, 0.08f, 0.24f, 0.52f, 0.46f, Mathf.PI / 8f, 1.2f);
             AddFrustum(d.Body, 8, 0.24f, 1.02f, 0.38f, 0.36f, Mathf.PI / 8f, 1.1f);
             AddFrustum(d.Trim, 8, 1.00f, 1.10f, 0.38f, 0.46f, Mathf.PI / 8f, 1.3f);
-            // Worn corner stone blocks on base
             AddBox(d.Trim, new Vector3(-0.36f, 0.12f, 0.34f), new Vector3(0.22f, 0.14f, 0.22f), 1.4f);
             AddBox(d.Trim, new Vector3(0.38f, 0.10f, -0.34f), new Vector3(0.20f, 0.10f, 0.20f), 1.4f);
 
-            // Heavy timber plank top table resting on the mossy stone capital
             AddBox(d.WoodTop, new Vector3(0f, 1.16f, 0f), new Vector3(0.92f, 0.12f, 0.78f), 1.4f);
             AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.68f, 0.04f, 0.52f), 1.6f);
 
-            // 4 glowing rune panels on the cardinal flat faces of the 8-sided stone column
             AddCardinalRunePanels(d.Runes, 0.30f, 0.94f, 0.354f, 0.336f, 0.24f);
             d.RuneLightPos = new Vector3(0f, 0.62f, 0f);
 
@@ -178,24 +163,20 @@ namespace ValheimClasses.Gameplay
             return d;
         }
 
-        // Variation V: Temple Pedestal — fluted pale stone column with gold rings, glowing runes, polished wood table top, open tome.
+        // Volume V (Plains): Temple Pedestal — fluted pale stone column with gold rings, glowing runes, polished wood table top, open tome.
         private static Design BuildGildedTemple()
         {
             Design d = new Design();
-            // Tiered stone temple plinth + 12-sided fluted stone column
             AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(0.96f, 0.30f, 0.96f), 1.3f);
             AddBox(d.Trim, new Vector3(0f, 0.10f, 0f), new Vector3(0.86f, 0.06f, 0.86f), 2.0f);
             AddBox(d.Body, new Vector3(0f, 0.18f, 0f), new Vector3(0.76f, 0.12f, 0.76f), 1.3f);
             AddFrustum(d.Body, 12, 0.24f, 1.04f, 0.35f, 0.33f, Mathf.PI / 12f, 1.2f);
-            // Upper & lower gilded trim rings on the stone column
             AddFrustum(d.Trim, 12, 0.24f, 0.32f, 0.40f, 0.38f, Mathf.PI / 12f, 2.0f);
             AddFrustum(d.Trim, 12, 0.96f, 1.04f, 0.38f, 0.42f, Mathf.PI / 12f, 2.0f);
 
-            // Carved wood temple lectern table atop the stone column
             AddBox(d.WoodTop, new Vector3(0f, 1.12f, 0f), new Vector3(0.86f, 0.12f, 0.74f), 1.5f);
             AddBox(d.WoodTop, new Vector3(0f, 1.20f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
 
-            // 4 glowing rune panels around the stone column
             AddCardinalRunePanels(d.Runes, 0.34f, 0.94f, 0.348f, 0.330f, 0.24f);
             d.RuneLightPos = new Vector3(0f, 0.64f, 0f);
 
@@ -209,8 +190,112 @@ namespace ValheimClasses.Gameplay
             return d;
         }
 
-        // Builds a detailed open worn tome: single-color worn brown leather cover + thick dirty-white page blocks
-        // + arched open parchment spread with jagged torn outer page edges and slightly lifted torn corner flaps.
+        // Volume VI (Mistlands): Black Marble Spire Pedestal — hexagonal black marble plinth & chamfered column with dvergr bronze trim,
+        // eitr-glowing runes, warm Yggdrasil wood tabletop, and open worn leather tome.
+        private static Design BuildMistlandsPedestal()
+        {
+            Design d = new Design();
+            // Stepped hexagonal black marble plinth
+            AddFrustum(d.Body, 6, -0.18f, 0.14f, 0.60f, 0.54f, Mathf.PI / 6f, 1.3f);
+            AddFrustum(d.Trim, 6, 0.14f, 0.22f, 0.50f, 0.46f, Mathf.PI / 6f, 2.0f);
+            // Tapered 8-sided black marble shaft so cardinal faces sit cleanly behind rune panels
+            AddFrustum(d.Body, 8, 0.22f, 1.02f, 0.38f, 0.32f, Mathf.PI / 8f, 1.2f);
+            // Flared gothic marble & dvergr trim capital
+            AddFrustum(d.Trim, 8, 0.96f, 1.08f, 0.35f, 0.46f, Mathf.PI / 8f, 1.8f);
+            AddHollowRing(d.Trim, 6, 0.54f, 0.60f, 0.37f, 0.43f, Mathf.PI / 6f, 2.0f);
+
+            // Warm Yggdrasil wood lectern tabletop & angled cradle
+            AddBox(d.WoodTop, new Vector3(0f, 1.14f, 0f), new Vector3(0.88f, 0.11f, 0.74f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.68f, 0.05f, 0.52f), 1.6f);
+
+            // 4 proud glowing eitr-violet rune panels on cardinal stone faces
+            AddCardinalRunePanels(d.Runes, 0.28f, 0.94f, 0.352f, 0.302f, 0.23f);
+            d.RuneLightPos = new Vector3(0f, 0.62f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.26f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 17f, 1.04f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.66f, 0f), Size = new Vector3(0.66f, 0.88f, 0.66f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.88f, 0.36f, 0.74f) });
+            return d;
+        }
+
+        // Volume VII (Ashlands): Grausten Fortress Pedestal — battered volcanic grausten plinth with corner buttresses,
+        // forged flametal collars, ember-glowing runes, charred Ashwood lectern desk, and open worn leather tome.
+        private static Design BuildAshlandsPedestal()
+        {
+            Design d = new Design();
+            // Heavy fortress grausten base + 4 corner buttress piers
+            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(1.02f, 0.32f, 1.02f), 1.3f);
+            AddBox(d.Body, new Vector3(0f, 0.16f, 0f), new Vector3(0.82f, 0.18f, 0.82f), 1.3f);
+            AddBox(d.Trim, new Vector3(-0.34f, 0.36f, -0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
+            AddBox(d.Trim, new Vector3( 0.34f, 0.36f, -0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
+            AddBox(d.Trim, new Vector3(-0.34f, 0.36f,  0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
+            AddBox(d.Trim, new Vector3( 0.34f, 0.36f,  0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
+            // Tapered 4-sided volcanic grausten pillar
+            AddFrustum(d.Body, 4, 0.25f, 1.06f, 0.46f, 0.38f, Mathf.PI * 0.25f, 1.2f);
+            // Forged flametal trim bands at lower and upper neck
+            AddBox(d.Trim, new Vector3(0f, 0.28f, 0f), new Vector3(0.68f, 0.07f, 0.68f), 2.0f);
+            AddBox(d.Trim, new Vector3(0f, 1.03f, 0f), new Vector3(0.62f, 0.08f, 0.62f), 2.0f);
+
+            // Charred Ashwood tabletop + angled reading cradle
+            AddBox(d.WoodTop, new Vector3(0f, 1.13f, 0f), new Vector3(0.88f, 0.12f, 0.76f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
+
+            // 4 proud glowing molten-ember rune panels on the 4 flat grausten faces
+            AddCardinalRunePanels(d.Runes, 0.35f, 0.96f, 0.320f, 0.270f, 0.26f);
+            d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.26f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 18f, 1.04f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.68f, 0f), Size = new Vector3(0.66f, 0.90f, 0.66f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.88f, 0.36f, 0.76f) });
+            return d;
+        }
+
+        // Volume VIII (Deep North): Glacier Spire Pedestal — wide octagonal frost-grausten plinth, faceted glacial column
+        // with bloodgold trim bands, ice-glowing runes, pale frosted Timberwood tabletop, and open worn leather tome.
+        private static Design BuildDeepNorthPedestal()
+        {
+            Design d = new Design();
+            // Stepped octagonal glacier stone plinth
+            AddFrustum(d.Body, 8, -0.18f, 0.12f, 0.60f, 0.56f, Mathf.PI / 8f, 1.2f);
+            AddFrustum(d.Trim, 8, 0.12f, 0.19f, 0.52f, 0.48f, Mathf.PI / 8f, 2.0f);
+            AddFrustum(d.Body, 8, 0.19f, 0.30f, 0.46f, 0.40f, Mathf.PI / 8f, 1.2f);
+            // Tall faceted 8-sided frost-grausten column
+            AddFrustum(d.Body, 8, 0.30f, 1.06f, 0.36f, 0.34f, Mathf.PI / 8f, 1.1f);
+            // Bloodgold upper capital crown & collar ring
+            AddFrustum(d.Trim, 8, 0.98f, 1.10f, 0.36f, 0.48f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 0.30f, 0.36f, 0.37f, 0.42f, Mathf.PI / 8f, 2.0f);
+
+            // Pale frosted Timberwood tabletop + carved book cradle
+            AddBox(d.WoodTop, new Vector3(0f, 1.16f, 0f), new Vector3(0.90f, 0.11f, 0.76f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
+
+            // 4 proud glowing frost-cyan rune panels on cardinal facets
+            AddCardinalRunePanels(d.Runes, 0.38f, 0.96f, 0.336f, 0.318f, 0.24f);
+            d.RuneLightPos = new Vector3(0f, 0.67f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.28f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.05f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.68f, 0f), Size = new Vector3(0.68f, 0.92f, 0.68f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.28f, 0f), Size = new Vector3(0.90f, 0.36f, 0.76f) });
+            return d;
+        }
+
+        // Builds a solid, watertight open worn leather tome:
+        // - Worn brown leather spine and angled cover boards framing the pages cleanly from every angle.
+        // - Single closed, watertight 3D arched page stack seated directly into the leather cover boards with
+        //   stitched multi-layer perimeter walls (front, back, left fore-edge, right fore-edge) and subtle organic
+        //   deckle-edge page layering so top, front, back, and side views are all crisp with zero gaps or z-fighting.
         private static void AddOpenBook(SpireGeometry.Solid cover, SpireGeometry.Solid pages, Vector3 origin, float tiltDeg, float scale)
         {
             Quaternion tilt = Quaternion.Euler(tiltDeg, 0f, 0f);
@@ -218,10 +303,10 @@ namespace ValheimClasses.Gameplay
             float depth = 0.38f * scale;
             float coverThick = 0.022f * scale;
             float pageThick = 0.044f * scale;
-            float openAngle = 18f;
+            float openAngle = 16f;
 
             // Center worn brown leather spine bridge
-            AddOrientedBox(cover, origin + (tilt * new Vector3(0f, 0.008f * scale, 0f)), tilt, new Vector3(0.065f * scale, coverThick * 1.15f, depth * 1.05f), 1.6f);
+            AddOrientedBox(cover, origin + (tilt * new Vector3(0f, 0.008f * scale, 0f)), tilt, new Vector3(0.068f * scale, coverThick * 1.15f, depth * 1.05f), 1.6f);
 
             // Left & right angled worn brown leather cover boards
             Quaternion leftRot = tilt * Quaternion.Euler(0f, 0f, -openAngle);
@@ -231,19 +316,38 @@ namespace ValheimClasses.Gameplay
             AddOrientedBox(cover, origin + leftCoverOffset, leftRot, new Vector3(halfW * 1.06f, coverThick, depth * 1.05f), 1.4f);
             AddOrientedBox(cover, origin + rightCoverOffset, rightRot, new Vector3(halfW * 1.06f, coverThick, depth * 1.05f), 1.4f);
 
-            // Left & right thick dirty-white page blocks (slightly inset inside the leather boards)
-            Vector3 leftPageOffset = leftRot * new Vector3(-halfW * 0.48f, (coverThick * 0.5f) + (pageThick * 0.5f), 0f);
-            Vector3 rightPageOffset = rightRot * new Vector3(halfW * 0.48f, (coverThick * 0.5f) + (pageThick * 0.5f), 0f);
-            AddOrientedBox(pages, origin + leftPageOffset, leftRot, new Vector3(halfW * 0.92f, pageThick, depth * 0.93f), 0.35f);
-            AddOrientedBox(pages, origin + rightPageOffset, rightRot, new Vector3(halfW * 0.92f, pageThick, depth * 0.93f), 0.35f);
-
-            // Arched top open parchment spread subdivided into a 10x6 grid so outer margins can be visibly torn/notched in 3D
-            const int uSteps = 10;
-            const int vSteps = 6;
+            // Watertight closed 3D arched page stack with 3 layered vertical strips on all 4 perimeter walls
+            const int uSteps = 12;
+            const int vSteps = 8;
+            const int layerSteps = 3;
             float zHalf = depth * 0.465f;
-            float topYBase = coverThick + pageThick + (0.005f * scale);
-            Vector3 up = tilt * Vector3.up;
+            float pageHalfW = halfW * 0.93f;
+            float coverTopY = (0.01f * scale) + (coverThick * 0.5f) - (0.004f * scale);
 
+            Vector3 up = tilt * Vector3.up;
+            Vector3 down = -up;
+            Vector3 right = tilt * Vector3.right;
+            Vector3 left = -right;
+            Vector3 front = tilt * Vector3.forward;
+            Vector3 back = -front;
+
+            Vector3[,,] grid = new Vector3[uSteps + 1, vSteps + 1, layerSteps + 1];
+            for (int iu = 0; iu <= uSteps; iu++)
+            {
+                float u = iu / (float)uSteps;
+                for (int iv = 0; iv <= vSteps; iv++)
+                {
+                    float v = iv / (float)vSteps;
+                    for (int il = 0; il <= layerSteps; il++)
+                    {
+                        float layerT = il / (float)layerSteps;
+                        Vector3 local = PageStackPoint(u, v, layerT, pageHalfW, zHalf, openAngle, coverTopY, pageThick, scale);
+                        grid[iu, iv, il] = origin + (tilt * local);
+                    }
+                }
+            }
+
+            // 1. Top readable parchment spread (il == layerSteps), mapped directly to knowledge_book_pages.png
             for (int iu = 0; iu < uSteps; iu++)
             {
                 float u0 = iu / (float)uSteps;
@@ -252,87 +356,181 @@ namespace ValheimClasses.Gameplay
                 {
                     float v0 = iv / (float)vSteps;
                     float v1 = (iv + 1) / (float)vSteps;
-
-                    Vector3 p00 = origin + (tilt * TornPagePoint(u0, v0, zHalf, halfW, openAngle, topYBase, scale));
-                    Vector3 p10 = origin + (tilt * TornPagePoint(u1, v0, zHalf, halfW, openAngle, topYBase, scale));
-                    Vector3 p11 = origin + (tilt * TornPagePoint(u1, v1, zHalf, halfW, openAngle, topYBase, scale));
-                    Vector3 p01 = origin + (tilt * TornPagePoint(u0, v1, zHalf, halfW, openAngle, topYBase, scale));
-
-                    // v=0 at front (+zHalf), v=1 at back (-zHalf) so text reads right-side up when facing the book
-                    AddQuad(pages, p00, p10, p11, p01, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1), up);
+                    AddQuad(
+                        pages,
+                        grid[iu, iv, layerSteps],
+                        grid[iu + 1, iv, layerSteps],
+                        grid[iu + 1, iv + 1, layerSteps],
+                        grid[iu, iv + 1, layerSteps],
+                        new Vector2(u0, v0),
+                        new Vector2(u1, v0),
+                        new Vector2(u1, v1),
+                        new Vector2(u0, v1),
+                        up);
                 }
             }
 
-            // Slightly curled / dog-eared torn loose page flaps near the outer corners for unmistakable 3D raggedness
-            AddTornFlap(pages, origin, tilt, halfW, zHalf, openAngle, topYBase, scale, 0.04f, 0.14f, 0.10f, 0.024f, up);
-            AddTornFlap(pages, origin, tilt, halfW, zHalf, openAngle, topYBase, scale, 0.96f, 0.84f, 0.10f, 0.026f, up);
-            AddTornFlap(pages, origin, tilt, halfW, zHalf, openAngle, topYBase, scale, 0.95f, 0.18f, 0.09f, 0.018f, up);
+            // 2. Closed underside of page stack (il == 0) so hovering Volume III is solid from beneath too
+            for (int iu = 0; iu < uSteps; iu++)
+            {
+                for (int iv = 0; iv < vSteps; iv++)
+                {
+                    AddQuad(
+                        pages,
+                        grid[iu, iv, 0],
+                        grid[iu, iv + 1, 0],
+                        grid[iu + 1, iv + 1, 0],
+                        grid[iu + 1, iv, 0],
+                        new Vector2(0.03f, 0.12f),
+                        new Vector2(0.03f, 0.22f),
+                        new Vector2(0.07f, 0.22f),
+                        new Vector2(0.07f, 0.12f),
+                        down);
+                }
+            }
+
+            // 3. Stitched layered perimeter walls using aged parchment margin UVs (clean stacked paper edges, no stretched ink)
+            // Left fore-edge wall (iu == 0, facing -X)
+            for (int iv = 0; iv < vSteps; iv++)
+            {
+                float v0 = Mathf.Lerp(0.08f, 0.92f, iv / (float)vSteps);
+                float v1 = Mathf.Lerp(0.08f, 0.92f, (iv + 1) / (float)vSteps);
+                for (int il = 0; il < layerSteps; il++)
+                {
+                    float e0 = Mathf.Lerp(0.014f, 0.052f, il / (float)layerSteps);
+                    float e1 = Mathf.Lerp(0.014f, 0.052f, (il + 1) / (float)layerSteps);
+                    AddQuad(
+                        pages,
+                        grid[0, iv, il],
+                        grid[0, iv + 1, il],
+                        grid[0, iv + 1, il + 1],
+                        grid[0, iv, il + 1],
+                        new Vector2(e0, v0),
+                        new Vector2(e0, v1),
+                        new Vector2(e1, v1),
+                        new Vector2(e1, v0),
+                        left);
+                }
+            }
+
+            // Right fore-edge wall (iu == uSteps, facing +X)
+            for (int iv = 0; iv < vSteps; iv++)
+            {
+                float v0 = Mathf.Lerp(0.08f, 0.92f, iv / (float)vSteps);
+                float v1 = Mathf.Lerp(0.08f, 0.92f, (iv + 1) / (float)vSteps);
+                for (int il = 0; il < layerSteps; il++)
+                {
+                    float e0 = Mathf.Lerp(0.948f, 0.986f, il / (float)layerSteps);
+                    float e1 = Mathf.Lerp(0.948f, 0.986f, (il + 1) / (float)layerSteps);
+                    AddQuad(
+                        pages,
+                        grid[uSteps, iv, il],
+                        grid[uSteps, iv, il + 1],
+                        grid[uSteps, iv + 1, il + 1],
+                        grid[uSteps, iv + 1, il],
+                        new Vector2(e0, v0),
+                        new Vector2(e1, v0),
+                        new Vector2(e1, v1),
+                        new Vector2(e0, v1),
+                        right);
+                }
+            }
+
+            // Front tail-edge wall (iv == 0, facing +Z)
+            for (int iu = 0; iu < uSteps; iu++)
+            {
+                float u0 = Mathf.Lerp(0.08f, 0.92f, iu / (float)uSteps);
+                float u1 = Mathf.Lerp(0.08f, 0.92f, (iu + 1) / (float)uSteps);
+                for (int il = 0; il < layerSteps; il++)
+                {
+                    float e0 = Mathf.Lerp(0.014f, 0.052f, il / (float)layerSteps);
+                    float e1 = Mathf.Lerp(0.014f, 0.052f, (il + 1) / (float)layerSteps);
+                    AddQuad(
+                        pages,
+                        grid[iu, 0, il],
+                        grid[iu + 1, 0, il],
+                        grid[iu + 1, 0, il + 1],
+                        grid[iu, 0, il + 1],
+                        new Vector2(u0, e0),
+                        new Vector2(u1, e0),
+                        new Vector2(u1, e1),
+                        new Vector2(u0, e1),
+                        front);
+                }
+            }
+
+            // Back head-edge wall (iv == vSteps, facing -Z)
+            for (int iu = 0; iu < uSteps; iu++)
+            {
+                float u0 = Mathf.Lerp(0.08f, 0.92f, iu / (float)uSteps);
+                float u1 = Mathf.Lerp(0.08f, 0.92f, (iu + 1) / (float)uSteps);
+                for (int il = 0; il < layerSteps; il++)
+                {
+                    float e0 = Mathf.Lerp(0.948f, 0.986f, il / (float)layerSteps);
+                    float e1 = Mathf.Lerp(0.948f, 0.986f, (il + 1) / (float)layerSteps);
+                    AddQuad(
+                        pages,
+                        grid[iu, vSteps, il],
+                        grid[iu, vSteps, il + 1],
+                        grid[iu + 1, vSteps, il + 1],
+                        grid[iu + 1, vSteps, il],
+                        new Vector2(u0, e0),
+                        new Vector2(u0, e1),
+                        new Vector2(u1, e1),
+                        new Vector2(u1, e0),
+                        back);
+                }
+            }
         }
 
-        private static Vector3 TornPagePoint(float u, float v, float zHalf, float halfW, float openAngleDeg, float baseY, float scale)
-        {
-            // v=0 is front (+zHalf), v=1 is top/back (-zHalf)
-            float z = Mathf.Lerp(zHalf, -zHalf, v);
-            float uAdj = u;
-            float zAdj = z;
-
-            // Deterministic jagged tear notches along the outer left (u==0), right (u==1), front (v==0), and top (v==1) edges
-            if (u <= 0.001f)
-            {
-                float notch = (Mathf.Sin(v * 17.3f) * 0.5f + 0.5f) * 0.045f + (Mathf.Cos(v * 29.1f) > 0.35f ? 0.032f : 0f);
-                uAdj += notch;
-            }
-            else if (u >= 0.999f)
-            {
-                float notch = (Mathf.Sin(v * 19.7f + 1.2f) * 0.5f + 0.5f) * 0.045f + (Mathf.Cos(v * 23.4f) > 0.35f ? 0.032f : 0f);
-                uAdj -= notch;
-            }
-
-            if (v <= 0.001f && Mathf.Abs(u - 0.5f) > 0.08f)
-            {
-                float zNotch = (Mathf.Sin(u * 21.1f) * 0.5f + 0.5f) * 0.018f * scale;
-                zAdj -= zNotch;
-            }
-            else if (v >= 0.999f && Mathf.Abs(u - 0.5f) > 0.08f)
-            {
-                float zNotch = (Mathf.Cos(u * 18.7f) * 0.5f + 0.5f) * 0.018f * scale;
-                zAdj += zNotch;
-            }
-
-            return PageSurface(uAdj, zAdj, halfW, openAngleDeg, baseY, scale);
-        }
-
-        private static void AddTornFlap(SpireGeometry.Solid pages, Vector3 origin, Quaternion tilt, float halfW, float zHalf, float openAngleDeg, float baseY, float scale, float uCorner, float vCorner, float size, float lift, Vector3 up)
-        {
-            float du = uCorner < 0.5f ? size : -size;
-            float dv = vCorner < 0.5f ? size : -size;
-            float z0 = Mathf.Lerp(zHalf, -zHalf, vCorner);
-            float z1 = Mathf.Lerp(zHalf, -zHalf, Mathf.Clamp01(vCorner + dv));
-            Vector3 baseA = PageSurface(Mathf.Clamp01(uCorner + du), z0, halfW, openAngleDeg, baseY + (0.003f * scale), scale);
-            Vector3 baseB = PageSurface(uCorner, z1, halfW, openAngleDeg, baseY + (0.003f * scale), scale);
-            Vector3 tip = PageSurface(uCorner, z0, halfW, openAngleDeg, baseY + (lift * scale), scale);
-
-            Vector3 pA = origin + (tilt * baseA);
-            Vector3 pB = origin + (tilt * baseB);
-            Vector3 pTip = origin + (tilt * tip);
-
-            Vector2 uvA = new Vector2(Mathf.Clamp01(uCorner + du), vCorner);
-            Vector2 uvB = new Vector2(uCorner, Mathf.Clamp01(vCorner + dv));
-            Vector2 uvTip = new Vector2(uCorner, vCorner);
-
-            // Double-sided torn flap so it reads cleanly from above and from the side
-            AddTri(pages, pA, pB, pTip, uvA, uvB, uvTip, up);
-            AddTri(pages, pA, pTip, pB, uvA, uvTip, uvB, -up);
-        }
-
-        private static Vector3 PageSurface(float u, float z, float halfW, float openAngleDeg, float baseY, float scale)
+        private static Vector3 PageStackPoint(
+            float u,
+            float v,
+            float layerT,
+            float pageHalfW,
+            float zHalf,
+            float openAngleDeg,
+            float coverTopY,
+            float pageThick,
+            float scale)
         {
             float s = (u - 0.5f) * 2f; // -1..+1
             float absS = Mathf.Abs(s);
             float rad = openAngleDeg * Mathf.Deg2Rad;
-            float x = s * halfW * 0.94f * Mathf.Cos(rad);
-            float arch = Mathf.Sin(absS * Mathf.PI) * 0.022f * scale;
-            float y = baseY + (absS * halfW * 0.94f * Mathf.Sin(rad)) + arch;
+
+            float x = s * pageHalfW * Mathf.Cos(rad);
+            float z = Mathf.Lerp(zHalf, -zHalf, v);
+
+            // Subtle, organic deckle-edge wear on the outer perimeter with cohesive page-layer stepping (never self-intersecting)
+            float layerStep = Mathf.Sin((layerT * 6.28318f) + (v * 9.5f)) * 0.0022f * scale;
+            if (u <= 0.001f)
+            {
+                float deckle = ((Mathf.Sin(v * 15.7f) * 0.5f) + 0.5f) * 0.0075f * scale;
+                x += deckle + (layerStep * (0.4f + (0.6f * layerT)));
+            }
+            else if (u >= 0.999f)
+            {
+                float deckle = ((Mathf.Sin((v * 17.3f) + 1.1f) * 0.5f) + 0.5f) * 0.0075f * scale;
+                x -= deckle + (layerStep * (0.4f + (0.6f * layerT)));
+            }
+
+            if (v <= 0.001f && absS > 0.12f)
+            {
+                float zDeckle = ((Mathf.Sin(u * 19.1f) * 0.5f) + 0.5f) * 0.0055f * scale;
+                z -= zDeckle + (layerStep * 0.5f);
+            }
+            else if (v >= 0.999f && absS > 0.12f)
+            {
+                float zDeckle = ((Mathf.Cos(u * 16.9f) * 0.5f) + 0.5f) * 0.0055f * scale;
+                z += zDeckle + (layerStep * 0.5f);
+            }
+
+            // Bottom rests directly on the angled leather boards; top rises into a clean arched parchment spread
+            float yBottom = coverTopY + (absS * pageHalfW * Mathf.Sin(rad));
+            float arch = Mathf.Sin(absS * Mathf.PI) * 0.019f * scale;
+            float gutterDip = (1f - Mathf.SmoothStep(0f, 0.14f, absS)) * 0.015f * scale;
+            float stackHeight = pageThick + arch - gutterDip;
+            float y = yBottom + (stackHeight * layerT);
             return new Vector3(x, y, z);
         }
 
@@ -373,45 +571,68 @@ namespace ValheimClasses.Gameplay
                 center + (rot * new Vector3(-h.x, -h.y,  h.z)),
                 center + (rot * new Vector3( h.x, -h.y,  h.z)),
                 center + (rot * new Vector3( h.x,  h.y,  h.z)),
-                center + (rot * new Vector3(-h.x,  h.y,  h.z)),
+                center + (rot * new Vector3(-h.x,  h.y,  h.z))
             };
 
             float ux = size.x * uvScale;
             float uy = size.y * uvScale;
             float uz = size.z * uvScale;
 
+            AddQuad(solid, c[0], c[3], c[2], c[1], Vector2.zero, new Vector2(0f, uy), new Vector2(ux, uy), new Vector2(ux, 0f), rot * Vector3.back);
             AddQuad(solid, c[4], c[5], c[6], c[7], Vector2.zero, new Vector2(ux, 0f), new Vector2(ux, uy), new Vector2(0f, uy), rot * Vector3.forward);
-            AddQuad(solid, c[1], c[0], c[3], c[2], Vector2.zero, new Vector2(ux, 0f), new Vector2(ux, uy), new Vector2(0f, uy), rot * Vector3.back);
-            AddQuad(solid, c[5], c[1], c[2], c[6], Vector2.zero, new Vector2(uz, 0f), new Vector2(uz, uy), new Vector2(0f, uy), rot * Vector3.right);
             AddQuad(solid, c[0], c[4], c[7], c[3], Vector2.zero, new Vector2(uz, 0f), new Vector2(uz, uy), new Vector2(0f, uy), rot * Vector3.left);
-            AddQuad(solid, c[7], c[6], c[2], c[3], Vector2.zero, new Vector2(ux, 0f), new Vector2(ux, uz), new Vector2(0f, uz), rot * Vector3.up);
+            AddQuad(solid, c[1], c[2], c[6], c[5], Vector2.zero, new Vector2(0f, uy), new Vector2(uz, uy), new Vector2(uz, 0f), rot * Vector3.right);
+            AddQuad(solid, c[3], c[7], c[6], c[2], Vector2.zero, new Vector2(0f, uz), new Vector2(ux, uz), new Vector2(ux, 0f), rot * Vector3.up);
             AddQuad(solid, c[0], c[1], c[5], c[4], Vector2.zero, new Vector2(ux, 0f), new Vector2(ux, uz), new Vector2(0f, uz), rot * Vector3.down);
         }
 
         private static void AddFrustum(SpireGeometry.Solid solid, int sides, float y0, float y1, float r0, float r1, float angleOffset, float uvScale)
         {
-            float height = Mathf.Abs(y1 - y0);
-            float vScale = height * uvScale;
-            Vector3 bottomCenter = new Vector3(0f, y0, 0f);
-            Vector3 topCenter = new Vector3(0f, y1, 0f);
-
+            Vector3[] bot = new Vector3[sides];
+            Vector3[] top = new Vector3[sides];
             for (int i = 0; i < sides; i++)
             {
-                float a0 = angleOffset + (i * Mathf.PI * 2f / sides);
-                float a1 = angleOffset + ((i + 1) * Mathf.PI * 2f / sides);
-                Vector3 b0 = new Vector3(Mathf.Cos(a0) * r0, y0, Mathf.Sin(a0) * r0);
-                Vector3 b1 = new Vector3(Mathf.Cos(a1) * r0, y0, Mathf.Sin(a1) * r0);
-                Vector3 t0 = new Vector3(Mathf.Cos(a0) * r1, y1, Mathf.Sin(a0) * r1);
-                Vector3 t1 = new Vector3(Mathf.Cos(a1) * r1, y1, Mathf.Sin(a1) * r1);
+                float a = angleOffset + ((i * Mathf.PI * 2f) / sides);
+                float cs = Mathf.Cos(a);
+                float sn = Mathf.Sin(a);
+                bot[i] = new Vector3(cs * r0, y0, sn * r0);
+                top[i] = new Vector3(cs * r1, y1, sn * r1);
+            }
 
-                float midA = (a0 + a1) * 0.5f;
-                Vector3 sideOut = new Vector3(Mathf.Cos(midA), 0f, Mathf.Sin(midA));
-                float u0 = (i / (float)sides) * (Mathf.PI * 2f * ((r0 + r1) * 0.5f)) * uvScale;
-                float u1 = ((i + 1) / (float)sides) * (Mathf.PI * 2f * ((r0 + r1) * 0.5f)) * uvScale;
-                AddQuad(solid, b0, b1, t1, t0, new Vector2(u0, 0f), new Vector2(u1, 0f), new Vector2(u1, vScale), new Vector2(u0, vScale), sideOut);
+            float vSpan = Mathf.Abs(y1 - y0) * uvScale;
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                float u0 = (i / (float)sides) * (Mathf.PI * 2f * ((r0 + r1) * 0.5f)) * uvScale * 0.5f;
+                float u1 = ((i + 1) / (float)sides) * (Mathf.PI * 2f * ((r0 + r1) * 0.5f)) * uvScale * 0.5f;
+                Vector3 mid = (bot[i] + bot[next] + top[i] + top[next]) * 0.25f;
+                Vector3 outDir = new Vector3(mid.x, 0f, mid.z).normalized;
+                AddQuad(solid, bot[i], bot[next], top[next], top[i], new Vector2(u0, 0f), new Vector2(u1, 0f), new Vector2(u1, vSpan), new Vector2(u0, vSpan), outDir);
+            }
 
-                AddTri(solid, topCenter, t0, t1, new Vector2(0.5f, 0.5f), new Vector2(0.5f + Mathf.Cos(a0) * 0.5f, 0.5f + Mathf.Sin(a0) * 0.5f), new Vector2(0.5f + Mathf.Cos(a1) * 0.5f, 0.5f + Mathf.Sin(a1) * 0.5f), Vector3.up);
-                AddTri(solid, bottomCenter, b1, b0, new Vector2(0.5f, 0.5f), new Vector2(0.5f + Mathf.Cos(a1) * 0.5f, 0.5f + Mathf.Sin(a1) * 0.5f), new Vector2(0.5f + Mathf.Cos(a0) * 0.5f, 0.5f + Mathf.Sin(a0) * 0.5f), Vector3.down);
+            Vector3 topCenter = new Vector3(0f, y1, 0f);
+            Vector3 botCenter = new Vector3(0f, y0, 0f);
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                AddTri(
+                    solid,
+                    topCenter,
+                    top[i],
+                    top[next],
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f + (top[i].x * uvScale * 0.5f), 0.5f + (top[i].z * uvScale * 0.5f)),
+                    new Vector2(0.5f + (top[next].x * uvScale * 0.5f), 0.5f + (top[next].z * uvScale * 0.5f)),
+                    Vector3.up);
+                AddTri(
+                    solid,
+                    botCenter,
+                    bot[next],
+                    bot[i],
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f + (bot[next].x * uvScale * 0.5f), 0.5f + (bot[next].z * uvScale * 0.5f)),
+                    new Vector2(0.5f + (bot[i].x * uvScale * 0.5f), 0.5f + (bot[i].z * uvScale * 0.5f)),
+                    Vector3.down);
             }
         }
 
@@ -420,12 +641,14 @@ namespace ValheimClasses.Gameplay
             float vScale = Mathf.Abs(y1 - y0) * uvScale;
             for (int i = 0; i < sides; i++)
             {
-                float a0 = angleOffset + (i * Mathf.PI * 2f / sides);
-                float a1 = angleOffset + ((i + 1) * Mathf.PI * 2f / sides);
+                float a0 = angleOffset + ((i * Mathf.PI * 2f) / sides);
+                float a1 = angleOffset + (((i + 1) * Mathf.PI * 2f) / sides);
+
                 Vector3 ob0 = new Vector3(Mathf.Cos(a0) * rOuter, y0, Mathf.Sin(a0) * rOuter);
                 Vector3 ob1 = new Vector3(Mathf.Cos(a1) * rOuter, y0, Mathf.Sin(a1) * rOuter);
                 Vector3 ot0 = new Vector3(Mathf.Cos(a0) * rOuter, y1, Mathf.Sin(a0) * rOuter);
                 Vector3 ot1 = new Vector3(Mathf.Cos(a1) * rOuter, y1, Mathf.Sin(a1) * rOuter);
+
                 Vector3 ib0 = new Vector3(Mathf.Cos(a0) * rInner, y0, Mathf.Sin(a0) * rInner);
                 Vector3 ib1 = new Vector3(Mathf.Cos(a1) * rInner, y0, Mathf.Sin(a1) * rInner);
                 Vector3 it0 = new Vector3(Mathf.Cos(a0) * rInner, y1, Mathf.Sin(a0) * rInner);
