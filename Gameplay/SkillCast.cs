@@ -3954,6 +3954,8 @@ namespace ValheimClasses.Gameplay
             {
                 Release(foe, id);
             });
+            // Taking Tree Form ends every concentration spell the Druid is holding.
+            Concentration.EndAll(player);
             Accept();
         }
 
@@ -5566,6 +5568,8 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Say(player, skill.Name + ".");
             EffectVisuals.Flash(player.transform.position, "green", 4f);
             RememberForm(player, form);
+            // Shifting into any animal form, or from one form into another, ends every concentration spell the Druid is holding.
+            Concentration.EndAll(player);
             Accept();
         }
 
