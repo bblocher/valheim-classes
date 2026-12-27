@@ -517,8 +517,8 @@ namespace ValheimClasses.Gameplay
         /// <param name="target">The character who takes the hit.</param>
         /// <param name="attacker">The character who cast it. Null for a hit with no owner.</param>
         /// <param name="amount">Full hit amount before the split and before resists.</param>
-        /// <param name="flash">True when an impact flash should play.</param>
-        public static void HitHalfSpirit(Character target, Character attacker, float amount, bool flash)
+        /// <param name="mark">Status hash carried by the hit, so the owner of the target can tell which spell landed.</param>
+        public static void HitHalfSpirit(Character target, Character attacker, float amount, int mark)
         {
             if (target == null || amount <= 0f || target == attacker)
             {
@@ -539,22 +539,12 @@ namespace ValheimClasses.Gameplay
             }
 
             hit.m_toolTier = 99;
-            hit.m_statusEffectHash = 4242;
+            hit.m_statusEffectHash = mark;
             hit.m_radius = 0f;
             hit.m_healthReturn = 0f;
             if (attacker != null)
             {
                 hit.SetAttacker(attacker);
-            }
-
-            if (flash && attacker != null && Hang(target, attacker, "blunt", hit))
-            {
-                return;
-            }
-
-            if (flash)
-            {
-                Flash(target.transform.position + Vector3.up, "spirit", 4f);
             }
 
             target.Damage(hit);
@@ -694,6 +684,12 @@ namespace ValheimClasses.Gameplay
         private static bool IsSpellElement(string element)
         {
             return element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit";
+        }
+
+        // Hits the mod lands itself, which skip the reactions meant for weapon swings.
+        internal static bool IsClassHit(int hash)
+        {
+            return hash == 4242 || hash == VampiricTouch.HitMark;
         }
 
         /// <summary>

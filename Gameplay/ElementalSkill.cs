@@ -149,7 +149,7 @@ namespace ValheimClasses.Gameplay
             if (owner == 0L)
             {
                 // A vanilla Elemental Magic weapon already trains the skill itself.
-                bool elemental = hit.m_statusEffectHash == 4242 || hit.m_damage.m_fire + hit.m_damage.m_frost + hit.m_damage.m_lightning > 0f;
+                bool elemental = EffectVisuals.IsClassHit(hit.m_statusEffectHash) || hit.m_damage.m_fire + hit.m_damage.m_frost + hit.m_damage.m_lightning > 0f;
                 if (!elemental || hit.m_skill == Skills.SkillType.ElementalMagic)
                 {
                     return;

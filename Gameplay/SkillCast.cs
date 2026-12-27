@@ -3257,6 +3257,21 @@ namespace ValheimClasses.Gameplay
 
         private static void LifeTap(Player player, SkillDef skill)
         {
+            if (VampiricTouch.Is(skill))
+            {
+                Character touched = TouchTarget(player, VampiricTouch.Reach);
+                if (touched == null)
+                {
+                    Aim seen = FoeAim(player, VampiricTouch.Reach);
+                    EffectVisuals.Say(player, seen.Target != null ? "Target too far." : "No target.");
+                    return;
+                }
+
+                VampiricTouch.Cast(player, touched);
+                Accept();
+                return;
+            }
+
             string element = ElementOf(player, skill);
             float damage = HitAmount(player, skill, skill.A);
             bool necroTap = skill.ClassId == "necromancer" && skill.Button == "tap";
@@ -3295,14 +3310,7 @@ namespace ValheimClasses.Gameplay
 
             // What lands on this foe: after its resistance, and no more than the health it has left.
             float dealt = Mathf.Min(damage * EffectVisuals.ElementFactor(target, element), target.GetHealth());
-            if (skill.ClassId == "necromancer" && skill.Button == "harm")
-            {
-                EffectVisuals.HitHalfSpirit(target, player, damage, true);
-            }
-            else
-            {
-                EffectVisuals.Hit(target, player, element, damage, true);
-            }
+            EffectVisuals.Hit(target, player, element, damage, true);
             EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
             if (necroTap)
             {
@@ -6802,6 +6810,11 @@ namespace ValheimClasses.Gameplay
                 return NearestPlayer(player, player, Reach(player, skill)) != null;
             }
 
+            if (VampiricTouch.Is(skill))
+            {
+                return TouchTarget(player, VampiricTouch.Reach) != null;
+            }
+
             Aim aim = BarAim(player, Reach(player, skill));
             return aim.Target != null && !aim.TooFar;
         }
@@ -6911,7 +6924,7 @@ namespace ValheimClasses.Gameplay
             }
 
             // The wolf summon's line shows only its cost and cast time.
-            float cd = WarderSummon(skill) || NecroHidesCooldown(skill) ? 0f : CooldownOf(player, skill);
+            float cd = WarderSummon(skill) || NecroHidesCooldown(skill) || VampiricTouch.Is(skill) ? 0f : CooldownOf(player, skill);
             float castNow = CastSeconds(player, skill);
             string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
             if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
@@ -6977,6 +6990,12 @@ namespace ValheimClasses.Gameplay
 
         private static float CastSeconds(int level, SkillDef skill)
         {
+            // Vampiric Touch lands at once, moving or not.
+            if (VampiricTouch.Is(skill))
+            {
+                return 0f;
+            }
+
             if (skill != null && skill.Op == "pet" && skill.ClassId == "magician")
             {
                 return SummonSeconds(level, skill);
@@ -7179,6 +7198,14 @@ namespace ValheimClasses.Gameplay
             switch (skill.Op)
             {
                 case "lifetap":
+                    if (VampiricTouch.Is(skill))
+                    {
+                        lines.Add("Cooldown " + Seconds(VampiricTouch.Cooldown(player)) + "s");
+                        lines.Add("Damage " + Number(VampiricTouch.Damage(player)));
+                        lines.Add("Heals " + Percent(VampiricTouch.HealShare(player) * DarkArts.OwnHealFactor(player)) + " of damage");
+                        return true;
+                    }
+
                     bool tap = skill.Button == "tap";
                     lines.Add("Damage " + Number(NowHit(player, skill, skill.A)));
                     float share = tap ? LifetapHealShare : HarmHealShare * HealPower(player);
@@ -8741,6 +8768,11 @@ namespace ValheimClasses.Gameplay
                 return RecklessAttack.Cooldown(player);
             }
 
+            if (VampiricTouch.Is(skill))
+            {
+                return VampiricTouch.Cooldown(player);
+            }
+
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
             if (op == "song" || op == "light")
@@ -9344,6 +9376,81 @@ namespace ValheimClasses.Gameplay
             aim.Target = foe;
             aim.TooFar = foeDist > range || body > range + 2.25f;
             return aim;
+        }
+
+        // A touch takes the foe under the crosshair when it is within arm's reach, and otherwise the foe most
+        // squarely in front of the caster, so a small or low creature is not missed by the crosshair.
+        private static Character TouchTarget(Player player, float reach)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            Vector3 body = player.GetCenterPoint();
+            Character aimed = FoeAim(player, reach).Target;
+            if (aimed != null && TouchGap(body, aimed) <= reach)
+            {
+                return aimed;
+            }
+
+            Vector3 forward = player.GetLookDir();
+            forward.y = 0f;
+            forward.Normalize();
+            Character best = null;
+            float bestScore = float.MinValue;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == player || foe.IsDead() || IsFriendly(player, foe))
+                {
+                    continue;
+                }
+
+                float gap = TouchGap(body, foe);
+                if (gap > reach)
+                {
+                    continue;
+                }
+
+                Vector3 way = foe.GetCenterPoint() - body;
+                way.y = 0f;
+                float facing = way.magnitude > 0.5f ? Vector3.Dot(forward, way.normalized) : 1f;
+                float score = facing - (gap * 0.1f);
+                if (facing < 0.5f || score <= bestScore || WallBetween(player, foe))
+                {
+                    continue;
+                }
+
+                best = foe;
+                bestScore = score;
+            }
+
+            return best;
+        }
+
+        private static float TouchGap(Vector3 body, Character foe)
+        {
+            CapsuleCollider capsule = foe.GetCollider();
+            return Vector3.Distance(body, capsule != null ? capsule.ClosestPoint(body) : foe.GetCenterPoint());
+        }
+
+        private static bool WallBetween(Player player, Character foe)
+        {
+            Vector3 eye = player.GetEyePoint();
+            Vector3 way = foe.GetCenterPoint() - eye;
+            RaycastHit[] hits = Physics.RaycastAll(eye, way.normalized, way.magnitude);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (!IgnoredSolid(hits[i], player) && !hits[i].collider.transform.IsChildOf(player.transform)
+                    && hits[i].collider.GetComponentInParent<Character>() == null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IgnoredSolid(RaycastHit hit, Player player)

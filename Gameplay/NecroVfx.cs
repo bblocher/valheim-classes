@@ -249,8 +249,16 @@ namespace ValheimClasses.Gameplay
         private Vector3 sink;
         private float age;
         private bool absorbed;
+        private bool hand;
+        private float delay;
 
         internal static void Launch(Character foe, Player caster)
+        {
+            Launch(foe, caster, false);
+        }
+
+        // With toHand the blood first bursts out of the foe, then streams into the caster's outstretched hand.
+        internal static void Launch(Character foe, Player caster, bool toHand)
         {
             if (foe == null || caster == null)
             {
@@ -261,13 +269,25 @@ namespace ValheimClasses.Gameplay
             siphon.from = foe;
             siphon.to = caster;
             siphon.source = foe.GetCenterPoint();
-            siphon.sink = Chest(caster);
+            siphon.hand = toHand;
+            siphon.delay = toHand ? 0.16f : 0f;
+            siphon.sink = siphon.Sink(caster);
             siphon.Build();
+            if (toHand)
+            {
+                Puff.Burst(siphon.source, new Color(0.78f, 0.02f, 0.03f, 0.95f), 28, 0.09f, 0f, 3.4f, 0.6f, 5f, 0.5f);
+                Puff.Burst(siphon.source, new Color(0.4f, 0f, 0.015f, 0.7f), 14, 0.2f, 1.4f, 1.8f, 0.3f, 1.5f, 0.45f);
+            }
         }
 
         private static Vector3 Chest(Player player)
         {
             return player.transform.position + (Vector3.up * 1.2f) + (player.transform.forward * 0.18f);
+        }
+
+        private Vector3 Sink(Player caster)
+        {
+            return hand ? NecroVfx.HandPoint(caster) : Chest(caster);
         }
 
         private void Build()
@@ -318,7 +338,7 @@ namespace ValheimClasses.Gameplay
         private void Update()
         {
             age += Time.deltaTime;
-            if (age >= Life)
+            if (age >= Life + delay)
             {
                 Destroy(gameObject);
                 return;
@@ -331,12 +351,13 @@ namespace ValheimClasses.Gameplay
 
             if (to != null)
             {
-                sink = Chest(to);
+                sink = Sink(to);
             }
 
+            float flow = age - delay;
             for (int s = 0; s < Strands; s++)
             {
-                float head = (age - (s * 0.035f)) / Travel;
+                float head = (flow - (s * 0.035f)) / Travel;
                 float tail = head - 0.6f;
                 bool show = head > 0f && tail < 1f;
                 strands[s].enabled = show;
@@ -355,7 +376,7 @@ namespace ValheimClasses.Gameplay
 
             for (int i = 0; i < beads.Count; i++)
             {
-                float t = (age - (i * 0.009f)) / Travel;
+                float t = (flow - (i * 0.009f)) / Travel;
                 bool show = t > 0f && t < 1f;
                 beads[i].gameObject.SetActive(show);
                 if (!show)
@@ -369,7 +390,7 @@ namespace ValheimClasses.Gameplay
                 SoftSprite.Face(beads[i]);
             }
 
-            if (!absorbed && age >= Travel * 0.85f && to != null)
+            if (!absorbed && flow >= Travel * 0.85f && to != null)
             {
                 absorbed = true;
                 EffectVisuals.Flash(sink, "blood", 3f);

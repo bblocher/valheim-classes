@@ -625,7 +625,7 @@ namespace ValheimClasses.Gameplay
 
             RecklessAttack.OnDamaged(this, hit);
 
-            if (Share > 0.01f && !sharing && hit.m_statusEffectHash != 4242)
+            if (Share > 0.01f && !sharing && !EffectVisuals.IsClassHit(hit.m_statusEffectHash))
             {
                 Player owner = m_character as Player;
                 Character pet = owner != null ? PetService.Pet(owner, 0) : null;

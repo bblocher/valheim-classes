@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
@@ -64,27 +65,41 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Vector3 from = caster.transform.position;
-            Vector3 to = target.GetCenterPoint();
+            // Both ties start and end inside the two bodies. They only part in between: the chain sags to the left
+            // and the blood arches to the right.
+            Vector3 from = BodyCenter(caster);
+            Vector3 to = BodyCenter(target);
             Vector3 flat = to - from;
             flat.y = 0f;
             Vector3 side = flat.sqrMagnitude > 0.01f ? Vector3.Cross(Vector3.up, flat.normalized) : caster.transform.right;
             if (chain)
             {
-                // Waist to low on the creature, on the left of the line between them.
-                from += (Vector3.up * 0.8f) - (side * 0.32f);
-                to += (Vector3.down * 0.2f) - (side * 0.32f);
-                DrawIron(from, to);
+                DrawIron(from, to, side);
                 return;
             }
 
-            // Chest to high on the creature, on the right.
-            from += (Vector3.up * 1.35f) + (side * 0.24f);
-            to += (Vector3.up * 0.35f) + (side * 0.24f);
             DrawBlood(from, to, side);
         }
 
-        private void DrawIron(Vector3 from, Vector3 to)
+        // The chest bone on a humanoid rig, which follows jumps and animation. Otherwise the middle of the body
+        // capsule, read through its transform so it keeps pace with the drawn creature between physics steps.
+        private static Vector3 BodyCenter(Character character)
+        {
+            Animator animator = GameRefs.AnimatorOf(character);
+            if (animator != null && animator.isHuman)
+            {
+                Transform chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+                if (chest != null)
+                {
+                    return chest.position;
+                }
+            }
+
+            CapsuleCollider capsule = character.GetCollider();
+            return capsule != null ? capsule.transform.TransformPoint(capsule.center) : character.GetCenterPoint();
+        }
+
+        private void DrawIron(Vector3 from, Vector3 to, Vector3 side)
         {
             float length = Vector3.Distance(from, to);
             int count = Mathf.Clamp(Mathf.CeilToInt(length * 1.04f / LinkSpacing), 1, MostLinks);
@@ -109,8 +124,8 @@ namespace ValheimClasses.Gameplay
                 }
 
                 float t = (i + 0.5f) / count;
-                Vector3 at = Hang(from, to, t, -sag);
-                Vector3 way = Hang(from, to, Mathf.Min(1f, t + 0.01f), -sag) - Hang(from, to, Mathf.Max(0f, t - 0.01f), -sag);
+                Vector3 at = Chain(from, to, side, t, sag);
+                Vector3 way = Chain(from, to, side, Mathf.Min(1f, t + 0.01f), sag) - Chain(from, to, side, Mathf.Max(0f, t - 0.01f), sag);
                 if (way.sqrMagnitude < 0.000001f)
                 {
                     continue;
@@ -121,6 +136,11 @@ namespace ValheimClasses.Gameplay
                 links[i].rotation = Quaternion.LookRotation(way, up) * Quaternion.Euler(0f, 0f, (i & 1) == 0 ? 25f : 115f);
                 links[i].localScale = Vector3.one * size;
             }
+        }
+
+        private static Vector3 Chain(Vector3 from, Vector3 to, Vector3 side, float t, float sag)
+        {
+            return Hang(from, to, t, -sag) - (side * (0.32f * Mathf.Sin(Mathf.PI * t)));
         }
 
         private static Vector3 Hang(Vector3 from, Vector3 to, float t, float bow)
@@ -163,7 +183,7 @@ namespace ValheimClasses.Gameplay
         {
             float turn = (t * 11f) - (time * 6f) + (strand * 2.094f);
             float wide = Mathf.Sin(Mathf.PI * t) * 0.11f;
-            return Hang(from, to, t, arch) + (side * (Mathf.Cos(turn) * wide)) + (Vector3.up * (Mathf.Sin(turn) * wide));
+            return Hang(from, to, t, arch) + (side * ((0.24f * Mathf.Sin(Mathf.PI * t)) + (Mathf.Cos(turn) * wide))) + (Vector3.up * (Mathf.Sin(turn) * wide));
         }
 
         private void BuildBlood()
