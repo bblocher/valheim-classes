@@ -26,6 +26,9 @@ namespace ValheimClasses.Gameplay
             SpireMap.Tick();
             SpirePortal.Tick();
             SpireCastVfx.Tick();
+            GroveCastVfx.Tick();
+            GroveZones.Register();
+            GroveZones.Tick();
             Anglerfish.Tick();
             BloodTether.Tick();
             PainDistribution.Tick();

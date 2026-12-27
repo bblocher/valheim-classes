@@ -439,6 +439,12 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
+                    if (GroveZones.Is(skill))
+                    {
+                        Grove(player, skill);
+                        break;
+                    }
+
                     Root(player, skill);
                     break;
                 case "mark":
@@ -596,6 +602,12 @@ namespace ValheimClasses.Gameplay
                     if (ArrowSkill(skill))
                     {
                         ArmArrow(player, skill);
+                        break;
+                    }
+
+                    if (GroveZones.Is(skill))
+                    {
+                        Grove(player, skill);
                         break;
                     }
 
@@ -4040,6 +4052,46 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+        // Creeping Vines and Entangle grow where the Druid is looking, and need no foe under the crosshair.
+        private static void Grove(Player player, SkillDef skill)
+        {
+            bool roots = skill.Op == "root";
+            float dot = roots ? 0f : HitAmount(player, skill, skill.A);
+            GroveZones.Cast(player, skill, FieldCenter(player), dot, roots ? skill.B + 2f : skill.B);
+            Accept();
+        }
+
+        /// <summary>
+        /// Poisons or roots one foe standing in a Creeping Vines or Entangle patch.
+        /// </summary>
+        /// <param name="foe">The foe, on the client that owns it.</param>
+        /// <param name="skill">The spell.</param>
+        /// <param name="casterId">The Druid who cast it.</param>
+        /// <param name="dot">Poison dealt each tick by vines.</param>
+        /// <param name="seconds">How long the patch has left.</param>
+        internal static void GroveAfflict(Character foe, SkillDef skill, long casterId, float dot, float seconds)
+        {
+            if (skill.Op == "root")
+            {
+                ApplySlow(foe, Boss(foe) ? 0.55f : skill.A, seconds, 0f, skill);
+                return;
+            }
+
+            bool chill = skill.Arg.IndexOf("slow") >= 0;
+            Statuses.FromSkill(foe, "vc_dot", "poison", seconds, skill.A, skill, true, delegate (ClassStatus status)
+            {
+                status.DotElement = "poison";
+                status.DotDps = dot;
+                status.CasterId = casterId;
+                status.Infected = false;
+                Infect.Clear(foe);
+                if (chill)
+                {
+                    status.SpeedMul = 0.8f;
+                }
+            });
+        }
+
         private static void Root(Player player, SkillDef skill)
         {
             if (skill.ClassId == "paladin" && skill.Button == "root")
@@ -6436,6 +6488,17 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Whether this player is casting Creeping Vines or Entangle.
+        /// </summary>
+        /// <param name="player">The local caster.</param>
+        /// <returns>True during the cast.</returns>
+        internal static bool CastingGrove(Player player)
+        {
+            PendingCast cast;
+            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && GroveZones.Is(cast.Skill);
+        }
+
+        /// <summary>
         /// How much of the cooldown is still left, from 1 just after use down to 0 when it is ready.
         /// </summary>
         /// <param name="player">The player who used the skill.</param>
@@ -6930,6 +6993,11 @@ namespace ValheimClasses.Gameplay
                 case "lifetap":
                 case "dot":
                     AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    if (GroveZones.Is(skill))
+                    {
+                        AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
+                    }
+
                     if (MeleeWeaponSkill(skill))
                     {
                         AddPair(lines, "Reach", MeleeWeaponReach(player), MeleeWeaponReach(player));
@@ -7028,6 +7096,11 @@ namespace ValheimClasses.Gameplay
 
                     AddPair(lines, "Foe speed", skill.A, skill.A);
                     AddPair(lines, "Seconds", skill.B + 2f, skill.B + 2f);
+                    if (GroveZones.Is(skill))
+                    {
+                        AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
+                    }
+
                     break;
                 case "taunt":
                 case "howl":
@@ -7992,6 +8065,11 @@ namespace ValheimClasses.Gameplay
             }
 
             if (arg.IndexOf("sta") >= 0 || NoResource(skill))
+            {
+                return false;
+            }
+
+            if (GroveZones.Is(skill))
             {
                 return false;
             }

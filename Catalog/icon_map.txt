@@ -255,7 +255,7 @@ cleric|sound|howl
 cleric|renewal|sprout
 cleric|barrier|glowshield
 cleric|judgment|strike
-druid|creep|poison
+druid|creep|creeping_vines
 druid|bark|leather
 shaman|venom|poison
 shaman|fleet|boot
