@@ -53,11 +53,13 @@ namespace ValheimClasses.Gameplay
 
             if (TrySacrifice(player))
             {
+                Concentration.FinishRitesBreak(player);
                 return true;
             }
 
             if (TryCheat(player))
             {
+                Concentration.FinishRitesBreak(player);
                 return true;
             }
 
@@ -66,6 +68,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            Concentration.FinishRitesBreak(player);
             player.SetHealth(Mathf.Max(1f, player.GetMaxHealth() * 0.15f));
             downedUntil[player.GetPlayerID()] = Time.time + 60f;
             ClassStatus status = Statuses.Apply(player, "vc_down", "slow", 60f, 1f);

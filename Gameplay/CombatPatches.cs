@@ -1053,6 +1053,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Possession.EndAll(__instance);
+            Concentration.EndAll(__instance);
             return true;
         }
     }

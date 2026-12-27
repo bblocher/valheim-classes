@@ -3261,6 +3261,11 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.Hit(target, player, element, damage, true);
             }
             EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
+            if (necroTap)
+            {
+                NecroVfx.Gesture(player, "staff_fireball0");
+            }
+
             Accept();
             float leech = SkillMath.Stat(player, "leechAlly");
             EffectVisuals.AfterShot(target, delegate
@@ -3268,6 +3273,11 @@ namespace ValheimClasses.Gameplay
                 if (player == null || player.IsDead())
                 {
                     return;
+                }
+
+                if (necroTap)
+                {
+                    BloodSiphon.Launch(target, player);
                 }
 
                 float healed = necroTap ? dealt * 0.75f : damage * 0.45f * HealPower(player);
@@ -5695,6 +5705,11 @@ namespace ValheimClasses.Gameplay
                 PlayNamed(target.transform.position + Vector3.up, "sfx_Poison_Start");
                 PlayNamed(target.transform.position + Vector3.up, "sfx_blob_alerted");
             }
+            else if (Infect.IsInfect(skill))
+            {
+                NecroVfx.Gesture(player, "throw_bomb");
+                OozeShot.Launch(player, target);
+            }
             else if (!ArrowSkill(skill) && (element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit"))
             {
                 EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element, false);
@@ -5729,7 +5744,12 @@ namespace ValheimClasses.Gameplay
                 }
             });
 
-            EffectVisuals.Flash(target.transform.position, element, 3f);
+            if (!infect)
+            {
+                // Infect flashes when its ooze lands.
+                EffectVisuals.Flash(target.transform.position, element, 3f);
+            }
+
             Accept();
         }
 

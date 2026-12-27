@@ -334,6 +334,25 @@ namespace ValheimClasses.Gameplay
             return go.transform;
         }
 
+        // A sprite that borrows its owner's material, so the owner destroys it once.
+        internal static Transform Shared(Transform parent, Material material, float size)
+        {
+            GameObject go = new GameObject("vc-soft");
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = Vector3.one * size;
+            go.AddComponent<MeshFilter>().sharedMesh = Quad();
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.sharedMaterial = material;
+            return go.transform;
+        }
+
+        internal static Texture2D DotTexture()
+        {
+            return Dot();
+        }
+
         internal static void Face(Transform sprite)
         {
             Camera camera = Camera.main;

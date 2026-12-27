@@ -33,6 +33,9 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, float> temporary = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> nextDrop = new Dictionary<long, float>();
 
+        // Players whose lethal hit filled the meter while Sacrificial Rites still has to spend a tether.
+        private static readonly HashSet<long> ritesBreak = new HashSet<long>();
+
         private struct Entry
         {
             public string StatusName;
@@ -41,6 +44,16 @@ namespace ValheimClasses.Gameplay
             public bool Damaging;
         }
 
+
+        // Leaving the world ends every concentration spell, so nothing carries into the next session.
+        [HarmonyPatch(typeof(Game), nameof(Game.Logout))]
+        private static class LogoutEnd
+        {
+            private static void Prefix()
+            {
+                EndAll(Player.m_localPlayer);
+            }
+        }
 
         [HarmonyPatch(typeof(Character), "Jump")]
         private static class JumpStart
@@ -349,6 +362,11 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
+            if (ritesBreak.Contains(id) && player.GetHealth() > 0f)
+            {
+                FinishRitesBreak(player);
+            }
+
             float temp;
             if (!temporary.TryGetValue(id, out temp) || temp <= 0f)
             {
@@ -530,6 +548,7 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
+            ritesBreak.Remove(id);
             spellFloor[id] = 0f;
             temporary[id] = 0f;
             nextDrop.Remove(id);
@@ -543,15 +562,41 @@ namespace ValheimClasses.Gameplay
             list.Clear();
             for (int i = 0; i < ending.Length; i++)
             {
-                if (!string.IsNullOrEmpty(ending[i].StatusName))
+                Finish(player, ending[i]);
+            }
+        }
+
+        /// <summary>
+        /// Ends whatever a lethal hit left up for Sacrificial Rites, once the Rites or another death save has resolved.
+        /// Does nothing when no lethal hit broke concentration.
+        /// </summary>
+        /// <param name="player">The player who survived or is dying.</param>
+        public static void FinishRitesBreak(Player player)
+        {
+            if (player != null && ritesBreak.Contains(player.GetPlayerID()))
+            {
+                EndAll(player);
+            }
+        }
+
+        // One failing cleanup must not leave the spells after it running.
+        private static void Finish(Player player, Entry entry)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(entry.StatusName))
                 {
-                    Statuses.Clear(player, ending[i].StatusName);
+                    Statuses.Clear(player, entry.StatusName);
                 }
 
-                if (ending[i].End != null)
+                if (entry.End != null)
                 {
-                    ending[i].End();
+                    entry.End();
                 }
+            }
+            catch (System.Exception error)
+            {
+                Debug.LogException(error);
             }
         }
 
@@ -570,15 +615,7 @@ namespace ValheimClasses.Gameplay
             list.RemoveAll(entry => !HoldsForRites(entry.StatusName));
             for (int i = 0; i < ending.Count; i++)
             {
-                if (!string.IsNullOrEmpty(ending[i].StatusName))
-                {
-                    Statuses.Clear(player, ending[i].StatusName);
-                }
-
-                if (ending[i].End != null)
-                {
-                    ending[i].End();
-                }
+                Finish(player, ending[i]);
             }
         }
 
@@ -616,10 +653,10 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // A lethal hit always fills the meter first, so Sacrificial Rites needs Blood Tether and Pain Distribution to hold through it.
-            // Links that fill the meter by themselves still break.
+            // A lethal hit always fills the meter first, so Sacrificial Rites needs Blood Tether and Pain Distribution
+            // to hold until the death check. Only that hit holds them; every other break ends them here.
             List<Entry> list;
-            if (SkillMath.Stat(player, "sacrifice") > 0f && active.TryGetValue(id, out list))
+            if (player.GetHealth() <= 0f && SkillMath.Stat(player, "sacrifice") > 0f && active.TryGetValue(id, out list))
             {
                 float kept = 0f;
                 int tethers = 0;
@@ -635,6 +672,7 @@ namespace ValheimClasses.Gameplay
                 if (tethers > 0 && kept < MeterMax)
                 {
                     EndAllButTethers(player, list, kept);
+                    ritesBreak.Add(id);
                     return;
                 }
             }
