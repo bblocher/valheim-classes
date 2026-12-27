@@ -16,6 +16,7 @@ namespace ValheimClasses.UI
     {
         private readonly ManualLogSource log;
         private readonly Dictionary<string, Image> classButtons = new Dictionary<string, Image>();
+        private readonly List<Button> pageTabs = new List<Button>();
         private readonly List<GameObject> rows = new List<GameObject>();
         private GameObject panel;
         private Text detail;
@@ -160,6 +161,7 @@ namespace ValheimClasses.UI
             tip = null;
             tipText = null;
             classButtons.Clear();
+            pageTabs.Clear();
             rows.Clear();
         }
 
@@ -301,12 +303,73 @@ namespace ValheimClasses.UI
                 new Vector2(x, -34f),
                 200f,
                 32f);
-            button.GetComponent<Button>().onClick.AddListener(() =>
+            Button tabButton = button.GetComponent<Button>();
+            tabButton.onClick.AddListener(() =>
             {
                 tab = index;
                 page = 0;
                 Refresh();
             });
+            pageTabs.Add(tabButton);
+        }
+
+        /// <summary>
+        /// Paints the Class, Attributes, and Secondaries tabs so the open page stands out:
+        /// the active tab gets a vivid Valheim orange background with bright text, and the
+        /// inactive tabs stay muted gray. Each tab's color states are set explicitly so the
+        /// hover, pressed, and selected states never wash the active highlight out.
+        /// </summary>
+        private void UpdatePageTabs()
+        {
+            Color orange = GUIManager.Instance.ValheimOrange;
+            for (int i = 0; i < pageTabs.Count; i++)
+            {
+                Button button = pageTabs[i];
+                if (button == null)
+                {
+                    continue;
+                }
+
+                bool active = i == tab;
+                Image image = button.targetGraphic as Image;
+                if (image == null)
+                {
+                    image = button.GetComponent<Image>();
+                }
+
+                if (image != null)
+                {
+                    image.color = active ? orange : Color.white;
+                }
+
+                ColorBlock colors = button.colors;
+                if (active)
+                {
+                    // The image already carries the orange, so every state keeps it at full strength.
+                    colors.normalColor = Color.white;
+                    colors.highlightedColor = new Color(1.15f, 1.08f, 1f, 1f);
+                    colors.pressedColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+                    colors.selectedColor = Color.white;
+                }
+                else
+                {
+                    colors.normalColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+                    colors.highlightedColor = new Color(0.72f, 0.72f, 0.72f, 1f);
+                    colors.pressedColor = new Color(0.42f, 0.42f, 0.42f, 1f);
+                    colors.selectedColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+                }
+
+                colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);
+                colors.colorMultiplier = 1f;
+                button.colors = colors;
+
+                Text text = button.GetComponentInChildren<Text>();
+                if (text != null)
+                {
+                    text.color = active ? new Color(1f, 0.97f, 0.85f, 1f) : new Color(0.72f, 0.72f, 0.72f, 1f);
+                    text.fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+                }
+            }
         }
 
         private GameObject MakeButton(string label, float x, float y, UnityEngine.Events.UnityAction action)
@@ -411,6 +474,7 @@ namespace ValheimClasses.UI
             GameClass current = ClassCatalog.Find(saved);
             GameClass shown = ClassCatalog.Find(pendingId);
             bool classTab = tab == 0;
+            UpdatePageTabs();
             if (chooseButton != null)
             {
                 // No class change in the middle of a meditation.
