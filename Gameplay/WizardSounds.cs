@@ -1,0 +1,458 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Procedural casting loops and elemental release/impact sounds for Wizard spells.
+    /// </summary>
+    internal static class WizardSounds
+    {
+        private const int Rate = 22050;
+        private static readonly Dictionary<int, AudioClip> castLoops = new Dictionary<int, AudioClip>();
+        private static readonly Dictionary<string, AudioClip> oneShots = new Dictionary<string, AudioClip>();
+
+        /// <summary>
+        /// Seamless looping cast wind-up sound for a Wizard cast kind.
+        /// </summary>
+        /// <param name="kind">Wizard cast kind id (1 fire, 2 frost, 3 lightning, 4 earth, 5 arcane, 11-13 triad, 20 fourfold).</param>
+        /// <returns>The looping clip.</returns>
+        internal static AudioClip CastLoop(int kind)
+        {
+            AudioClip clip;
+            if (castLoops.TryGetValue(kind, out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            clip = BuildLoop(kind);
+            castLoops[kind] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Dramatic launch sound when Elemental Triad hurls its projection.
+        /// </summary>
+        /// <param name="element">Rolled element: fire, frost, or lightning.</param>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip TriadRelease(string element)
+        {
+            string key = "triad_rel_" + (element ?? "fire");
+            AudioClip clip;
+            if (oneShots.TryGetValue(key, out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            clip = BuildTriadRelease(element ?? "fire");
+            oneShots[key] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Heavy elemental impact eruption when Elemental Triad lands.
+        /// </summary>
+        /// <param name="element">Rolled element: fire, frost, or lightning.</param>
+        /// <returns>The impact clip.</returns>
+        internal static AudioClip TriadImpact(string element)
+        {
+            string key = "triad_imp_" + (element ?? "fire");
+            AudioClip clip;
+            if (oneShots.TryGetValue(key, out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            clip = BuildTriadImpact(element ?? "fire");
+            oneShots[key] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Thunderous combined four-element release blast for Fourfold Cataclysm.
+        /// </summary>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip FourfoldRelease()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("fourfold_rel", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            System.Random rng = new System.Random(4041);
+            float seconds = 1.45f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.025f) * Mathf.Exp(-t * 2.1f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.14f;
+                // Deep seismic thump + sweeping fire whoosh + crackling lightning + crystalline chime
+                float sub = Mathf.Sin(Mathf.PI * 2f * ((95f * t) - (28f * t * t))) * Mathf.Exp(-t * 4.2f) * 0.65f;
+                float whoosh = lp * 0.65f * Mathf.Clamp01(t / 0.08f);
+                float crackle = (rng.NextDouble() < 0.06 ? noise * 0.75f : 0f) * Mathf.Exp(-t * 3.5f);
+                float chime = (Mathf.Sin(Mathf.PI * 2f * 880f * t) + (0.6f * Mathf.Sin(Mathf.PI * 2f * 1320f * t))) * 0.16f * Mathf.Exp(-t * 4.8f);
+                data[i] = Mathf.Clamp((sub + whoosh + crackle + chime) * env * 1.15f, -0.95f, 0.95f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_fourfold_rel", data, Rate);
+            oneShots["fourfold_rel"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Colossal four-element detonation sound when Fourfold Cataclysm strikes its target.
+        /// </summary>
+        /// <returns>The detonation clip.</returns>
+        internal static AudioClip FourfoldImpact()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("fourfold_imp", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            System.Random rng = new System.Random(4042);
+            float seconds = 1.9f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.015f) * Mathf.Exp(-t * 1.65f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.09f;
+                float boom = Mathf.Sin(Mathf.PI * 2f * ((62f * t) - (14f * t * t))) * Mathf.Exp(-t * 2.8f) * 0.75f;
+                float roar = lp * 0.85f;
+                float thunder = (rng.NextDouble() < 0.045 ? noise * 0.8f : 0f) * Mathf.Exp(-t * 2.2f);
+                float shatter = Mathf.Sin(Mathf.PI * 2f * (1480f + (320f * Mathf.Sin(t * 42f))) * t) * 0.14f * Mathf.Exp(-t * 5.5f);
+                data[i] = Mathf.Clamp((boom + roar + thunder + shatter) * env * 1.2f, -0.95f, 0.95f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_fourfold_imp", data, Rate);
+            oneShots["fourfold_imp"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Resonant stone-launch sound for Wizard earth spells (Stone Strike, Earthen Grasp, Avalanche).
+        /// </summary>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip EarthRelease()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("earth_rel", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            System.Random rng = new System.Random(2171);
+            float seconds = 0.55f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.02f) * Mathf.Exp(-t * 5.2f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.12f;
+                float thump = Mathf.Sin(Mathf.PI * 2f * ((115f * t) - (40f * t * t))) * 0.55f;
+                float grit = lp * 0.65f;
+                data[i] = Mathf.Clamp((thump + grit) * env, -0.9f, 0.9f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_earth_rel", data, Rate);
+            oneShots["earth_rel"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Eerie arcane resonance for Hex.
+        /// </summary>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip HexRelease()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("hex_rel", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            float seconds = 0.7f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.03f) * Mathf.Exp(-t * 3.8f);
+                float sweep = Mathf.Sin(Mathf.PI * 2f * ((520f * t) - (160f * t * t)));
+                float tritone = Mathf.Sin(Mathf.PI * 2f * ((735f * t) - (210f * t * t))) * 0.55f;
+                float sub = Mathf.Sin(Mathf.PI * 2f * 130f * t) * 0.3f;
+                data[i] = Mathf.Clamp((sweep * 0.42f + tritone * 0.32f + sub) * env, -0.9f, 0.9f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_hex_rel", data, Rate);
+            oneShots["hex_rel"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Crisp arcane spatial snap/whoosh for Blink.
+        /// </summary>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip BlinkRelease()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("blink_rel", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            System.Random rng = new System.Random(2172);
+            float seconds = 0.38f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.012f) * Mathf.Exp(-t * 8.5f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                float zip = Mathf.Sin(Mathf.PI * 2f * ((320f * t) + (1400f * t * t))) * 0.45f;
+                float shimmer = Mathf.Sin(Mathf.PI * 2f * 1180f * t) * 0.25f;
+                data[i] = Mathf.Clamp((zip + shimmer + (noise * 0.25f)) * env, -0.9f, 0.9f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_blink_rel", data, Rate);
+            oneShots["blink_rel"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Bright shimmering arcane recall chord for Evacuate.
+        /// </summary>
+        /// <returns>The release clip.</returns>
+        internal static AudioClip EvacuateRelease()
+        {
+            AudioClip clip;
+            if (oneShots.TryGetValue("evac_rel", out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            float seconds = 0.95f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.025f) * Mathf.Exp(-t * 2.8f);
+                float chord = (Mathf.Sin(Mathf.PI * 2f * 440f * t)
+                    + (0.75f * Mathf.Sin(Mathf.PI * 2f * 660f * t))
+                    + (0.55f * Mathf.Sin(Mathf.PI * 2f * 880f * t))
+                    + (0.35f * Mathf.Sin(Mathf.PI * 2f * 1320f * t))) * 0.24f;
+                float rise = Mathf.Sin(Mathf.PI * 2f * ((220f * t) + (420f * t * t))) * 0.28f;
+                data[i] = Mathf.Clamp((chord + rise) * env, -0.9f, 0.9f);
+            }
+
+            clip = GroveCastVfx.Clip("vc_wiz_evac_rel", data, Rate);
+            oneShots["evac_rel"] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Plays a one-shot clip in the world with longer range for big spells.
+        /// </summary>
+        /// <param name="clip">The clip to play.</param>
+        /// <param name="at">World position.</param>
+        /// <param name="volume">Volume up to 1.</param>
+        /// <param name="maxDistance">Maximum audible distance in meters.</param>
+        internal static void Play(AudioClip clip, Vector3 at, float volume, float maxDistance = 35f)
+        {
+            if (clip == null)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("vc_wiz_sound");
+            go.transform.position = at;
+            AudioSource source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 6f;
+            source.maxDistance = maxDistance;
+            source.volume = Mathf.Clamp01(volume);
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups != null && groups.Length > 0)
+                {
+                    source.outputAudioMixerGroup = groups[0];
+                }
+            }
+
+            source.Play();
+            Object.Destroy(go, clip.length + 0.25f);
+        }
+
+        // Seamless 2.5-second crossfaded loop so any cast length (0.5s to 10s) loops cleanly with zero clicks.
+        private static AudioClip BuildLoop(int kind)
+        {
+            float seconds = 2.5f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            int fade = Mathf.RoundToInt(Rate * 0.25f);
+            float[] raw = new float[n + fade];
+            System.Random rng = new System.Random(7000 + kind * 97);
+            float lp = 0f;
+            float bp = 0f;
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.08f;
+                bp += (noise - bp) * 0.22f;
+                float sample = 0f;
+
+                if (kind == 1 || kind == 11)
+                {
+                    // Fire: roaring ember bed + crackling pops
+                    float roar = lp * 0.65f * (0.8f + (0.2f * Mathf.Sin(Mathf.PI * 2f * 2.4f * t)));
+                    float hum = Mathf.Sin(Mathf.PI * 2f * 92f * t) * 0.22f;
+                    float pop = rng.NextDouble() < (kind == 11 ? 0.018 : 0.01) ? (noise * 0.6f) : 0f;
+                    sample = roar + hum + pop;
+                }
+                else if (kind == 2 || kind == 12)
+                {
+                    // Frost: icy whistling wind + shimmering crystal harmonics
+                    float wind = (bp - lp) * 0.55f * (0.75f + (0.25f * Mathf.Sin(Mathf.PI * 2f * 1.6f * t)));
+                    float crystal = (Mathf.Sin(Mathf.PI * 2f * 528f * t) * 0.14f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 792f * t) * 0.1f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 1056f * t) * (kind == 12 ? 0.1f : 0.05f));
+                    sample = wind + crystal;
+                }
+                else if (kind == 3 || kind == 13)
+                {
+                    // Lightning: electric buzz hum + jagged arc crackles
+                    float hum = (Mathf.Sin(Mathf.PI * 2f * 120f * t) * 0.26f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 240f * t) * 0.16f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 360f * t) * 0.08f);
+                    float zap = rng.NextDouble() < (kind == 13 ? 0.03 : 0.016) ? (noise * 0.72f) : (bp * 0.15f);
+                    sample = hum + zap;
+                }
+                else if (kind == 4)
+                {
+                    // Earth: deep stone rumble + grinding rock grit
+                    float rumble = (Mathf.Sin(Mathf.PI * 2f * 56f * t) * 0.36f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 84f * t) * 0.18f);
+                    float grind = lp * 0.52f * (0.7f + (0.3f * Mathf.Sin(Mathf.PI * 2f * 3.2f * t)));
+                    sample = rumble + grind;
+                }
+                else if (kind == 20)
+                {
+                    // Fourfold Cataclysm: all four elements surging together
+                    float earth = Mathf.Sin(Mathf.PI * 2f * 58f * t) * 0.34f;
+                    float fire = lp * 0.55f * (0.8f + (0.2f * Mathf.Sin(Mathf.PI * 2f * 2.8f * t)));
+                    float frost = (Mathf.Sin(Mathf.PI * 2f * 528f * t) * 0.12f) + (Mathf.Sin(Mathf.PI * 2f * 792f * t) * 0.09f);
+                    float bolt = (Mathf.Sin(Mathf.PI * 2f * 120f * t) * 0.2f) + (rng.NextDouble() < 0.025 ? noise * 0.65f : 0f);
+                    sample = earth + fire + frost + bolt;
+                }
+                else
+                {
+                    // Arcane (Hex, Spire Portal, Recall): ethereal resonant chord + soft shimmer
+                    float chord = (Mathf.Sin(Mathf.PI * 2f * 220f * t) * 0.22f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 330f * t) * 0.16f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 440f * t) * 0.1f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 660f * t) * 0.06f * (0.6f + 0.4f * Mathf.Sin(Mathf.PI * 2f * 2.4f * t)));
+                    sample = chord + ((bp - lp) * 0.12f);
+                }
+
+                raw[i] = Mathf.Clamp(sample, -0.92f, 0.92f);
+            }
+
+            // Crossfade the tail over the head for a seamless loop.
+            float[] loop = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (i < fade)
+                {
+                    float w = i / (float)fade;
+                    loop[i] = Mathf.Lerp(raw[n + i], raw[i], w);
+                }
+                else
+                {
+                    loop[i] = raw[i];
+                }
+            }
+
+            return GroveCastVfx.Clip("vc_wiz_loop_" + kind, loop, Rate);
+        }
+
+        private static AudioClip BuildTriadRelease(string element)
+        {
+            System.Random rng = new System.Random(element == "fire" ? 3101 : element == "frost" ? 3102 : 3103);
+            float seconds = 1.05f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.02f) * Mathf.Exp(-t * 2.6f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.14f;
+                float s = 0f;
+                if (element == "fire")
+                {
+                    s = (lp * 0.85f) + (Mathf.Sin(Mathf.PI * 2f * ((110f * t) - (30f * t * t))) * 0.55f);
+                }
+                else if (element == "frost")
+                {
+                    float chime = Mathf.Sin(Mathf.PI * 2f * 920f * t) * 0.28f + Mathf.Sin(Mathf.PI * 2f * 1380f * t) * 0.2f;
+                    s = ((noise - lp) * 0.45f) + chime + (Mathf.Sin(Mathf.PI * 2f * 140f * t) * 0.35f);
+                }
+                else
+                {
+                    float crack = rng.NextDouble() < 0.08 ? noise * 0.9f : noise * 0.3f;
+                    s = crack + (Mathf.Sin(Mathf.PI * 2f * ((260f * t) - (90f * t * t))) * 0.48f);
+                }
+
+                data[i] = Mathf.Clamp(s * env * 1.1f, -0.95f, 0.95f);
+            }
+
+            return GroveCastVfx.Clip("vc_wiz_triad_rel_" + element, data, Rate);
+        }
+
+        private static AudioClip BuildTriadImpact(string element)
+        {
+            System.Random rng = new System.Random(element == "fire" ? 3201 : element == "frost" ? 3202 : 3203);
+            float seconds = 1.25f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Clamp01(t / 0.015f) * Mathf.Exp(-t * 2.1f);
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.1f;
+                float boom = Mathf.Sin(Mathf.PI * 2f * ((75f * t) - (18f * t * t))) * Mathf.Exp(-t * 3.2f) * 0.65f;
+                float detail = element == "frost"
+                    ? (Mathf.Sin(Mathf.PI * 2f * 1560f * t) * 0.25f * Mathf.Exp(-t * 5f)) + ((noise - lp) * 0.45f)
+                    : element == "lightning"
+                        ? (rng.NextDouble() < 0.06 ? noise * 0.85f : lp * 0.55f)
+                        : (lp * 0.85f);
+                data[i] = Mathf.Clamp((boom + detail) * env * 1.15f, -0.95f, 0.95f);
+            }
+
+            return GroveCastVfx.Clip("vc_wiz_triad_imp_" + element, data, Rate);
+        }
+    }
+}

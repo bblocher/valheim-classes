@@ -25,6 +25,8 @@ namespace ValheimClasses.Gameplay
             public readonly float[] NextArc = new float[ArcsPerHand * 2];
             public float MoteCarry;
             public float SparkCarry;
+            public float Age;
+            public AudioSource Sound;
         }
 
         private static readonly Dictionary<int, Hands> shown = new Dictionary<int, Hands>();
@@ -160,6 +162,27 @@ namespace ValheimClasses.Gameplay
                 hands.Bones[1] = animator.GetBoneTransform(HumanBodyBones.RightHand);
             }
 
+            AudioSource source = hands.Root.AddComponent<AudioSource>();
+            source.clip = WizardSounds.CastLoop(WizardCastVfx.KindArcane);
+            source.loop = true;
+            source.playOnAwake = false;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 6f;
+            source.maxDistance = 28f;
+            source.volume = 0.52f;
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups != null && groups.Length > 0)
+                {
+                    source.outputAudioMixerGroup = groups[0];
+                }
+            }
+
+            source.Play();
+            hands.Sound = source;
             return hands;
         }
 
@@ -178,6 +201,12 @@ namespace ValheimClasses.Gameplay
         private static void Update(Player player, Hands hands)
         {
             float dt = Time.deltaTime;
+            hands.Age += dt;
+            hands.Root.transform.position = player.transform.position;
+            if (hands.Sound != null)
+            {
+                hands.Sound.pitch = 0.95f + (0.25f * Mathf.Clamp01(hands.Age / 3.5f));
+            }
             Vector3 left = HandPoint(player, hands, 0);
             Vector3 right = HandPoint(player, hands, 1);
 

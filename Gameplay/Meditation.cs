@@ -71,6 +71,7 @@ namespace ValheimClasses.Gameplay
             elapsed = 0f;
             airborne = 0f;
             BreakConcentration(player);
+            EffectVisuals.Flash(player.transform.position + Vector3.up, "blue", 3f);
             screen = MeditationScreen.Open(player);
             heldVolume = AudioListener.volume;
             AudioListener.volume = 0f;

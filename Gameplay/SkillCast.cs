@@ -35,6 +35,7 @@ namespace ValheimClasses.Gameplay
             public float End;
             public Vector3 Origin;
             public Vector3 Facing;
+            public string TriadElement;
         }
 
         private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
@@ -42,6 +43,7 @@ namespace ValheimClasses.Gameplay
         private static readonly List<long> castFinished = new List<long>();
         private static readonly List<long> castDropped = new List<long>();
         private static bool delivering;
+        private static string deliveringTriadElement;
         private static readonly Dictionary<int, Nock> flyingNocks = new Dictionary<int, Nock>();
         private static Nock baking;
         private static bool hasBaking;
@@ -1151,6 +1153,11 @@ namespace ValheimClasses.Gameplay
             cast.End = Time.time + time;
             cast.Origin = player.transform.position;
             cast.Facing = player.transform.forward;
+            if (skill.ClassId == "wizard" && skill.Op == "triad" && skill.Button != "fourfold")
+            {
+                cast.TriadElement = RollTriadElement(player);
+            }
+
             casts[id] = cast;
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
@@ -1677,6 +1684,7 @@ namespace ValheimClasses.Gameplay
             }
 
             delivering = true;
+            deliveringTriadElement = cast.TriadElement;
             try
             {
                 accepted = false;
@@ -1691,6 +1699,7 @@ namespace ValheimClasses.Gameplay
             finally
             {
                 delivering = false;
+                deliveringTriadElement = null;
                 PetService.CastSpot = null;
                 if (pack)
                 {
@@ -1746,6 +1755,7 @@ namespace ValheimClasses.Gameplay
             if (wizardOrbs)
             {
                 BuildWizardOrbs(go);
+                EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.3f), "blue", 2.5f);
             }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
@@ -4378,6 +4388,12 @@ namespace ValheimClasses.Gameplay
             string mark = skill.Arg.IndexOf("bow") >= 0 ? "bow" : skill.Arg.IndexOf("spell") >= 0 ? "spell" : skill.Arg.IndexOf("dot") >= 0 ? "dot" : "blunt";
             Statuses.FromSkill(target, "vc_mark", mark, SkillMath.Lasting(player, skill), skill.A * SkillMath.Power(player) * SkillMath.GrowthMild(player), skill, true);
 
+            if (skill.ClassId == "wizard")
+            {
+                EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.25f), target.transform.position + Vector3.up, "spirit", false);
+                WizardSounds.Play(WizardSounds.HexRelease(), player.GetEyePoint(), 0.8f);
+            }
+
             EffectVisuals.Flash(target.transform.position, "gold", 3f);
             Accept();
         }
@@ -5648,8 +5664,17 @@ namespace ValheimClasses.Gameplay
                 });
                 EffectVisuals.Flash(from, "frost", 4f);
             }
+            else if (skill.ClassId == "wizard")
+            {
+                EffectVisuals.Flash(from, "blue", 3f);
+            }
 
             EffectVisuals.Flash(to, "blue", 3f);
+            if (skill.ClassId == "wizard")
+            {
+                WizardSounds.Play(WizardSounds.BlinkRelease(), to, 0.85f);
+            }
+
             Accept();
         }
 
@@ -5803,7 +5828,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            player.TeleportTo(profile.GetCustomSpawnPoint(), player.transform.rotation, true);
+            Vector3 departure = player.transform.position;
+            Vector3 destination = profile.GetCustomSpawnPoint();
+            EffectVisuals.Flash(departure + Vector3.up, "blue", 4.5f);
+            player.TeleportTo(destination, player.transform.rotation, true);
+            EffectVisuals.Flash(destination + Vector3.up, "blue", 4.5f);
+            WizardSounds.Play(WizardSounds.EvacuateRelease(), destination + Vector3.up, 0.9f);
             SkillAudit.Detail("recall to spawn");
             Accept();
         }
@@ -5839,10 +5869,11 @@ namespace ValheimClasses.Gameplay
             // Fourfold Cataclysm is its own button; Elemental Triad rolls one of its three elements each cast.
             bool fourfold = skill.Button == "fourfold";
             float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
+            string rolled = !string.IsNullOrEmpty(deliveringTriadElement) ? deliveringTriadElement : RollTriadElement(player);
             string[] elements = fourfold
                 ? new[] { "frost", "fire", "lightning", "blunt" }
-                : new[] { RollTriadElement(player) };
-            Vector3 from = player.transform.position + (Vector3.up * 1.2f);
+                : new[] { rolled };
+            Vector3 from = player.transform.position + (Vector3.up * 1.35f) + (player.transform.forward * 1.0f);
             bool landed = false;
             System.Action land = delegate
             {
@@ -5867,11 +5898,13 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Flash(pos, landedElement, skill.B);
                 }
             };
-            for (int i = 0; i < elements.Length; i++)
+            if (fourfold)
             {
-                string elem = elements[i];
-                bool isEarth = elem == "blunt";
-                EffectVisuals.ShowShot(from, pos + Vector3.up, isEarth ? "Stone" : elem, isEarth, land);
+                WizardCastVfx.LaunchFourfold(from, pos + Vector3.up, skill.B, land);
+            }
+            else
+            {
+                WizardCastVfx.LaunchTriad(from, pos + Vector3.up, elements[0], skill.B, land);
             }
 
             Accept();
@@ -6716,6 +6749,70 @@ namespace ValheimClasses.Gameplay
         {
             PendingCast cast;
             return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && (SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall");
+        }
+
+        /// <summary>
+        /// Active Wizard cast kind and normalized progress (0 to 1) for casting VFX and SFX.
+        /// Excludes Spire Portal and Grounding Recall, which use <see cref="SpireCastVfx"/>.
+        /// </summary>
+        /// <param name="player">The local caster.</param>
+        /// <param name="kind">Receives the Wizard cast kind constant, or 0 when none.</param>
+        /// <param name="progress">Receives normalized cast progress from 0 to 1.</param>
+        /// <returns>True when the player is currently casting a Wizard spell handled by <see cref="WizardCastVfx"/>.</returns>
+        internal static bool CastingWizard(Player player, out int kind, out float progress)
+        {
+            kind = WizardCastVfx.KindNone;
+            progress = 0f;
+            PendingCast cast;
+            if (player == null || !casts.TryGetValue(player.GetPlayerID(), out cast) || cast.Skill == null || cast.Skill.ClassId != "wizard")
+            {
+                return false;
+            }
+
+            if (SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall")
+            {
+                return false;
+            }
+
+            progress = Mathf.Clamp01((Time.time - cast.Started) / Mathf.Max(0.05f, cast.End - cast.Started));
+            if (cast.Skill.Op == "triad")
+            {
+                if (cast.Skill.Button == "fourfold")
+                {
+                    kind = WizardCastVfx.KindFourfold;
+                    return true;
+                }
+
+                string elem = cast.TriadElement ?? "fire";
+                kind = elem == "fire" ? WizardCastVfx.KindTriadFire
+                    : elem == "frost" ? WizardCastVfx.KindTriadFrost
+                    : WizardCastVfx.KindTriadLightning;
+                return true;
+            }
+
+            string arg = cast.Skill.Arg ?? string.Empty;
+            if (arg.IndexOf("fire") >= 0)
+            {
+                kind = WizardCastVfx.KindFire;
+            }
+            else if (arg.IndexOf("frost") >= 0 || arg.IndexOf("ice") >= 0)
+            {
+                kind = WizardCastVfx.KindFrost;
+            }
+            else if (arg.IndexOf("lightning") >= 0)
+            {
+                kind = WizardCastVfx.KindLightning;
+            }
+            else if (arg.IndexOf("blunt") >= 0)
+            {
+                kind = WizardCastVfx.KindEarth;
+            }
+            else
+            {
+                kind = WizardCastVfx.KindArcane;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -10773,6 +10870,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "wizard" && (skill.Arg ?? string.Empty).IndexOf("blunt") >= 0)
+            {
+                WizardSounds.Play(WizardSounds.EarthRelease(), player.GetEyePoint(), 0.85f);
+                return;
+            }
+
             string sound = SoundFor(skill);
             if (string.IsNullOrEmpty(sound))
             {
@@ -10797,6 +10900,11 @@ namespace ValheimClasses.Gameplay
         {
             // These make their own sounds. A shared game sound here would blur them together.
             if (WildSpells.Is(skill) || skill.Op == "arcaneshield" || skill.Op == "treeform")
+            {
+                return null;
+            }
+
+            if (skill.ClassId == "wizard" && (skill.Op == "triad" || skill.Op == "blink" || skill.Op == "recall" || skill.Op == "mark"))
             {
                 return null;
             }
@@ -10864,7 +10972,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_staff_lightning_fire";
             }
 
-            if (arg.IndexOf("frost") >= 0)
+            if (arg.IndexOf("frost") >= 0 || arg.IndexOf("ice") >= 0)
             {
                 return "sfx_icestaff_start";
             }
