@@ -8925,11 +8925,6 @@ namespace ValheimClasses.Gameplay
                 cd = 8f;
             }
 
-            if (op == "triad" && cd < 22f)
-            {
-                cd = 22f;
-            }
-
             return cd;
         }
 
