@@ -21,7 +21,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>The total damage if every shard hits.</returns>
         public static float Damage(Player player)
         {
-            return player == null ? BaseDamage : BaseDamage * SkillMath.Power(player) * SkillMath.GrowthMild(player);
+            return player == null ? BaseDamage : BaseDamage * SkillMath.Power(player) * SkillMath.GrowthMild(player) * NatureSkill.Factor(player);
         }
 
         private static void Spit(Player player)

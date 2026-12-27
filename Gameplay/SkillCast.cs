@@ -1661,7 +1661,7 @@ namespace ValheimClasses.Gameplay
                 level = 1;
             }
 
-            float seconds = 60f * (1f + level);
+            float seconds = 60f * (1f + level) * NatureSkill.Factor(player);
             bool skull = skill.ClassId == "necromancer";
             bool fireflies = skill.ClassId == "druid";
             bool fireOrbs = skill.ClassId == "magician";
@@ -1692,12 +1692,12 @@ namespace ValheimClasses.Gameplay
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
             light.color = EffectVisuals.ColorOf(skill.Arg);
-            light.range = Mathf.Lerp(skill.A, skill.A * 2.4f, span);
+            light.range = Mathf.Lerp(skill.A, skill.A * 2.4f, span) * NatureSkill.Factor(player);
             light.intensity = Mathf.Lerp(0.65f, 1.5f, span);
             lights[id] = go;
             lightUntil[id] = Time.time + seconds;
             Statuses.FromSkill(player, "vc_light", skill.Arg, seconds, 1f, skill, true);
-            EffectVisuals.Say(player, skill.Name + " for " + (1 + level) + " min.");
+            EffectVisuals.Say(player, skill.Name + " for " + Mathf.RoundToInt(seconds / 60f) + " min.");
             Accept();
         }
 
@@ -3802,7 +3802,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("thorns") >= 0)
             {
-                status.Thorns = ThornsShare(Progress.GetLevel(player));
+                status.Thorns = ThornsShare(player);
             }
 
             if (arg.IndexOf("reckless") >= 0 || arg.IndexOf("rage") >= 0 || arg.IndexOf("cleave") >= 0 || arg.IndexOf("damage") >= 0 || arg.IndexOf("empower") >= 0)
@@ -4072,7 +4072,7 @@ namespace ValheimClasses.Gameplay
         {
             bool roots = skill.Op == "root";
             float dot = roots ? 0f : HitAmount(player, skill, skill.A);
-            GroveZones.Cast(player, skill, FieldCenter(player), dot, roots ? skill.B + 2f : skill.B);
+            GroveZones.Cast(player, skill, FieldCenter(player), dot, GroveZones.Seconds(player, skill));
             Accept();
         }
 
@@ -5226,18 +5226,19 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The share of incoming physical damage Thorns returns: 10% when it is learned and 25% at level 80.
+        /// The share of incoming physical damage Thorns returns: 10% when it is learned and 25% at level 80, raised by Nature.
         /// </summary>
-        /// <param name="level">The caster's level.</param>
-        /// <returns>A share from 0.10 to 0.25.</returns>
-        private static float ThornsShare(int level)
+        /// <param name="player">The caster.</param>
+        /// <returns>A share from 0.10 to 0.375.</returns>
+        private static float ThornsShare(Player player)
         {
-            return Mathf.Lerp(0.1f, 0.25f, Mathf.Clamp01((level - 20) / 60f));
+            float byLevel = Mathf.Lerp(0.1f, 0.25f, Mathf.Clamp01((Progress.GetLevel(player) - 20) / 60f));
+            return byLevel * NatureSkill.Factor(player);
         }
 
         private static void Crows(Player player, SkillDef skill)
         {
-            int count = CrowSwarm.Count(Progress.GetLevel(player), skill.Level);
+            int count = Mathf.RoundToInt(CrowSwarm.Count(Progress.GetLevel(player), skill.Level) * NatureSkill.Factor(player));
             if (CrowSwarm.Summon(player, count, PhysicalAmount(player, skill.A)))
             {
                 EffectVisuals.Say(player, skill.Name + ".");
@@ -5306,12 +5307,13 @@ namespace ValheimClasses.Gameplay
 
             player.HideHandItems(true, true);
             ShapeBody.Apply(player, form);
-            float grown = SkillMath.Growth(player);
-            float mild = SkillMath.GrowthMild(player);
+            float nature = NatureSkill.Factor(player);
+            float grown = SkillMath.Growth(player) * nature;
+            float mild = SkillMath.GrowthMild(player) * nature;
             float armor = 20f * SkillMath.Power(player) * grown;
             float bearHealth = 40f * grown;
             float loxHealth = 100f * grown;
-            float loxCarry = LoxCarry(Progress.GetLevel(player));
+            float loxCarry = LoxCarry(Progress.GetLevel(player)) * nature;
             float poison = Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * mild);
             Statuses.FromSkill(player, "vc_shape", "pet", 99999f, 1f, skill, false, delegate (ClassStatus status)
             {
@@ -7009,6 +7011,7 @@ namespace ValheimClasses.Gameplay
                     if (GroveZones.Is(skill))
                     {
                         AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
+                        AddPair(lines, "Seconds", GroveZones.Seconds(null, skill), GroveZones.Seconds(player, skill));
                     }
 
                     if (MeleeWeaponSkill(skill))
@@ -7108,7 +7111,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     AddPair(lines, "Foe speed", skill.A, skill.A);
-                    AddPair(lines, "Seconds", skill.B + 2f, skill.B + 2f);
+                    AddPair(lines, "Seconds", skill.B + 2f, GroveZones.Is(skill) ? GroveZones.Seconds(player, skill) : skill.B + 2f);
                     if (GroveZones.Is(skill))
                     {
                         AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
@@ -7152,10 +7155,10 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
-                    AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, ElementalSkill.For(player, skill)));
+                    AddPair(lines, "Health", skill.A, NowPetHealth(player, skill.A, ElementalSkill.For(player, skill) * NatureSkill.Factor(player)));
                     if (skill.B > 0f)
                     {
-                        AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B) * ElementalSkill.For(player, skill));
+                        AddPair(lines, "Damage", skill.B, NowPetDamage(player, skill.B) * ElementalSkill.For(player, skill) * NatureSkill.Factor(player));
                     }
 
                     break;
@@ -7181,7 +7184,7 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "light":
                     AddPair(lines, "Range", skill.A, NowLight(player, skill.A));
-                    AddPair(lines, "Minutes", 1f + skill.Level, 1f + (player == null ? skill.Level : Progress.GetLevel(player)));
+                    AddPair(lines, "Minutes", 1f + skill.Level, 1f + (player == null ? skill.Level : (Progress.GetLevel(player) + 1f) * NatureSkill.Factor(player) - 1f));
                     break;
                 case "shape":
                     AddShapeLines(lines, player, skill, form);
@@ -7324,7 +7327,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("thorns") >= 0)
             {
-                AddPair(lines, "Thorns", 0.1f, player == null ? 0.1f : ThornsShare(Progress.GetLevel(player)));
+                AddPair(lines, "Thorns", 0.1f, player == null ? 0.1f : ThornsShare(player));
             }
 
             if (arg.IndexOf("speed") >= 0 && arg.IndexOf("attackSpeed") < 0)
@@ -7376,8 +7379,9 @@ namespace ValheimClasses.Gameplay
 
         private static void AddShapeLines(List<string> lines, Player player, SkillDef skill, string form)
         {
-            float grown = player == null ? 1f : SkillMath.Power(player) * SkillMath.Growth(player);
-            float levelGrowth = player == null ? 1f : SkillMath.Growth(player);
+            float nature = NatureSkill.Factor(player);
+            float grown = player == null ? 1f : SkillMath.Power(player) * SkillMath.Growth(player) * nature;
+            float levelGrowth = player == null ? 1f : SkillMath.Growth(player) * nature;
             if (form == "wolf" || form == "avatar")
             {
                 AddPair(lines, "Speed", 0.3f, 0.3f);
@@ -7400,7 +7404,7 @@ namespace ValheimClasses.Gameplay
 
             if (form == "bear" || form == "avatar")
             {
-                float cut = player == null ? 0.3f : Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * SkillMath.GrowthMild(player));
+                float cut = player == null ? 0.3f : Mathf.Min(0.6f, 0.3f * SkillMath.Power(player) * SkillMath.GrowthMild(player) * nature);
                 AddPair(lines, "Poison", 0.3f, cut);
             }
 
@@ -7416,7 +7420,7 @@ namespace ValheimClasses.Gameplay
 
             if (form == "lox" || form == "avatar")
             {
-                AddPair(lines, "Carry", 600f, player == null ? 600f : LoxCarry(Progress.GetLevel(player)));
+                AddPair(lines, "Carry", 600f, player == null ? 600f : LoxCarry(Progress.GetLevel(player)) * nature);
             }
 
             if (form == "drake")
@@ -7433,7 +7437,7 @@ namespace ValheimClasses.Gameplay
             if (form == "avatar")
             {
                 AddPair(lines, "Heal", skill.A / 10f, NowHeal(player, skill.A) / 10f);
-                float bonus = player == null ? skill.A : skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+                float bonus = player == null ? skill.A : skill.A * grown;
                 AddPair(lines, "Damage", skill.A, bonus);
             }
         }
@@ -7640,7 +7644,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float span = Mathf.Clamp01((level - 1) / 79f);
-            return Mathf.Lerp(range, range * 2.4f, span);
+            return Mathf.Lerp(range, range * 2.4f, span) * NatureSkill.Factor(player);
         }
 
         private static string FirstElement(SkillDef skill)
@@ -8690,7 +8694,7 @@ namespace ValheimClasses.Gameplay
 
         private static float SpellAmount(Player player, float amount)
         {
-            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + SkillMath.Stat(player, "spell")) * MagicPoints(player);
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + SkillMath.Stat(player, "spell")) * MagicPoints(player) * NatureSkill.Factor(player);
         }
 
         /// <summary>
@@ -8720,7 +8724,7 @@ namespace ValheimClasses.Gameplay
 
         private static float HealAmount(Player player, float amount)
         {
-            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * HealFactor(player);
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * HealFactor(player) * NatureSkill.Factor(player);
         }
 
         private static float PetAmount(Player player, float amount)

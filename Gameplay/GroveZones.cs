@@ -60,7 +60,35 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The radius in meters: 3.5 when the spell is learned, growing with class level to 8.5 at level 80.
+        /// How long the patch and its hold last. The catalog length when the spell is learned, three times that at level 80,
+        /// and up to four times that at level 80 with Nature 100.
+        /// </summary>
+        /// <param name="player">The caster. Null is the starting spell.</param>
+        /// <param name="skill">The spell.</param>
+        /// <returns>The duration in seconds.</returns>
+        internal static float Seconds(Player player, SkillDef skill)
+        {
+            if (skill == null)
+            {
+                return 0f;
+            }
+
+            float start = skill.Op == "root" ? skill.B + 2f : skill.B;
+            if (player == null)
+            {
+                return start;
+            }
+
+            return start * Mathf.Lerp(1f, 3f, Along(player, skill)) * NatureSkill.DurationFactor(player);
+        }
+
+        private static float Along(Player player, SkillDef skill)
+        {
+            return Mathf.Clamp01((Progress.GetLevel(player) - skill.Level) / (float)Mathf.Max(1, 80 - skill.Level));
+        }
+
+        /// <summary>
+        /// The radius in meters: 3.5 when the spell is learned, growing with class level to 8.5 at level 80, and further with Nature.
         /// </summary>
         /// <param name="player">The caster. Null is the starting spell.</param>
         /// <param name="skill">The spell.</param>
@@ -72,8 +100,7 @@ namespace ValheimClasses.Gameplay
                 return StartRadius;
             }
 
-            float along = Mathf.Clamp01((Progress.GetLevel(player) - skill.Level) / (float)Mathf.Max(1, 80 - skill.Level));
-            return Mathf.Lerp(StartRadius, EndRadius, along);
+            return Mathf.Lerp(StartRadius, EndRadius, Along(player, skill)) * NatureSkill.Factor(player);
         }
 
         /// <summary>

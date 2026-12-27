@@ -779,6 +779,8 @@ namespace ValheimClasses.Gameplay
                 scale *= ElementalSkill.Factor(owner);
             }
 
+            scale *= NatureSkill.Factor(owner);
+
             if (mark.Elite)
             {
                 scale *= 1.45f;

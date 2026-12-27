@@ -90,7 +90,8 @@ namespace ValheimClasses.Gameplay
 
             if (LongBuff(skill))
             {
-                return LongSeconds(player, skill);
+                float nature = skill.ClassId == "druid" ? NatureSkill.Factor(player) : 1f;
+                return LongSeconds(player, skill) * nature;
             }
 
             if (!DurationGrows(skill))
@@ -872,7 +873,9 @@ namespace ValheimClasses.Gameplay
             }
 
             float scale = value >= 1f ? Growth(player) : GrowthMild(player);
-            return value * Power(player) * scale;
+            // Druid rows also grow with Nature. Class eitr never moves with a skill.
+            float nature = key == "eitr" ? 1f : NatureSkill.Factor(player);
+            return value * Power(player) * scale * nature;
         }
 
         /// <summary>

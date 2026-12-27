@@ -2636,7 +2636,7 @@ namespace ValheimClasses.Gameplay
         // Magician elementals follow the owner's Elemental Magic. Other class pets do not.
         private static float SkillScale(Player owner)
         {
-            return owner != null && ClassSave.GetClassId(owner) == "magician" ? ElementalSkill.Factor(owner) : 1f;
+            return owner != null && ClassSave.GetClassId(owner) == "magician" ? ElementalSkill.Factor(owner) : NatureSkill.Factor(owner);
         }
 
         private static void ApplyLevel(PetMark mark, Player owner, Character character)

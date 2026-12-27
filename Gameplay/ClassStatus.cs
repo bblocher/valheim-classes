@@ -413,6 +413,7 @@ namespace ValheimClasses.Gameplay
             }
 
             tick -= interval;
+            NatureSkill.NoteTick(m_character, DotElement, CasterId);
             EffectVisuals.Hit(m_character, null, DotElement, DotDps, false);
             if (name == BleedDrips.Status)
             {

@@ -173,7 +173,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static bool Lands(Character victim, HitData hit)
+        internal static bool Lands(Character victim, HitData hit)
         {
             HitData.DamageTypes damage = hit.m_damage;
             if (damage.m_damage + damage.m_blunt + damage.m_slash + damage.m_pierce > 0f)
