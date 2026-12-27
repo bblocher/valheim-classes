@@ -100,12 +100,12 @@ cleric|60|Resurrection|Active|Hold at a fallen ally. They return with most of th
 cleric|70|Exemplar|Upgrade|Nearby allies regenerate, and you take a share of the hits meant for them.|exemplar|stats|0|0|0|regenAura=3;exemplar=0.25|0
 cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you at 1 health and starts a heal.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
-druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
+druid|1|Nature's Blessing|Passive|Feel the power of Mother Nature running through your veins.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
 druid|7|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1|50
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
-druid|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+druid|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 druid|11|Snare|Active|Poison vines wrap one foe, slowing and damaging it.|snare|dot|4|10|10|poison:eitr:slow:vinegrip|1|25
 druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1|30
 druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1|35
@@ -122,7 +122,7 @@ druid|50|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|1
 druid|45|Drake Form|Active|Take the form of a drake and fly.|drake|shape|0.15|4|8|drake:eitr|1|70
 druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1|50
 druid|66|Solar Flare|Active|A blast of sunlight where you aim, dealing fire and spirit damage. Undead and night creatures take more.|solar|solar|80|4.5|20|fire:eitr|1|60
-druid|68|Cyclone|Active|A whirlwind where you aim that pulls foes in, staggers them, and throws them out.|cyclone|cyclone|2.5|6|28|eitr|1|65
+druid|68|Cyclone|Active|A whirlwind where you aim that pulls foes in and staggers them.|cyclone|cyclone|2.5|6|28|eitr|1|65
 druid|70|Tranquility|Active|A grove where you aim that restores health and stamina to players and pets standing in it.|tranquility|tranquility|2.5|7|40|eitr|1|75
 druid|74|Earthquake|Active|The ground shakes where you aim, damaging, staggering, and slowing foes.|quake|quake|20|7|50|eitr|1|80
 druid|76|Wild Stampede|Active|Spirit beasts charge ahead of you, trampling and knocking back foes in their path.|stampede|stampede|100|22|60|eitr|1|90

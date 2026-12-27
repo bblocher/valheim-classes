@@ -7425,7 +7425,8 @@ namespace ValheimClasses.Gameplay
                     }
                     else
                     {
-                        AddPair(lines, op == WildSpells.Solar || op == WildSpells.Stampede ? "Damage" : "Damage per hit", skill.A, NowHit(player, skill, skill.A));
+                        float share = op == WildSpells.Quake ? WildSpells.QuakeDamageShare : 1f;
+                        AddPair(lines, op == WildSpells.Solar || op == WildSpells.Stampede ? "Damage" : "Damage per hit", skill.A * share, NowHit(player, skill, skill.A) * share);
                     }
 
                     AddPair(lines, op == WildSpells.Stampede ? "Distance" : "Radius", skill.B, skill.B * wild);

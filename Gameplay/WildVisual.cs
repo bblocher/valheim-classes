@@ -41,6 +41,18 @@ namespace ValheimClasses.Gameplay
             public float Delay;
             public float DustCarry;
             public Animator[] Animators;
+            public int Wave;
+        }
+
+        private sealed class Slab
+        {
+            public Transform Body;
+            public Vector3 Home;
+            public Quaternion Rest;
+            public float Phase;
+            public float Speed;
+            public float Lift;
+            public float Tilt;
         }
 
         private static Material flakeMaterial;
@@ -64,6 +76,11 @@ namespace ValheimClasses.Gameplay
         private readonly List<LineRenderer> strands = new List<LineRenderer>();
         private readonly List<Beast> herd = new List<Beast>();
         private readonly List<Flake> rocks = new List<Flake>();
+        private readonly List<Slab> slabs = new List<Slab>();
+        private int waves = 1;
+        private int wavesHeard = 1;
+        private float nextPound;
+        private float nextCrack;
 
         /// <summary>
         /// Draws and voices one cast.
@@ -73,8 +90,9 @@ namespace ValheimClasses.Gameplay
         /// <param name="forward">The flat direction the caster faces.</param>
         /// <param name="radius">The radius, or the lane length of Wild Stampede.</param>
         /// <param name="seconds">How long it lasts.</param>
+        /// <param name="waves">How many waves Wild Stampede sends. Other spells ignore it.</param>
         /// <returns>The picture, so a held spell can remove it when concentration ends.</returns>
-        internal static WildVisual Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds)
+        internal static WildVisual Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds, int waves = 1)
         {
             GameObject go = new GameObject("vc-wild-" + op);
             go.transform.position = center;
@@ -84,6 +102,7 @@ namespace ValheimClasses.Gameplay
             visual.forward = forward;
             visual.radius = radius;
             visual.seconds = seconds;
+            visual.waves = Mathf.Clamp(waves, 1, 3);
             visual.Build();
             return visual;
         }
@@ -173,6 +192,14 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < herd.Count; i++)
             {
                 Destroy(herd[i].Skin);
+            }
+
+            for (int i = 0; i < slabs.Count; i++)
+            {
+                if (slabs[i].Body != null)
+                {
+                    Destroy(slabs[i].Body.gameObject);
+                }
             }
         }
 
@@ -502,6 +529,113 @@ namespace ValheimClasses.Gameplay
                 dark.endWidth = 0.08f;
                 seam.endWidth = 0.02f;
             }
+
+            BuildSlabs();
+            nextPound = 0.25f;
+            nextCrack = 0.6f;
+        }
+
+        // Flat plates of ground that heave up, tilt, and settle again. They are only pictures, so the terrain itself never changes.
+        private void BuildSlabs()
+        {
+            Material look = StormArt.Plain();
+            int count = Mathf.Clamp(Mathf.RoundToInt(radius * 2.2f), 10, 26);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 spot = Random.insideUnitCircle * radius * 0.85f;
+                GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                plate.name = "vc-quake-slab";
+                foreach (Collider solid in plate.GetComponentsInChildren<Collider>())
+                {
+                    Destroy(solid);
+                }
+
+                plate.transform.SetParent(transform, false);
+                float wide = Random.Range(1.1f, 2.4f);
+                plate.transform.localScale = new Vector3(wide, Random.Range(0.18f, 0.32f), wide * Random.Range(0.7f, 1.2f));
+                Vector3 home = OnGround(spot.x, spot.y, -0.08f);
+                plate.transform.position = home;
+                Quaternion rest = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+                plate.transform.rotation = rest;
+                MeshRenderer renderer = plate.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = look;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                Color earth = new Color(Random.Range(0.2f, 0.3f), Random.Range(0.15f, 0.22f), Random.Range(0.1f, 0.15f), 1f);
+                renderer.material.color = earth;
+                slabs.Add(new Slab { Body = plate.transform, Home = home, Rest = rest, Phase = Random.Range(0f, 6.283f), Speed = Random.Range(2.2f, 3.6f), Lift = Random.Range(0.35f, 0.9f), Tilt = Random.Range(6f, 16f) });
+            }
+        }
+
+        private void Heave(float fade)
+        {
+            for (int i = 0; i < slabs.Count; i++)
+            {
+                Slab slab = slabs[i];
+                if (slab.Body == null)
+                {
+                    continue;
+                }
+
+                float wave = Mathf.Sin((age * slab.Speed) + slab.Phase);
+                float rise = Mathf.Max(0f, wave) * slab.Lift * fade;
+                float shudder = Mathf.Sin(age * 37f + slab.Phase) * 0.03f * fade;
+                slab.Body.position = slab.Home + (Vector3.up * (rise + shudder));
+                float tilt = wave * slab.Tilt * fade;
+                slab.Body.rotation = slab.Rest * Quaternion.Euler(tilt, 0f, tilt * 0.6f);
+            }
+        }
+
+        // A fresh split opens across the ground now and then, dark with a glowing seam, and closes again.
+        private void Crack()
+        {
+            float angle = Random.Range(0f, 6.283f);
+            float start = Random.Range(0f, radius * 0.5f);
+            Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            Vector2 side = new Vector2(-dir.y, dir.x);
+            Vector2 from = Random.insideUnitCircle * radius * 0.4f;
+            LineRenderer dark = Strand(new Color(0.08f, 0.05f, 0.03f, 0.95f), 0.5f, 7);
+            LineRenderer seam = Strand(new Color(1f, 0.55f, 0.12f, 0.95f), 0.12f, 7);
+            float length = Random.Range(radius * 0.35f, radius * 0.8f);
+            for (int p = 0; p < 7; p++)
+            {
+                Vector2 at = from + (dir * (start + (length * p / 6f))) + (side * Random.Range(-0.5f, 0.5f));
+                Vector3 point = OnGround(at.x, at.y, 0.12f);
+                dark.SetPosition(p, point);
+                seam.SetPosition(p, point + (Vector3.up * 0.03f));
+            }
+
+            dark.endWidth = 0.1f;
+            seam.endWidth = 0.03f;
+            cracks.Add(new Ring { Line = dark, Born = age, Life = 2.4f, Color = new Color(0.08f, 0.05f, 0.03f, 0.95f) });
+            cracks.Add(new Ring { Line = seam, Born = age, Life = 2.4f, Color = new Color(1f, 0.55f, 0.12f, 0.95f) });
+        }
+
+        private readonly List<Ring> cracks = new List<Ring>();
+
+        private void FadeCracks(float fade)
+        {
+            for (int i = cracks.Count - 1; i >= 0; i--)
+            {
+                Ring crack = cracks[i];
+                float old = age - crack.Born;
+                if (old > crack.Life || crack.Line == null)
+                {
+                    if (crack.Line != null)
+                    {
+                        strands.Remove(crack.Line);
+                        Destroy(crack.Line.gameObject);
+                    }
+
+                    cracks.RemoveAt(i);
+                    continue;
+                }
+
+                Color color = crack.Color;
+                color.a *= fade * Mathf.Clamp01(old / 0.15f) * Mathf.Clamp01((crack.Life - old) / 0.8f);
+                crack.Line.startColor = color;
+                crack.Line.endColor = color;
+            }
         }
 
         private void Quake(float dt, float fade)
@@ -514,10 +648,20 @@ namespace ValheimClasses.Gameplay
             }
 
             glow.intensity = fade * (0.4f + (2.2f * throb));
-            if (beat < 5 && age >= 0.25f + beat)
+            Heave(fade);
+            FadeCracks(fade);
+            // Pounds, debris, dust, rumble, and camera shake keep going for the whole quake.
+            if (age < seconds && age >= nextPound)
             {
+                nextPound += 1f;
                 beat++;
                 Pound();
+            }
+
+            if (age < seconds - 0.5f && age >= nextCrack)
+            {
+                nextCrack += Random.Range(0.7f, 1.1f);
+                Crack();
             }
 
             for (int i = rocks.Count - 1; i >= 0; i--)
@@ -583,12 +727,16 @@ namespace ValheimClasses.Gameplay
             float[] sizes = { 0.75f, 1f, 1.15f, 1.3f, 0.95f, 1.1f, 1.2f };
             float[] lanes = { 0f, -1.9f, 1.8f, -0.9f, 1.1f, -2.3f, 2.3f };
             float[] delays = { 0.12f, 0f, 0.05f, 0.22f, 0.3f, 0.4f, 0.48f };
-            for (int i = 0; i < kinds.Length; i++)
+            for (int wave = 0; wave < waves; wave++)
             {
-                Beast beast = Spirit(kinds[i], sizes[i]);
-                beast.Lane = lanes[i];
-                beast.Delay = WildSpells.HerdDelay + delays[i];
-                herd.Add(beast);
+                for (int i = 0; i < kinds.Length; i++)
+                {
+                    Beast beast = Spirit(kinds[i], sizes[i]);
+                    beast.Lane = lanes[i];
+                    beast.Delay = WildSpells.HerdDelay + delays[i] + (wave * WildSpells.WaveGap);
+                    beast.Wave = wave;
+                    herd.Add(beast);
+                }
             }
 
             WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false);
@@ -656,6 +804,14 @@ namespace ValheimClasses.Gameplay
         private void Stampede(float dt)
         {
             Vector3 right = Vector3.Cross(Vector3.up, forward);
+            // Each later wave announces itself with the same hoofbeats and bellow as the first.
+            while (wavesHeard < waves && age >= WildSpells.HerdDelay + (wavesHeard * WildSpells.WaveGap))
+            {
+                wavesHeard++;
+                WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false);
+                WildSounds.Play(gameObject, WildSounds.Bellow(), 0.9f, false);
+            }
+
             float leader = 0f;
             trailCarry += dt * 45f;
             int trails = (int)trailCarry;

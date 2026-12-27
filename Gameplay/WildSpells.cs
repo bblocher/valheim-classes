@@ -26,6 +26,14 @@ namespace ValheimClasses.Gameplay
         internal const float HerdBack = 4f;
         internal const float HerdDelay = 0.2f;
 
+        /// <summary>Seconds between the starts of two Wild Stampede waves.</summary>
+        internal const float WaveGap = 0.75f;
+
+        // Earthquake lasts ten times as long as its old 5 seconds, and each of its hits deals a quarter of what it did.
+        private const float QuakeSeconds = 50f;
+        internal const float QuakeDamageShare = 0.25f;
+        private const float QuakeStaggerEvery = 1.5f;
+
         /// <summary>Concentration that Cyclone and Tranquility each hold while they are up.</summary>
         internal const float HoldCost = 50f;
 
@@ -83,6 +91,9 @@ namespace ValheimClasses.Gameplay
             public readonly HashSet<Character> Hit = new HashSet<Character>();
             public readonly HashSet<Character> Moved = new HashSet<Character>();
             public readonly HashSet<Character> Trapped = new HashSet<Character>();
+            public int Waves = 1;
+            public readonly List<HashSet<Character>> WaveHit = new List<HashSet<Character>>();
+            public int Staggers;
         }
 
         private sealed class Held
@@ -126,8 +137,9 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="op">The spell.</param>
         /// <param name="radius">The radius, or the lane length of Wild Stampede.</param>
+        /// <param name="waves">How many waves Wild Stampede sends. Later waves start WaveGap seconds apart.</param>
         /// <returns>The duration in seconds. Cyclone and Tranquility have no fixed end, so theirs is very large.</returns>
-        internal static float Seconds(string op, float radius)
+        internal static float Seconds(string op, float radius, int waves = 1)
         {
             switch (op)
             {
@@ -137,10 +149,22 @@ namespace ValheimClasses.Gameplay
                 case Tranquility:
                     return HeldSeconds;
                 case Stampede:
-                    return ((radius + HerdBack) / HerdSpeed) + 1.2f;
+                    return ((radius + HerdBack) / HerdSpeed) + 1.2f + ((Mathf.Max(1, waves) - 1) * WaveGap);
+                case Quake:
+                    return QuakeSeconds;
                 default:
                     return 5f;
             }
+        }
+
+        /// <summary>
+        /// How many waves a Wild Stampede sends for a Nature skill level: 1 below 50, 2 from 50, and 3 from 90.
+        /// </summary>
+        /// <param name="nature">The caster's Nature skill level, from 0 to 100.</param>
+        /// <returns>The number of waves, 1 to 3.</returns>
+        internal static int StampedeWaves(float nature)
+        {
+            return nature >= 90f ? 3 : nature >= 50f ? 2 : 1;
         }
 
         /// <summary>
@@ -208,6 +232,7 @@ namespace ValheimClasses.Gameplay
                 package.Write(control);
                 package.Write(id);
                 package.Write(elapsed);
+                package.Write(skill.Op == Stampede ? StampedeWaves(NatureSkill.Level(player)) : 1);
                 return package;
             };
             if (!sustained)
@@ -377,6 +402,7 @@ namespace ValheimClasses.Gameplay
             cast.Control = package.ReadSingle();
             cast.Id = package.ReadInt();
             float elapsed = package.ReadSingle();
+            int waves = package.ReadInt();
             if (skill == null)
             {
                 return;
@@ -384,7 +410,8 @@ namespace ValheimClasses.Gameplay
 
             cast.Skill = skill;
             cast.Op = skill.Op;
-            cast.Seconds = Seconds(cast.Op, cast.Radius);
+            cast.Waves = Mathf.Clamp(waves, 1, 3);
+            cast.Seconds = Seconds(cast.Op, cast.Radius, cast.Waves);
             cast.Born = Time.time - elapsed;
             cast.Seen = Time.time;
             cast.Goal = cast.Center;
@@ -417,7 +444,7 @@ namespace ValheimClasses.Gameplay
             live.Add(cast);
             if (!Application.isBatchMode)
             {
-                cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds);
+                cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds, cast.Waves);
             }
         }
 
@@ -874,13 +901,26 @@ namespace ValheimClasses.Gameplay
 
         private static void QuakeTick(Cast_ cast, float age)
         {
-            if (!Pulse(cast, age, 5))
+            // Non-boss foes are staggered every 1.5 seconds for the whole quake, apart from the damage pulses.
+            int due = age >= 0.25f ? 1 + Mathf.FloorToInt((age - 0.25f) / QuakeStaggerEvery) : 0;
+            if (due > cast.Staggers)
+            {
+                cast.Staggers = due;
+                foreach (Character foe in Foes(cast.Center, cast.Radius))
+                {
+                    if (foe.IsOwner() && !SkillCast.Boss(foe))
+                    {
+                        foe.Stagger(cast.Center - foe.transform.position);
+                    }
+                }
+            }
+
+            if (!Pulse(cast, age, int.MaxValue))
             {
                 return;
             }
 
             Player caster = LocalCaster(cast);
-            bool stagger = cast.Pulses % 2 == 1;
             foreach (Character foe in Foes(cast.Center, cast.Radius))
             {
                 if (foe.IsOwner())
@@ -894,16 +934,26 @@ namespace ValheimClasses.Gameplay
                 }
 
                 HitData hit = NewHit(caster, foe, foe.transform.position - cast.Center);
-                EffectVisuals.ApplyElement(hit, "blunt", cast.Amount);
+                EffectVisuals.ApplyElement(hit, "blunt", cast.Amount * QuakeDamageShare);
                 foe.Damage(hit);
-                if (stagger && !SkillCast.Boss(foe))
-                {
-                    foe.Stagger(cast.Center - foe.transform.position);
-                }
             }
         }
 
         private static void StampedeTick(Cast_ cast, float age)
+        {
+            for (int wave = 0; wave < cast.Waves; wave++)
+            {
+                while (cast.WaveHit.Count <= wave)
+                {
+                    cast.WaveHit.Add(new HashSet<Character>());
+                }
+
+                StampedeWave(cast, age - (wave * WaveGap), cast.WaveHit[wave]);
+            }
+        }
+
+        // One wave of the herd runs the lane, and each foe in it is hit once by this wave.
+        private static void StampedeWave(Cast_ cast, float age, HashSet<Character> hitAlready)
         {
             float front = ((age - HerdDelay) * HerdSpeed) - HerdBack;
             if (front < 0f)
@@ -919,7 +969,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < all.Count; i++)
             {
                 Character foe = all[i];
-                if (!Foe(foe) || cast.Hit.Contains(foe))
+                if (!Foe(foe) || hitAlready.Contains(foe))
                 {
                     continue;
                 }
@@ -941,7 +991,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < trampled.Count; i++)
             {
                 Character foe = trampled[i];
-                cast.Hit.Add(foe);
+                hitAlready.Add(foe);
                 bool boss = SkillCast.Boss(foe);
                 if (foe.IsOwner() && !boss)
                 {
