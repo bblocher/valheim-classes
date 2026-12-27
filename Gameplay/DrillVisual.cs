@@ -11,6 +11,8 @@ namespace ValheimClasses.Gameplay
         private const int Flutes = 3;
         private const int Motes = 42;
         private const float TurnsPerMeter = 1.5f;
+        private const float LiquidRadius = 0.082f;
+        private const float SpinSpeed = 1.6f;
 
         private readonly LineRenderer[] edges = new LineRenderer[Flutes];
         private readonly List<Transform> motes = new List<Transform>();
@@ -120,7 +122,7 @@ namespace ValheimClasses.Gameplay
             float time = Time.time;
             int rings = Mathf.Clamp(Mathf.CeilToInt(length * 12f), 48, 240);
             Liquid(core, start, end, side, up, length, rings, time, 0.028f, new Color(0.72f, 1f, 0.36f, 0.95f), 1.7f);
-            Liquid(liquid, start, end, side, up, length, rings, time, 0.082f, new Color(0.1f, 0.72f, 0.14f, 0.62f), 1f);
+            Liquid(liquid, start, end, side, up, length, rings, time, LiquidRadius, new Color(0.1f, 0.72f, 0.14f, 0.62f), 1f);
             Drill(start, end, side, up, length, time);
             Droplets(start, end, side, up, length, time);
             glow.transform.position = Vector3.Lerp(start, end, Mathf.Repeat(time * 2.5f / length, 1f));
@@ -184,14 +186,17 @@ namespace ValheimClasses.Gameplay
                 {
                     float t = p / (float)samples;
                     float envelope = Mathf.Clamp01(Mathf.Min(t * length / 0.7f, (1f - t) * length / 0.45f));
-                    float outer = Mathf.Lerp(0.15f, 0.31f, t) * Mathf.Lerp(0.12f, 1f, envelope);
-                    float angle = (t * turns * Mathf.PI * 2f) - (time * 11f) + (s * Mathf.PI * 2f / Flutes);
+                    // The inner edge stays just inside the liquid's thinnest ripple, so the blade never leaves it.
+                    float inner = LiquidRadius * 0.6f * Taper(t, length);
+                    float outer = inner + ((Mathf.Lerp(0.13f, 0.19f, t) - inner) * Mathf.Lerp(0.25f, 1f, envelope));
+                    float angle = (t * turns * Mathf.PI * 2f) - (time * SpinSpeed) + (s * Mathf.PI * 2f / Flutes);
                     Vector3 center = Center(start, end, side, up, length, t, time);
                     Vector3 rim = center + (((side * Mathf.Cos(angle)) + (up * Mathf.Sin(angle))) * outer);
-                    Vector3 rootAt = center + (((side * Mathf.Cos(angle - 0.75f)) + (up * Mathf.Sin(angle - 0.75f))) * (outer * 0.6f)) - (axis * 0.07f);
+                    float back = Mathf.Max(0f, t - (0.07f / length));
+                    Vector3 rootAt = Center(start, end, side, up, length, back, time) + (((side * Mathf.Cos(angle - 0.75f)) + (up * Mathf.Sin(angle - 0.75f))) * inner);
                     float shine = 0.5f + (0.5f * Mathf.Sin(angle * 2f));
-                    Vector3 ridge = Vector3.Lerp(rootAt, rim, 0.55f) + (axis * 0.025f);
-                    drill.Add(rootAt, new Color(0.01f, 0.1f, 0.03f, 0.25f), Vector2.zero);
+                    Vector3 ridge = Vector3.Lerp(rootAt, rim, 0.55f) + (axis * 0.015f);
+                    drill.Add(rootAt, new Color(0.03f, 0.26f, 0.07f, 0.85f), Vector2.zero);
                     drill.Add(ridge, Color.Lerp(new Color(0.02f, 0.22f, 0.06f, 0.7f), new Color(0.1f, 0.5f, 0.14f, 0.8f), shine), Vector2.zero);
                     drill.Add(rim, Color.Lerp(new Color(0.08f, 0.42f, 0.1f, 0.85f), new Color(0.3f, 0.85f, 0.24f, 0.95f), shine), Vector2.zero);
                     edge.SetPosition(p, rim);
@@ -210,8 +215,8 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < motes.Count; i++)
             {
                 float t = Mathf.Repeat((time * (2.8f / Mathf.Max(2f, length))) + (i / (float)motes.Count) + (0.013f * (i % 5)), 1f);
-                float angle = (t * length * 7f) - (time * 9f) + (i * 2.4f);
-                float orbit = Mathf.Lerp(0.2f, 0.42f, Mathf.Repeat(i * 0.37f, 1f)) * Mathf.Clamp01((1f - t) * 4f);
+                float angle = (t * length * 7f) - (time * SpinSpeed) + (i * 2.4f);
+                float orbit = Mathf.Lerp(0.14f, 0.26f, Mathf.Repeat(i * 0.37f, 1f)) * Mathf.Clamp01((1f - t) * 4f);
                 Transform mote = motes[i];
                 mote.position = Center(start, end, side, up, length, t, time) + (((side * Mathf.Cos(angle)) + (up * Mathf.Sin(angle))) * orbit);
                 mote.localScale = Vector3.one * ((0.035f + (0.045f * Mathf.Repeat(i * 0.61f, 1f))) * Mathf.Clamp01((Mathf.Min(t, 1f - t) * 10f) + 0.2f));

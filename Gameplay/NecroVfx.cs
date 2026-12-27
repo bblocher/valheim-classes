@@ -287,7 +287,14 @@ namespace ValheimClasses.Gameplay
 
         private Vector3 Sink(Player caster)
         {
-            return hand ? NecroVfx.HandPoint(caster) : Chest(caster);
+            if (!hand)
+            {
+                return Chest(caster);
+            }
+
+            VampiricThrust thrust = caster.GetComponent<VampiricThrust>();
+            Vector3 posed;
+            return thrust != null && thrust.TryHandPoint(out posed) ? posed : NecroVfx.HandPoint(caster);
         }
 
         private void Build()
