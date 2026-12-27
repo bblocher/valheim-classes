@@ -22,4 +22,9 @@ Test in level order. (P) skills stay off the bar. Forms spend stamina. The other
 14. **Pack Stride (P), level 50.** `vclevel 50`. Use Wolf Form. `vcalle`. A nearby ally should move about 30% faster. A tamed animal or pet near you should move faster too. Frost hits on the ally should not be reduced by Pack Stride.
 15. **Drake Form, level 56.** `vclevel 56`. Use Drake Form. You should become a drake, with no extra health, and fly instead of crawling. Move forward while looking up to climb, and look down to descend. You should fly about twice as fast as you run. Use it again to leave the form and fall normally.
 16. **Stormhide (P), level 62.** `vclevel 62`. Be a wolf so Pack Stride is on you. `vchit blunt 40`. You should have more armor than the same hit out of the form.
-17. **Nature's Avatar, level 80.** `vclevel 80`. Use Nature's Avatar. You should gain every form at once, plus physical damage. `vcalle`, `vchp ally 70`. A group heal over time should tick on the ally.
+17. **Solar Flare, level 66.** `vclevel 66`. `spawn Draugr`. Aim at it and use Solar Flare. A pillar of sunlight should strike with rings, rays, embers, and a blast sound. Undead take more. Casting at bare ground should also work, and the icon should never turn red.
+18. **Cyclone, level 68.** `spawn Greyling 3`. Aim at the ground between them. A wind funnel with leaves should pull them in, stagger them, and throw them out at the end.
+19. **Tranquility, level 70.** `vchp 30`. Aim at your feet and use it. A green and gold grove should pulse health and stamina for 10 seconds. Step out and it should stop healing you.
+20. **Earthquake, level 74.** `spawn Greydwarf 3`. Aim at them. Cracks, flying rock, dust, camera shake, and five pulses that slow and stagger.
+21. **Wild Stampede, level 76.** Line up a few foes ahead of you. Glowing beasts should charge the lane and knock them back. Check with a second player that all five spells look and sound the same for them.
+22. **Nature's Avatar, level 80.** `vclevel 80`. Use Nature's Avatar. You should gain every form at once, plus physical damage. `vcalle`, `vchp ally 70`. A group heal over time should tick on the ally.

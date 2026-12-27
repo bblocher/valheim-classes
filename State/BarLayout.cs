@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using ValheimClasses.Catalog;
+using ValheimClasses.Gameplay;
 
 namespace ValheimClasses.State
 {
@@ -109,6 +110,18 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // The level 66 to 76 spells reach Druids already past those levels once.
+            if (classId == "druid" && SaveSync.Read(player, WildKey) != "1")
+            {
+                Fill(classId, slots, WildSpells.Solar, level);
+                Fill(classId, slots, WildSpells.Cyclone, level);
+                Fill(classId, slots, WildSpells.Tranquility, level);
+                Fill(classId, slots, WildSpells.Quake, level);
+                Fill(classId, slots, WildSpells.Stampede, level);
+                SaveSync.Write(player, WildKey, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(classId, slots, level);
@@ -143,6 +156,7 @@ namespace ValheimClasses.State
         private const string BeastKey3 = "ValheimClasses.BarBeasts3";
         private const string NecroKey = "ValheimClasses.BarPossess";
         private const string CasterKey = "ValheimClasses.BarCasters";
+        private const string WildKey = "ValheimClasses.BarWild";
 
         private static bool IsCaster(string classId)
         {

@@ -120,4 +120,9 @@ druid|50|Pack Stride|Aura|Allies and pets near your wolf form move faster.|pack|
 druid|50|Entangle|Active|Root one foe. Bosses are slowed.|entangle|root|0.15|4|12|eitr:grove|1|40
 druid|45|Drake Form|Active|Take the form of a drake and fly.|drake|shape|0.15|4|8|drake:eitr|1|70
 druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its attacks.|storm|crows|10|0|20|nature:eitr|1|50
+druid|66|Solar Flare|Active|A blast of sunlight where you aim, dealing fire and spirit damage. Undead and night creatures take more.|solar|solar|80|4.5|20|fire:eitr|1|60
+druid|68|Cyclone|Active|A whirlwind where you aim that pulls foes in, staggers them, and throws them out.|cyclone|cyclone|10|6|28|eitr|1|65
+druid|70|Tranquility|Active|A grove where you aim that restores health and stamina to players and pets standing in it.|tranquility|tranquility|10|7|40|eitr|1|75
+druid|74|Earthquake|Active|The ground shakes where you aim, damaging, staggering, and slowing foes.|quake|quake|20|7|50|eitr|1|80
+druid|76|Wild Stampede|Active|Spirit beasts charge ahead of you, trampling and knocking back foes in their path.|stampede|stampede|100|22|60|eitr|1|90
 druid|80|Nature's Avatar|Active|Every form at once, with harder strikes and a group heal over time.|avatar|shape|30|0|20|avatar:eitr|1|100

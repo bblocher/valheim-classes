@@ -31,6 +31,8 @@ namespace ValheimClasses.Gameplay
             GroveCastVfx.Tick();
             GroveZones.Register();
             GroveZones.Tick();
+            WildSpells.Register();
+            WildSpells.Tick();
             Anglerfish.Tick();
             BloodTether.Tick();
             PainDistribution.Tick();

@@ -473,6 +473,13 @@ namespace ValheimClasses.Gameplay
                 case "mark":
                     Mark(player, skill);
                     break;
+                case WildSpells.Solar:
+                case WildSpells.Cyclone:
+                case WildSpells.Tranquility:
+                case WildSpells.Quake:
+                case WildSpells.Stampede:
+                    Wild(player, skill);
+                    break;
                 case "crows":
                     Crows(player, skill);
                     break;
@@ -3581,7 +3588,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void ApplySlow(Character target, float factor, float seconds, float cut, SkillDef skill, long forgetId = 0)
+        internal static void ApplySlow(Character target, float factor, float seconds, float cut, SkillDef skill, long forgetId = 0)
         {
             float speed = Boss(target) ? Mathf.Lerp(factor, 1f, 0.45f) : factor;
             Statuses.FromSkill(target, "vc_slow", "slow", seconds, 1f - factor, skill, true, delegate (ClassStatus status)
@@ -4111,6 +4118,62 @@ namespace ValheimClasses.Gameplay
             GroveZones.Grip(player, skill, target, dot, GroveZones.Seconds(player, skill));
             Accept();
         }
+
+        // The high level Druid spells land where the Druid looks, so none of them needs a foe under the crosshair.
+        private static void Wild(Player player, SkillDef skill)
+        {
+            float nature = NatureSkill.Factor(player);
+            Vector3 forward = Vector3.ProjectOnPlane(player.GetLookDir(), Vector3.up).normalized;
+            if (forward.sqrMagnitude < 0.01f)
+            {
+                forward = player.transform.forward;
+            }
+
+            Vector3 center = skill.Op == WildSpells.Stampede ? player.transform.position : FieldCenter(player);
+            bool heal = skill.Op == WildSpells.Tranquility;
+            float amount = heal ? HealAmount(player, skill.A) : HitAmount(player, skill, skill.A);
+            WildSpells.Send(player, skill, center, forward, skill.B * nature, amount, heal ? TranquilStamina * nature : 0f, nature);
+            WildGesture(player, skill);
+            Accept();
+        }
+
+        // The animation is read from the weapon that normally plays it, so it matches the game.
+        private static void WildGesture(Player player, SkillDef skill)
+        {
+            ZSyncAnimation anim = player.GetZAnim();
+            if (anim == null)
+            {
+                return;
+            }
+
+            player.transform.rotation = player.GetLookYaw();
+            if (skill.Op == WildSpells.Stampede)
+            {
+                anim.SetTrigger("emote_roar");
+                return;
+            }
+
+            string item = null;
+            if (skill.Op == WildSpells.Cyclone)
+            {
+                item = "StaffSkeleton";
+            }
+            else if (skill.Op == WildSpells.Tranquility)
+            {
+                item = "StaffShield";
+            }
+            else if (skill.Op == WildSpells.Quake)
+            {
+                item = "SledgeStagbreaker";
+            }
+
+            GameObject prefab = item != null && ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(item) : null;
+            ItemDrop drop = prefab != null ? prefab.GetComponent<ItemDrop>() : null;
+            Attack attack = drop != null ? drop.m_itemData.m_shared.m_attack : null;
+            anim.SetTrigger(attack != null && !string.IsNullOrEmpty(attack.m_attackAnimation) ? SwingTrigger(attack) : "staff_fireball0");
+        }
+
+        private const float TranquilStamina = 8f;
 
         /// <summary>
         /// Poisons or roots one foe caught by Creeping Vines, Entangle, Snare, or Root.
@@ -6537,14 +6600,14 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Whether this player is casting Creeping Vines, Entangle, Snare, or Root.
+        /// Whether this player is casting Creeping Vines, Entangle, Snare, Root, or a level 66 to 76 Druid spell.
         /// </summary>
         /// <param name="player">The local caster.</param>
         /// <returns>True during the cast.</returns>
         internal static bool CastingGrove(Player player)
         {
             PendingCast cast;
-            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && GroveZones.Grows(cast.Skill);
+            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && (GroveZones.Grows(cast.Skill) || WildSpells.Is(cast.Skill));
         }
 
         /// <summary>
@@ -7040,6 +7103,29 @@ namespace ValheimClasses.Gameplay
                     }
 
                     lines.Add("Seconds " + Number(FieldZones.Duration(player, skill)));
+                    break;
+                case WildSpells.Solar:
+                case WildSpells.Cyclone:
+                case WildSpells.Tranquility:
+                case WildSpells.Quake:
+                case WildSpells.Stampede:
+                    float wild = NatureSkill.Factor(player);
+                    if (op == WildSpells.Tranquility)
+                    {
+                        AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
+                        AddPair(lines, "Stamina", TranquilStamina, TranquilStamina * wild);
+                    }
+                    else
+                    {
+                        AddPair(lines, op == WildSpells.Solar || op == WildSpells.Stampede ? "Damage" : "Damage per hit", skill.A, NowHit(player, skill, skill.A));
+                    }
+
+                    AddPair(lines, op == WildSpells.Stampede ? "Distance" : "Radius", skill.B, skill.B * wild);
+                    if (op != WildSpells.Solar && op != WildSpells.Stampede)
+                    {
+                        lines.Add("Seconds " + Number(WildSpells.Seconds(op, skill.B)));
+                    }
+
                     break;
                 case "beam":
                     AddPair(lines, "Damage per second", skill.A, NowHit(player, skill, skill.A));

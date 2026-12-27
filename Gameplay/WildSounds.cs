@@ -1,0 +1,314 @@
+using UnityEngine;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// The voices of the high level Druid spells. Each is made in code and layered over game sounds when those are loaded.
+    /// </summary>
+    internal static class WildSounds
+    {
+        private const int Rate = 22050;
+
+        private static AudioClip solar;
+        private static AudioClip wind;
+        private static AudioClip chime;
+        private static AudioClip quake;
+        private static AudioClip hooves;
+        private static AudioClip bellow;
+
+        /// <summary>
+        /// A rising shimmer that bursts into a bright chord at the moment the sunlight strikes.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip SolarFlare()
+        {
+            if (solar == null)
+            {
+                System.Random random = new System.Random(66);
+                float strike = WildSpells.SolarStrike;
+                solar = Make("vc_solar", 2.2f, delegate (float t)
+                {
+                    float noise = Noise(random);
+                    if (t < strike)
+                    {
+                        float rise = t / strike;
+                        return ((Sine(500f * t + (900f * t * t / strike)) * 0.3f) + (noise * 0.12f)) * rise * rise;
+                    }
+
+                    float after = t - strike;
+                    float blast = noise * Mathf.Exp(-after * 9f) * 0.7f;
+                    float chord = (Sine(523f * t) + Sine(659f * t) + Sine(784f * t) + (0.6f * Sine(1568f * t))) * 0.17f * Mathf.Exp(-after * 2.4f);
+                    float boom = Sine(70f * after) * Mathf.Exp(-after * 5f) * 0.6f;
+                    return blast + chord + boom;
+                });
+            }
+
+            return solar;
+        }
+
+        /// <summary>
+        /// Howling wind that loops while the vortex spins.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Wind()
+        {
+            if (wind == null)
+            {
+                System.Random random = new System.Random(68);
+                float low = 0f;
+                float band = 0f;
+                wind = Make("vc_wind", 3f, delegate (float t)
+                {
+                    // A resonant filter swept slowly gives the howl. Whole cycles per loop keep the seam quiet.
+                    float centre = 520f + (260f * Sine(t / 1.5f)) + (90f * Sine(t));
+                    float f = 2f * Mathf.Sin(Mathf.PI * centre / Rate);
+                    float noise = Noise(random);
+                    low += f * band;
+                    float high = noise - low - (0.18f * band);
+                    band += f * high;
+                    float gust = 0.75f + (0.25f * Sine(t * 2f));
+                    float edge = Mathf.Clamp01(t / 0.08f) * Mathf.Clamp01((3f - t) / 0.08f);
+                    return ((band * 0.16f) + (low * 0.12f) + (noise * 0.04f)) * gust * edge;
+                });
+            }
+
+            return wind;
+        }
+
+        /// <summary>
+        /// A soft stack of bell notes over a warm low tone.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Chime()
+        {
+            if (chime == null)
+            {
+                float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f };
+                chime = Make("vc_chime", 1.6f, delegate (float t)
+                {
+                    float sum = 0f;
+                    for (int i = 0; i < notes.Length; i++)
+                    {
+                        float after = t - (i * 0.09f);
+                        if (after > 0f)
+                        {
+                            sum += (Sine(notes[i] * after) + (0.25f * Sine(notes[i] * 2.76f * after))) * Mathf.Exp(-after * 3.2f) * Mathf.Clamp01(after / 0.01f);
+                        }
+                    }
+
+                    float pad = (Sine(261.63f * t) + Sine(392f * t)) * 0.3f * Mathf.Clamp01(t / 0.3f) * Mathf.Clamp01((1.6f - t) / 0.8f);
+                    return (sum * 0.14f) + (pad * 0.2f);
+                });
+            }
+
+            return chime;
+        }
+
+        /// <summary>
+        /// A deep rumble with a sharp crack of stone at its start.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Quake()
+        {
+            if (quake == null)
+            {
+                System.Random random = new System.Random(74);
+                float low = 0f;
+                float grit = 0f;
+                quake = Make("vc_quake", 1.3f, delegate (float t)
+                {
+                    float noise = Noise(random);
+                    low = Mathf.Lerp(low, noise, 0.025f);
+                    if (random.NextDouble() < 0.004)
+                    {
+                        grit = 1f;
+                    }
+
+                    grit *= 0.99f;
+                    float swell = Mathf.Clamp01(t / 0.02f) * Mathf.Clamp01((1.3f - t) / 0.6f);
+                    float crack = noise * Mathf.Exp(-t * 28f) * 0.75f;
+                    float deep = (low * 2.6f) + (Sine(41f * t) * 0.45f) + (Sine(57f * t) * 0.25f);
+                    return ((deep * swell) + (noise * grit * 0.2f * swell) + crack) * 0.75f;
+                });
+            }
+
+            return quake;
+        }
+
+        /// <summary>
+        /// Many galloping hooves arriving and passing.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Hooves()
+        {
+            if (hooves == null)
+            {
+                const float length = 2.8f;
+                System.Random random = new System.Random(76);
+                float[] data = new float[(int)(Rate * length)];
+                // Seven beasts, each with the three quick beats and pause of a gallop.
+                for (int beast = 0; beast < 7; beast++)
+                {
+                    float stride = 0.34f + (0.1f * (float)random.NextDouble());
+                    for (float start = (float)random.NextDouble() * stride; start < length - 0.3f; start += stride)
+                    {
+                        for (int beat = 0; beat < 3; beat++)
+                        {
+                            int at = (int)((start + (beat * 0.075f)) * Rate);
+                            float pitch = 55f + (50f * (float)random.NextDouble());
+                            float dirt = 0f;
+                            for (int n = 0; n < Rate / 9 && at + n < data.Length; n++)
+                            {
+                                float t = n / (float)Rate;
+                                dirt = Mathf.Lerp(dirt, Noise(random), 0.2f);
+                                data[at + n] += ((Sine(pitch * t) * 0.16f) + (dirt * 0.22f)) * Mathf.Exp(-t * 38f);
+                            }
+                        }
+                    }
+                }
+
+                float rumble = 0f;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float t = i / (float)Rate;
+                    rumble = Mathf.Lerp(rumble, Noise(random), 0.03f);
+                    float swell = Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((length - t) / 0.9f);
+                    data[i] = Mathf.Clamp((data[i] + (rumble * 1.3f)) * swell, -1f, 1f);
+                }
+
+                hooves = GroveCastVfx.Clip("vc_hooves", data, Rate);
+            }
+
+            return hooves;
+        }
+
+        /// <summary>
+        /// A low beast bellow.
+        /// </summary>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Bellow()
+        {
+            if (bellow == null)
+            {
+                System.Random random = new System.Random(77);
+                float phase = 0f;
+                float breath = 0f;
+                bellow = Make("vc_bellow", 1.4f, delegate (float t)
+                {
+                    float pitch = 92f + (55f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 1.1f))) + (6f * Sine(23f * t));
+                    phase += pitch / Rate;
+                    float voice = 0f;
+                    for (int h = 1; h <= 9; h++)
+                    {
+                        voice += Sine(phase * h) / h * (h == 4 || h == 5 ? 2f : 1f);
+                    }
+
+                    breath = Mathf.Lerp(breath, Noise(random), 0.18f);
+                    float swell = Mathf.Clamp01(t / 0.12f) * Mathf.Clamp01((1.4f - t) / 0.55f);
+                    return Mathf.Clamp((voice * 0.2f) + (breath * 0.5f), -0.9f, 0.9f) * swell;
+                });
+            }
+
+            return bellow;
+        }
+
+        /// <summary>
+        /// Adds a positional source on an object, routed to the game's effect volume.
+        /// </summary>
+        /// <param name="host">The object that carries the sound.</param>
+        /// <param name="clip">The clip to play.</param>
+        /// <param name="volume">Loudness from 0 to 1.</param>
+        /// <param name="loop">True to repeat until the object goes away.</param>
+        /// <returns>The playing source.</returns>
+        internal static AudioSource Play(GameObject host, AudioClip clip, float volume, bool loop)
+        {
+            AudioSource source = host.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = loop;
+            source.volume = volume;
+            source.spatialBlend = 1f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 7f;
+            source.maxDistance = 55f;
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups.Length > 0)
+                {
+                    source.outputAudioMixerGroup = groups[0];
+                }
+            }
+
+            source.Play();
+            return source;
+        }
+
+        /// <summary>
+        /// Plays the first loaded game sound from a list, at a chosen pitch and loudness.
+        /// </summary>
+        /// <param name="point">Where it sounds.</param>
+        /// <param name="pitch">Multiplier on the sound's own pitch.</param>
+        /// <param name="volume">Multiplier on the sound's own loudness.</param>
+        /// <param name="names">Prefab names to try in order.</param>
+        internal static void Game(Vector3 point, float pitch, float volume, params string[] names)
+        {
+            if (ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(names[i]);
+                if (prefab == null || prefab.GetComponentInChildren<AudioSource>(true) == null || prefab.GetComponent<ZNetView>() != null)
+                {
+                    continue;
+                }
+
+                EffectList list = new EffectList();
+                EffectList.EffectData data = new EffectList.EffectData();
+                data.m_prefab = prefab;
+                data.m_enabled = true;
+                list.m_effectPrefabs = new EffectList.EffectData[] { data };
+                GameObject[] made = list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                for (int n = 0; made != null && n < made.Length; n++)
+                {
+                    if (made[n] == null)
+                    {
+                        continue;
+                    }
+
+                    AudioSource[] sources = made[n].GetComponentsInChildren<AudioSource>(true);
+                    for (int s = 0; s < sources.Length; s++)
+                    {
+                        sources[s].pitch *= pitch;
+                        sources[s].volume *= volume;
+                    }
+                }
+
+                return;
+            }
+        }
+
+        private static AudioClip Make(string name, float seconds, System.Func<float, float> wave)
+        {
+            float[] data = new float[(int)(Rate * seconds)];
+            for (int i = 0; i < data.Length; i++)
+            {
+                data[i] = Mathf.Clamp(wave(i / (float)Rate), -1f, 1f);
+            }
+
+            return GroveCastVfx.Clip(name, data, Rate);
+        }
+
+        private static float Sine(float cycles)
+        {
+            return Mathf.Sin(cycles * Mathf.PI * 2f);
+        }
+
+        private static float Noise(System.Random random)
+        {
+            return (float)((random.NextDouble() * 2.0) - 1.0);
+        }
+    }
+}

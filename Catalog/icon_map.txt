@@ -64,6 +64,11 @@ druid|pack|boot
 druid|storm|crow
 druid|drake|wing
 druid|avatar|crown
+druid|solar|solar_flare
+druid|cyclone|cyclone
+druid|tranquility|tranquility
+druid|quake|earthquake
+druid|stampede|stampede
 enchanter|beguile|violet
 enchanter|light|glimmer
 enchanter|mes|sleep
