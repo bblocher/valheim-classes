@@ -118,7 +118,6 @@ namespace ValheimClasses.Gameplay
 
             Rescue.Tick();
             SkillCast.TickGolemTaunts();
-            GrimPossession.Tick();
             SkillCast.TickPetOrders();
             PetService.SweepLegacy();
             PetService.DismissRetiredAsksvin();

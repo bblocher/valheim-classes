@@ -19,7 +19,9 @@ namespace ValheimClasses.Gameplay
         internal const string BossLine = "Possession doesn't work on bosses.";
         private const string RisenKey = "vc_risen";
         private const string RisenDamageKey = "vc_risen_dmg";
-        private const string ConvertedKey = "vc_converted";
+        // Set on a skeleton Convert Undead is killing, with the health it had at that moment.
+        private const string ConvertKey = "vc_convert";
+        private const string ConvertHealthKey = "vc_convert_hp";
         private const string StatusName = "vc_possess";
         private const string RisenName = "Possessed";
         internal const float MeterAdd = 20f;
@@ -83,8 +85,17 @@ namespace ValheimClasses.Gameplay
                 && zdo.GetLong(MarkKey, 0L) == 0L
                 && !zdo.GetBool(TakenKey, false)
                 && zdo.GetLong(RisenKey, 0L) == 0L
+                && zdo.GetLong(ConvertKey, 0L) == 0L
                 && target.GetComponent<MonsterAI>() != null
                 && target.GetComponent<GrimShade>() == null;
+        }
+
+        /// <summary>True when this network record belongs to a reanimated creature.</summary>
+        /// <param name="zdo">The creature's record.</param>
+        /// <returns>True when it already serves a necromancer.</returns>
+        internal static bool IsRisen(ZDO zdo)
+        {
+            return zdo != null && zdo.GetLong(RisenKey, 0L) != 0L;
         }
 
         /// <summary>
@@ -162,7 +173,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Raises a possessed creature for its caster. Runs on the creature's owner before the body is removed.
+        /// Queues the reanimation of a possessed or converted creature. Runs on the creature's owner as it
+        /// dies; the death itself, with its effects and loot, carries on untouched.
         /// </summary>
         /// <param name="dead">The creature that is dying.</param>
         public static void OnDeath(Character dead)
@@ -174,12 +186,26 @@ namespace ValheimClasses.Gameplay
 
             ZNetView view = GameRefs.View(dead);
             ZDO zdo = ZdoOf(dead);
-            if (zdo == null || !view.IsOwner())
+            if (zdo == null || !view.IsOwner() || dead.GetComponent<DyingForRaise>() != null)
             {
                 return;
             }
 
+            long converterId = zdo.GetLong(ConvertKey, 0L);
             long casterId = zdo.GetLong(MarkKey, 0L);
+            if (converterId != 0L)
+            {
+                zdo.Set(ConvertKey, 0L);
+                Player converter = FindPlayer(converterId);
+                if (converter != null && !converter.IsDead())
+                {
+                    float before = Mathf.Max(1f, zdo.GetFloat(ConvertHealthKey, 1f));
+                    Reanimation.Queue(dead, converter, before, dead.GetMaxHealth(), null);
+                }
+
+                return;
+            }
+
             if (casterId == 0L)
             {
                 return;
@@ -187,19 +213,51 @@ namespace ValheimClasses.Gameplay
 
             zdo.Set(MarkKey, 0L);
             Player owner = FindPlayer(casterId);
-            GameObject prefab = ZNetScene.instance.GetPrefab(Utils.GetPrefabName(dead.gameObject));
-            if (owner == null || owner.IsDead() || prefab == null)
+            if (owner == null || owner.IsDead())
             {
                 return;
             }
 
-            // Grim Possesion leaves this body alone, so one death never raises two.
-            if (dead.GetComponent<GrimShade>() == null)
+            float health = Mathf.Max(1f, dead.GetMaxHealth() * NecroFormula.HealthScale(owner));
+            Reanimation.Queue(dead, owner, health, health, RisenName);
+        }
+
+        /// <summary>
+        /// Kills a wild creature so it dies and drops its loot as usual, then comes back on the necromancer's
+        /// side with its level and the health it had just before.
+        /// </summary>
+        /// <param name="owner">The local necromancer.</param>
+        /// <param name="target">The hostile creature to take over.</param>
+        /// <returns>True when the creature was killed for conversion.</returns>
+        internal static bool Convert(Player owner, Character target)
+        {
+            ZDO zdo = ZdoOf(target);
+            if (owner == null || zdo == null || zdo.GetLong(RisenKey, 0L) != 0L || zdo.GetLong(MarkKey, 0L) != 0L
+                || zdo.GetLong(ConvertKey, 0L) != 0L || zdo.GetLong(PetService.OwnerKey, 0L) != 0L)
             {
-                dead.gameObject.AddComponent<GrimShade>();
+                return false;
             }
 
-            GameObject go = Object.Instantiate(prefab, dead.transform.position, dead.transform.rotation);
+            ZNetView view = GameRefs.View(target);
+            view.ClaimOwnership();
+            zdo.Set(ConvertKey, owner.GetPlayerID());
+            zdo.Set(ConvertHealthKey, target.GetHealth());
+            // The owner's next physics step sees no health and runs the normal death.
+            target.SetHealth(0f);
+            return true;
+        }
+
+        /// <summary>Spawns the reanimated copy of a creature that has died.</summary>
+        /// <param name="raise">What to bring back, and for whom.</param>
+        internal static void Spawn(PendingRaise raise)
+        {
+            Player owner = FindPlayer(raise.CasterId);
+            if (owner == null || owner.IsDead() || raise.Prefab == null)
+            {
+                return;
+            }
+
+            GameObject go = Object.Instantiate(raise.Prefab, raise.At, raise.Facing);
             Character risen = go.GetComponent<Character>();
             ZDO made = ZdoOf(risen);
             if (made == null)
@@ -208,53 +266,22 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            made.Set(RisenKey, casterId);
-            made.Set(RisenDamageKey, NecroFormula.DamageScale(owner));
-            made.Set(ZDOVars.s_tamedName, RisenName);
-            if (dead.GetLevel() > 1)
+            made.Set(RisenKey, raise.CasterId);
+            made.Set(RisenDamageKey, raise.DamageScale);
+            if (raise.Name != null)
             {
-                risen.SetLevel(dead.GetLevel());
+                made.Set(ZDOVars.s_tamedName, raise.Name);
             }
 
-            float health = Mathf.Max(1f, dead.GetMaxHealth() * NecroFormula.HealthScale(owner));
-            risen.SetMaxHealth(health);
-            risen.SetHealth(health);
+            if (raise.Level > 1)
+            {
+                risen.SetLevel(raise.Level);
+            }
+
+            risen.SetMaxHealth(raise.MaxHealth);
+            risen.SetHealth(raise.Health);
             risen.SetTamed(true);
             Enlist(risen, made, owner);
-        }
-
-        /// <summary>
-        /// Turns a living creature to the necromancer's side with its current health. It then rots like the risen,
-        /// and still drops its own loot when it falls, since it never died before.
-        /// </summary>
-        /// <param name="owner">The local necromancer.</param>
-        /// <param name="target">The hostile creature to take over.</param>
-        /// <returns>True when the creature changed sides.</returns>
-        internal static bool Convert(Player owner, Character target)
-        {
-            ZDO zdo = ZdoOf(target);
-            if (owner == null || zdo == null || zdo.GetLong(RisenKey, 0L) != 0L || zdo.GetLong(MarkKey, 0L) != 0L
-                || zdo.GetLong(PetService.OwnerKey, 0L) != 0L)
-            {
-                return false;
-            }
-
-            ZNetView view = GameRefs.View(target);
-            view.ClaimOwnership();
-            zdo.Set(RisenKey, owner.GetPlayerID());
-            zdo.Set(RisenDamageKey, NecroFormula.DamageScale(owner));
-            zdo.Set(ConvertedKey, true);
-            target.SetTamed(true);
-            MonsterAI ai = target.GetComponent<MonsterAI>();
-            if (ai != null)
-            {
-                ai.SetHuntPlayer(false);
-                ai.SetFollowTarget(null);
-                ai.MakeTame();
-            }
-
-            Enlist(target, zdo, owner);
-            return true;
         }
 
         /// <summary>
@@ -480,10 +507,7 @@ namespace ValheimClasses.Gameplay
             if (shade == null)
             {
                 shade = risen.gameObject.AddComponent<GrimShade>();
-                if (zdo.GetBool(ConvertedKey, false))
-                {
-                    ConvertFlash.Show(risen.transform.position);
-                }
+                ConvertFlash.Show(risen.transform.position);
             }
 
             shade.OwnerId = zdo.GetLong(RisenKey, 0L);
@@ -546,14 +570,14 @@ namespace ValheimClasses.Gameplay
             return null;
         }
 
-        /// <summary>A risen creature drops nothing, since the living one already dropped its loot.</summary>
+        /// <summary>A reanimated creature drops nothing, since the living one already dropped its loot.</summary>
         [HarmonyPatch(typeof(CharacterDrop), nameof(CharacterDrop.GenerateDropList))]
         private static class NoSecondLoot
         {
             private static bool Prefix(CharacterDrop __instance, ref List<KeyValuePair<GameObject, int>> __result)
             {
                 ZDO zdo = ZdoOf(__instance.GetComponent<Character>());
-                if (zdo == null || zdo.GetLong(RisenKey, 0L) == 0L || zdo.GetBool(ConvertedKey, false))
+                if (zdo == null || zdo.GetLong(RisenKey, 0L) == 0L)
                 {
                     return true;
                 }

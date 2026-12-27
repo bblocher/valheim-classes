@@ -23,7 +23,8 @@ namespace ValheimClasses.Gameplay
         internal const float MeterAdd = 60f;
         private static readonly HashSet<long> active = new HashSet<long>();
         private static readonly Dictionary<long, ValheimClasses.Catalog.SkillDef> skills = new Dictionary<long, ValheimClasses.Catalog.SkillDef>();
-        private static readonly List<GrimShade> shades = new List<GrimShade>();
+        // Kept on the player's network record so whichever machine owns a dying creature can see it.
+        private const string ActiveKey = "vc_grim_on";
         private static readonly Dictionary<long, System.Action> ends = new Dictionary<long, System.Action>();
 
         /// <summary>
@@ -56,6 +57,7 @@ namespace ValheimClasses.Gameplay
             }
 
             active.Add(id);
+            Publish(player, true);
             skills[id] = skill;
             Statuses.FromSkill(player, "vc_grim", "grim", 99999f, 1f, skill, false);
             System.Action end = delegate
@@ -131,6 +133,7 @@ namespace ValheimClasses.Gameplay
             skills.Remove(id);
             if (player != null)
             {
+                Publish(player, false);
                 Statuses.Clear(player, "vc_grim");
             }
 
@@ -138,9 +141,10 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Reanimates a creature that died while a nearby caster has Grim Possesion up.
+        /// Queues the reanimation of a creature dying near a caster with Grim Possesion up. Runs on the
+        /// creature's owner; the death itself, with its effects and loot, carries on untouched.
         /// </summary>
-        /// <param name="dead">The creature that just died.</param>
+        /// <param name="dead">The creature that is dying.</param>
         public static void OnDeath(Character dead)
         {
             if (dead == null || dead is Player || ZNetScene.instance == null)
@@ -148,118 +152,57 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (dead.GetComponent<GrimShade>() != null || dead.IsBoss())
+            ZNetView view = GameRefs.View(dead);
+            if (view == null || !view.IsValid() || !view.IsOwner() || Possession.IsRisen(view.GetZDO()))
             {
                 return;
             }
 
-            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            if (dead.GetComponent<DyingForRaise>() != null || dead.GetComponent<GrimShade>() != null || dead.IsBoss())
             {
                 return;
             }
 
-            string prefabName = dead.gameObject.name;
-            int cut = prefabName.IndexOf('(');
-            if (cut > 0)
+            // One corpse, one reanimation: the nearest caster gets it.
+            Player owner = null;
+            float best = Range;
+            foreach (Player player in Player.GetAllPlayers())
             {
-                prefabName = prefabName.Substring(0, cut);
-            }
-
-            GameObject prefab = ZNetScene.instance.GetPrefab(prefabName);
-            if (prefab == null)
-            {
-                return;
-            }
-
-            Vector3 at = dead.transform.position;
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player player = GameRefs.Players[i];
-                if (player == null || player.IsDead() || !active.Contains(player.GetPlayerID()))
+                if (player == null || player.IsDead() || !Publishes(player))
                 {
                     continue;
                 }
 
-                if (Vector3.Distance(player.transform.position, at) > Range)
+                float distance = Vector3.Distance(player.transform.position, dead.transform.position);
+                if (distance <= best)
                 {
-                    continue;
+                    owner = player;
+                    best = distance;
                 }
+            }
 
-                Raise(player, prefab, dead, at);
+            if (owner == null)
+            {
+                return;
+            }
+
+            float health = Mathf.Max(1f, dead.GetMaxHealth() * NecroFormula.HealthScale(owner));
+            Reanimation.Queue(dead, owner, health, health, null);
+        }
+
+        private static void Publish(Player player, bool on)
+        {
+            ZNetView view = GameRefs.View(player);
+            if (view != null && view.IsValid() && view.IsOwner())
+            {
+                view.GetZDO().Set(ActiveKey, on);
             }
         }
 
-        /// <summary>
-        /// Removes 1% of max health from each reanimated unit, once a second.
-        /// </summary>
-        public static void Tick()
+        private static bool Publishes(Player player)
         {
-            if (ZNet.instance == null || !ZNet.instance.IsServer())
-            {
-                return;
-            }
-
-            for (int i = shades.Count - 1; i >= 0; i--)
-            {
-                GrimShade shade = shades[i];
-                if (shade == null)
-                {
-                    shades.RemoveAt(i);
-                    continue;
-                }
-
-                Character character = shade.GetComponent<Character>();
-                if (character == null || character.IsDead())
-                {
-                    shades.RemoveAt(i);
-                    continue;
-                }
-
-                float loss = character.GetMaxHealth() * 0.01f;
-                float next = character.GetHealth() - loss;
-                if (next <= 0f)
-                {
-                    shades.RemoveAt(i);
-                    character.SetHealth(0f);
-                    HitData hit = new HitData();
-                    hit.m_damage.m_damage = 99999f;
-                    character.Damage(hit);
-                    continue;
-                }
-
-                character.SetHealth(next);
-            }
-        }
-
-        private static void Raise(Player owner, GameObject prefab, Character dead, Vector3 at)
-        {
-            GameObject go = Object.Instantiate(prefab, at, dead.transform.rotation);
-            Character character = go.GetComponent<Character>();
-            if (character == null)
-            {
-                Object.Destroy(go);
-                return;
-            }
-
-            character.m_faction = Character.Faction.Players;
-            character.SetTamed(true);
-            float healthScale = NecroFormula.HealthScale(owner);
-            float damageScale = NecroFormula.DamageScale(owner);
-            float hp = Mathf.Max(1f, dead.GetMaxHealth() * healthScale);
-            character.SetMaxHealth(hp);
-            character.SetHealth(hp);
-
-            MonsterAI ai = go.GetComponent<MonsterAI>();
-            if (ai != null)
-            {
-                ai.SetFollowTarget(owner.gameObject);
-                ai.MakeTame();
-            }
-
-            GrimShade shade = go.AddComponent<GrimShade>();
-            shade.OwnerId = owner.GetPlayerID();
-            shade.DamageScale = damageScale;
-            shades.Add(shade);
+            ZNetView view = GameRefs.View(player);
+            return view != null && view.IsValid() && view.GetZDO().GetBool(ActiveKey, false);
         }
 
         /// <summary>Blood magic level as a share of 100, or 0.5 when it cannot be read.</summary>

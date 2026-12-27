@@ -7,8 +7,8 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Necromancer passive Convert Undead. A nearby hostile skeleton that is weak enough joins the caster,
-    /// then loses 1% of its max health each second through the same record Possession uses for the risen.
+    /// Necromancer passive Convert Undead. A nearby hostile skeleton that is weak enough dies, drops its loot,
+    /// and is reanimated for the caster, then loses 1% of its max health each second like the other risen.
     /// </summary>
     public static class ConvertUndead
     {

@@ -21,6 +21,17 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // A reanimated ally runs on whichever machine owned the creature it came from, not always the host.
+        private static void ScaleRisen(HitData hit)
+        {
+            Character source = hit == null ? null : hit.GetAttacker();
+            GrimShade shade = source == null ? null : source.GetComponent<GrimShade>();
+            if (shade != null && shade.DamageScale > 0f && Mathf.Abs(shade.DamageScale - 1f) > 0.001f)
+            {
+                hit.ApplyModifier(shade.DamageScale);
+            }
+        }
+
         public static void Prefix(Character __instance, HitData hit, out float __state)
         {
             __state = __instance != null ? __instance.GetHealth() : 0f;
@@ -31,20 +42,13 @@ namespace ValheimClasses.Gameplay
             }
 
             ScaleTinyBones(hit);
+            ScaleRisen(hit);
             if (hit == null || __instance == null || ZNet.instance == null || !ZNet.instance.IsServer())
             {
                 return;
             }
 
             Character source = hit.GetAttacker();
-            if (source != null)
-            {
-                GrimShade shade = source.GetComponent<GrimShade>();
-                if (shade != null && shade.DamageScale > 0f && Mathf.Abs(shade.DamageScale - 1f) > 0.001f)
-                {
-                    hit.ApplyModifier(shade.DamageScale);
-                }
-            }
             Player tagged = source as Player;
             if (tagged != null)
             {
@@ -1009,7 +1013,6 @@ namespace ValheimClasses.Gameplay
     {
         public static void Postfix(Character __instance)
         {
-            GrimPossession.OnDeath(__instance);
             Infect.OnDeath(__instance);
             Curse.OnDeath(__instance);
         }
@@ -1021,6 +1024,7 @@ namespace ValheimClasses.Gameplay
             {
                 // Before the death runs, while the creature's network record still exists.
                 Possession.OnDeath(__instance);
+                GrimPossession.OnDeath(__instance);
                 return true;
             }
 
