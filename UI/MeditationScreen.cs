@@ -24,10 +24,11 @@ namespace ValheimClasses.UI
         /// </summary>
         public const float BarShare = 80f / 1080f;
 
-        // The blurred view is dimmed by a little under half as the eye sees it, in gamma or linear color space.
-        private static readonly Color ViewTint = new Color(0.6f, 0.6f, 0.65f, 1f);
-        private static readonly Color Haze = new Color(0.08f, 0.09f, 0.16f, 0.16f);
-        private static readonly Color Dim = new Color(0.02f, 0.02f, 0.05f, 0.5f);
+        // The blurred view passes about two thirds of its brightness, roughly a quarter more than the earlier
+        // little-under-half dimming, as the eye sees it in gamma or linear color space.
+        private static readonly Color ViewTint = new Color(0.74f, 0.74f, 0.78f, 1f);
+        private static readonly Color Haze = new Color(0.08f, 0.09f, 0.16f, 0.13f);
+        private static readonly Color Dim = new Color(0.02f, 0.02f, 0.05f, 0.38f);
 
         private static Sprite white;
         private static Sprite vignette;
@@ -241,7 +242,7 @@ namespace ValheimClasses.UI
                     float dx = ((x + 0.5f) / size * 2f) - 1f;
                     float dy = ((y + 0.5f) / size * 2f) - 1f;
                     float t = Mathf.Clamp01((Mathf.Sqrt((dx * dx) + (dy * dy)) - 0.35f) / 0.9f);
-                    pixels[(y * size) + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t) * 0.55f);
+                    pixels[(y * size) + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t) * 0.46f);
                 }
             }
 
