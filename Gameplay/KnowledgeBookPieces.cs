@@ -22,77 +22,70 @@ namespace ValheimClasses.Gameplay
 
         private static readonly string[] Descriptions =
         {
-            "Meadows Runestone Pillar — a carved Nordic stone base with glowing runes, an oak wood tabletop, and an open worn leather tome.",
-            "Black Forest Lectern — an iron-bound stone pedestal with glowing runes, a slanted oak reading desk, and an open worn leather tome.",
-            "Swamp Basalt Obelisk — a tapered volcanic stone obelisk with glowing runes, a wood tabletop, and a hovering worn leather tome.",
-            "Mountain Ruin Altar — a moss-streaked stone ruin column with glowing runes, a heavy timber tabletop, and an open worn leather tome.",
-            "Plains Temple Pedestal — a fluted pale stone column with gilded rings, glowing runes, a carved wood tabletop, and an open worn leather tome.",
-            "Mistlands Marble Pedestal — a hexagonal black marble column with dvergr trim, eitr-glowing runes, a Yggdrasil wood tabletop, and an open worn leather tome.",
-            "Ashlands Grausten Pedestal — a buttressed volcanic grausten pillar with flametal collars, ember-glowing runes, a charred Ashwood tabletop, and an open worn leather tome.",
-            "Deep North Glacier Pedestal — a faceted frost-grausten spire with bloodgold trim, frost-glowing runes, a pale Timberwood tabletop, and an open worn leather tome."
+            "Meadows Fieldstone Pedestal — a compact rough-hewn fieldstone stump with flint pegs, rustic pine planks, glowing runes, and an open worn leather tome.",
+            "Black Forest Lectern — a stepped mossy forest-stone pillar with burnished bronze collars, a slanted Core Wood reading desk, glowing runes, and an open worn leather tome.",
+            "Swamp Crypt Pedestal — an octagonal dark crypt-masonry column with forged iron straps and brackets, a knotted Ancient Bark desk, glowing runes, and an open worn leather tome.",
+            "Mountain Obsidian Pedestal — a faceted volcanic obsidian obelisk with hammered silver filigree, crystal finials, a frosted timber tabletop, glowing runes, and an open worn leather tome.",
+            "Plains Sandstone Altar — a tiered sandstone altar with four corner pilasters, Black Metal braces, a tar-caulked Fine Wood lectern, glowing runes, and an open worn leather tome.",
+            "Mistlands Marble Pedestal — a hexagonal Black Marble dais with flying Dvergr buttresses, eitr-crystal sconces, a golden Yggdrasil wood desk, glowing runes, and an open worn leather tome.",
+            "Ashlands Grausten Monolith — a buttressed volcanic Grausten fortress pillar with double Flametal armor collars, horned ember prongs, a charred Ashwood altar, and an open worn leather tome.",
+            "Deep North Glacier Monument — a three-tiered frost-grausten dais with detached Nordic pillars, a Bloodgold crown, floating Frostcore spires, a carved Timberwood lectern, and a hovering worn leather tome."
         };
 
         private static readonly string[] BodySkins =
         {
-            "knowledge_stone_nordic",
-            "knowledge_stone_nordic",
-            "knowledge_obsidian",
-            "knowledge_stone_mossy",
-            "knowledge_stone_temple",
+            "knowledge_stone_meadows",
+            "knowledge_stone_forest",
+            "knowledge_stone_swamp",
+            "knowledge_stone_mountain",
+            "knowledge_stone_plains",
             "knowledge_stone_mistlands",
             "knowledge_stone_ashlands",
             "knowledge_stone_deepnorth"
         };
 
-        private static readonly Color[] BodyTints =
-        {
-            Color.white,
-            new Color(0.76f, 0.77f, 0.80f, 1f),
-            Color.white,
-            Color.white,
-            Color.white,
-            Color.white,
-            Color.white,
-            Color.white
-        };
+        private static readonly float[] BodyGloss = { 0.08f, 0.10f, 0.22f, 0.42f, 0.12f, 0.36f, 0.18f, 0.28f };
+        private static readonly float[] BodyMetallic = { 0.00f, 0.00f, 0.04f, 0.14f, 0.00f, 0.10f, 0.06f, 0.08f };
 
         private static readonly string[] TrimSkins =
         {
-            "knowledge_stone_nordic",
-            "knowledge_iron_trim",
-            "knowledge_obsidian",
-            "knowledge_stone_mossy",
-            "knowledge_gold_trim",
-            "knowledge_gold_trim",
-            "knowledge_iron_trim",
-            "knowledge_gold_trim"
+            "knowledge_trim_flint",
+            "knowledge_trim_bronze",
+            "knowledge_trim_iron",
+            "knowledge_trim_silver",
+            "knowledge_trim_blackmetal",
+            "knowledge_trim_dvergr",
+            "knowledge_trim_flametal",
+            "knowledge_trim_bloodgold"
         };
 
-        private static readonly Color[] TrimTints =
+        private static readonly float[] TrimGloss = { 0.16f, 0.54f, 0.42f, 0.72f, 0.64f, 0.62f, 0.58f, 0.74f };
+        private static readonly float[] TrimMetallic = { 0.06f, 0.68f, 0.58f, 0.80f, 0.74f, 0.72f, 0.68f, 0.82f };
+
+        private static readonly string[] WoodSkins =
         {
-            new Color(0.84f, 0.84f, 0.86f, 1f),
-            Color.white,
-            Color.white,
-            new Color(0.84f, 0.84f, 0.86f, 1f),
-            Color.white,
-            new Color(0.88f, 0.78f, 0.62f, 1f),
-            new Color(0.95f, 0.62f, 0.44f, 1f),
-            new Color(1.00f, 0.72f, 0.54f, 1f)
+            "knowledge_wood_meadows",
+            "knowledge_wood_corewood",
+            "knowledge_wood_ancientbark",
+            "knowledge_wood_frostedbark",
+            "knowledge_wood_finewood",
+            "knowledge_wood_yggdrasil",
+            "knowledge_wood_ashwood",
+            "knowledge_wood_timberwood"
         };
 
-        private static readonly float[] TrimGloss = { 0.14f, 0.45f, 0.14f, 0.14f, 0.58f, 0.52f, 0.50f, 0.60f };
-        private static readonly float[] TrimMetallic = { 0.04f, 0.55f, 0.04f, 0.04f, 0.65f, 0.58f, 0.60f, 0.68f };
+        private static readonly float[] WoodGloss = { 0.10f, 0.14f, 0.22f, 0.24f, 0.30f, 0.28f, 0.16f, 0.26f };
 
-        private static readonly Color[] WoodTints =
+        private static readonly Color[] CrystalColors =
         {
-            Color.white,
-            Color.white,
-            Color.white,
-            Color.white,
-            Color.white,
-            new Color(1.04f, 0.92f, 0.76f, 1f),
-            new Color(0.60f, 0.50f, 0.46f, 1f),
-            new Color(0.88f, 0.92f, 0.96f, 1f)
+            new Color(0.50f, 0.90f, 1.00f, 0.90f), // Vol I (unused)
+            new Color(0.50f, 0.90f, 1.00f, 0.90f), // Vol II (unused)
+            new Color(0.40f, 0.95f, 0.60f, 0.90f), // Vol III (unused)
+            new Color(0.72f, 0.92f, 1.00f, 0.92f), // Vol IV Mountain pale crystal
+            new Color(1.00f, 0.86f, 0.45f, 0.90f), // Vol V (unused)
+            new Color(0.84f, 0.42f, 1.00f, 0.95f), // Vol VI Mistlands eitr crystal
+            new Color(1.00f, 0.46f, 0.14f, 0.95f), // Vol VII Ashlands molten ember crystal
+            new Color(0.42f, 0.96f, 1.00f, 0.95f)  // Vol VIII Deep North Frostcore spire
         };
 
         private struct RecipeEntry
@@ -262,11 +255,9 @@ namespace ValheimClasses.Gameplay
             KnowledgeBookGeometry.Design design = KnowledgeBookGeometry.Build(variation);
             string baseName = prefab.name;
 
-            float bodyGloss = variation == 3 ? 0.30f : (variation == 6 ? 0.24f : (variation == 8 ? 0.22f : 0.08f));
-            float bodyMetallic = variation == 3 ? 0.12f : (variation == 6 ? 0.08f : 0f);
-            Material bodyMat = SkinnedMaterial(scene, BodySkins[idx], bodyGloss, bodyMetallic, BodyTints[idx]);
-            Material trimMat = SkinnedMaterial(scene, TrimSkins[idx], TrimGloss[idx], TrimMetallic[idx], TrimTints[idx]);
-            Material woodTopMat = SkinnedMaterial(scene, "knowledge_wood_oak", 0.18f, 0f, WoodTints[idx]);
+            Material bodyMat = SkinnedMaterial(scene, BodySkins[idx], BodyGloss[idx], BodyMetallic[idx], Color.white);
+            Material trimMat = SkinnedMaterial(scene, TrimSkins[idx], TrimGloss[idx], TrimMetallic[idx], Color.white);
+            Material woodTopMat = SkinnedMaterial(scene, WoodSkins[idx], WoodGloss[idx], 0f, Color.white);
             Material leatherMat = SkinnedMaterial(scene, "knowledge_book_leather", 0.18f, 0.04f, Color.white);
             Material pagesMat = SkinnedMaterial(scene, "knowledge_book_pages", 0.03f, 0f, Color.white);
             Material runeMat = RuneBaseMaterial();
@@ -279,6 +270,11 @@ namespace ValheimClasses.Gameplay
 
             AddPart(prefab.transform, "wood_top", layer, WizardSpire.ToMesh(design.WoodTop, baseName + "_wood_top"), woodTopMat);
             AddPart(prefab.transform, "runes", layer, WizardSpire.ToMesh(design.Runes, baseName + "_runes"), runeMat);
+            if (design.Crystals.Verts.Count > 0)
+            {
+                Material crystalMat = CrystalMaterial(CrystalColors[idx], baseName + "_crystal_mat");
+                AddPart(prefab.transform, "crystals", layer, WizardSpire.ToMesh(design.Crystals, baseName + "_crystals"), crystalMat);
+            }
 
             // Book (and floating collar on Volume III) live under a dedicated pivot so Volume III can gently bob.
             GameObject bookPivot = Child(prefab.transform, "book_pivot", layer, Vector3.zero);
@@ -319,7 +315,7 @@ namespace ValheimClasses.Gameplay
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = part.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            if (name == "runes")
+            if (name == "runes" || name == "crystals")
             {
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
@@ -541,6 +537,22 @@ namespace ValheimClasses.Gameplay
             mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.renderQueue = (int)RenderQueue.Geometry;
             materialCache[key] = mat;
+            return mat;
+        }
+
+        private static Material CrystalMaterial(Color color, string matName)
+        {
+            Material cached;
+            if (materialCache.TryGetValue(matName, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material glow = WizardSpire.Glow();
+            Material mat = glow != null ? new Material(glow) : new Material(Shader.Find("Sprites/Default"));
+            mat.name = matName;
+            mat.color = color;
+            materialCache[matName] = mat;
             return mat;
         }
 

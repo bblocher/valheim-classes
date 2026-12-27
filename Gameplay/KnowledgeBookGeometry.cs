@@ -6,8 +6,10 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Procedural skinned 3D geometry for all eight Ancient Book of Knowledge pedestal volumes (I through VIII).
-    /// Every volume pairs a carved stone pedestal base carrying glowing runes with a distinct wood top table/lectern
-    /// and a solid, watertight open worn brown leather tome with aged dirty-white parchment pages and layered deckle edges.
+    /// Volumes progress from a humble, compact Meadows fieldstone stump (Volume I, ~1.05m) up to an intricate,
+    /// multi-tiered Deep North glacier-stone &amp; Bloodgold monument with a hovering tome (Volume VIII, ~1.48m).
+    /// Every volume pairs its own biome-matched stone base, wood tabletop, metal/stone trim, and glowing runes
+    /// with a solid, watertight open worn brown leather tome with dirty-white parchment pages.
     /// </summary>
     internal static class KnowledgeBookGeometry
     {
@@ -25,6 +27,7 @@ namespace ValheimClasses.Gameplay
             internal readonly SpireGeometry.Solid Trim = new SpireGeometry.Solid();
             internal readonly SpireGeometry.Solid WoodTop = new SpireGeometry.Solid();
             internal readonly SpireGeometry.Solid Runes = new SpireGeometry.Solid();
+            internal readonly SpireGeometry.Solid Crystals = new SpireGeometry.Solid();
             internal readonly SpireGeometry.Solid BookCover = new SpireGeometry.Solid();
             internal readonly SpireGeometry.Solid BookPages = new SpireGeometry.Solid();
             internal readonly SpireGeometry.Solid FloatingTrim = new SpireGeometry.Solid();
@@ -43,251 +46,389 @@ namespace ValheimClasses.Gameplay
         {
             switch (variation)
             {
-                case 2: return BuildIronboundLectern();
-                case 3: return BuildObsidianObelisk();
-                case 4: return BuildMossyAltar();
-                case 5: return BuildGildedTemple();
-                case 6: return BuildMistlandsPedestal();
-                case 7: return BuildAshlandsPedestal();
-                case 8: return BuildDeepNorthPedestal();
-                default: return BuildRunestonePillar();
+                case 2: return BuildVolumeIIBlackForest();
+                case 3: return BuildVolumeIIISwamp();
+                case 4: return BuildVolumeIVMountain();
+                case 5: return BuildVolumeVPlains();
+                case 6: return BuildVolumeVIMistlands();
+                case 7: return BuildVolumeVIIAshlands();
+                case 8: return BuildVolumeVIIIDeepNorth();
+                default: return BuildVolumeIMeadows();
             }
         }
 
-        // Volume I (Meadows): Runestone Pillar — stepped Nordic stone base & shaft, glowing runes, oak wood table top, open tome.
-        private static Design BuildRunestonePillar()
+        // Volume I (Meadows, ~1.05m): Simplest & shortest — modest rustic fieldstone block, flat rough pine plank top, minimal flint corner pegs.
+        private static Design BuildVolumeIMeadows()
         {
             Design d = new Design();
-            AddBox(d.Body, new Vector3(0f, -0.10f, 0f), new Vector3(0.92f, 0.36f, 0.92f), 1.4f);
-            AddBox(d.Body, new Vector3(0f, 0.16f, 0f), new Vector3(0.76f, 0.18f, 0.76f), 1.4f);
-            AddFrustum(d.Body, 4, 0.25f, 1.04f, 0.44f, 0.36f, Mathf.PI * 0.25f, 1.2f);
-            AddFrustum(d.Trim, 4, 1.02f, 1.12f, 0.38f, 0.48f, Mathf.PI * 0.25f, 1.4f);
+            AddBox(d.Body, new Vector3(0f, -0.06f, 0f), new Vector3(0.78f, 0.30f, 0.78f), 1.4f);
+            AddFrustum(d.Body, 4, 0.09f, 0.98f, 0.37f, 0.33f, Mathf.PI * 0.25f, 1.3f);
 
-            AddBox(d.WoodTop, new Vector3(0f, 1.17f, 0f), new Vector3(0.84f, 0.10f, 0.72f), 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.64f, 0.04f, 0.50f), 1.6f);
+            // Minimal chipped flint corner pegs under the rough tabletop
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    AddBox(d.Trim, new Vector3(sx * 0.25f, 0.95f, sz * 0.21f), new Vector3(0.07f, 0.08f, 0.07f), 2.2f);
+                }
+            }
 
-            AddCardinalRunePanels(d.Runes, 0.34f, 0.96f, 0.312f, 0.256f, 0.26f);
-            d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
+            // Simple flat rough-hewn pine plank tabletop (~1.05m top)
+            AddBox(d.WoodTop, new Vector3(0f, 1.02f, 0f), new Vector3(0.76f, 0.08f, 0.62f), 1.6f);
 
-            Vector3 bookPos = new Vector3(0f, 1.27f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.0f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+            AddCardinalRunePanels(d.Runes, 0.24f, 0.86f, 0.264f, 0.238f, 0.22f);
+            d.RuneLightPos = new Vector3(0f, 0.56f, 0f);
 
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(0.90f, 0.28f, 0.90f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.70f, 0f), Size = new Vector3(0.62f, 0.94f, 0.62f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.28f, 0f), Size = new Vector3(0.84f, 0.34f, 0.72f) });
+            Vector3 bookPos = new Vector3(0f, 1.08f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 14f, 0.96f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.17f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.10f, 0f), Size = new Vector3(0.78f, 0.22f, 0.78f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.56f, 0f), Size = new Vector3(0.52f, 0.84f, 0.52f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.10f, 0f), Size = new Vector3(0.76f, 0.30f, 0.62f) });
             return d;
         }
 
-        // Volume II (Black Forest): Stone & Timber Lectern — carved stone base with forged bands, slanted wood reading desk, open tome.
-        private static Design BuildIronboundLectern()
+        // Volume II (Black Forest, ~1.12m): Stepped mossy forest-stone plinth, square pillar with burnished bronze collars, slanted Core Wood reading desk with simple wooden corbels.
+        private static Design BuildVolumeIIBlackForest()
         {
             Design d = new Design();
-            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(0.94f, 0.30f, 0.94f), 1.4f);
-            AddBox(d.Body, new Vector3(0f, 0.14f, 0f), new Vector3(0.70f, 0.16f, 0.70f), 1.4f);
-            AddBox(d.Body, new Vector3(0f, 0.64f, 0f), new Vector3(0.46f, 0.88f, 0.46f), 1.4f);
-            AddBox(d.Trim, new Vector3(0f, 0.25f, 0f), new Vector3(0.52f, 0.07f, 0.52f), 2.0f);
-            AddBox(d.Trim, new Vector3(0f, 1.02f, 0f), new Vector3(0.52f, 0.07f, 0.52f), 2.0f);
+            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(0.84f, 0.28f, 0.84f), 1.4f);
+            AddBox(d.Body, new Vector3(0f, 0.14f, 0f), new Vector3(0.68f, 0.16f, 0.68f), 1.4f);
+            AddBox(d.Body, new Vector3(0f, 0.62f, 0f), new Vector3(0.44f, 0.80f, 0.44f), 1.4f);
 
-            Quaternion deskRot = Quaternion.Euler(24f, 0f, 0f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.09f, 0f), new Vector3(0.62f, 0.07f, 0.48f), 1.5f);
-            AddOrientedBox(d.WoodTop, new Vector3(0f, 1.17f, 0.02f), deskRot, new Vector3(0.84f, 0.08f, 0.60f), 1.5f);
-            AddOrientedBox(d.WoodTop, new Vector3(0f, 1.11f, 0.29f), deskRot, new Vector3(0.84f, 0.06f, 0.06f), 1.8f);
-            AddBox(d.Trim, new Vector3(-0.28f, 1.08f, 0f), new Vector3(0.06f, 0.14f, 0.36f), 2.0f);
-            AddBox(d.Trim, new Vector3(0.28f, 1.08f, 0f), new Vector3(0.06f, 0.14f, 0.36f), 2.0f);
+            // Burnished bronze base and capital collar bands
+            AddBox(d.Trim, new Vector3(0f, 0.25f, 0f), new Vector3(0.50f, 0.06f, 0.50f), 2.0f);
+            AddBox(d.Trim, new Vector3(0f, 0.99f, 0f), new Vector3(0.52f, 0.07f, 0.52f), 2.0f);
 
-            AddCardinalRunePanels(d.Runes, 0.32f, 0.95f, 0.232f, 0.232f, 0.26f);
-            d.RuneLightPos = new Vector3(0f, 0.64f, 0f);
+            // Simple Core Wood corbels + slanted reading desk (~1.12m)
+            Quaternion deskRot = Quaternion.Euler(22f, 0f, 0f);
+            AddBox(d.WoodTop, new Vector3(-0.24f, 1.03f, 0f), new Vector3(0.08f, 0.12f, 0.38f), 1.6f);
+            AddBox(d.WoodTop, new Vector3(0.24f, 1.03f, 0f), new Vector3(0.08f, 0.12f, 0.38f), 1.6f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.06f, 0f), new Vector3(0.58f, 0.06f, 0.44f), 1.5f);
+            AddOrientedBox(d.WoodTop, new Vector3(0f, 1.13f, 0.02f), deskRot, new Vector3(0.82f, 0.08f, 0.60f), 1.5f);
+            AddOrientedBox(d.WoodTop, new Vector3(0f, 1.07f, 0.29f), deskRot, new Vector3(0.82f, 0.05f, 0.05f), 1.8f);
 
-            Vector3 bookPos = new Vector3(0f, 1.24f, 0.02f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 24f, 0.98f);
+            AddCardinalRunePanels(d.Runes, 0.33f, 0.92f, 0.224f, 0.224f, 0.24f);
+            d.RuneLightPos = new Vector3(0f, 0.63f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.19f, 0.02f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 22f, 0.98f);
             d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0.02f);
 
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.12f, 0f), Size = new Vector3(0.92f, 0.26f, 0.92f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.66f, 0f), Size = new Vector3(0.52f, 0.92f, 0.52f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.24f, 0.02f), Size = new Vector3(0.84f, 0.36f, 0.64f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.12f, 0f), Size = new Vector3(0.84f, 0.26f, 0.84f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.63f, 0f), Size = new Vector3(0.50f, 0.84f, 0.50f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.19f, 0.02f), Size = new Vector3(0.82f, 0.34f, 0.64f) });
             return d;
         }
 
-        // Volume III (Swamp): Basalt Obelisk Lectern — dark stone pillar, glowing runes, carved wood tabletop, hovering tome.
-        private static Design BuildObsidianObelisk()
+        // Volume III (Swamp, ~1.18m): Octagonal weathered crypt base, iron-strapped column with corner iron brackets & hanging studs, heavy knotted Ancient Bark desk.
+        private static Design BuildVolumeIIISwamp()
+        {
+            Design d = new Design();
+            AddFrustum(d.Body, 8, -0.18f, 0.14f, 0.54f, 0.50f, Mathf.PI / 8f, 1.3f);
+            AddFrustum(d.Body, 8, 0.14f, 0.26f, 0.44f, 0.40f, Mathf.PI / 8f, 1.3f);
+            AddFrustum(d.Body, 8, 0.26f, 1.08f, 0.34f, 0.31f, Mathf.PI / 8f, 1.2f);
+
+            // Forged iron straps: lower, mid-shaft, and upper collars
+            AddHollowRing(d.Trim, 8, 0.26f, 0.33f, 0.33f, 0.39f, Mathf.PI / 8f, 2.2f);
+            AddHollowRing(d.Trim, 8, 0.62f, 0.68f, 0.31f, 0.37f, Mathf.PI / 8f, 2.2f);
+            AddFrustum(d.Trim, 8, 1.00f, 1.10f, 0.33f, 0.44f, Mathf.PI / 8f, 2.0f);
+
+            // 4 diagonal corner iron brackets + hanging iron ring/stud blocks
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                Quaternion rot = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                AddOrientedBox(d.Trim, dir * 0.31f + new Vector3(0f, 0.66f, 0f), rot, new Vector3(0.06f, 0.72f, 0.08f), 2.2f);
+                AddOrientedBox(d.Trim, dir * 0.37f + new Vector3(0f, 0.84f, 0f), rot, new Vector3(0.06f, 0.10f, 0.09f), 2.4f);
+            }
+
+            // Heavy knotted Ancient Bark desk (~1.18m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.15f, 0f), new Vector3(0.84f, 0.10f, 0.70f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.64f, 0.04f, 0.50f), 1.6f);
+
+            AddCardinalRunePanels(d.Runes, 0.36f, 0.96f, 0.318f, 0.292f, 0.22f);
+            d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.25f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.00f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.12f, 0f), Size = new Vector3(0.92f, 0.28f, 0.92f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.67f, 0f), Size = new Vector3(0.62f, 0.86f, 0.62f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.24f, 0f), Size = new Vector3(0.84f, 0.34f, 0.70f) });
+            return d;
+        }
+
+        // Volume IV (Mountain, ~1.24m): Faceted obsidian pedestal with tapered geometric base, silver filigree collars, angled silver corner ribs, and pale crystal finials framing the frosted tabletop.
+        private static Design BuildVolumeIVMountain()
+        {
+            Design d = new Design();
+            AddFrustum(d.Body, 8, -0.18f, 0.16f, 0.58f, 0.50f, Mathf.PI / 8f, 1.3f);
+            AddFrustum(d.Body, 8, 0.16f, 0.30f, 0.46f, 0.38f, Mathf.PI / 8f, 1.3f);
+            AddFrustum(d.Body, 8, 0.30f, 1.14f, 0.36f, 0.29f, Mathf.PI / 8f, 1.1f);
+
+            // Bright hammered silver filigree collars & flared geometric capital
+            AddHollowRing(d.Trim, 8, 0.30f, 0.37f, 0.35f, 0.41f, Mathf.PI / 8f, 2.2f);
+            AddHollowRing(d.Trim, 8, 0.72f, 0.78f, 0.31f, 0.37f, Mathf.PI / 8f, 2.2f);
+            AddFrustum(d.Trim, 8, 1.04f, 1.16f, 0.31f, 0.46f, Mathf.PI / 8f, 2.0f);
+
+            // 4 angled silver corner ribs climbing the diagonal faces
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                Quaternion rot = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f) * Quaternion.Euler(0f, 0f, 5f);
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                AddOrientedBox(d.Trim, dir * 0.32f + new Vector3(0f, 0.72f, 0f), rot, new Vector3(0.055f, 0.80f, 0.07f), 2.2f);
+            }
+
+            // Frosted Ancient Bark tabletop (~1.24m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.86f, 0.10f, 0.72f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.27f, 0f), new Vector3(0.66f, 0.04f, 0.52f), 1.6f);
+
+            // 4 silver mounts + glowing pale crystal finials at the tabletop corners
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 corner = new Vector3(sx * 0.38f, 1.28f, sz * 0.31f);
+                    AddBox(d.Trim, corner, new Vector3(0.08f, 0.05f, 0.08f), 2.4f);
+                    AddDiamondCrystal(d.Crystals, corner + new Vector3(0f, 0.09f, 0f), 0.038f, 0.075f);
+                }
+            }
+
+            AddCardinalRunePanels(d.Runes, 0.40f, 1.02f, 0.334f, 0.276f, 0.22f);
+            d.RuneLightPos = new Vector3(0f, 0.71f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.31f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.02f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(0.96f, 0.30f, 0.96f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.72f, 0f), Size = new Vector3(0.64f, 0.90f, 0.64f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.30f, 0f), Size = new Vector3(0.88f, 0.36f, 0.74f) });
+            return d;
+        }
+
+        // Volume V (Plains, ~1.30m): Tiered sandstone plains altar with broad stepped base, 4 stout corner stone pilasters, Black Metal corner braces & brackets, polished Fine Wood + tar lectern.
+        private static Design BuildVolumeVPlains()
+        {
+            Design d = new Design();
+            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(1.00f, 0.28f, 1.00f), 1.3f);
+            AddBox(d.Body, new Vector3(0f, 0.17f, 0f), new Vector3(0.82f, 0.22f, 0.82f), 1.3f);
+            AddBox(d.Body, new Vector3(0f, 0.73f, 0f), new Vector3(0.46f, 0.90f, 0.46f), 1.3f);
+
+            // 4 stout corner stone pilasters + Black Metal corner braces & decorative underside brackets
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    AddBox(d.Body, new Vector3(sx * 0.27f, 0.72f, sz * 0.27f), new Vector3(0.14f, 0.88f, 0.14f), 1.6f);
+                    AddBox(d.Trim, new Vector3(sx * 0.27f, 0.33f, sz * 0.27f), new Vector3(0.18f, 0.08f, 0.18f), 2.2f);
+                    AddBox(d.Trim, new Vector3(sx * 0.27f, 0.73f, sz * 0.27f), new Vector3(0.18f, 0.07f, 0.18f), 2.2f);
+                    AddBox(d.Trim, new Vector3(sx * 0.27f, 1.13f, sz * 0.27f), new Vector3(0.19f, 0.09f, 0.19f), 2.2f);
+                    // Decorative angled support bracket reaching toward lectern corners
+                    Vector3 bPos = new Vector3(sx * 0.36f, 1.16f, sz * 0.30f);
+                    Quaternion bRot = Quaternion.Euler(sz * -24f, 0f, sx * 24f);
+                    AddOrientedBox(d.Trim, bPos, bRot, new Vector3(0.07f, 0.20f, 0.07f), 2.2f);
+                }
+            }
+
+            // Black Metal plinth & capital frames
+            AddBox(d.Trim, new Vector3(0f, 0.29f, 0f), new Vector3(0.74f, 0.06f, 0.74f), 2.0f);
+            AddBox(d.Trim, new Vector3(0f, 1.19f, 0f), new Vector3(0.76f, 0.07f, 0.70f), 2.0f);
+
+            // Polished Fine Wood + tarred-seam lectern (~1.30m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.27f, 0f), new Vector3(0.92f, 0.10f, 0.76f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.33f, 0f), new Vector3(0.70f, 0.05f, 0.54f), 1.6f);
+
+            AddCardinalRunePanels(d.Runes, 0.38f, 1.06f, 0.236f, 0.236f, 0.24f);
+            d.RuneLightPos = new Vector3(0f, 0.72f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.37f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 17f, 1.03f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.74f, 0f), Size = new Vector3(0.72f, 0.94f, 0.72f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.34f, 0f), Size = new Vector3(0.92f, 0.36f, 0.76f) });
+            return d;
+        }
+
+        // Volume VI (Mistlands, ~1.36m): Hexagonal stepped Black Marble dais, fluted 8-sided column with Dvergr bronze capital & flying mini-buttresses, orbiting eitr-crystal accents around the Yggdrasil wood desk.
+        private static Design BuildVolumeVIMistlands()
+        {
+            Design d = new Design();
+            // Hexagonal stepped Black Marble dais
+            AddFrustum(d.Body, 6, -0.18f, 0.16f, 0.64f, 0.60f, 0f, 1.3f);
+            AddFrustum(d.Body, 6, 0.16f, 0.30f, 0.52f, 0.48f, 0f, 1.3f);
+            // Fluted 8-sided Black Marble column
+            AddFrustum(d.Body, 8, 0.30f, 1.22f, 0.36f, 0.33f, Mathf.PI / 8f, 1.1f);
+
+            // Ornate Dvergr brass/bronze base collar, mid filigree ring, and capital
+            AddHollowRing(d.Trim, 8, 0.30f, 0.38f, 0.35f, 0.43f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 0.74f, 0.81f, 0.33f, 0.40f, Mathf.PI / 8f, 2.0f);
+            AddFrustum(d.Trim, 8, 1.12f, 1.26f, 0.35f, 0.50f, Mathf.PI / 8f, 1.8f);
+
+            // 4 flying mini-buttresses arching outward from mid-shaft up to the tabletop corners
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                Quaternion rot = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                // Lower vertical pier on dais + arched flying strut to tabletop
+                AddOrientedBox(d.Body, dir * 0.45f + new Vector3(0f, 0.54f, 0f), rot, new Vector3(0.09f, 0.48f, 0.09f), 1.6f);
+                AddOrientedBox(d.Trim, dir * 0.45f + new Vector3(0f, 0.79f, 0f), rot, new Vector3(0.11f, 0.06f, 0.11f), 2.2f);
+                Quaternion strutRot = rot * Quaternion.Euler(0f, 0f, -34f);
+                AddOrientedBox(d.Trim, dir * 0.39f + new Vector3(0f, 1.00f, 0f), strutRot, new Vector3(0.07f, 0.46f, 0.07f), 2.2f);
+            }
+
+            // Golden-amber Yggdrasil wood desk (~1.36m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.33f, 0f), new Vector3(0.94f, 0.11f, 0.78f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.40f, 0f), new Vector3(0.72f, 0.05f, 0.56f), 1.6f);
+
+            // 4 glowing violet eitr-crystal accents hovering above Dvergr corner sconces
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 sconce = new Vector3(sx * 0.45f, 1.36f, sz * 0.37f);
+                    AddBox(d.Trim, sconce, new Vector3(0.09f, 0.07f, 0.09f), 2.2f);
+                    AddDiamondCrystal(d.Crystals, sconce + new Vector3(0f, 0.13f, 0f), 0.046f, 0.090f);
+                }
+            }
+
+            AddCardinalRunePanels(d.Runes, 0.42f, 1.10f, 0.338f, 0.312f, 0.24f);
+            d.RuneLightPos = new Vector3(0f, 0.76f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.44f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.05f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.19f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.15f, 0f), Size = new Vector3(1.08f, 0.32f, 1.08f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.76f, 0f), Size = new Vector3(0.78f, 0.96f, 0.78f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.42f, 0f), Size = new Vector3(0.96f, 0.38f, 0.80f) });
+            return d;
+        }
+
+        // Volume VII (Ashlands, ~1.42m): Fortress-like layered Grausten monolith with 4 flared buttress fins, double-tiered glowing Flametal armor collars, horned volcanic capital framing the charred Ashwood altar.
+        private static Design BuildVolumeVIIAshlands()
+        {
+            Design d = new Design();
+            // Heavy 2-tier volcanic Grausten foundation
+            AddFrustum(d.Body, 8, -0.18f, 0.18f, 0.68f, 0.62f, Mathf.PI / 8f, 1.2f);
+            AddFrustum(d.Body, 8, 0.18f, 0.34f, 0.56f, 0.50f, Mathf.PI / 8f, 1.2f);
+            // Thick central Grausten monolith core
+            AddFrustum(d.Body, 8, 0.34f, 1.28f, 0.38f, 0.34f, Mathf.PI / 8f, 1.1f);
+
+            // 4 flared volcanic buttress fins sweeping from the foundation up to the capital
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                Quaternion rot = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Quaternion finRot = rot * Quaternion.Euler(0f, 0f, 12f);
+                AddOrientedBox(d.Body, dir * 0.42f + new Vector3(0f, 0.76f, 0f), finRot, new Vector3(0.16f, 0.92f, 0.11f), 1.4f);
+                AddOrientedBox(d.Trim, dir * 0.47f + new Vector3(0f, 0.76f, 0f), finRot, new Vector3(0.05f, 0.88f, 0.13f), 2.0f);
+            }
+
+            // Double-tiered Flametal armor collars (lower, mid belt, twin upper crown rings)
+            AddHollowRing(d.Trim, 8, 0.34f, 0.42f, 0.37f, 0.46f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 0.76f, 0.84f, 0.35f, 0.44f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 1.12f, 1.19f, 0.36f, 0.48f, Mathf.PI / 8f, 2.0f);
+            AddFrustum(d.Trim, 8, 1.20f, 1.32f, 0.40f, 0.54f, Mathf.PI / 8f, 1.8f);
+
+            // Charred Ashwood altar tabletop (~1.42m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.39f, 0f), new Vector3(0.96f, 0.11f, 0.80f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.46f, 0f), new Vector3(0.74f, 0.05f, 0.58f), 1.6f);
+
+            // 4 horned/spiked volcanic Flametal prongs framing the altar + molten ember crystal tips
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 basePos = new Vector3(sx * 0.48f, 1.44f, sz * 0.40f);
+                    Quaternion hornRot = Quaternion.Euler(sz * 22f, 0f, sx * -22f);
+                    AddOrientedBox(d.Trim, basePos, hornRot, new Vector3(0.08f, 0.24f, 0.08f), 2.2f);
+                    AddDiamondCrystal(d.Crystals, basePos + new Vector3(sx * 0.05f, 0.14f, sz * 0.04f), 0.036f, 0.072f);
+                }
+            }
+
+            AddCardinalRunePanels(d.Runes, 0.44f, 1.16f, 0.354f, 0.324f, 0.24f);
+            d.RuneLightPos = new Vector3(0f, 0.80f, 0f);
+
+            Vector3 bookPos = new Vector3(0f, 1.50f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.06f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.19f, 0f);
+
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.16f, 0f), Size = new Vector3(1.16f, 0.34f, 1.16f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.80f, 0f), Size = new Vector3(0.86f, 1.02f, 0.86f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.48f, 0f), Size = new Vector3(1.02f, 0.40f, 0.84f) });
+            return d;
+        }
+
+        // Volume VIII (Deep North, ~1.48m): Tallest & most intricate — grand 3-tiered octagonal glacier-stone dais, carved Nordic column with 4 detached outer pillar ribs, ornate Bloodgold crown & filigree rings, floating Frostcore spires, and hovering tome.
+        private static Design BuildVolumeVIIIDeepNorth()
         {
             Design d = new Design();
             d.HoverBook = true;
-            AddFrustum(d.Body, 8, -0.22f, 0.14f, 0.56f, 0.52f, Mathf.PI / 8f, 1.3f);
-            AddFrustum(d.Body, 8, 0.14f, 0.26f, 0.46f, 0.40f, Mathf.PI / 8f, 1.3f);
-            AddFrustum(d.Body, 4, 0.26f, 1.08f, 0.42f, 0.28f, Mathf.PI * 0.25f, 1.2f);
 
-            AddFrustum(d.WoodTop, 8, 1.06f, 1.18f, 0.34f, 0.46f, Mathf.PI / 8f, 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.20f, 0f), new Vector3(0.76f, 0.07f, 0.64f), 1.5f);
+            // Grand 3-tiered octagonal glacier-frosted Grausten dais
+            AddFrustum(d.Body, 8, -0.18f, 0.14f, 0.72f, 0.68f, Mathf.PI / 8f, 1.2f);
+            AddFrustum(d.Body, 8, 0.14f, 0.28f, 0.60f, 0.56f, Mathf.PI / 8f, 1.2f);
+            AddFrustum(d.Body, 8, 0.28f, 0.40f, 0.50f, 0.46f, Mathf.PI / 8f, 1.2f);
 
-            AddHollowRing(d.FloatingTrim, 8, 0.94f, 1.00f, 0.33f, 0.39f, Mathf.PI / 8f, 1.8f);
+            // Tall carved Nordic 8-sided central column
+            AddFrustum(d.Body, 8, 0.40f, 1.34f, 0.36f, 0.33f, Mathf.PI / 8f, 1.1f);
 
-            AddCardinalRunePanels(d.Runes, 0.32f, 1.00f, 0.296f, 0.200f, 0.22f);
-            d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
+            // 4 detached outer slender pillar ribs standing on the middle dais tier with Bloodgold bases & capitals
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 pBase = dir * 0.47f;
+                AddBox(d.Trim, pBase + new Vector3(0f, 0.32f, 0f), new Vector3(0.13f, 0.08f, 0.13f), 2.2f);
+                AddBox(d.Body, pBase + new Vector3(0f, 0.82f, 0f), new Vector3(0.09f, 0.92f, 0.09f), 1.6f);
+                AddBox(d.Trim, pBase + new Vector3(0f, 0.82f, 0f), new Vector3(0.12f, 0.07f, 0.12f), 2.2f);
+                AddBox(d.Trim, pBase + new Vector3(0f, 1.31f, 0f), new Vector3(0.14f, 0.09f, 0.14f), 2.2f);
+            }
 
-            Vector3 bookPos = new Vector3(0f, 1.34f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 18f, 1.02f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+            // Ornate Bloodgold collar, twin waist filigree rings, and grand crown capital
+            AddHollowRing(d.Trim, 8, 0.40f, 0.47f, 0.36f, 0.44f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 0.78f, 0.83f, 0.34f, 0.41f, Mathf.PI / 8f, 2.0f);
+            AddHollowRing(d.Trim, 8, 0.89f, 0.94f, 0.34f, 0.41f, Mathf.PI / 8f, 2.0f);
+            AddFrustum(d.Trim, 8, 1.24f, 1.38f, 0.38f, 0.56f, Mathf.PI / 8f, 1.8f);
 
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(0.96f, 0.28f, 0.96f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.70f, 0f), Size = new Vector3(0.56f, 0.94f, 0.56f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.32f, 0f), Size = new Vector3(0.78f, 0.36f, 0.66f) });
-            return d;
-        }
+            // Carved pale silver-blue Timberwood grand lectern (~1.48m)
+            AddBox(d.WoodTop, new Vector3(0f, 1.45f, 0f), new Vector3(1.00f, 0.11f, 0.84f), 1.5f);
+            AddBox(d.WoodTop, new Vector3(0f, 1.52f, 0f), new Vector3(0.76f, 0.05f, 0.60f), 1.6f);
 
-        // Volume IV (Mountain): Mossy Ruin Altar — mossy carved stone ruin column, glowing runes, heavy timber plank table top, open tome.
-        private static Design BuildMossyAltar()
-        {
-            Design d = new Design();
-            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(1.02f, 0.32f, 1.02f), 1.2f);
-            AddFrustum(d.Body, 8, 0.08f, 0.24f, 0.52f, 0.46f, Mathf.PI / 8f, 1.2f);
-            AddFrustum(d.Body, 8, 0.24f, 1.02f, 0.38f, 0.36f, Mathf.PI / 8f, 1.1f);
-            AddFrustum(d.Trim, 8, 1.00f, 1.10f, 0.38f, 0.46f, Mathf.PI / 8f, 1.3f);
-            AddBox(d.Trim, new Vector3(-0.36f, 0.12f, 0.34f), new Vector3(0.22f, 0.14f, 0.22f), 1.4f);
-            AddBox(d.Trim, new Vector3(0.38f, 0.10f, -0.34f), new Vector3(0.20f, 0.10f, 0.20f), 1.4f);
+            // 4 Bloodgold corner pedestals + floating Frostcore / ice-crystal spires
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 mount = new Vector3(sx * 0.46f, 1.53f, sz * 0.38f);
+                    AddBox(d.Trim, mount, new Vector3(0.10f, 0.07f, 0.10f), 2.2f);
+                    AddDiamondCrystal(d.Crystals, mount + new Vector3(0f, 0.17f, 0f), 0.050f, 0.125f);
+                }
+            }
 
-            AddBox(d.WoodTop, new Vector3(0f, 1.16f, 0f), new Vector3(0.92f, 0.12f, 0.78f), 1.4f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.68f, 0.04f, 0.52f), 1.6f);
+            // Floating Bloodgold arcane halo ring & hovering open tome
+            AddHollowRing(d.FloatingTrim, 16, 1.59f, 1.63f, 0.32f, 0.38f, 0f, 2.4f);
 
-            AddCardinalRunePanels(d.Runes, 0.30f, 0.94f, 0.354f, 0.336f, 0.24f);
-            d.RuneLightPos = new Vector3(0f, 0.62f, 0f);
+            AddCardinalRunePanels(d.Runes, 0.50f, 1.22f, 0.336f, 0.312f, 0.25f);
+            d.RuneLightPos = new Vector3(0f, 0.86f, 0f);
 
-            Vector3 bookPos = new Vector3(0f, 1.27f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 14f, 1.04f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
+            Vector3 bookPos = new Vector3(0f, 1.65f, 0f);
+            AddOpenBook(d.BookCover, d.BookPages, bookPos, 15f, 1.08f);
+            d.BookCenter = bookPos + new Vector3(0f, 0.20f, 0f);
 
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.28f, 1.00f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.66f, 0f), Size = new Vector3(0.72f, 0.88f, 0.72f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.92f, 0.34f, 0.78f) });
-            return d;
-        }
-
-        // Volume V (Plains): Temple Pedestal — fluted pale stone column with gold rings, glowing runes, polished wood table top, open tome.
-        private static Design BuildGildedTemple()
-        {
-            Design d = new Design();
-            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(0.96f, 0.30f, 0.96f), 1.3f);
-            AddBox(d.Trim, new Vector3(0f, 0.10f, 0f), new Vector3(0.86f, 0.06f, 0.86f), 2.0f);
-            AddBox(d.Body, new Vector3(0f, 0.18f, 0f), new Vector3(0.76f, 0.12f, 0.76f), 1.3f);
-            AddFrustum(d.Body, 12, 0.24f, 1.04f, 0.35f, 0.33f, Mathf.PI / 12f, 1.2f);
-            AddFrustum(d.Trim, 12, 0.24f, 0.32f, 0.40f, 0.38f, Mathf.PI / 12f, 2.0f);
-            AddFrustum(d.Trim, 12, 0.96f, 1.04f, 0.38f, 0.42f, Mathf.PI / 12f, 2.0f);
-
-            AddBox(d.WoodTop, new Vector3(0f, 1.12f, 0f), new Vector3(0.86f, 0.12f, 0.74f), 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.20f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
-
-            AddCardinalRunePanels(d.Runes, 0.34f, 0.94f, 0.348f, 0.330f, 0.24f);
-            d.RuneLightPos = new Vector3(0f, 0.64f, 0f);
-
-            Vector3 bookPos = new Vector3(0f, 1.25f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 18f, 1.04f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
-
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(0.94f, 0.28f, 0.94f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.68f, 0f), Size = new Vector3(0.68f, 0.90f, 0.68f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.86f, 0.36f, 0.74f) });
-            return d;
-        }
-
-        // Volume VI (Mistlands): Black Marble Spire Pedestal — hexagonal black marble plinth & chamfered column with dvergr bronze trim,
-        // eitr-glowing runes, warm Yggdrasil wood tabletop, and open worn leather tome.
-        private static Design BuildMistlandsPedestal()
-        {
-            Design d = new Design();
-            // Stepped hexagonal black marble plinth
-            AddFrustum(d.Body, 6, -0.18f, 0.14f, 0.60f, 0.54f, Mathf.PI / 6f, 1.3f);
-            AddFrustum(d.Trim, 6, 0.14f, 0.22f, 0.50f, 0.46f, Mathf.PI / 6f, 2.0f);
-            // Tapered 8-sided black marble shaft so cardinal faces sit cleanly behind rune panels
-            AddFrustum(d.Body, 8, 0.22f, 1.02f, 0.38f, 0.32f, Mathf.PI / 8f, 1.2f);
-            // Flared gothic marble & dvergr trim capital
-            AddFrustum(d.Trim, 8, 0.96f, 1.08f, 0.35f, 0.46f, Mathf.PI / 8f, 1.8f);
-            AddHollowRing(d.Trim, 6, 0.54f, 0.60f, 0.37f, 0.43f, Mathf.PI / 6f, 2.0f);
-
-            // Warm Yggdrasil wood lectern tabletop & angled cradle
-            AddBox(d.WoodTop, new Vector3(0f, 1.14f, 0f), new Vector3(0.88f, 0.11f, 0.74f), 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.68f, 0.05f, 0.52f), 1.6f);
-
-            // 4 proud glowing eitr-violet rune panels on cardinal stone faces
-            AddCardinalRunePanels(d.Runes, 0.28f, 0.94f, 0.352f, 0.302f, 0.23f);
-            d.RuneLightPos = new Vector3(0f, 0.62f, 0f);
-
-            Vector3 bookPos = new Vector3(0f, 1.26f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 17f, 1.04f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
-
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.66f, 0f), Size = new Vector3(0.66f, 0.88f, 0.66f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.88f, 0.36f, 0.74f) });
-            return d;
-        }
-
-        // Volume VII (Ashlands): Grausten Fortress Pedestal — battered volcanic grausten plinth with corner buttresses,
-        // forged flametal collars, ember-glowing runes, charred Ashwood lectern desk, and open worn leather tome.
-        private static Design BuildAshlandsPedestal()
-        {
-            Design d = new Design();
-            // Heavy fortress grausten base + 4 corner buttress piers
-            AddBox(d.Body, new Vector3(0f, -0.08f, 0f), new Vector3(1.02f, 0.32f, 1.02f), 1.3f);
-            AddBox(d.Body, new Vector3(0f, 0.16f, 0f), new Vector3(0.82f, 0.18f, 0.82f), 1.3f);
-            AddBox(d.Trim, new Vector3(-0.34f, 0.36f, -0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
-            AddBox(d.Trim, new Vector3( 0.34f, 0.36f, -0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
-            AddBox(d.Trim, new Vector3(-0.34f, 0.36f,  0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
-            AddBox(d.Trim, new Vector3( 0.34f, 0.36f,  0.34f), new Vector3(0.16f, 0.36f, 0.16f), 1.8f);
-            // Tapered 4-sided volcanic grausten pillar
-            AddFrustum(d.Body, 4, 0.25f, 1.06f, 0.46f, 0.38f, Mathf.PI * 0.25f, 1.2f);
-            // Forged flametal trim bands at lower and upper neck
-            AddBox(d.Trim, new Vector3(0f, 0.28f, 0f), new Vector3(0.68f, 0.07f, 0.68f), 2.0f);
-            AddBox(d.Trim, new Vector3(0f, 1.03f, 0f), new Vector3(0.62f, 0.08f, 0.62f), 2.0f);
-
-            // Charred Ashwood tabletop + angled reading cradle
-            AddBox(d.WoodTop, new Vector3(0f, 1.13f, 0f), new Vector3(0.88f, 0.12f, 0.76f), 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.21f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
-
-            // 4 proud glowing molten-ember rune panels on the 4 flat grausten faces
-            AddCardinalRunePanels(d.Runes, 0.35f, 0.96f, 0.320f, 0.270f, 0.26f);
-            d.RuneLightPos = new Vector3(0f, 0.66f, 0f);
-
-            Vector3 bookPos = new Vector3(0f, 1.26f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 18f, 1.04f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
-
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.68f, 0f), Size = new Vector3(0.66f, 0.90f, 0.66f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.26f, 0f), Size = new Vector3(0.88f, 0.36f, 0.76f) });
-            return d;
-        }
-
-        // Volume VIII (Deep North): Glacier Spire Pedestal — wide octagonal frost-grausten plinth, faceted glacial column
-        // with bloodgold trim bands, ice-glowing runes, pale frosted Timberwood tabletop, and open worn leather tome.
-        private static Design BuildDeepNorthPedestal()
-        {
-            Design d = new Design();
-            // Stepped octagonal glacier stone plinth
-            AddFrustum(d.Body, 8, -0.18f, 0.12f, 0.60f, 0.56f, Mathf.PI / 8f, 1.2f);
-            AddFrustum(d.Trim, 8, 0.12f, 0.19f, 0.52f, 0.48f, Mathf.PI / 8f, 2.0f);
-            AddFrustum(d.Body, 8, 0.19f, 0.30f, 0.46f, 0.40f, Mathf.PI / 8f, 1.2f);
-            // Tall faceted 8-sided frost-grausten column
-            AddFrustum(d.Body, 8, 0.30f, 1.06f, 0.36f, 0.34f, Mathf.PI / 8f, 1.1f);
-            // Bloodgold upper capital crown & collar ring
-            AddFrustum(d.Trim, 8, 0.98f, 1.10f, 0.36f, 0.48f, Mathf.PI / 8f, 2.0f);
-            AddHollowRing(d.Trim, 8, 0.30f, 0.36f, 0.37f, 0.42f, Mathf.PI / 8f, 2.0f);
-
-            // Pale frosted Timberwood tabletop + carved book cradle
-            AddBox(d.WoodTop, new Vector3(0f, 1.16f, 0f), new Vector3(0.90f, 0.11f, 0.76f), 1.5f);
-            AddBox(d.WoodTop, new Vector3(0f, 1.23f, 0f), new Vector3(0.68f, 0.05f, 0.54f), 1.6f);
-
-            // 4 proud glowing frost-cyan rune panels on cardinal facets
-            AddCardinalRunePanels(d.Runes, 0.38f, 0.96f, 0.336f, 0.318f, 0.24f);
-            d.RuneLightPos = new Vector3(0f, 0.67f, 0f);
-
-            Vector3 bookPos = new Vector3(0f, 1.28f, 0f);
-            AddOpenBook(d.BookCover, d.BookPages, bookPos, 16f, 1.05f);
-            d.BookCenter = bookPos + new Vector3(0f, 0.18f, 0f);
-
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.14f, 0f), Size = new Vector3(1.00f, 0.30f, 1.00f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.68f, 0f), Size = new Vector3(0.68f, 0.92f, 0.68f) });
-            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.28f, 0f), Size = new Vector3(0.90f, 0.36f, 0.76f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.18f, 0f), Size = new Vector3(1.24f, 0.38f, 1.24f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 0.86f, 0f), Size = new Vector3(0.92f, 1.08f, 0.92f) });
+            d.Hits.Add(new HitBox { Center = new Vector3(0f, 1.62f, 0f), Size = new Vector3(1.04f, 0.48f, 0.86f) });
             return d;
         }
 
@@ -686,6 +827,26 @@ namespace ValheimClasses.Gameplay
             int ib = solid.Point(b, uvb.x, uvb.y);
             int ic = solid.Point(c, uvc.x, uvc.y);
             solid.Tri(ia, ib, ic);
+        }
+
+        private static void AddDiamondCrystal(SpireGeometry.Solid solid, Vector3 center, float radius, float halfHeight)
+        {
+            Vector3 top = center + new Vector3(0f, halfHeight, 0f);
+            Vector3 bot = center - new Vector3(0f, halfHeight, 0f);
+            Vector3[] mid = new Vector3[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * Mathf.PI * 0.5f) + (Mathf.PI * 0.25f);
+                mid[i] = center + new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                int next = (i + 1) & 3;
+                Vector3 outDir = ((mid[i] + mid[next]) * 0.5f) - center;
+                AddTri(solid, top, mid[i], mid[next], new Vector2(0.5f, 1f), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), (outDir + Vector3.up * 0.5f).normalized);
+                AddTri(solid, bot, mid[next], mid[i], new Vector2(0.5f, 0f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), (outDir - Vector3.up * 0.5f).normalized);
+            }
         }
     }
 }
