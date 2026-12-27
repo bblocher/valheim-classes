@@ -7,7 +7,8 @@ namespace ValheimClasses.Gameplay
     /// Blood Tether: a necromancer concentration spell that spends a share of the caster's max health
     /// to heal one friendly creature for 1% of that creature's max health.
     /// While the stack stays concentrated, that health cost and that heal activate again every second.
-    /// Each cast adds 10 concentration and stacks with earlier casts. Stacks last until concentration breaks.
+    /// Each cast adds 10 concentration, and one caster can tether several creatures at once.
+    /// Casting it again on a tethered creature removes that tether and its concentration. Otherwise tethers last until concentration breaks.
     /// Blood magic lowers the health cost linearly from 1% to 0.25% at skill level 100, and each cast grants blood magic experience.
     /// Every later tick of every stack grants 0.25 more to the caster.
     /// Streams of blood flow from the caster into the target while the stack lasts.
@@ -90,6 +91,50 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
+
+        /// <summary>
+        /// Ends this caster's Blood Tether on one creature and releases the concentration it held.
+        /// </summary>
+        /// <param name="player">The necromancer recasting Blood Tether.</param>
+        /// <param name="target">The creature under the crosshair, or null when none is.</param>
+        /// <returns>True when that creature was tethered and no longer is.</returns>
+        public static bool CancelOn(Player player, Character target)
+        {
+            if (player == null || target == null)
+            {
+                return false;
+            }
+
+            long id = player.GetPlayerID();
+            bool cancelled = false;
+            for (int i = stacks.Count - 1; i >= 0; i--)
+            {
+                Stack stack = stacks[i];
+                if (stack == null || stack.CasterId != id || stack.Target != target)
+                {
+                    continue;
+                }
+
+                if (stack.End == null || !Concentration.Release(player, stack.End))
+                {
+                    ClearChain(stack);
+                    stacks.RemoveAt(i);
+                    if (!AnyStack(id))
+                    {
+                        Statuses.Clear(player, StatusName);
+                    }
+                }
+
+                cancelled = true;
+            }
+
+            if (cancelled)
+            {
+                EffectVisuals.Say(player, "Blood Tether ends.");
+            }
+
+            return cancelled;
+        }
 
         /// <summary>
         /// Sacrifices the living non-player creature this caster has tethered with Blood Tether or linked with Pain Distribution, whichever has the lowest current health as a percentage of its max health.

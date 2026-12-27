@@ -5808,9 +5808,12 @@ namespace ValheimClasses.Gameplay
             bool chill = skill.Arg.IndexOf("slow") >= 0;
             string row = swarm ? "vc_swarm" : "vc_dot";
             bool infect = Infect.IsInfect(skill);
+            int stacks = 0;
             if (infect)
             {
                 Infect.Claim(target);
+                stacks = Infect.NextStacks(target);
+                dot *= Infect.Multiplier(stacks);
             }
 
             Statuses.FromSkill(target, row, element, skill.B, skill.A, skill, true, delegate (ClassStatus status)
@@ -5821,7 +5824,7 @@ namespace ValheimClasses.Gameplay
                 status.Infected = infect;
                 if (infect)
                 {
-                    Infect.Mark(target, player, skill.B);
+                    Infect.Mark(target, player, skill.B, stacks);
                 }
                 else
                 {
@@ -7883,8 +7886,8 @@ namespace ValheimClasses.Gameplay
             return player != null && skill != null ? Reach(player, skill) : 16f;
         }
 
-        // Casting a concentration spell again while looking at the same target cancels it, unless the spell stacks.
-        // Blood Tether stacks, so it is left alone. Grim Possesion already cancels on a recast.
+        // Casting a concentration spell again while looking at the same target cancels it, with no cost or cooldown check.
+        // Grim Possesion already cancels on a recast.
         private static bool CancelConcentration(Player player, SkillDef skill)
         {
             if (player == null || skill == null)
@@ -7901,6 +7904,11 @@ namespace ValheimClasses.Gameplay
                 }
 
                 return false;
+            }
+
+            if (skill.Op == "tether")
+            {
+                return BloodTether.CancelOn(player, Look(player, Reach(player, skill)));
             }
 
             if (skill.Op == "painlink")

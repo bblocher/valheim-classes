@@ -77,6 +77,23 @@ namespace ValheimClasses.Gameplay
 
         private static void AddSkull(Transform pivot, int type)
         {
+            Vector3 size;
+            if (!CopySkull(pivot, source => Tint(source, type), out size))
+            {
+                Shape(pivot, PrimitiveType.Sphere, Vector3.zero, Vector3.one, Vector3.zero, Tints[type]);
+            }
+        }
+
+        /// <summary>
+        /// Copies the skeleton trophy's meshes under a pivot, one unit across, centered, and facing local forward.
+        /// </summary>
+        /// <param name="pivot">The parent of the new skull model.</param>
+        /// <param name="paint">Gives the material to use in place of each trophy material.</param>
+        /// <param name="size">The copied skull's width, height, and depth in pivot units.</param>
+        /// <returns>False when the trophy meshes are not available.</returns>
+        internal static bool CopySkull(Transform pivot, System.Func<Material, Material> paint, out Vector3 size)
+        {
+            size = Vector3.one;
             GameObject model = new GameObject("model");
             model.transform.SetParent(pivot, false);
             GameObject prefab = ZNetScene.instance == null ? null : ZNetScene.instance.GetPrefab("TrophySkeleton");
@@ -101,7 +118,7 @@ namespace ValheimClasses.Gameplay
                     Material[] colored = new Material[materials.Length];
                     for (int i = 0; i < materials.Length; i++)
                     {
-                        colored[i] = Tint(materials[i], type);
+                        colored[i] = paint(materials[i]);
                     }
 
                     Quiet(part.AddComponent<MeshRenderer>()).sharedMaterials = colored;
@@ -110,8 +127,8 @@ namespace ValheimClasses.Gameplay
 
             if (model.transform.childCount == 0)
             {
-                Shape(pivot, PrimitiveType.Sphere, Vector3.zero, Vector3.one, Vector3.zero, Tints[type]);
-                return;
+                Object.Destroy(model);
+                return false;
             }
 
             SkillCast.FaceSkullForward(model);
@@ -144,7 +161,10 @@ namespace ValheimClasses.Gameplay
             {
                 model.transform.localScale = Vector3.one / widest;
                 model.transform.localPosition = -bounds.center / widest;
+                size = bounds.size / widest;
             }
+
+            return true;
         }
 
         private static Material Tint(Material source, int type)

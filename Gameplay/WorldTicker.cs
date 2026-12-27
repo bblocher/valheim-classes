@@ -43,6 +43,7 @@ namespace ValheimClasses.Gameplay
             AreaStorm.Register();
             Curse.Register();
             CurseVisuals.Tick();
+            InfectSkulls.Tick();
             AreaStorm.Tick();
             CreatureHealthBars.Tick();
             SkillCast.TickForms();

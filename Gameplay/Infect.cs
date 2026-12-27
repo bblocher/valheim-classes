@@ -8,6 +8,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Necromancer Infect, the level 11 poison dot on the plague button.
     /// While Infect is on a non-boss creature, that creature cannot regain health.
+    /// Casting Infect again while it is still on the creature restarts its duration and adds a stack; each stack adds half as much damage as the one before.
     /// When an infected creature dies while Infect is still on it, the necromancer who applied it heals a small share of max health.
     /// The creature's owner writes the Infect end time and caster to its ZDO so the health block and the death heal also work when another client applied it.
     /// </summary>
@@ -15,6 +16,10 @@ namespace ValheimClasses.Gameplay
     {
         private const string UntilKey = "vc_infect_until";
         private const string CasterKey = "vc_infect_caster";
+        private const string StacksKey = "vc_infect_stacks";
+
+        // Past this the added damage and growth are far too small to see.
+        private const int MaxStacks = 20;
         private const string HealRpc = "VC_InfectHeal";
 
         /// <summary>
@@ -68,7 +73,8 @@ namespace ValheimClasses.Gameplay
         /// <param name="target">The infected creature.</param>
         /// <param name="caster">The necromancer who applied Infect.</param>
         /// <param name="seconds">How long Infect lasts.</param>
-        public static void Mark(Character target, Player caster, float seconds)
+        /// <param name="stacks">Infect stacks on the creature after this cast.</param>
+        public static void Mark(Character target, Player caster, float seconds, int stacks)
         {
             ZNetView view = GameRefs.View(target);
             if (view == null || !view.IsValid() || view.GetZDO() == null || !view.IsOwner() || ZNet.instance == null)
@@ -79,6 +85,49 @@ namespace ValheimClasses.Gameplay
             ZDO zdo = view.GetZDO();
             zdo.Set(UntilKey, (float)(ZNet.instance.GetTimeSeconds() + Mathf.Max(0.1f, seconds)));
             zdo.Set(CasterKey, caster != null ? caster.GetPlayerID() : 0L);
+            zdo.Set(StacksKey, Mathf.Clamp(stacks, 1, MaxStacks));
+        }
+
+        /// <summary>
+        /// Infect stacks on a creature now, read from its synced state, or 0 when Infect is not on it or has run out.
+        /// </summary>
+        /// <param name="target">The creature to check.</param>
+        /// <returns>The stack count.</returns>
+        public static int Stacks(Character target)
+        {
+            ZNetView view = GameRefs.View(target);
+            if (view == null || !view.IsValid() || view.GetZDO() == null || ZNet.instance == null)
+            {
+                return 0;
+            }
+
+            float until = view.GetZDO().GetFloat(UntilKey, 0f);
+            if (until <= 0f || ZNet.instance.GetTimeSeconds() >= until)
+            {
+                return 0;
+            }
+
+            return Mathf.Clamp(view.GetZDO().GetInt(StacksKey, 1), 1, MaxStacks);
+        }
+
+        /// <summary>
+        /// The stack count one more cast would leave on a creature.
+        /// </summary>
+        /// <param name="target">The creature about to be infected.</param>
+        /// <returns>1 on a clean creature, otherwise one more than it has, up to the cap.</returns>
+        public static int NextStacks(Character target)
+        {
+            return Mathf.Min(MaxStacks, Stacks(target) + 1);
+        }
+
+        /// <summary>
+        /// Damage multiplier for a stack count: 1, 1.5, 1.75, 1.875, and so on, always under 2.
+        /// </summary>
+        /// <param name="stacks">Infect stacks. Values under 1 count as 1.</param>
+        /// <returns>The multiplier on one Infect's damage.</returns>
+        public static float Multiplier(int stacks)
+        {
+            return 2f - Mathf.Pow(0.5f, Mathf.Max(1, stacks) - 1);
         }
 
         /// <summary>
@@ -96,6 +145,7 @@ namespace ValheimClasses.Gameplay
 
             view.GetZDO().Set(UntilKey, 0f);
             view.GetZDO().Set(CasterKey, 0L);
+            view.GetZDO().Set(StacksKey, 0);
         }
 
         /// <summary>
