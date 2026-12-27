@@ -24,10 +24,16 @@ namespace ValheimClasses.UI
         /// </summary>
         public const float BarShare = 80f / 1080f;
 
+        // The blurred view is dimmed by a little under half as the eye sees it, in gamma or linear color space.
+        private static readonly Color ViewTint = new Color(0.6f, 0.6f, 0.65f, 1f);
+        private static readonly Color Haze = new Color(0.08f, 0.09f, 0.16f, 0.16f);
+        private static readonly Color Dim = new Color(0.02f, 0.02f, 0.05f, 0.5f);
+
         private static Sprite white;
         private static Sprite vignette;
         private CanvasGroup group;
         private RawImage view;
+        private Image veil;
         private MeditationBlur blur;
         private float fade;
         private bool closing;
@@ -133,14 +139,19 @@ namespace ValheimClasses.UI
 
         private void ShowView()
         {
-            if (view == null || blur == null)
+            if (view == null)
             {
                 return;
             }
 
-            RenderTexture picture = blur.Picture;
+            RenderTexture picture = blur != null ? blur.Picture : null;
             view.texture = picture;
             view.enabled = picture != null;
+            if (veil != null)
+            {
+                // Without a blurred picture, the veil alone dims the live view instead of blacking it out.
+                veil.color = picture != null ? Haze : Dim;
+            }
         }
 
         private void OnDisable()
@@ -166,13 +177,12 @@ namespace ValheimClasses.UI
 
         private void Build()
         {
-            // Black sits under the blurred view, so the screen is never clearer than intended if no view arrives.
-            Stretch(Box("black", transform, Color.black));
+            // Nothing opaque goes under or over the view: the world has to stay visible through every layer.
             BuildView();
 
-            // The game blends UI in linear light, where a dark veil needs more alpha to look as dark.
-            float veil = QualitySettings.activeColorSpace == ColorSpace.Linear ? 0.9f : 0.77f;
-            Stretch(Box("veil", transform, new Color(0.01f, 0.01f, 0.02f, veil)));
+            // A thin indigo wash lifts the darkest parts, so a night scene never reads as solid black.
+            veil = Box("veil", transform, Haze).GetComponent<Image>();
+            Stretch(veil.rectTransform);
             RectTransform edge = Box("vignette", transform, Color.black);
             edge.GetComponent<Image>().sprite = Vignette();
             Stretch(edge);
@@ -194,8 +204,11 @@ namespace ValheimClasses.UI
             Stretch(go.GetComponent<RectTransform>());
             view = go.GetComponent<RawImage>();
             view.raycastTarget = false;
+            view.color = ViewTint;
             view.enabled = false;
-            if (GameCamera.instance != null)
+
+            // The main world camera shares its object with GameCamera. The sky camera has already drawn into its frame.
+            if (GameCamera.instance != null && GameCamera.instance.GetComponent<Camera>() != null)
             {
                 blur = GameCamera.instance.gameObject.AddComponent<MeditationBlur>();
             }
@@ -228,7 +241,7 @@ namespace ValheimClasses.UI
                     float dx = ((x + 0.5f) / size * 2f) - 1f;
                     float dy = ((y + 0.5f) / size * 2f) - 1f;
                     float t = Mathf.Clamp01((Mathf.Sqrt((dx * dx) + (dy * dy)) - 0.35f) / 0.9f);
-                    pixels[(y * size) + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t) * 0.85f);
+                    pixels[(y * size) + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t) * 0.55f);
                 }
             }
 

@@ -8,10 +8,11 @@ namespace ValheimClasses.UI
     /// </summary>
     public sealed class MeditationBlur : MonoBehaviour
     {
-        // The frame is squeezed to this many columns, squeezed once more to half of that, then stretched back up in
-        // doubling steps. Large movement still reads. Faces, gear, and text do not.
-        private const int Columns = 48;
+        // The frame is squeezed to this many columns, smoothed there and at half that size, then stretched back up in
+        // doubling steps. Light, color, and large movement still read. Faces, gear, and text do not.
+        private const int Columns = 80;
         private const int Stretches = 2;
+        private const int Passes = 2;
 
         private RenderTexture picture;
         private bool failed;
@@ -34,7 +35,7 @@ namespace ValheimClasses.UI
                 }
                 catch (System.Exception ex)
                 {
-                    // The screen stays black behind the veil when no picture can be made.
+                    // With no picture the screen only dims the live view.
                     failed = true;
                     Release();
                     Debug.LogWarning("Valheim Classes could not blur the meditation view: " + ex.Message);
@@ -63,8 +64,12 @@ namespace ValheimClasses.UI
             }
 
             current = Step(source, current, Columns, rows);
+            current = Smooth(source, current);
             current = Step(source, current, Columns / 2, Mathf.Max(1, rows / 2));
-            for (int i = 0; i < Stretches; i++)
+            current = Smooth(source, current);
+            current = Step(source, current, Columns, rows);
+            current = Smooth(source, current);
+            for (int i = 1; i <= Stretches; i++)
             {
                 current = Step(source, current, Columns << i, rows << i);
             }
@@ -76,13 +81,31 @@ namespace ValheimClasses.UI
             }
         }
 
+        // Each pair of half-pixel shifts, one way and back, averages every pixel with its neighbors without moving the picture.
+        private static RenderTexture Smooth(RenderTexture source, RenderTexture current)
+        {
+            for (int i = 0; i < Passes * 2; i++)
+            {
+                float half = i % 2 == 0 ? 0.5f : -0.5f;
+                Vector2 shift = new Vector2(half / current.width, half / current.height);
+                current = Step(source, current, current.width, current.height, shift);
+            }
+
+            return current;
+        }
+
         private static RenderTexture Step(RenderTexture source, RenderTexture from, int width, int height)
+        {
+            return Step(source, from, width, height, Vector2.zero);
+        }
+
+        private static RenderTexture Step(RenderTexture source, RenderTexture from, int width, int height, Vector2 shift)
         {
             RenderTexture next = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
             next.filterMode = FilterMode.Bilinear;
             next.wrapMode = TextureWrapMode.Clamp;
             from.filterMode = FilterMode.Bilinear;
-            Graphics.Blit(from, next);
+            Graphics.Blit(from, next, Vector2.one, shift);
             if (from != source)
             {
                 RenderTexture.ReleaseTemporary(from);
@@ -93,7 +116,7 @@ namespace ValheimClasses.UI
 
         private void Ensure(int width, int height)
         {
-            if (picture != null && picture.width == width && picture.height == height)
+            if (picture != null && picture.IsCreated() && picture.width == width && picture.height == height)
             {
                 return;
             }

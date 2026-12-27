@@ -225,7 +225,7 @@ wizard|evocation|staff
 wizard|light|spark
 wizard|bolt|icicle
 wizard|hex|eye
-wizard|meditate|lotus
+wizard|meditate|meditation
 wizard|blink|portal
 wizard|avalanche|avalanche
 wizard|blizzard|blizzard
