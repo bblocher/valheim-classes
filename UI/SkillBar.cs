@@ -48,6 +48,11 @@ namespace ValheimClasses.UI
         /// </summary>
         public void ToggleSwap()
         {
+            if (Meditation.Active)
+            {
+                return;
+            }
+
             if (Swapped && InDruidForm())
             {
                 Player shaped = Player.m_localPlayer;

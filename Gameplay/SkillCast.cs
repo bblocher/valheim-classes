@@ -155,6 +155,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Using any other skill breaks meditation.
+            if (!delivering && skill.Op != "meditate")
+            {
+                Meditation.End();
+            }
+
             // A feigning player casts nothing, as a ragdoll or in the Death Peace rest pose. After the 1.5 second grace,
             // using Feign Death or Death Peace again only stands them up early, for free, and casts nothing.
             if (!delivering && FeignBody.Active(player))
@@ -191,6 +197,17 @@ namespace ValheimClasses.Gameplay
                 if (!delivering)
                 {
                     EffectVisuals.Say(player, "You cannot do that in this form.");
+                }
+
+                return;
+            }
+
+            // Meditate is a toggle, not a spell: no cast, cost, or cooldown.
+            if (skill.Op == "meditate")
+            {
+                if (!delivering)
+                {
+                    Meditation.Toggle(player, skill);
                 }
 
                 return;
@@ -567,9 +584,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "sleep":
                     Sleep(player, skill);
-                    break;
-                case "meditate":
-                    Meditate(player, skill);
                     break;
                 case "blink":
                     Blink(player, skill);
@@ -1017,6 +1031,7 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
+            Meditation.End();
             CancelCast(player, null);
             GameObject light;
             if (lights.TryGetValue(id, out light) && light != null)
@@ -5420,20 +5435,6 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
-        private static void Meditate(Player player, SkillDef skill)
-        {
-            if (player.GetVelocity().magnitude > 0.4f)
-            {
-                EffectVisuals.Say(player, "Stand still.");
-                return;
-            }
-
-            player.AddEitr(skill.A);
-            SkillAudit.Detail("eitr +" + skill.A.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
-            EffectVisuals.Flash(player.transform.position, "blue", 3f);
-            Accept();
-        }
-
         private static void Blink(Player player, SkillDef skill)
         {
             Vector3 from = player.transform.position;
@@ -6786,6 +6787,12 @@ namespace ValheimClasses.Gameplay
                 return 3f;
             }
 
+            // Meditate is instant for every class.
+            if (skill != null && skill.Op == "meditate")
+            {
+                return 0f;
+            }
+
             // Wizard Blink is instant.
             if (skill != null && skill.Op == "blink")
             {
@@ -7198,8 +7205,7 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Seconds", skill.B, skill.B);
                     break;
                 case "aria":
-                case "meditate":
-                    AddPair(lines, op == "meditate" ? "Eitr" : "Seconds", skill.A, skill.A);
+                    AddPair(lines, "Seconds", skill.A, skill.A);
                     break;
                 case "cannibalize":
                     AddPair(lines, "Health", skill.A, skill.A);
@@ -8362,7 +8368,7 @@ namespace ValheimClasses.Gameplay
 
             if (op == "meditate")
             {
-                return 4f;
+                return 0f;
             }
 
             if (op == "stun" && arg.IndexOf("song") >= 0)

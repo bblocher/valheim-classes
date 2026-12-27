@@ -11,7 +11,7 @@ Test in level order. (P) skills stay off the bar. A step or a hit during a cast 
 3. **Spark, level 5.** `vclevel 5`. Use Spark. A spark should circle you. Use it again to toggle it off.
 4. **Concussion, level 12.** `vclevel 12`. `spawn Greyling`. Use Concussion. A bolt that stuns briefly. The hit is blunt.
 5. **Hex, level 17.** `vclevel 17`. `spawn Greyling`. Use Hex, then Bolt it again. Later spells should hurt that foe more.
-6. **Meditate, level 22.** `vclevel 22`. Spend your eitr with Bolt, then use Meditate and stand still. Eitr should return quickly. Take a step. Moving should stop it.
+6. **Meditate, level 22.** `vclevel 22`. Spend your eitr with Bolt, then use Meditate. You sit, the screen goes black except health, eitr, and the skill bar, sound stops, and eitr fills faster the longer you sit. Move, press Escape, or use Meditate again. The view and sound come back.
 7. **Blink, level 26.** `vclevel 26`. Use Blink. You should teleport a short distance forward.
 8. **Blizzard, level 31.** `vclevel 31`. `spawn Greyling 3`. Use Blizzard. A frost blast on the ground.
 9. **Meteor, level 36.** `vclevel 36`. `spawn Greyling 3`. Use Meteor. A fire blast that lands after a delay. Do not expect the hit on the same instant you finish the cast.
