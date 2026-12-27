@@ -35,8 +35,21 @@ namespace ValheimClasses.Gameplay
         private const float QuakeStaggerEvery = 1.5f;
         private const float QuakeDeformEvery = 1.25f;
 
-        /// <summary>Concentration that Cyclone and Tranquility each hold while they are up.</summary>
+        /// <summary>Concentration that Cyclone and Tranquility each hold while they are up, before Nature lowers it.</summary>
         internal const float HoldCost = 50f;
+
+        /// <summary>How much Nature lowers the concentration Cyclone and Tranquility hold, for each level of Nature.</summary>
+        internal const float HoldNatureCut = 0.1f;
+
+        /// <summary>
+        /// The concentration Cyclone or Tranquility holds for this Druid: 50, lowered by 0.1 for each level of Nature, and never below 0.
+        /// </summary>
+        /// <param name="player">The Druid. Null reads as Nature 0, which is the full 50.</param>
+        /// <returns>The concentration points the spell adds to the meter.</returns>
+        internal static float HoldFor(Player player)
+        {
+            return Mathf.Max(0f, HoldCost - HoldNatureCut * NatureSkill.Level(player));
+        }
 
         // Stands for "no end" in the effect and picture timers of a held spell.
         private const float HeldSeconds = 1000000000f;
@@ -268,7 +281,7 @@ namespace ValheimClasses.Gameplay
             string status = "vc_" + skill.Op;
             Statuses.FromSkill(player, status, skill.Op == Cyclone ? "blunt" : "heal", 99999f, 1f, skill, false);
             // A meter that cannot fit the spell ends it here, after every client has been told to start it.
-            Concentration.Remember(player, status, mine.End, HoldCost, skill.Op == Cyclone);
+            Concentration.Remember(player, status, mine.End, HoldFor(player), skill.Op == Cyclone);
         }
 
         /// <summary>
@@ -898,9 +911,14 @@ namespace ValheimClasses.Gameplay
                 if (player != null)
                 {
                     player.AddStamina(cast.Stamina);
+                    // Tranquility also restores a flat 1 eitr each tick, on top of health and stamina.
+                    player.AddEitr(TranquilEitr);
                 }
             }
         }
+
+        /// <summary>Eitr that Tranquility restores to each player inside it on every tick.</summary>
+        internal const float TranquilEitr = 1f;
 
         private static void QuakeTick(Cast_ cast, float age)
         {

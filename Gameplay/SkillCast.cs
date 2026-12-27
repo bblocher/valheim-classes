@@ -7432,6 +7432,7 @@ namespace ValheimClasses.Gameplay
                     {
                         AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
                         AddPair(lines, "Stamina", TranquilStamina, TranquilStamina * wild);
+                        AddPair(lines, "Eitr", WildSpells.TranquilEitr, WildSpells.TranquilEitr);
                     }
                     else
                     {
@@ -7442,7 +7443,7 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, op == WildSpells.Stampede ? "Distance" : "Radius", skill.B, skill.B * wild);
                     if (WildSpells.Sustained(op))
                     {
-                        lines.Add("Concentration " + Number(WildSpells.HoldCost));
+                        lines.Add("Concentration " + WildSpells.HoldFor(player).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
                     }
                     else if (op == WildSpells.Quake)
                     {
