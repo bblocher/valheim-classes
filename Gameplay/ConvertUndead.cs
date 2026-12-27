@@ -18,6 +18,8 @@ namespace ValheimClasses.Gameplay
         private const float FullMark = 80f;
         private const float LesserShare = 0.75f;
         private const int CharredLevel = 73;
+        private const int MorgenLevel = 79;
+        private const float MorgenShare = 0.05f;
 
         /// <summary>True for the Convert Undead catalog row.</summary>
         /// <param name="skill">The row to check.</param>
@@ -59,6 +61,10 @@ namespace ValheimClasses.Gameplay
             string others = Progress.GetLevel(player) >= CharredLevel ? "Draugr, Wraith, Charred" : "Draugr, Wraith";
             lines.Add("HP threshold (skeletons): " + (Threshold(player) * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
             lines.Add("HP threshold (" + others + "): " + (Threshold(player) * LesserShare * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
+            if (Progress.GetLevel(player) >= MorgenLevel)
+            {
+                lines.Add("Morgens: " + (MorgenShare * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
+            }
             lines.Add("Range: " + Range(player).ToString("0.0", CultureInfo.InvariantCulture) + "m");
         }
 
@@ -79,14 +85,17 @@ namespace ValheimClasses.Gameplay
             }
 
             bool charred = Progress.GetLevel(player) >= CharredLevel;
+            bool morgens = Progress.GetLevel(player) >= MorgenLevel;
             List<Character> all = Character.GetAllCharacters();
             for (int i = all.Count - 1; i >= 0; i--)
             {
                 Character target = all[i];
-                float share = ShareFor(target, charred);
-                if (share <= 0f
+                bool inclusive;
+                float limit = LimitFor(target, charred, morgens, threshold, out inclusive);
+                float ratio = target == null ? 1f : target.GetHealth() / Mathf.Max(1f, target.GetMaxHealth());
+                if (limit <= 0f
                     || Vector3.Distance(player.transform.position, target.transform.position) > range
-                    || target.GetHealth() / Mathf.Max(1f, target.GetMaxHealth()) >= threshold * share)
+                    || (inclusive ? ratio > limit : ratio >= limit))
                 {
                     continue;
                 }
@@ -98,10 +107,13 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // The part of the skeleton threshold this creature must be under, or 0 when it cannot be converted.
+        // The health share this creature must be at or under to be converted, or 0 when it cannot be converted.
+        // Skeletons, Draugr, Wraiths, and Charred must be strictly below their share of the skeleton threshold;
+        // Morgens, from level 79, convert at 5% max health or below (inclusive).
         // Named mini bosses (Brenna and the other Hildir foes, and Lord Reto, the Dyrnwyn Charred) are left alone.
-        private static float ShareFor(Character target, bool charred)
+        private static float LimitFor(Character target, bool charred, bool morgens, float threshold, out bool inclusive)
         {
+            inclusive = false;
             if (target == null || target is Player || target.IsDead() || target.IsBoss() || target.IsTamed()
                 || target.GetFaction() == Character.Faction.Players || target.GetHealth() <= 0f)
             {
@@ -119,12 +131,18 @@ namespace ValheimClasses.Gameplay
 
             if (Is(name, "Skeleton"))
             {
-                return 1f;
+                return threshold;
             }
 
             if (Is(name, "Draugr") || name == "Wraith" || (charred && name.StartsWith("Charred_", System.StringComparison.Ordinal)))
             {
-                return LesserShare;
+                return threshold * LesserShare;
+            }
+
+            if (morgens && Is(name, "Morgen"))
+            {
+                inclusive = true;
+                return MorgenShare;
             }
 
             return 0f;
