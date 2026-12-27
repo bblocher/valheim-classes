@@ -36,7 +36,7 @@ namespace ValheimClasses.State
             if (string.IsNullOrEmpty(raw))
             {
                 string[] fresh = Empty();
-                Fill(classId, fresh, 0, level, false);
+                Fill(player, classId, fresh, 0, level, false);
                 Write(player, classId, level, fresh);
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
@@ -55,7 +55,7 @@ namespace ValheimClasses.State
             if (slots == null)
             {
                 slots = Empty();
-                Fill(classId, slots, 0, level, false);
+                Fill(player, classId, slots, 0, level, false);
                 Write(player, classId, level, slots);
                 SaveSync.Write(player, GenKey(classId), "1");
                 SaveSync.Write(player, BeastKey, "1");
@@ -73,7 +73,7 @@ namespace ValheimClasses.State
             // Shaggy Companion replaced a passive, so a Beastlord already past it gets it once.
             if (classId == "beastlord" && SaveSync.Read(player, BeastKey) != "1")
             {
-                Fill(classId, slots, "peel", level);
+                Fill(player, classId, slots, "peel", level);
                 SaveSync.Write(player, BeastKey, "1");
                 dirty = true;
             }
@@ -83,11 +83,11 @@ namespace ValheimClasses.State
             {
                 if (seen < 58)
                 {
-                    Fill(classId, slots, "peel", level);
+                    Fill(player, classId, slots, "peel", level);
                 }
 
-                Fill(classId, slots, "leopard", level);
-                Fill(classId, slots, "menagerie", level);
+                Fill(player, classId, slots, "leopard", level);
+                Fill(player, classId, slots, "menagerie", level);
                 SaveSync.Write(player, BeastKey2, "1");
                 dirty = true;
             }
@@ -95,7 +95,7 @@ namespace ValheimClasses.State
             // The crocodile is new at 28, so a Beastlord already past it gets it once.
             if (classId == "beastlord" && SaveSync.Read(player, BeastKey3) != "1")
             {
-                Fill(classId, slots, "crocodile", level);
+                Fill(player, classId, slots, "crocodile", level);
                 SaveSync.Write(player, BeastKey3, "1");
                 dirty = true;
             }
@@ -103,7 +103,7 @@ namespace ValheimClasses.State
             // Possession moved off the Bones button, so a Necromancer already past 30 gets its new button once.
             if (classId == "necromancer" && SaveSync.Read(player, NecroKey) != "1")
             {
-                Fill(classId, slots, "possess", level);
+                Fill(player, classId, slots, "possess", level);
                 SaveSync.Write(player, NecroKey, "1");
                 dirty = true;
             }
@@ -111,7 +111,7 @@ namespace ValheimClasses.State
             // Snare, Root, and the level 10 Meditate reach casters already past those levels once.
             if (IsCaster(classId) && SaveSync.Read(player, CasterKey + "." + classId) != "1")
             {
-                AddCasterButtons(classId, slots, seen, level);
+                AddCasterButtons(player, classId, slots, seen, level);
                 SaveSync.Write(player, CasterKey + "." + classId, "1");
                 dirty = true;
             }
@@ -122,7 +122,7 @@ namespace ValheimClasses.State
             {
                 if (seen < 38)
                 {
-                    Fill(classId, slots, "spirit", level);
+                    Fill(player, classId, slots, "spirit", level);
                 }
 
                 SaveSync.Write(player, SpiritKey, "1");
@@ -132,14 +132,14 @@ namespace ValheimClasses.State
             // Tree Form is new at 38 and Arcane Shield at 24, so a Druid or Wizard already past them gets the button once.
             if (classId == "druid" && SaveSync.Read(player, TreeKey) != "1")
             {
-                Fill(classId, slots, "tree", level);
+                Fill(player, classId, slots, "tree", level);
                 SaveSync.Write(player, TreeKey, "1");
                 dirty = true;
             }
 
             if (classId == "wizard" && SaveSync.Read(player, ArcaneKey) != "1")
             {
-                Fill(classId, slots, "arcaneshield", level);
+                Fill(player, classId, slots, "arcaneshield", level);
                 SaveSync.Write(player, ArcaneKey, "1");
                 dirty = true;
             }
@@ -147,25 +147,25 @@ namespace ValheimClasses.State
             // The level 66 to 76 spells reach Druids already past those levels once.
             if (classId == "druid" && SaveSync.Read(player, WildKey) != "1")
             {
-                Fill(classId, slots, WildSpells.Solar, level);
-                Fill(classId, slots, WildSpells.Cyclone, level);
-                Fill(classId, slots, WildSpells.Tranquility, level);
-                Fill(classId, slots, WildSpells.Quake, level);
-                Fill(classId, slots, WildSpells.Stampede, level);
+                Fill(player, classId, slots, WildSpells.Solar, level);
+                Fill(player, classId, slots, WildSpells.Cyclone, level);
+                Fill(player, classId, slots, WildSpells.Tranquility, level);
+                Fill(player, classId, slots, WildSpells.Quake, level);
+                Fill(player, classId, slots, WildSpells.Stampede, level);
                 SaveSync.Write(player, WildKey, "1");
                 dirty = true;
             }
 
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
-                PlaceFirst(classId, slots, level);
+                PlaceFirst(player, classId, slots, level);
                 SaveSync.Write(player, GenKey(classId), "1");
                 dirty = true;
             }
 
             if (level > seen)
             {
-                Fill(classId, slots, seen, level, true);
+                Fill(player, classId, slots, seen, level, true);
                 dirty = true;
             }
 
@@ -201,30 +201,77 @@ namespace ValheimClasses.State
                 || classId == "druid" || classId == "shaman" || classId == "enchanter";
         }
 
+        /// <summary>
+        /// Places newly learned bar-eligible skills into the first empty slots when not already on the bar.
+        /// </summary>
+        /// <param name="player">The player who learned the skills.</param>
+        /// <param name="classId">The class whose bar is updated.</param>
+        /// <param name="newlyLearned">The skills that were just learned.</param>
+        public static void PlaceNewlyLearned(Player player, string classId, IReadOnlyList<SkillDef> newlyLearned)
+        {
+            if (player == null || string.IsNullOrEmpty(classId) || newlyLearned == null || newlyLearned.Count == 0)
+            {
+                return;
+            }
+
+            Ensure(player, classId);
+            string[] slots = Read(player, classId);
+            int level = Progress.GetLevel(player);
+            bool dirty = false;
+
+            for (int i = 0; i < newlyLearned.Count; i++)
+            {
+                SkillDef skill = newlyLearned[i];
+                if (skill == null || skill.ClassId != classId || !skill.OnBar || skill.Level > level)
+                {
+                    continue;
+                }
+
+                if (Holds(slots, skill.Button))
+                {
+                    continue;
+                }
+
+                int empty = FirstEmpty(slots);
+                if (empty < 0)
+                {
+                    break;
+                }
+
+                slots[empty] = skill.Button;
+                dirty = true;
+            }
+
+            if (dirty)
+            {
+                Write(player, classId, level, slots);
+            }
+        }
+
         // Snare and Root take the slots of the area spells that moved above this level. Meditate takes an empty slot.
-        private static void AddCasterButtons(string classId, string[] slots, int seen, int level)
+        private static void AddCasterButtons(Player player, string classId, string[] slots, int seen, int level)
         {
             if (classId == "druid")
             {
-                Replace(classId, slots, "creep", "snare", level);
-                Replace(classId, slots, "entangle", "root", level);
+                Replace(player, classId, slots, "creep", "snare", level);
+                Replace(player, classId, slots, "entangle", "root", level);
             }
 
             // A Wizard already past the old level 22 has had Meditate, so a removed one stays removed.
             if (classId != "wizard" || seen < 22)
             {
-                Fill(classId, slots, "meditate", level);
+                Fill(player, classId, slots, "meditate", level);
             }
         }
 
-        private static void Replace(string classId, string[] slots, string moved, string added, int level)
+        private static void Replace(Player player, string classId, string[] slots, string moved, string added, int level)
         {
-            if (!Known(classId, added, level) || Holds(slots, added))
+            if (!Known(player, classId, added, level) || Holds(slots, added))
             {
                 return;
             }
 
-            if (!Known(classId, moved, level))
+            if (!Known(player, classId, moved, level))
             {
                 for (int i = 0; i < slots.Length; i++)
                 {
@@ -236,12 +283,12 @@ namespace ValheimClasses.State
                 }
             }
 
-            Fill(classId, slots, added, level);
+            Fill(player, classId, slots, added, level);
         }
 
-        private static void Fill(string classId, string[] slots, string button, int level)
+        private static void Fill(Player player, string classId, string[] slots, string button, int level)
         {
-            if (!Known(classId, button, level) || Holds(slots, button))
+            if (!Known(player, classId, button, level) || Holds(slots, button))
             {
                 return;
             }
@@ -281,7 +328,7 @@ namespace ValheimClasses.State
         /// <param name="buttonId">The skill button to place. Passives are refused.</param>
         public static void Place(Player player, string classId, int slot, string buttonId)
         {
-            if (!Known(classId, buttonId, Progress.GetLevel(player)) || slot < 0 || slot >= Slots)
+            if (!Known(player, classId, buttonId, Progress.GetLevel(player)) || slot < 0 || slot >= Slots)
             {
                 return;
             }
@@ -376,14 +423,14 @@ namespace ValheimClasses.State
         /// <param name="classId">The class whose bar is being repaired.</param>
         /// <param name="slots">The ten saved buttons. Slot 0 is hotkey 1.</param>
         /// <param name="level">The character level. Skills above this stay off the bar.</param>
-        private static void PlaceFirst(string classId, string[] slots, int level)
+        private static void PlaceFirst(Player player, string classId, string[] slots, int level)
         {
             string first = string.Empty;
             IReadOnlyList<SkillDef> all = SkillCatalog.All;
             for (int i = 0; i < all.Count; i++)
             {
                 SkillDef skill = all[i];
-                if (skill.ClassId == classId && skill.OnBar && skill.Level <= level)
+                if (skill.ClassId == classId && skill.OnBar && skill.Level <= level && LearnedSkills.IsLearned(player, skill))
                 {
                     first = skill.Button;
                     break;
@@ -459,13 +506,13 @@ namespace ValheimClasses.State
             return slots;
         }
 
-        private static void Fill(string classId, string[] slots, int seen, int level, bool onlyNew)
+        private static void Fill(Player player, string classId, string[] slots, int seen, int level, bool onlyNew)
         {
             IReadOnlyList<SkillDef> all = SkillCatalog.All;
             for (int i = 0; i < all.Count; i++)
             {
                 SkillDef skill = all[i];
-                if (skill.ClassId != classId || !skill.OnBar || skill.Level > level)
+                if (skill.ClassId != classId || !skill.OnBar || skill.Level > level || !LearnedSkills.IsLearned(player, skill))
                 {
                     continue;
                 }
@@ -539,7 +586,7 @@ namespace ValheimClasses.State
             return false;
         }
 
-        private static bool Known(string classId, string buttonId, int level)
+        private static bool Known(Player player, string classId, string buttonId, int level)
         {
             if (string.IsNullOrEmpty(classId) || string.IsNullOrEmpty(buttonId))
             {
@@ -550,7 +597,7 @@ namespace ValheimClasses.State
             for (int i = 0; i < all.Count; i++)
             {
                 SkillDef skill = all[i];
-                if (skill.ClassId == classId && skill.Button == buttonId && skill.OnBar && skill.Level <= level)
+                if (skill.ClassId == classId && skill.Button == buttonId && skill.OnBar && skill.Level <= level && LearnedSkills.IsLearned(player, skill))
                 {
                     return true;
                 }

@@ -407,6 +407,17 @@ namespace ValheimClasses.UI
             Refresh();
         }
 
+        /// <summary>
+        /// Refreshes the Class Book UI immediately when it is currently open.
+        /// </summary>
+        public void RefreshIfOpen()
+        {
+            if (IsOpen)
+            {
+                Refresh();
+            }
+        }
+
         private void Refresh()
         {
             ClearRows();
@@ -550,7 +561,11 @@ namespace ValheimClasses.UI
             for (int i = 0; i < 8 && start + i < skills.Count; i++)
             {
                 SkillDef skill = skills[start + i];
-                bool known = level >= skill.Level;
+                bool hasLevel = level >= skill.Level;
+                bool isLearned = LearnedSkills.IsLearned(player, skill);
+                bool known = hasLevel && isLearned;
+                int volume = LearnedSkills.VolumeForLevel(skill.Level);
+                string roman = LearnedSkills.VolumeRoman(volume);
                 SkillDef pick = skill;
                 int column = i / 4;
                 int row = i % 4;
@@ -566,7 +581,9 @@ namespace ValheimClasses.UI
                 Text text = button.GetComponentInChildren<Text>();
                 if (text != null)
                 {
-                    text.color = known ? Color.white : new Color(0.7f, 0.7f, 0.7f);
+                    text.color = known
+                        ? Color.white
+                        : (hasLevel && !isLearned ? new Color(0.95f, 0.85f, 0.55f) : new Color(0.7f, 0.7f, 0.7f));
                     text.alignment = TextAnchor.MiddleLeft;
                     text.rectTransform.anchorMin = new Vector2(0f, 0f);
                     text.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -577,7 +594,7 @@ namespace ValheimClasses.UI
                 EventTrigger trigger = button.AddComponent<EventTrigger>();
                 EventTrigger.Entry enter = new EventTrigger.Entry();
                 enter.eventID = EventTriggerType.PointerEnter;
-                enter.callback.AddListener(delegate { ShowTip(Tip(pick), button); });
+                enter.callback.AddListener(delegate { ShowTip(Tip(pick, player), button); });
                 trigger.triggers.Add(enter);
                 EventTrigger.Entry exit = new EventTrigger.Entry();
                 exit.eventID = EventTriggerType.PointerExit;
@@ -591,7 +608,18 @@ namespace ValheimClasses.UI
                 if (!known)
                 {
                     drag.Placeable = false;
-                    drag.Blocked = "That skill is still locked.";
+                    if (!isLearned && !hasLevel)
+                    {
+                        drag.Blocked = "Requires Lv. " + skill.Level + " and Ancient Book of Knowledge Volume " + roman + ".";
+                    }
+                    else if (!isLearned)
+                    {
+                        drag.Blocked = "Learn from Ancient Book of Knowledge Volume " + roman + ".";
+                    }
+                    else
+                    {
+                        drag.Blocked = "Requires Lv. " + skill.Level + ".";
+                    }
                 }
                 else if (!pick.OnBar)
                 {
@@ -617,7 +645,7 @@ namespace ValheimClasses.UI
             {
                 string buttonId = laid[i];
                 string keyName = i == 9 ? "0" : (i + 1).ToString();
-                SkillDef skill = string.IsNullOrEmpty(buttonId) ? null : SkillMath.Shown(classId, level, buttonId);
+                SkillDef skill = string.IsNullOrEmpty(buttonId) ? null : SkillMath.Shown(player, classId, level, buttonId);
                 float x = (i - 4.5f) * step;
                 GameObject slot = AddRow(keyName, x, -316f, size, size, null);
                 BarSlotTag tag = slot.AddComponent<BarSlotTag>();
@@ -683,7 +711,7 @@ namespace ValheimClasses.UI
             image.raycastTarget = false;
         }
 
-        private static string Tip(SkillDef skill)
+        private static string Tip(SkillDef skill, Player player = null)
         {
             string body = skill.Text;
             if (Passive(skill))
@@ -702,6 +730,25 @@ namespace ValheimClasses.UI
             if (cost.Length > 0)
             {
                 text += "\n" + cost;
+            }
+
+            if (player != null)
+            {
+                bool hasLevel = Progress.GetLevel(player) >= skill.Level;
+                bool isLearned = LearnedSkills.IsLearned(player, skill);
+                string roman = LearnedSkills.VolumeRoman(LearnedSkills.VolumeForLevel(skill.Level));
+                if (!isLearned && hasLevel)
+                {
+                    text += "\n<color=#ffd266>Learn from Ancient Book of Knowledge Volume " + roman + "</color>";
+                }
+                else if (!isLearned)
+                {
+                    text += "\n<color=#b8b8b8>Requires Lv. " + skill.Level + " — Ancient Book of Knowledge Volume " + roman + "</color>";
+                }
+                else if (!hasLevel)
+                {
+                    text += "\n<color=#b8b8b8>Learned — requires Lv. " + skill.Level + "</color>";
+                }
             }
 
             return text;

@@ -478,7 +478,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            return Progress.GetLevel(player) >= skill.Level;
+            return Progress.GetLevel(player) >= skill.Level && LearnedSkills.IsLearned(player, skill);
         }
 
         /// <summary>
@@ -549,7 +549,25 @@ namespace ValheimClasses.Gameplay
         /// <summary>
         /// Skill to draw for a bar slot. Pet and shape buttons keep the row you can place.
         /// </summary>
+        /// <param name="classId">The class id.</param>
+        /// <param name="level">The character level.</param>
+        /// <param name="button">The button id.</param>
+        /// <returns>The matching skill row, or null.</returns>
         public static SkillDef Shown(string classId, int level, string button)
+        {
+            return Shown(null, classId, level, button);
+        }
+
+        /// <summary>
+        /// Skill to draw for a bar slot for a specific player, requiring learned status when a player is given.
+        /// Pet and shape buttons keep the row you can place.
+        /// </summary>
+        /// <param name="player">The player whose learned skills are checked, or null to check level only.</param>
+        /// <param name="classId">The class id.</param>
+        /// <param name="level">The character level.</param>
+        /// <param name="button">The button id.</param>
+        /// <returns>The matching skill row, or null.</returns>
+        public static SkillDef Shown(Player player, string classId, int level, string button)
         {
             SkillDef best = null;
             SkillDef root = null;
@@ -564,6 +582,11 @@ namespace ValheimClasses.Gameplay
             {
                 SkillDef skill = all[i];
                 if (skill.ClassId != classId || skill.Button != button || skill.Level > level)
+                {
+                    continue;
+                }
+
+                if (player != null && !LearnedSkills.IsLearned(player, skill))
                 {
                     continue;
                 }

@@ -64,7 +64,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool Eligible(Player player, HitData hit)
         {
-            if (ClassSave.GetClassId(player) != "rogue" || Progress.GetLevel(player) < EvadeLevel())
+            if (SkillMath.Best(player, Button) == null)
             {
                 return false;
             }

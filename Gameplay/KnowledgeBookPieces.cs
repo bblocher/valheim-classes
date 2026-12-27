@@ -5,6 +5,9 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
+using System.Globalization;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
 using ValheimClasses.UI;
 
 namespace ValheimClasses.Gameplay
@@ -892,16 +895,23 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Hover text showing the piece name and use prompt to open Class Selection.
+        /// Hover text showing the piece name, level band, and use prompt.
         /// </summary>
         /// <returns>Localized hover text.</returns>
         public string GetHoverText()
         {
-            return Localization.instance.Localize(GetHoverName() + "\n[<color=yellow><b>$KEY_Use</b></color>] Open Class Selection");
+            int volume = SafeVariation;
+            int minLevel = ((volume - 1) * 10) + 1;
+            int maxLevel = volume * 10;
+            string action = string.IsNullOrEmpty(ClassSave.GetClassId())
+                ? "Open Class Selection"
+                : "Study Book (Lv. " + minLevel.ToString(CultureInfo.InvariantCulture) + "-" + maxLevel.ToString(CultureInfo.InvariantCulture) + ")";
+            return Localization.instance.Localize(GetHoverName() + "\n[<color=yellow><b>$KEY_Use</b></color>] " + action);
         }
 
         /// <summary>
-        /// Opens the Class Selection view (the same view bound to F8).
+        /// Teaches available skills from this volume's level band for the player's class,
+        /// or opens Class Selection if no class has been chosen yet.
         /// </summary>
         /// <param name="user">The player interacting with the book.</param>
         /// <param name="hold">True while the use key is held.</param>
@@ -916,9 +926,60 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (ClassBook.Instance != null && !ClassBook.Instance.IsOpen)
+            string classId = ClassSave.GetClassId(player);
+            if (string.IsNullOrEmpty(classId))
             {
-                ClassBook.Instance.Toggle();
+                if (ClassBook.Instance != null && !ClassBook.Instance.IsOpen)
+                {
+                    ClassBook.Instance.Toggle();
+                }
+
+                return true;
+            }
+
+            int volume = SafeVariation;
+            int futureCount;
+            List<SkillDef> learnedNow = LearnedSkills.LearnAvailableFromVolume(player, classId, volume, out futureCount);
+            if (learnedNow.Count > 0)
+            {
+                Vector3 fxPos = transform.TransformPoint(BookAuraLocalPos);
+                ArcaneSounds.Play(ArcaneSounds.Bind(), fxPos, 0.7f);
+                EffectVisuals.Flash(fxPos, "spirit", 4.5f);
+
+                string[] names = new string[learnedNow.Count];
+                for (int i = 0; i < learnedNow.Count; i++)
+                {
+                    SkillDef skill = learnedNow[i];
+                    names[i] = skill.Name;
+                    string line = "Learned " + skill.Name + " (Lv. " + skill.Level.ToString(CultureInfo.InvariantCulture) + ")";
+                    player.Message(MessageHud.MessageType.TopLeft, line);
+                    if (Chat.instance != null)
+                    {
+                        Chat.instance.AddString("[Valheim Classes] " + line);
+                    }
+                }
+
+                string banner = learnedNow.Count == 1
+                    ? "Learned: " + learnedNow[0].Name + " (Lv. " + learnedNow[0].Level.ToString(CultureInfo.InvariantCulture) + ")"
+                    : "Learned: " + string.Join(", ", names);
+                if (futureCount > 0)
+                {
+                    banner += "\nThis book still has more to teach once you reach a higher level.";
+                    if (Chat.instance != null)
+                    {
+                        Chat.instance.AddString("[Valheim Classes] This book still has more to teach, but you don't understand it yet. Come back when you're ready.");
+                    }
+                }
+
+                player.Message(MessageHud.MessageType.Center, banner);
+            }
+            else if (futureCount > 0)
+            {
+                player.Message(MessageHud.MessageType.Center, "This book still has more to teach, but you don't understand it yet. Come back when you're ready.");
+            }
+            else
+            {
+                player.Message(MessageHud.MessageType.Center, "You have nothing more to learn from this book.");
             }
 
             return true;

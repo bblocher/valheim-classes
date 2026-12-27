@@ -72,7 +72,7 @@ namespace ValheimClasses.Gameplay
         public static void Tick()
         {
             Player player = Player.m_localPlayer;
-            if (player == null || player.IsDead() || ClassSave.GetClassId(player) != "necromancer" || Progress.GetLevel(player) < UnlockLevel)
+            if (player == null || player.IsDead() || SkillMath.Best(player, Button) == null)
             {
                 return;
             }

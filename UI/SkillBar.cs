@@ -21,6 +21,7 @@ namespace ValheimClasses.UI
         private static Sprite sweepSprite;
         private int shownLevel = -1;
         private int shownRevision = -1;
+        private int shownLearnedRevision = -1;
         private string shownClass;
         private HotkeyBar vanilla;
         private Vector3 barOrigin;
@@ -123,7 +124,7 @@ namespace ValheimClasses.UI
                 }
             }
 
-            if (shownClass != classId || shownLevel != level || shownRevision != BarLayout.Revision || broken)
+            if (shownClass != classId || shownLevel != level || shownRevision != BarLayout.Revision || shownLearnedRevision != LearnedSkills.Revision || broken)
             {
                 Rebuild(player);
             }
@@ -185,7 +186,7 @@ namespace ValheimClasses.UI
                     continue;
                 }
 
-                SkillDef skill = SkillMath.Shown(classId, level, laid[i]);
+                SkillDef skill = SkillMath.Shown(player, classId, level, laid[i]);
                 if (skill != null && skill.Op == "meditate")
                 {
                     Meditation.End();
@@ -325,12 +326,13 @@ namespace ValheimClasses.UI
             shownClass = ClassSave.GetClassId();
             shownLevel = Progress.GetLevel(player);
             shownRevision = BarLayout.Revision;
+            shownLearnedRevision = LearnedSkills.Revision;
             string[] laid = BarLayout.Read(player, shownClass);
             for (int i = 0; i < BarLayout.Slots; i++)
             {
                 string buttonId = i < laid.Length ? laid[i] : string.Empty;
                 string keyName = i == 9 ? "0" : (i + 1).ToString();
-                SkillDef skill = string.IsNullOrEmpty(buttonId) ? null : SkillMath.Shown(shownClass, shownLevel, buttonId);
+                SkillDef skill = string.IsNullOrEmpty(buttonId) ? null : SkillMath.Shown(player, shownClass, shownLevel, buttonId);
                 GameObject button = GUIManager.Instance.CreateButton(
                     keyName,
                     GUIManager.CustomGUIFront.transform,
@@ -397,7 +399,7 @@ namespace ValheimClasses.UI
                     continue;
                 }
 
-                SkillDef skill = SkillMath.Shown(shownClass, shownLevel, buttons[i]);
+                SkillDef skill = SkillMath.Shown(player, shownClass, shownLevel, buttons[i]);
                 float fraction = skill == null ? 0f : SkillCast.CooldownFraction(player, skill);
                 bool formed = skill != null && SkillCast.BlockedByForm(player, skill);
                 bool aimed = skill == null || SkillCast.HasTarget(player, skill);

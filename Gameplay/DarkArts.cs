@@ -19,7 +19,7 @@ namespace ValheimClasses.Gameplay
         private static bool Active(Character character)
         {
             Player player = character as Player;
-            return player != null && ClassSave.GetClassId(player) == "necromancer" && Progress.GetLevel(player) >= 1;
+            return player != null && SkillMath.Best(player, "deathly") != null;
         }
 
         private static float Level(Character character)
