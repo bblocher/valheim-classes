@@ -1052,6 +1052,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            SphereShrink.Release(__instance);
             Possession.EndAll(__instance);
             Concentration.EndAll(__instance);
             return true;

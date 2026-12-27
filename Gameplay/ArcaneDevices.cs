@@ -598,7 +598,7 @@ namespace ValheimClasses.Gameplay
             }
 
             ArcaneGeometry.Design design = ArcaneGeometry.Astrolabe(Variation);
-            SpirePull.Begin(player, transform.TransformPoint(design.Orb), open[Random.Range(0, open.Count)]);
+            SpirePull.Begin(player, transform.TransformPoint(design.Orb), design.OrbRadius, open[Random.Range(0, open.Count)]);
         }
 
         private void Start()
