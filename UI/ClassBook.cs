@@ -917,65 +917,6 @@ namespace ValheimClasses.UI
             image.raycastTarget = false;
         }
 
-        private void ShowAttributes(Player player)
-        {
-            int unspent = Progress.UnspentAttributes(player);
-            AddLabel("Unspent " + unspent, 0f, 250f);
-            for (int i = 0; i < AttributeCatalog.Ids.Length; i++)
-            {
-                string id = AttributeCatalog.Ids[i];
-                int points = Progress.AttributePoints(player, id);
-                float y = 190f - (i * 58f);
-                string label = AttributeCatalog.Name(id) + "   " + points;
-                if (points > 0)
-                {
-                    label += "     " + AttributeCatalog.Bonus(id, points);
-                }
-
-                AddRow("-", -360f, y, 48f, () =>
-                {
-                    try
-                    {
-                        int remove = AttributeStep(Progress.AttributePoints(player, id));
-                        if (remove > 0 && Progress.TrySpendAttribute(player, id, -remove))
-                        {
-                            AttributeSpend.Apply(player, id, -remove);
-                        }
-                    }
-                    finally
-                    {
-                        Refresh();
-                    }
-                });
-                GameObject row = AddRow(label, 0f, y, 620f, 52f, null);
-                Text text = row.GetComponentInChildren<Text>();
-                if (text != null)
-                {
-                    text.alignment = TextAnchor.MiddleCenter;
-                }
-
-                string tipId = id;
-                Watch(row, AttributeCatalog.Name(tipId) + "\n" + AttributeCatalog.Tip(tipId));
-                AddRow("+", 360f, y, 48f, () =>
-                {
-                    try
-                    {
-                        int room = 100 - Progress.AttributePoints(player, id);
-                        int have = Progress.UnspentAttributes(player);
-                        int add = AttributeStep(room < have ? room : have);
-                        if (add > 0 && Progress.TrySpendAttribute(player, id, add))
-                        {
-                            AttributeSpend.Apply(player, id, add);
-                        }
-                    }
-                    finally
-                    {
-                        Refresh();
-                    }
-                });
-            }
-        }
-
         private static int AttributeStep(int available)
         {
             if (available < 1)
@@ -992,20 +933,152 @@ namespace ValheimClasses.UI
             return available < step ? available : step;
         }
 
+        // Split view (Option A) geometry, in panel coordinates (panel is 1080 x 820, origin at its center).
+        private const float SplitTop = 224f;
+        private const float SplitBottom = -344f;
+        private const float SplitLeftEdge = -512f;
+        private const float SplitLeftWidth = 584f;
+        private const float SplitRightEdge = 512f;
+        private const float SplitRightWidth = 412f;
+        private const float AttrRowHeight = 74f;
+        private const float AttrRowGap = 7f;
+        private const float SecRowHeight = 60f;
+        private const float SecRowGap = 6f;
+        private static readonly Color SplitGold = new Color(1f, 0.82f, 0.48f, 1f);
+        private static readonly Color SplitMuted = new Color(0.56f, 0.52f, 0.47f, 1f);
+        private static readonly Color SplitBody = new Color(0.95f, 0.89f, 0.78f, 1f);
+        private static readonly Color SplitLabel = new Color(0.85f, 0.76f, 0.63f, 1f);
+
+        private string selectedAttribute;
+        private string selectedSecondary;
+        private ScrollRect secondaryScroll;
+        private float secondaryScrollPos = 1f;
+        private ScrollRect bonusScroll;
+        private float bonusScrollPos = 1f;
+        private int bonusScrollTab = -1;
+
+        private void ShowAttributes(Player player)
+        {
+            int unspent = Progress.UnspentAttributes(player);
+            AddLabel("Unspent " + unspent, 0f, 250f);
+            string[] ids = AttributeCatalog.Ids;
+            if (string.IsNullOrEmpty(selectedAttribute) || Array.IndexOf(ids, selectedAttribute) < 0)
+            {
+                selectedAttribute = ids[0];
+            }
+
+            float leftCenter = SplitLeftEdge + (SplitLeftWidth * 0.5f);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string id = ids[i];
+                int points = Progress.AttributePoints(player, id);
+                float y = SplitTop - (AttrRowHeight * 0.5f) - (i * (AttrRowHeight + AttrRowGap));
+                GameObject row = MakeSplitRow(panel.transform, id == selectedAttribute, leftCenter, y, SplitLeftWidth - 8f, AttrRowHeight, () =>
+                {
+                    selectedAttribute = id;
+                    Refresh();
+                });
+                AddSplitIcon(row.transform, SkillIcons.Attribute(id), 50f, 12f);
+                Text name = AddSplitText(row.transform, AttributeCatalog.Name(id), 74f, 0f, 280f, AttrRowHeight, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft);
+                name.fontStyle = FontStyle.Bold;
+                AddStepper(row.transform, points.ToString(), AttrRowHeight, points > 0, unspent > 0 && points < 100, () =>
+                {
+                    selectedAttribute = id;
+                    try
+                    {
+                        int remove = AttributeStep(Progress.AttributePoints(player, id));
+                        if (remove > 0 && Progress.TrySpendAttribute(player, id, -remove))
+                        {
+                            AttributeSpend.Apply(player, id, -remove);
+                        }
+                    }
+                    finally
+                    {
+                        Refresh();
+                    }
+                }, () =>
+                {
+                    selectedAttribute = id;
+                    try
+                    {
+                        int room = 100 - Progress.AttributePoints(player, id);
+                        int have = Progress.UnspentAttributes(player);
+                        int add = AttributeStep(room < have ? room : have);
+                        if (add > 0 && Progress.TrySpendAttribute(player, id, add))
+                        {
+                            AttributeSpend.Apply(player, id, add);
+                        }
+                    }
+                    finally
+                    {
+                        Refresh();
+                    }
+                });
+            }
+
+            string sel = selectedAttribute;
+            int selPoints = Progress.AttributePoints(player, sel);
+            List<string[]> bonuses = new List<string[]>();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int points = Progress.AttributePoints(player, ids[i]);
+                if (points > 0)
+                {
+                    bonuses.Add(new string[] { AttributeCatalog.Name(ids[i]), AttributeCatalog.Bonus(ids[i], points) });
+                }
+            }
+
+            BuildDetailsPanel(
+                SkillIcons.Attribute(sel),
+                AttributeCatalog.Name(sel),
+                "Points " + selPoints + " / 100",
+                AttributeCatalog.Tip(sel),
+                selPoints > 0 ? AttributeCatalog.Bonus(sel, selPoints) : null,
+                "Each point: " + AttributeCatalog.Bonus(sel, 1),
+                bonuses);
+        }
+
         private void ShowSecondaries(Player player)
         {
             int unspent = Progress.UnspentSecondaries(player);
             AddLabel("Unspent " + unspent, 0f, 250f);
-            for (int i = 0; i < SecondaryCatalog.Ids.Length; i++)
+            string[] ids = SecondaryCatalog.Ids;
+            if (string.IsNullOrEmpty(selectedSecondary) || Array.IndexOf(ids, selectedSecondary) < 0)
             {
-                string id = SecondaryCatalog.Ids[i];
+                selectedSecondary = ids[0];
+            }
+
+            float viewHeight = SplitTop - SplitBottom;
+            float contentHeight = (ids.Length * SecRowHeight) + ((ids.Length - 1) * SecRowGap) + 8f;
+            float leftCenter = SplitLeftEdge + (SplitLeftWidth * 0.5f);
+            RectTransform content;
+            secondaryScroll = MakeSplitScroll(panel.transform, new Vector2(leftCenter, (SplitTop + SplitBottom) * 0.5f), new Vector2(SplitLeftWidth, viewHeight), contentHeight, secondaryScrollPos, out content);
+            rows.Add(secondaryScroll.gameObject);
+            if (contentHeight > viewHeight)
+            {
+                AddSplitScrollbar(secondaryScroll, viewHeight);
+            }
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string id = ids[i];
                 int rank = Progress.SecondaryRank(player, id);
-                int column = i % 2;
-                int rowIndex = i / 2;
-                float x = column == 0 ? -250f : 250f;
-                float y = 190f - (rowIndex * 64f);
-                AddRow("-", x - 200f, y, 40f, () =>
+                GameObject row = MakeSplitRow(content, id == selectedSecondary, 0f, 0f, SplitLeftWidth - 22f, SecRowHeight, () =>
                 {
+                    selectedSecondary = id;
+                    Refresh();
+                });
+                RectTransform rowRect = row.GetComponent<RectTransform>();
+                rowRect.anchorMin = new Vector2(0f, 1f);
+                rowRect.anchorMax = new Vector2(0f, 1f);
+                rowRect.pivot = new Vector2(0f, 1f);
+                rowRect.anchoredPosition = new Vector2(4f, -(4f + (i * (SecRowHeight + SecRowGap))));
+                AddSplitIcon(row.transform, SkillIcons.Secondary(id), 44f, 10f);
+                Text name = AddSplitText(row.transform, SecondaryCatalog.Name(id), 64f, 0f, 260f, SecRowHeight, 22, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft);
+                name.fontStyle = FontStyle.Bold;
+                AddStepper(row.transform, rank.ToString(), SecRowHeight, rank > 0, unspent > 0 && rank < 10, () =>
+                {
+                    selectedSecondary = id;
                     int remove = AttributeStep(Progress.SecondaryRank(player, id));
                     if (remove > 0)
                     {
@@ -1013,28 +1086,9 @@ namespace ValheimClasses.UI
                     }
 
                     Refresh();
-                });
-                GameObject row = AddRow(rank + "   " + SecondaryCatalog.Name(id) + "   " + SecondaryCatalog.Bonus(id, rank), x, y, 340f, 56f, null);
-                AddMark(row, SkillIcons.Secondary(id), 40f, true);
-                Text text = row.GetComponentInChildren<Text>();
-                if (text != null)
+                }, () =>
                 {
-                    text.alignment = TextAnchor.MiddleLeft;
-                    text.rectTransform.offsetMin = new Vector2(50f, 2f);
-                    text.rectTransform.offsetMax = new Vector2(-8f, -2f);
-                }
-
-                string tipId = id;
-                int tipRank = rank;
-                string tip = SecondaryCatalog.Name(tipId) + "\n" + SecondaryCatalog.Effect(tipId);
-                if (tipRank > 0)
-                {
-                    tip += "\nNow " + SecondaryCatalog.Bonus(tipId, tipRank) + ".";
-                }
-
-                Watch(row, tip);
-                AddRow("+", x + 200f, y, 40f, () =>
-                {
+                    selectedSecondary = id;
                     int room = 10 - Progress.SecondaryRank(player, id);
                     int have = Progress.UnspentSecondaries(player);
                     int add = AttributeStep(room < have ? room : have);
@@ -1046,6 +1100,491 @@ namespace ValheimClasses.UI
                     Refresh();
                 });
             }
+
+            string sel = selectedSecondary;
+            int selRank = Progress.SecondaryRank(player, sel);
+            List<string[]> bonuses = new List<string[]>();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int rank = Progress.SecondaryRank(player, ids[i]);
+                if (rank > 0)
+                {
+                    bonuses.Add(new string[] { SecondaryCatalog.Name(ids[i]), SecondaryCatalog.Bonus(ids[i], rank) });
+                }
+            }
+
+            string each = SecondaryCatalog.Bonus(sel, 0);
+            if (each.EndsWith(" each", StringComparison.Ordinal))
+            {
+                each = each.Substring(0, each.Length - 5);
+            }
+
+            BuildDetailsPanel(
+                SkillIcons.Secondary(sel),
+                SecondaryCatalog.Name(sel),
+                "Rank " + selRank + " / 10",
+                SecondaryCatalog.Effect(sel),
+                selRank > 0 ? SecondaryCatalog.Bonus(sel, selRank) : null,
+                "Each rank: " + each,
+                bonuses);
+        }
+
+        /// <summary>
+        /// Builds the framed "Active Benefits &amp; Details" panel on the right of the split view:
+        /// the selected stat's icon, name, points, description, current bonus, and per-point scaling on top,
+        /// then an "All Active Bonuses" list of every stat on this tab that has points.
+        /// </summary>
+        /// <param name="icon">Icon of the selected stat.</param>
+        /// <param name="name">Display name of the selected stat.</param>
+        /// <param name="pointsLine">Points or rank line, such as "Points 50 / 100".</param>
+        /// <param name="tip">Existing description of the selected stat, shown unchanged.</param>
+        /// <param name="bonus">Current bonus text, or null when the stat has no points yet.</param>
+        /// <param name="scale">Per-point or per-rank scaling line.</param>
+        /// <param name="bonuses">Name and bonus pairs for each stat on this tab that has points.</param>
+        private void BuildDetailsPanel(Texture2D icon, string name, string pointsLine, string tip, string bonus, string scale, List<string[]> bonuses)
+        {
+            float height = SplitTop - SplitBottom;
+            float width = SplitRightWidth;
+            float center = SplitRightEdge - (width * 0.5f);
+            GameObject frame = GUIManager.Instance.CreateButton(
+                string.Empty,
+                panel.transform,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(center, (SplitTop + SplitBottom) * 0.5f),
+                width,
+                height);
+            frame.name = "vc-row";
+            rows.Add(frame);
+            Button frameButton = frame.GetComponent<Button>();
+            if (frameButton != null)
+            {
+                frameButton.transition = Selectable.Transition.None;
+                frameButton.interactable = false;
+            }
+
+            Image frameImage = frame.GetComponent<Image>();
+            if (frameImage != null)
+            {
+                frameImage.color = new Color(0.92f, 0.92f, 0.92f, 1f);
+            }
+
+            Text frameText = frame.GetComponentInChildren<Text>();
+            if (frameText != null)
+            {
+                frameText.text = string.Empty;
+            }
+
+            Transform t = frame.transform;
+            float inner = width - 36f;
+            float top = 14f;
+            AddPanelText(t, "Active Benefits & Details", 18f, top, inner, 28f, 20, new Color(0.95f, 0.84f, 0.66f, 1f), TextAnchor.MiddleLeft, true);
+            top += 30f;
+            AddPanelRule(t, top, inner);
+            top += 12f;
+
+            AddSplitIcon(t, icon, 64f, 18f, top);
+            Text title = AddPanelText(t, name, 94f, top + 4f, inner - 76f, 32f, 26, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft, true);
+            title.fontStyle = FontStyle.Bold;
+            AddPanelText(t, pointsLine, 94f, top + 36f, inner - 76f, 24f, 16, SplitLabel, TextAnchor.MiddleLeft, false);
+            top += 74f;
+
+            Text tipText2 = AddPanelText(t, tip, 18f, top, inner, 24f, 16, SplitBody, TextAnchor.UpperLeft, false);
+            float tipHeight = Mathf.Max(22f, tipText2.preferredHeight);
+            tipText2.rectTransform.sizeDelta = new Vector2(inner, tipHeight);
+            top += tipHeight + 10f;
+
+            AddPanelText(t, "Current bonus", 18f, top, inner * 0.45f, 24f, 16, SplitLabel, TextAnchor.MiddleLeft, false);
+            if (string.IsNullOrEmpty(bonus))
+            {
+                AddPanelText(t, "No bonus yet", 18f + (inner * 0.4f), top, inner * 0.6f, 24f, 16, SplitMuted, TextAnchor.MiddleRight, false);
+            }
+            else
+            {
+                AddPanelText(t, bonus, 18f + (inner * 0.3f), top, inner * 0.7f, 24f, 17, SplitGold, TextAnchor.MiddleRight, true);
+            }
+
+            top += 26f;
+            AddPanelText(t, scale, 18f, top, inner, 22f, 14, SplitLabel, TextAnchor.MiddleLeft, false);
+            top += 32f;
+
+            AddPanelText(t, "All Active Bonuses", 18f, top, inner, 26f, 19, new Color(0.95f, 0.84f, 0.66f, 1f), TextAnchor.MiddleLeft, true);
+            top += 28f;
+            AddPanelRule(t, top, inner);
+            top += 8f;
+
+            float listHeight = height - top - 12f;
+            if (bonuses.Count == 0)
+            {
+                AddPanelText(t, "No bonus yet", 18f, top + 4f, inner, 24f, 15, SplitMuted, TextAnchor.UpperLeft, false);
+                bonusScroll = null;
+                return;
+            }
+
+            const float lineHeight = 24f;
+            float contentHeight = bonuses.Count * lineHeight;
+            bool scrolls = contentHeight > listHeight;
+            float lineWidth = scrolls ? inner - 14f : inner;
+            RectTransform content;
+            if (bonusScrollTab != tab)
+            {
+                bonusScrollPos = 1f;
+                bonusScrollTab = tab;
+            }
+
+            bonusScroll = MakeSplitScroll(t, Vector2.zero, new Vector2(inner, listHeight), Mathf.Max(contentHeight, listHeight), bonusScrollPos, out content);
+            RectTransform scrollRect = bonusScroll.GetComponent<RectTransform>();
+            scrollRect.anchorMin = new Vector2(0f, 1f);
+            scrollRect.anchorMax = new Vector2(0f, 1f);
+            scrollRect.pivot = new Vector2(0f, 1f);
+            scrollRect.anchoredPosition = new Vector2(18f, -top);
+            if (scrolls)
+            {
+                AddSplitScrollbar(bonusScroll, listHeight);
+            }
+
+            for (int i = 0; i < bonuses.Count; i++)
+            {
+                float y = i * lineHeight;
+                Text n = AddPanelText(content, bonuses[i][0], 0f, y, lineWidth * 0.42f, lineHeight, 15, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft, true);
+                n.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Text v = AddPanelText(content, bonuses[i][1], lineWidth * 0.42f, y, lineWidth * 0.58f, lineHeight, 15, SplitGold, TextAnchor.MiddleRight, true);
+                v.resizeTextForBestFit = true;
+                v.resizeTextMinSize = 11;
+                v.resizeTextMaxSize = 15;
+            }
+        }
+
+        /// <summary>
+        /// Creates one framed, clickable stat row for the left column of the split view.
+        /// The selected row is tinted warm and outlined in bright Valheim orange.
+        /// </summary>
+        /// <param name="parent">Transform the row is placed under.</param>
+        /// <param name="selected">True when this row is the stat shown on the right.</param>
+        /// <param name="x">Horizontal position relative to the parent's center.</param>
+        /// <param name="y">Vertical position relative to the parent's center.</param>
+        /// <param name="width">Row width.</param>
+        /// <param name="height">Row height.</param>
+        /// <param name="action">Called when the row is clicked.</param>
+        /// <returns>The row button object.</returns>
+        private GameObject MakeSplitRow(Transform parent, bool selected, float x, float y, float width, float height, UnityEngine.Events.UnityAction action)
+        {
+            GameObject button = GUIManager.Instance.CreateButton(
+                string.Empty,
+                parent,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(x, y),
+                width,
+                height);
+            button.name = "vc-row";
+            if (parent == panel.transform)
+            {
+                rows.Add(button);
+            }
+
+            if (action != null)
+            {
+                button.GetComponent<Button>().onClick.AddListener(action);
+            }
+
+            Text text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.text = string.Empty;
+            }
+
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = selected ? new Color(1f, 0.8f, 0.55f, 1f) : Color.white;
+                Outline outline = button.GetComponent<Outline>();
+                if (selected)
+                {
+                    if (outline == null)
+                    {
+                        outline = button.AddComponent<Outline>();
+                    }
+
+                    outline.effectColor = new Color(1f, 0.66f, 0.22f, 1f);
+                    outline.effectDistance = new Vector2(3f, -3f);
+                }
+            }
+
+            return button;
+        }
+
+        /// <summary>
+        /// Adds the compact [-] value [+] stepper to the right side of a split-view row.
+        /// </summary>
+        /// <param name="row">Row the stepper belongs to.</param>
+        /// <param name="value">Current points or rank, shown between the buttons.</param>
+        /// <param name="rowHeight">Height of the row, used to size the buttons.</param>
+        /// <param name="canRemove">False when the minus button should look dimmed.</param>
+        /// <param name="canAdd">False when the plus button should look dimmed.</param>
+        /// <param name="minus">Called when minus is clicked.</param>
+        /// <param name="plus">Called when plus is clicked.</param>
+        private void AddStepper(Transform row, string value, float rowHeight, bool canRemove, bool canAdd, UnityEngine.Events.UnityAction minus, UnityEngine.Events.UnityAction plus)
+        {
+            float size = Mathf.Min(42f, rowHeight - 16f);
+            AddStepButton(row, "-", -(10f + (size * 0.5f) + 58f + size), size, canRemove, minus);
+            Text val = AddSplitText(row, value, 0f, 0f, 54f, rowHeight, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleCenter);
+            RectTransform vr = val.rectTransform;
+            vr.anchorMin = new Vector2(1f, 0.5f);
+            vr.anchorMax = new Vector2(1f, 0.5f);
+            vr.pivot = new Vector2(1f, 0.5f);
+            vr.anchoredPosition = new Vector2(-(10f + size + 2f), 0f);
+            val.fontStyle = FontStyle.Bold;
+            AddStepButton(row, "+", -(10f + (size * 0.5f)), size, canAdd, plus);
+        }
+
+        private void AddStepButton(Transform row, string label, float rightOffset, float size, bool enabledLook, UnityEngine.Events.UnityAction action)
+        {
+            GameObject button = GUIManager.Instance.CreateButton(
+                label,
+                row,
+                new Vector2(1f, 0.5f),
+                new Vector2(1f, 0.5f),
+                new Vector2(rightOffset, 0f),
+                size,
+                size);
+            button.name = "vc-step";
+            RectTransform rect = button.GetComponent<RectTransform>();
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            if (action != null)
+            {
+                button.GetComponent<Button>().onClick.AddListener(action);
+            }
+
+            Text text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.fontSize = 24;
+                text.resizeTextForBestFit = false;
+                text.alignment = TextAnchor.MiddleCenter;
+                text.color = enabledLook ? GUIManager.Instance.ValheimOrange : SplitMuted;
+            }
+
+            if (!enabledLook)
+            {
+                Image image = button.GetComponent<Image>();
+                if (image != null)
+                {
+                    image.color = new Color(0.7f, 0.7f, 0.7f, 1f);
+                }
+            }
+        }
+
+        private void AddSplitIcon(Transform parent, Texture2D texture, float size, float left)
+        {
+            AddSplitIcon(parent, texture, size, left, -1f);
+        }
+
+        /// <summary>
+        /// Places a stat icon on the left side of a row or panel.
+        /// </summary>
+        /// <param name="parent">Transform the icon is placed under.</param>
+        /// <param name="texture">Icon texture.</param>
+        /// <param name="size">Icon width and height.</param>
+        /// <param name="left">Distance from the parent's left edge.</param>
+        /// <param name="top">Distance from the parent's top edge, or a negative value to center vertically.</param>
+        private void AddSplitIcon(Transform parent, Texture2D texture, float size, float left, float top)
+        {
+            GameObject go = new GameObject("vc-stat-icon", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            if (top < 0f)
+            {
+                rect.anchorMin = new Vector2(0f, 0.5f);
+                rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                rect.anchoredPosition = new Vector2(left, 0f);
+            }
+            else
+            {
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(left, -top);
+            }
+
+            rect.sizeDelta = new Vector2(size, size);
+            RawImage image = go.GetComponent<RawImage>();
+            image.texture = texture;
+            image.raycastTarget = false;
+        }
+
+        private Text AddSplitText(Transform parent, string label, float left, float y, float width, float height, int size, Color color, TextAnchor align)
+        {
+            Text text = AddPanelText(parent, label, left, 0f, width, height, size, color, align, true);
+            RectTransform rect = text.rectTransform;
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(0f, 0.5f);
+            rect.anchoredPosition = new Vector2(left, y);
+            return text;
+        }
+
+        /// <summary>
+        /// Adds a text label positioned from the top-left corner of its parent.
+        /// </summary>
+        /// <param name="parent">Transform the label is placed under.</param>
+        /// <param name="label">Text to show.</param>
+        /// <param name="left">Distance from the parent's left edge.</param>
+        /// <param name="top">Distance from the parent's top edge.</param>
+        /// <param name="width">Label width.</param>
+        /// <param name="height">Label height.</param>
+        /// <param name="size">Font size.</param>
+        /// <param name="color">Text color.</param>
+        /// <param name="align">Text alignment.</param>
+        /// <param name="bold">True for the bold Averia face.</param>
+        /// <returns>The created text.</returns>
+        private Text AddPanelText(Transform parent, string label, float left, float top, float width, float height, int size, Color color, TextAnchor align, bool bold)
+        {
+            GameObject go = GUIManager.Instance.CreateText(
+                label ?? string.Empty,
+                parent,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(left, -top),
+                bold ? GUIManager.Instance.AveriaSerifBold : GUIManager.Instance.AveriaSerifBold,
+                size,
+                color,
+                true,
+                Color.black,
+                width,
+                height,
+                false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(left, -top);
+            Text text = go.GetComponent<Text>();
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.alignment = align;
+            text.raycastTarget = false;
+            text.supportRichText = true;
+            return text;
+        }
+
+        private void AddPanelRule(Transform parent, float top, float width)
+        {
+            GameObject go = new GameObject("vc-rule", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(18f, -top);
+            rect.sizeDelta = new Vector2(width, 2f);
+            Image image = go.GetComponent<Image>();
+            image.color = new Color(0.79f, 0.54f, 0.21f, 0.6f);
+            image.raycastTarget = false;
+        }
+
+        /// <summary>
+        /// Creates a vertical scroll area with a clipped viewport and a top-anchored content holder.
+        /// </summary>
+        /// <param name="parent">Transform the scroll area is placed under.</param>
+        /// <param name="position">Position of the scroll area relative to the parent's center.</param>
+        /// <param name="size">Viewport width and height.</param>
+        /// <param name="contentHeight">Height of the scrolling content.</param>
+        /// <param name="normalized">Vertical scroll position to restore, 1 at the top.</param>
+        /// <param name="content">Receives the content holder that rows are placed in.</param>
+        /// <returns>The scroll rect.</returns>
+        private ScrollRect MakeSplitScroll(Transform parent, Vector2 position, Vector2 size, float contentHeight, float normalized, out RectTransform content)
+        {
+            GameObject root = new GameObject("vc-scroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            root.transform.SetParent(parent, false);
+            RectTransform rect = root.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            Image bg = root.GetComponent<Image>();
+            bg.color = new Color(0f, 0f, 0f, 0.01f);
+
+            GameObject holder = new GameObject("vc-scroll-content", typeof(RectTransform));
+            holder.transform.SetParent(root.transform, false);
+            content = holder.GetComponent<RectTransform>();
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = new Vector2(0f, contentHeight);
+
+            ScrollRect scroll = root.GetComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = rect;
+            scroll.horizontal = false;
+            scroll.vertical = contentHeight > size.y + 0.5f;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30f;
+            scroll.inertia = true;
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition = Mathf.Clamp01(normalized);
+            return scroll;
+        }
+
+        /// <summary>
+        /// Adds a thin vertical scrollbar on the right edge of a split-view scroll area.
+        /// </summary>
+        /// <param name="scroll">Scroll area to attach the scrollbar to.</param>
+        /// <param name="height">Scrollbar height.</param>
+        private void AddSplitScrollbar(ScrollRect scroll, float height)
+        {
+            GameObject bar = new GameObject("vc-scrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            bar.transform.SetParent(scroll.transform, false);
+            RectTransform rect = bar.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(1f, 0f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-2f, 0f);
+            rect.sizeDelta = new Vector2(8f, -4f);
+            Image back = bar.GetComponent<Image>();
+            back.color = new Color(0f, 0f, 0f, 0.45f);
+
+            GameObject area = new GameObject("Sliding Area", typeof(RectTransform));
+            area.transform.SetParent(bar.transform, false);
+            RectTransform areaRect = area.GetComponent<RectTransform>();
+            areaRect.anchorMin = Vector2.zero;
+            areaRect.anchorMax = Vector2.one;
+            areaRect.offsetMin = new Vector2(1f, 1f);
+            areaRect.offsetMax = new Vector2(-1f, -1f);
+
+            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handle.transform.SetParent(area.transform, false);
+            RectTransform handleRect = handle.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handleImage = handle.GetComponent<Image>();
+            handleImage.color = new Color(0.85f, 0.58f, 0.24f, 0.95f);
+
+            Scrollbar scrollbar = bar.GetComponent<Scrollbar>();
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+        }
+
+        private void RememberScroll()
+        {
+            if (secondaryScroll != null)
+            {
+                secondaryScrollPos = secondaryScroll.verticalNormalizedPosition;
+            }
+
+            secondaryScroll = null;
+            if (bonusScroll != null)
+            {
+                bonusScrollPos = bonusScroll.verticalNormalizedPosition;
+            }
+
+            bonusScroll = null;
         }
 
         private void AddLabel(string label, float x, float y)
@@ -1096,6 +1635,7 @@ namespace ValheimClasses.UI
 
         private void ClearRows()
         {
+            RememberScroll();
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i] != null)

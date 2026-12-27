@@ -120,6 +120,21 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
+        /// The picture for one attribute, loaded from icons/attr-&lt;id&gt;.png beside the plugin.
+        /// </summary>
+        /// <param name="id">Attribute id, such as con.</param>
+        /// <returns>The attribute medallion, or a plain disc when the file is missing.</returns>
+        public static Texture2D Attribute(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return Lock();
+            }
+
+            return Cached("attr-" + id);
+        }
+
+        /// <summary>
         /// The padlock shown on a skill the character has not reached.
         /// </summary>
         public static Texture2D Lock()
