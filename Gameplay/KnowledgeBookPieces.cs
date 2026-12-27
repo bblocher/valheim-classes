@@ -187,6 +187,155 @@ namespace ValheimClasses.Gameplay
         private static GameObject holder;
         private static Texture2D auraHaloTexture;
 
+        /// <summary>
+        /// Reads the volume number (1-8) from a Knowledge Book prefab name such as "vc_knowledge_book_3" or "vc_knowledge_book_3(Clone)".
+        /// </summary>
+        /// <param name="objectName">The GameObject or prefab name to inspect.</param>
+        /// <returns>The volume number, or 0 when the name is not a Knowledge Book volume.</returns>
+        internal static int VolumeFromName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName) || !objectName.StartsWith(PrefabPrefix, StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
+            int end = PrefabPrefix.Length;
+            while (end < objectName.Length && char.IsDigit(objectName[end]))
+            {
+                end++;
+            }
+
+            int parsed;
+            if (end > PrefabPrefix.Length &&
+                int.TryParse(objectName.Substring(PrefabPrefix.Length, end - PrefabPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out parsed) &&
+                parsed >= 1 && parsed <= KnowledgeBookGeometry.Variations)
+            {
+                return parsed;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Finds which Knowledge Book volume a placed pedestal belongs to, preferring the networked prefab hash
+        /// stored on its ZDO and falling back to the GameObject name.
+        /// </summary>
+        /// <param name="behaviour">The placed pedestal behaviour.</param>
+        /// <returns>The volume number (1-8), or 0 when it cannot be determined.</returns>
+        internal static int VolumeFromPlacedObject(KnowledgeBookBehaviour behaviour)
+        {
+            if (behaviour == null)
+            {
+                return 0;
+            }
+
+            try
+            {
+                ZNetView view = behaviour.GetComponent<ZNetView>();
+                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
+                if (zdo != null && ZNetScene.instance != null)
+                {
+                    GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                    if (prefab != null)
+                    {
+                        int fromPrefab = VolumeFromName(prefab.name);
+                        if (fromPrefab >= 1)
+                        {
+                            return fromPrefab;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Fall back to the object name below.
+            }
+
+            return VolumeFromName(behaviour.gameObject.name);
+        }
+
+        private static readonly string[] StoneEffectDonors = { "stone_wall_2x1", "stone_pillar", "piece_stonecutter", "stone_wall_1x1", "stone_floor" };
+        private static readonly string[] WoodEffectDonors = { "piece_workbench", "wood_wall_half", "woodwall" };
+
+        private static GameObject FindEffectDonor(ZNetScene scene, string[] names, bool wantPlace)
+        {
+            if (scene == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                GameObject donor = scene.GetPrefab(names[i]);
+                if (donor == null)
+                {
+                    continue;
+                }
+
+                if (wantPlace)
+                {
+                    Piece piece = donor.GetComponent<Piece>();
+                    if (piece != null && piece.m_placeEffect != null && piece.m_placeEffect.m_effectPrefabs != null && piece.m_placeEffect.m_effectPrefabs.Length > 0)
+                    {
+                        return donor;
+                    }
+                }
+                else
+                {
+                    WearNTear wear = donor.GetComponent<WearNTear>();
+                    if (wear != null && wear.m_destroyedEffect != null && wear.m_destroyedEffect.m_effectPrefabs != null && wear.m_destroyedEffect.m_effectPrefabs.Length > 0)
+                    {
+                        return donor;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Copies vanilla build, hit, and destroy sound/VFX lists onto every Knowledge Book volume so placing and
+        /// removing them sounds like the vanilla stone and wood pieces they are built from.
+        /// Runs after ZNetScene.Awake so the vanilla prefab lookup table is populated.
+        /// </summary>
+        /// <param name="scene">The active network scene.</param>
+        private static void ApplyPieceEffects(ZNetScene scene)
+        {
+            GameObject placeDonor = FindEffectDonor(scene, StoneEffectDonors, true) ?? FindEffectDonor(scene, WoodEffectDonors, true);
+            GameObject wearDonor = FindEffectDonor(scene, StoneEffectDonors, false) ?? FindEffectDonor(scene, WoodEffectDonors, false);
+            Piece donorPiece = placeDonor != null ? placeDonor.GetComponent<Piece>() : null;
+            WearNTear donorWear = wearDonor != null ? wearDonor.GetComponent<WearNTear>() : null;
+
+            int applied = 0;
+            foreach (GameObject prefab in prefabs)
+            {
+                if (prefab == null)
+                {
+                    continue;
+                }
+
+                Piece piece = prefab.GetComponent<Piece>();
+                if (piece != null && donorPiece != null)
+                {
+                    piece.m_placeEffect = donorPiece.m_placeEffect;
+                }
+
+                WearNTear wear = prefab.GetComponent<WearNTear>();
+                if (wear != null && donorWear != null)
+                {
+                    wear.m_destroyedEffect = donorWear.m_destroyedEffect;
+                    wear.m_hitEffect = donorWear.m_hitEffect;
+                    wear.m_switchEffect = donorWear.m_switchEffect;
+                }
+
+                applied++;
+            }
+
+            Debug.Log("Valheim Classes Ancient Book of Knowledge effects: place from " +
+                (placeDonor != null ? placeDonor.name : "none") + ", wear from " +
+                (wearDonor != null ? wearDonor.name : "none") + " on " + applied + " volumes.");
+        }
+
         private static void EnsurePrefabs(ZNetScene scene)
         {
             if (scene == null || prefabs.Count > 0)
@@ -732,10 +881,11 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            private static void Postfix()
+            private static void Postfix(ZNetScene __instance)
             {
                 try
                 {
+                    ApplyPieceEffects(__instance);
                     AddToHammer();
                     PieceTable table = WizardSpire.HammerTable();
                     int count = 0;
@@ -846,10 +996,26 @@ namespace ValheimClasses.Gameplay
         private bool liveBuilt;
         private float seedOffset;
 
+        private int resolvedVariation;
+
         private int SafeVariation
         {
             get
             {
+                if (resolvedVariation >= 1 && resolvedVariation <= KnowledgeBookGeometry.Variations)
+                {
+                    return resolvedVariation;
+                }
+
+                // VariationIndex is an internal (non-serialized) field, so Unity Instantiate resets it to 1
+                // on every placed copy. The prefab identity survives placement, so derive the volume from it first.
+                int fromPrefab = KnowledgeBookPieces.VolumeFromPlacedObject(this);
+                if (fromPrefab >= 1)
+                {
+                    resolvedVariation = fromPrefab;
+                    return fromPrefab;
+                }
+
                 if (VariationIndex >= 1 && VariationIndex <= KnowledgeBookGeometry.Variations)
                 {
                     return VariationIndex;
@@ -1000,6 +1166,27 @@ namespace ValheimClasses.Gameplay
         {
             seedOffset = Mathf.Abs(GetInstanceID() % 997) * 0.037f;
             bookPivot = transform.Find("book_pivot");
+            RestoreVolumeLayout();
+        }
+
+        /// <summary>
+        /// Recomputes the per-volume aura anchor, rune light anchor, and hovering-tome flag from this volume's geometry,
+        /// because those internal fields also reset to their Volume I defaults when the prefab is instantiated.
+        /// </summary>
+        private void RestoreVolumeLayout()
+        {
+            try
+            {
+                int volume = SafeVariation;
+                KnowledgeBookGeometry.Design design = KnowledgeBookGeometry.Build(volume);
+                BookAuraLocalPos = design.BookCenter;
+                RuneLightLocalPos = design.RuneLightPos;
+                HoverBook = design.HoverBook;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not restore Ancient Book of Knowledge layout: " + ex);
+            }
         }
 
         private void Update()

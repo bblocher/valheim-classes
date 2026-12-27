@@ -182,21 +182,6 @@ namespace ValheimClasses.UI
 
             portrait = CreateImage("vc-portrait", panel.transform, new Vector2(-340f, 120f), new Vector2(280f, 140f), true);
 
-            GUIManager.Instance.CreateText(
-                "Class",
-                panel.transform,
-                new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f),
-                new Vector2(0f, -28f),
-                GUIManager.Instance.AveriaSerifBold,
-                28,
-                GUIManager.Instance.ValheimOrange,
-                true,
-                Color.black,
-                400f,
-                36f,
-                false);
-
             detail = MakeText(panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), 1000f, 32f, 16);
             description = MakeText(panel.transform, new Vector2(0.5f, 0.5f), new Vector2(140f, 120f), 620f, 130f, 16);
 
@@ -313,7 +298,7 @@ namespace ValheimClasses.UI
                 panel.transform,
                 new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f),
-                new Vector2(x, -58f),
+                new Vector2(x, -34f),
                 200f,
                 32f);
             button.GetComponent<Button>().onClick.AddListener(() =>
