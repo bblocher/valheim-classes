@@ -103,6 +103,7 @@ cleric|80|Divine Intervention|Passive|Once per rest, a killing blow leaves you a
 druid|1|Nature's Blessing|Passive|You regenerate, and food lasts longer.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1
 druid|5|Firefly|Toggle|A firefly circles you to light your path.|light|light|6|0|0|green|1
+druid|7|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1|50
 druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|12|eitr|1
 druid|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
 druid|11|Snare|Active|Poison vines wrap one foe, slowing and damaging it.|snare|dot|4|10|10|poison:eitr:slow:vinegrip|1|25
@@ -113,7 +114,6 @@ druid|30|Root|Active|Vines root one foe. Bosses are slowed.|root|root|0.15|4|12|
 druid|30|Lox Form|Active|Take the form of a lox. More health, and you can carry more.|lox|shape|0.15|4|8|lox:eitr|1|45
 druid|31|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr:slow:grove|1|25
 druid|35|Aquatic Form|Active|Take the form of a fish. You can only take this form in water, and it ends if you leave the water. You swim much faster, and swimming costs very little stamina.|anglerfish|shape|0.15|4|8|anglerfish:eitr|1|50
-druid|38|Nature Spirit|Pet|A nature animal fights beside you, then leaves.|spirit|pet|70|6|10|nature:eitr|1|50
 druid|40|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:eitr|1|55
 druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1|60
 druid|50|Pack Stride|Aura|Allies and pets near your wolf form move faster.|pack|stats|0|0|0|formSpeed=0.3|0

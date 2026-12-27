@@ -44,6 +44,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
                 SaveSync.Write(player, CasterKey + "." + classId, "1");
+                SaveSync.Write(player, SpiritKey, "1");
                 return;
             }
 
@@ -60,6 +61,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
                 SaveSync.Write(player, CasterKey + "." + classId, "1");
+                SaveSync.Write(player, SpiritKey, "1");
                 return;
             }
 
@@ -110,6 +112,19 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Nature Spirit moved from 38 to 7, so a Druid already at 7 or above gets it once.
+            // A Druid whose saved bar had already reached 38 has had it, so a removed one stays removed.
+            if (classId == "druid" && SaveSync.Read(player, SpiritKey) != "1")
+            {
+                if (seen < 38)
+                {
+                    Fill(classId, slots, "spirit", level);
+                }
+
+                SaveSync.Write(player, SpiritKey, "1");
+                dirty = true;
+            }
+
             // The level 66 to 76 spells reach Druids already past those levels once.
             if (classId == "druid" && SaveSync.Read(player, WildKey) != "1")
             {
@@ -157,6 +172,7 @@ namespace ValheimClasses.State
         private const string NecroKey = "ValheimClasses.BarPossess";
         private const string CasterKey = "ValheimClasses.BarCasters";
         private const string WildKey = "ValheimClasses.BarWild";
+        private const string SpiritKey = "ValheimClasses.BarNatureSpirit";
 
         private static bool IsCaster(string classId)
         {
