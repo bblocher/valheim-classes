@@ -879,6 +879,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 HitData hit = NewHit(caster, foe, foe.transform.position - cast.Center);
+                hit.m_statusEffectHash = EffectVisuals.ConcentrationHitHash;
                 EffectVisuals.ApplyElement(hit, "blunt", cast.Amount);
                 foe.Damage(hit);
                 // The first gust and every tenth after it stagger, which breaks an attack already under way.

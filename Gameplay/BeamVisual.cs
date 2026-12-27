@@ -47,6 +47,8 @@ namespace ValheimClasses.Gameplay
         private readonly string element;
         private readonly GameObject root;
         private readonly Light glow;
+        private readonly AudioSource loopAudio;
+        private float loopAge;
         private readonly List<LineRenderer> strands = new List<LineRenderer>();
         private readonly List<Transform> chunks = new List<Transform>();
         private readonly List<Vector3> chunkSpin = new List<Vector3>();
@@ -129,6 +131,8 @@ namespace ValheimClasses.Gameplay
                 Strand(0.22f, new Color(0.5f, 0.4f, 0.27f, 0.14f), new Color(0.58f, 0.46f, 0.3f, 0.1f));
                 BuildEarth();
             }
+
+            loopAudio = WizardSounds.AttachLoop(root.transform, "vc-beam-audio", WizardSounds.BeamLoop(element), 5f, 26f);
         }
 
         /// <summary>
@@ -148,6 +152,14 @@ namespace ValheimClasses.Gameplay
             Vector3 side = Vector3.Cross(dir, Mathf.Abs(dir.y) > 0.95f ? Vector3.right : Vector3.up).normalized;
             Vector3 up = Vector3.Cross(side, dir).normalized;
             float time = Time.time;
+
+            if (loopAudio != null)
+            {
+                loopAudio.transform.position = Vector3.Lerp(from, to, 0.5f);
+                loopAge += Time.deltaTime;
+                loopAudio.volume = Mathf.Clamp01(loopAge / 0.25f) * 0.38f;
+                loopAudio.pitch = 1f + (0.025f * Mathf.Sin(time * 2.1f));
+            }
             float dt = lastDraw < 0f ? 0f : Mathf.Clamp(time - lastDraw, 0f, 0.1f);
             lastDraw = time;
 
@@ -192,6 +204,7 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public void Destroy()
         {
+            WizardSounds.FadeOutAndDestroy(loopAudio, 0.2f);
             DestroyTorchFire();
             if (root != null)
             {

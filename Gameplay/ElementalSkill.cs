@@ -132,6 +132,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (hit.m_statusEffectHash == EffectVisuals.ConcentrationHitHash && GameRefs.IsTrainingDummy(victim))
+            {
+                return;
+            }
+
             ZNetView view = GameRefs.View(victim);
             if (view == null || !view.IsValid() || !view.IsOwner() || victim.IsDead() || victim.GetHealth() <= 0f || !Lands(victim, hit))
             {

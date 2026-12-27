@@ -66,7 +66,10 @@ namespace ValheimClasses.Gameplay
             }
 
             player.SetHealth(player.GetHealth() - cost);
-            player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+            if (!GameRefs.IsTrainingDummy(target))
+            {
+                player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+            }
 
             Stack stack = new Stack();
             stack.CasterId = player.GetPlayerID();
@@ -264,7 +267,10 @@ namespace ValheimClasses.Gameplay
                     }
 
                     HealTarget(stack);
-                    stack.Caster.RaiseSkill(Skills.SkillType.BloodMagic, TickExperience);
+                    if (!GameRefs.IsTrainingDummy(stack.Target))
+                    {
+                        stack.Caster.RaiseSkill(Skills.SkillType.BloodMagic, TickExperience);
+                    }
                     stack.NextTick += TickSeconds;
                 }
             }

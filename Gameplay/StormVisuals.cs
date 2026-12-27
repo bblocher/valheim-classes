@@ -272,6 +272,7 @@ namespace ValheimClasses.Gameplay
         private readonly Vector3 center;
         private readonly float radius;
         private readonly GameObject root;
+        private readonly AudioSource loopAudio;
         private readonly ParticleSystem puffs;
         private readonly ParticleSystem sparks;
         private readonly ParticleSystem air;
@@ -294,6 +295,12 @@ namespace ValheimClasses.Gameplay
             if (kind == "blizzard")
             {
                 BuildSnow();
+            }
+
+            loopAudio = WizardSounds.AttachLoop(root.transform, "vc-storm-audio", WizardSounds.StormLoop(kind), radius + 4f, radius + 42f);
+            if (loopAudio != null)
+            {
+                loopAudio.transform.position = center + (Vector3.up * 2f);
             }
         }
 
@@ -374,6 +381,14 @@ namespace ValheimClasses.Gameplay
 
         internal void Tick(float rate, float elapsed)
         {
+            if (loopAudio != null)
+            {
+                float ramp = Mathf.Clamp01(elapsed / 0.4f);
+                float intensity = Mathf.Lerp(1f, 1.65f, Mathf.Clamp01(rate - 1f));
+                loopAudio.volume = Mathf.Clamp01(0.32f * intensity * ramp);
+                loopAudio.pitch = 0.97f + (0.04f * Mathf.Sin(elapsed * 1.4f)) + (0.04f * Mathf.Clamp01(rate - 1f));
+            }
+
             float light = StormArt.SkyLight();
             Player local = Player.m_localPlayer;
             Vector3 viewer = local != null ? local.transform.position : center;
@@ -425,6 +440,7 @@ namespace ValheimClasses.Gameplay
 
         internal void Destroy()
         {
+            WizardSounds.FadeOutAndDestroy(loopAudio, 0.35f);
             if (root != null)
             {
                 Object.Destroy(root);

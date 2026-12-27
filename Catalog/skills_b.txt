@@ -40,7 +40,7 @@ wizard|72|Meteor Storm|Active|A delayed fire blast.|meteor|storm|28|7|20|fire:ei
 wizard|48|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
 wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|40
-wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|1800|eitr|1|80
+wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|1800|eitr|1|20
 wizard|70|Elemental Triad|Active|Unleash a random blast of frost, fire, or lightning on your target area.|triad|triad|428|4.5|5|eitr|1|135
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
 wizard|80|Fourfold Cataclysm|Active|Unleashes all four elements in a devastating blast of fire, frost, lightning, and crushing earth that pierces resistance.|fourfold|triad|428|6|15|eitr:penetrate|1|160

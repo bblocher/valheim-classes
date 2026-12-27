@@ -194,7 +194,10 @@ namespace ValheimClasses.Gameplay
         {
             // The hit is marked as Elemental Magic so the per-hit training skips it; the tick trains its own smaller amount.
             EffectVisuals.Hit(beam.Target, beam.Caster, beam.Element, SkillCast.BeamDamage(beam.Caster, beam.Skill), false, Skills.SkillType.ElementalMagic);
-            beam.Caster.RaiseSkill(Skills.SkillType.ElementalMagic, TickExperience);
+            if (!GameRefs.IsTrainingDummy(beam.Target))
+            {
+                beam.Caster.RaiseSkill(Skills.SkillType.ElementalMagic, TickExperience);
+            }
         }
 
         /// <summary>

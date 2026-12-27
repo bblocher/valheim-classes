@@ -68,6 +68,33 @@ namespace ValheimClasses.State
             return string.Equals(player.m_name, "Dummy", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// True when a character is a Valheim training dummy.
+        /// </summary>
+        /// <param name="character">The character to test.</param>
+        /// <returns>True when the character is a training dummy.</returns>
+        public static bool IsTrainingDummy(Character character)
+        {
+            if (character == null)
+            {
+                return false;
+            }
+
+            if (character.GetFaction() == Character.Faction.TrainingDummy)
+            {
+                return true;
+            }
+
+            string objectName = character.name;
+            if (!string.IsNullOrEmpty(objectName) && objectName.IndexOf("trainingdummy", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return !string.IsNullOrEmpty(character.m_name)
+                && character.m_name.IndexOf("trainingdummy", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         private static readonly System.Reflection.MethodInfo stopEmote =
             AccessTools.Method(typeof(Character), "StopEmote");
         private static readonly System.Reflection.MethodInfo setCrouch =

@@ -10,6 +10,7 @@ namespace ValheimClasses.Gameplay
     {
         private const int Rate = 22050;
         private static readonly Dictionary<int, AudioClip> castLoops = new Dictionary<int, AudioClip>();
+        private static readonly Dictionary<string, AudioClip> concLoops = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, AudioClip> oneShots = new Dictionary<string, AudioClip>();
 
         /// <summary>
@@ -300,6 +301,285 @@ namespace ValheimClasses.Gameplay
 
             source.Play();
             Object.Destroy(go, clip.length + 0.25f);
+        }
+
+        /// <summary>
+        /// Seamless looping SFX for sustained Wizard concentration beams (Earthen Grasp, Ray of Frost, Witch Bolt, Immolation).
+        /// </summary>
+        /// <param name="element">Beam element: fire, frost, lightning, or blunt/earth.</param>
+        /// <returns>The looping clip.</returns>
+        internal static AudioClip BeamLoop(string element)
+        {
+            string key = "beam_" + (element ?? "blunt");
+            AudioClip clip;
+            if (concLoops.TryGetValue(key, out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            clip = BuildBeamLoop(element ?? "blunt");
+            concLoops[key] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Seamless looping SFX for sustained Wizard concentration storms (Avalanche, Blizzard, Lightning Storm, Meteor Storm).
+        /// </summary>
+        /// <param name="kind">Storm kind: avalanche, blizzard, lightningstorm, or meteor.</param>
+        /// <returns>The looping clip.</returns>
+        internal static AudioClip StormLoop(string kind)
+        {
+            string key = "storm_" + (kind ?? "meteor");
+            AudioClip clip;
+            if (concLoops.TryGetValue(key, out clip) && clip != null)
+            {
+                return clip;
+            }
+
+            clip = BuildStormLoop(kind ?? "meteor");
+            concLoops[key] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Attaches a 3D spatialized looping AudioSource to a concentration visual, starting at volume 0 for smooth fade-in.
+        /// </summary>
+        /// <param name="parent">Parent transform for the audio object.</param>
+        /// <param name="name">GameObject name.</param>
+        /// <param name="clip">Looping audio clip.</param>
+        /// <param name="minDistance">Full-volume inner radius in meters.</param>
+        /// <param name="maxDistance">Maximum audible distance in meters.</param>
+        /// <returns>The playing looping AudioSource, or null if clip or parent is missing.</returns>
+        internal static AudioSource AttachLoop(Transform parent, string name, AudioClip clip, float minDistance, float maxDistance)
+        {
+            if (parent == null || clip == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            AudioSource source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = true;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = minDistance;
+            source.maxDistance = maxDistance;
+            source.volume = 0f;
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups != null && groups.Length > 0)
+                {
+                    source.outputAudioMixerGroup = groups[0];
+                }
+            }
+
+            source.Play();
+            return source;
+        }
+
+        /// <summary>
+        /// Detaches a looping concentration AudioSource from its dying visual and fades it cleanly to silence before destroying it.
+        /// </summary>
+        /// <param name="source">The looping AudioSource to fade out.</param>
+        /// <param name="seconds">Fade-out duration in seconds.</param>
+        internal static void FadeOutAndDestroy(AudioSource source, float seconds)
+        {
+            if (source == null || source.gameObject == null)
+            {
+                return;
+            }
+
+            if (seconds <= 0.01f || source.volume <= 0.005f || !source.isPlaying)
+            {
+                source.Stop();
+                Object.Destroy(source.gameObject);
+                return;
+            }
+
+            GameObject go = source.gameObject;
+            go.transform.SetParent(null, true);
+            LoopFadeOut fade = go.AddComponent<LoopFadeOut>();
+            fade.Begin(source, seconds);
+        }
+
+        private sealed class LoopFadeOut : MonoBehaviour
+        {
+            private AudioSource source;
+            private float startVolume;
+            private float duration;
+            private float elapsed;
+
+            internal void Begin(AudioSource target, float seconds)
+            {
+                source = target;
+                startVolume = target != null ? target.volume : 0f;
+                duration = Mathf.Max(0.05f, seconds);
+                elapsed = 0f;
+            }
+
+            private void Update()
+            {
+                if (source == null)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                source.volume = startVolume * (1f - t);
+                if (t >= 1f)
+                {
+                    source.Stop();
+                    Destroy(gameObject);
+                }
+            }
+        }
+
+        private static AudioClip BuildBeamLoop(string element)
+        {
+            float seconds = 3.5f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            int fade = Mathf.RoundToInt(Rate * 0.35f);
+            float[] raw = new float[n + fade];
+            int seed = element == "fire" ? 8101 : element == "frost" ? 8102 : element == "lightning" ? 8103 : 8104;
+            System.Random rng = new System.Random(seed);
+            float lp = 0f;
+            float bp = 0f;
+            float lp2 = 0f;
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.055f;
+                bp += (noise - bp) * 0.19f;
+                lp2 += (noise - lp2) * 0.02f;
+                float sample;
+
+                if (element == "fire")
+                {
+                    // Immolation: warm sustained flame stream + soft crackling embers
+                    float roar = lp * 0.58f * (0.82f + (0.18f * Mathf.Sin(Mathf.PI * 2f * 1.8f * t)));
+                    float flameBody = lp2 * 0.35f;
+                    float crackle = rng.NextDouble() < 0.008 ? (noise * 0.42f) : 0f;
+                    sample = roar + flameBody + crackle;
+                }
+                else if (element == "frost")
+                {
+                    // Ray of Frost: crisp arctic wind stream + delicate shimmering frost harmonics
+                    float chillWind = (bp - lp) * 0.48f * (0.78f + (0.22f * Mathf.Sin(Mathf.PI * 2f * 1.2f * t)));
+                    float shimmer = (Mathf.Sin(Mathf.PI * 2f * 440f * t) * 0.09f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 660f * t) * 0.07f * (0.7f + (0.3f * Mathf.Sin(Mathf.PI * 2f * 2.1f * t))))
+                        + (Mathf.Sin(Mathf.PI * 2f * 990f * t) * 0.035f);
+                    sample = chillWind + shimmer;
+                }
+                else if (element == "lightning")
+                {
+                    // Witch Bolt: steady electric plasma hum + intermittent crackling arcs
+                    float hum = (Mathf.Sin(Mathf.PI * 2f * 110f * t) * 0.22f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 220f * t) * 0.11f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 330f * t) * 0.05f);
+                    float arc = rng.NextDouble() < 0.014 ? (noise * 0.52f) : ((bp - lp) * 0.18f);
+                    sample = hum + arc;
+                }
+                else
+                {
+                    // Earthen Grasp: deep grinding stone stream + tumbling gravel bed
+                    float rumble = (Mathf.Sin(Mathf.PI * 2f * 52f * t) * 0.28f)
+                        + (Mathf.Sin(Mathf.PI * 2f * 78f * t) * 0.14f);
+                    float gravel = lp * 0.48f * (0.75f + (0.25f * Mathf.Sin(Mathf.PI * 2f * 2.3f * t)));
+                    float grit = rng.NextDouble() < 0.006 ? ((bp - lp) * 0.45f) : 0f;
+                    sample = rumble + gravel + grit;
+                }
+
+                raw[i] = Mathf.Clamp(sample, -0.88f, 0.88f);
+            }
+
+            return CrossfadeLoop("vc_wiz_beam_" + element, raw, n, fade);
+        }
+
+        private static AudioClip BuildStormLoop(string kind)
+        {
+            float seconds = 4.0f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            int fade = Mathf.RoundToInt(Rate * 0.45f);
+            float[] raw = new float[n + fade];
+            int seed = kind == "avalanche" ? 8201 : kind == "blizzard" ? 8202 : kind == "lightningstorm" ? 8203 : 8204;
+            System.Random rng = new System.Random(seed);
+            float lp = 0f;
+            float bp = 0f;
+            float subLp = 0f;
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float noise = ((float)rng.NextDouble() * 2f) - 1f;
+                lp += (noise - lp) * 0.045f;
+                bp += (noise - bp) * 0.16f;
+                subLp += (noise - subLp) * 0.015f;
+                float sample;
+
+                if (kind == "avalanche")
+                {
+                    // Avalanche: continuous rocky landslide rumble + cascading gravel
+                    float quake = (Mathf.Sin(Mathf.PI * 2f * 46f * t) * 0.28f) + (subLp * 0.65f);
+                    float slide = lp * 0.52f * (0.8f + (0.2f * Mathf.Sin(Mathf.PI * 2f * 1.3f * t)));
+                    float clatter = rng.NextDouble() < 0.007 ? (bp * 0.5f) : 0f;
+                    sample = quake + slide + clatter;
+                }
+                else if (kind == "blizzard")
+                {
+                    // Blizzard: howling winter gale + icy sleet rush
+                    float howl = (bp - lp) * 0.6f * (0.72f + (0.28f * Mathf.Sin(Mathf.PI * 2f * 0.75f * t)));
+                    float gale = lp * 0.45f * (0.8f + (0.2f * Mathf.Sin(Mathf.PI * 2f * 1.15f * t)));
+                    float whistle = Mathf.Sin(Mathf.PI * 2f * (310f + (55f * Mathf.Sin(Mathf.PI * 2f * 0.5f * t))) * t) * 0.08f;
+                    sample = howl + gale + whistle;
+                }
+                else if (kind == "lightningstorm")
+                {
+                    // Lightning Storm: brooding thunderhead wind + rolling thunder bed + charged static
+                    float thunder = (subLp * 0.65f) + (Mathf.Sin(Mathf.PI * 2f * 58f * t) * 0.18f);
+                    float wind = (bp - lp) * 0.35f * (0.78f + (0.22f * Mathf.Sin(Mathf.PI * 2f * 0.9f * t)));
+                    float staticPop = rng.NextDouble() < 0.01 ? (noise * 0.38f) : 0f;
+                    sample = thunder + wind + staticPop;
+                }
+                else
+                {
+                    // Meteor Storm: roaring fiery tempest + searing atmospheric rush
+                    float inferno = (lp * 0.62f * (0.82f + (0.18f * Mathf.Sin(Mathf.PI * 2f * 1.5f * t)))) + (subLp * 0.45f);
+                    float rush = (bp - lp) * 0.3f;
+                    float embers = rng.NextDouble() < 0.008 ? (noise * 0.38f) : 0f;
+                    sample = inferno + rush + embers;
+                }
+
+                raw[i] = Mathf.Clamp(sample, -0.88f, 0.88f);
+            }
+
+            return CrossfadeLoop("vc_wiz_storm_" + kind, raw, n, fade);
+        }
+
+        private static AudioClip CrossfadeLoop(string name, float[] raw, int n, int fade)
+        {
+            float[] loop = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (i < fade)
+                {
+                    float w = i / (float)fade;
+                    loop[i] = Mathf.Lerp(raw[n + i], raw[i], w);
+                }
+                else
+                {
+                    loop[i] = raw[i];
+                }
+            }
+
+            return GroveCastVfx.Clip(name, loop, Rate);
         }
 
         // Seamless 2.5-second crossfaded loop so any cast length (0.5s to 10s) loops cleanly with zero clicks.

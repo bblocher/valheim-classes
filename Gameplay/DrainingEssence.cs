@@ -96,7 +96,10 @@ namespace ValheimClasses.Gameplay
             };
             Strike(drain);
             Concentration.Remember(player, StatusName, drain.End, MeterAdd, true);
-            player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+            if (!GameRefs.IsTrainingDummy(target))
+            {
+                player.RaiseSkill(Skills.SkillType.BloodMagic, 1f);
+            }
             EffectVisuals.Say(player, skill.Name + ".");
             return true;
         }
@@ -233,7 +236,10 @@ namespace ValheimClasses.Gameplay
             }
 
             drain.Caster.AddEitr(TickEitr(drain.Caster));
-            drain.Caster.RaiseSkill(Skills.SkillType.BloodMagic, 0.25f);
+            if (!GameRefs.IsTrainingDummy(drain.Target))
+            {
+                drain.Caster.RaiseSkill(Skills.SkillType.BloodMagic, 0.25f);
+            }
         }
     }
 }

@@ -687,9 +687,12 @@ namespace ValheimClasses.Gameplay
         }
 
         // Hits the mod lands itself, which skip the reactions meant for weapon swings.
+        /// <summary>Status hash carried by concentration skill hits so training dummy XP can be skipped across clients.</summary>
+        internal const int ConcentrationHitHash = 4243;
+
         internal static bool IsClassHit(int hash)
         {
-            return hash == 4242 || hash == VampiricTouch.HitMark || Cremation.IsHit(hash);
+            return hash == 4242 || hash == ConcentrationHitHash || hash == VampiricTouch.HitMark || Cremation.IsHit(hash);
         }
 
         /// <summary>

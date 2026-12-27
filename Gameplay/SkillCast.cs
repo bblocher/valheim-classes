@@ -4930,7 +4930,7 @@ namespace ValheimClasses.Gameplay
         }
 
         // The game's burn lasts 5 seconds and spends this total across those ticks.
-        private static void ApplyBurn(Character target, Character attacker, float amount)
+        private static void ApplyBurn(Character target, Character attacker, float amount, bool concentration = false)
         {
             if (target == null || amount <= 0f)
             {
@@ -4944,7 +4944,11 @@ namespace ValheimClasses.Gameplay
             hit.m_point = target.transform.position + Vector3.up;
             hit.m_dir = Vector3.forward;
             hit.m_toolTier = 99;
-            hit.m_statusEffectHash = 4242;
+            hit.m_statusEffectHash = concentration ? EffectVisuals.ConcentrationHitHash : 4242;
+            if (concentration)
+            {
+                hit.m_skill = Skills.SkillType.ElementalMagic;
+            }
             if (attacker != null)
             {
                 hit.SetAttacker(attacker);
@@ -5708,12 +5712,16 @@ namespace ValheimClasses.Gameplay
             EachEnemy(point, splash, player, delegate (Character foe)
             {
                 EffectVisuals.Hit(foe, player, element, damage, false, Skills.SkillType.ElementalMagic);
-                player.RaiseSkill(Skills.SkillType.ElementalMagic, 0.25f);
+                if (!GameRefs.IsTrainingDummy(foe))
+                {
+                    player.RaiseSkill(Skills.SkillType.ElementalMagic, 0.25f);
+                }
+
                 struck.Add(foe);
                 if (element == "fire" && !foe.IsDead())
                 {
                     // Meteor Storm impacts set hit foes burning with the game's own 5 second burn.
-                    ApplyBurn(foe, player, Mathf.Max(damage * MeteorBurnShare, 1.5f));
+                    ApplyBurn(foe, player, Mathf.Max(damage * MeteorBurnShare, 1.5f), true);
                 }
             });
 

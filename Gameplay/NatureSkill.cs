@@ -154,6 +154,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (hit.m_statusEffectHash == EffectVisuals.ConcentrationHitHash && GameRefs.IsTrainingDummy(victim))
+            {
+                return;
+            }
+
             ZDO attacker = ZDOMan.instance.GetZDO(hit.m_attacker);
             if (attacker == null)
             {

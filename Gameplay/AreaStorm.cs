@@ -132,8 +132,42 @@ namespace ValheimClasses.Gameplay
             string status = "vc_" + skill.Button;
             Statuses.FromSkill(player, status, ElementFor(skill.Button), 99999f, 1f, skill, false);
             EffectVisuals.Say(player, skill.Name + ".");
-            player.RaiseSkill(Skills.SkillType.ElementalMagic, 1f);
+            if (!OnlyTrainingDummies(player, center, skill.B))
+            {
+                player.RaiseSkill(Skills.SkillType.ElementalMagic, 1f);
+            }
+
             Concentration.Remember(player, status, mine.End, StartCost, true);
+        }
+
+        private static bool OnlyTrainingDummies(Player caster, Vector3 center, float radius)
+        {
+            bool sawDummy = false;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe.IsDead() || foe == caster || SkillCast.FriendlyTo(caster, foe))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(center, foe.transform.position) > radius + 2f)
+                {
+                    continue;
+                }
+
+                if (GameRefs.IsTrainingDummy(foe))
+                {
+                    sawDummy = true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            return sawDummy;
         }
 
         /// <summary>
