@@ -306,27 +306,92 @@ namespace ValheimClasses.Gameplay
             return strike;
         }
 
-        // Breaking glass falling away.
+        // Shattering glass: a sharp crack, ringing glass-pane modes, and cascading tinkling shards.
         private static AudioClip Shatter()
         {
             if (shatter == null)
             {
-                float[] shards = { 1760f, 2217f, 2794f, 3322f, 4186f };
-                shatter = Make("vc_arcane_shatter", 0.9f, delegate (float t, System.Random random)
+                const int rate = 44100;
+                const float seconds = 1.05f;
+                float[] data = new float[(int)(rate * seconds)];
+                System.Random random = new System.Random(24);
+
+                // Inharmonic resonances of a breaking glass pane, 2.5 to 9 kHz.
+                float[] modes = { 2540f, 3070f, 3690f, 4180f, 4870f, 5530f, 6260f, 7040f, 7910f, 8720f };
+                float[] modeGain = { 0.34f, 0.31f, 0.28f, 0.26f, 0.23f, 0.2f, 0.17f, 0.14f, 0.11f, 0.09f };
+                float[] modeDecay = { 3.2f, 3.6f, 4f, 4.5f, 5f, 5.6f, 6.3f, 7f, 7.8f, 8.6f };
+                float[] modePhase = new float[modes.Length];
+                for (int m = 0; m < modes.Length; m++)
                 {
-                    float sum = (float)((random.NextDouble() * 2.0) - 1.0) * 0.5f * Mathf.Exp(-t * 14f);
-                    for (int i = 0; i < shards.Length; i++)
+                    modePhase[m] = (float)random.NextDouble();
+                }
+
+                // Shard bounces: start time, ring frequency, and loudness of each tinkle.
+                int bounces = 26;
+                float[] bounceAt = new float[bounces];
+                float[] bounceHz = new float[bounces];
+                float[] bounceGain = new float[bounces];
+                for (int b = 0; b < bounces; b++)
+                {
+                    float u = (b + (float)random.NextDouble()) / bounces;
+                    bounceAt[b] = 0.035f + (0.9f * u * u);
+                    bounceHz[b] = 3200f + ((float)random.NextDouble() * 5600f);
+                    bounceGain[b] = (0.16f + ((float)random.NextDouble() * 0.16f)) * Mathf.Exp(-u * 1.1f);
+                }
+
+                float low = 0f;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float t = i / (float)rate;
+                    float white = (float)((random.NextDouble() * 2.0) - 1.0);
+                    low += (white - low) * 0.35f;
+                    float bright = white - low;
+
+                    // Sharp initial crack, with a second smaller snap as the pane gives way.
+                    float crack = bright * 0.9f * Mathf.Exp(-t * 260f);
+                    float snap = t - 0.014f;
+                    if (snap > 0f)
                     {
-                        float after = t - (i * 0.055f);
+                        crack += bright * 0.45f * Mathf.Exp(-snap * 220f);
+                    }
+
+                    // Brief bright spray of fragments right after the crack.
+                    float spray = bright * 0.22f * Mathf.Clamp01(t / 0.004f) * Mathf.Exp(-t * 16f);
+
+                    float ring = 0f;
+                    for (int m = 0; m < modes.Length; m++)
+                    {
+                        ring += Sine((modes[m] * t) + modePhase[m]) * modeGain[m] * Mathf.Exp(-t * modeDecay[m]);
+                    }
+
+                    ring *= Mathf.Clamp01(t / 0.0015f);
+
+                    float tinkle = 0f;
+                    for (int b = 0; b < bounces; b++)
+                    {
+                        float after = t - bounceAt[b];
                         if (after > 0f)
                         {
-                            sum += Sine(shards[i] * after) * 0.18f * Mathf.Exp(-after * 9f);
+                            float env = Mathf.Clamp01(after / 0.0008f) * Mathf.Exp(-after * 22f);
+                            tinkle += ((Sine(bounceHz[b] * after) * 0.8f) + (bright * 0.5f * Mathf.Exp(-after * 900f))) * bounceGain[b] * env;
                         }
                     }
 
-                    sum += Sine((420f - (200f * t)) * t) * 0.25f * Mathf.Exp(-t * 4f);
-                    return sum * Mathf.Clamp01((0.9f - t) / 0.1f);
-                });
+                    data[i] = (crack + spray + ring + tinkle) * Mathf.Clamp01((seconds - t) / 0.06f);
+                }
+
+                float peak = 0.0001f;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+                }
+
+                for (int i = 0; i < data.Length; i++)
+                {
+                    data[i] = Mathf.Clamp(data[i] * (0.92f / peak), -1f, 1f);
+                }
+
+                shatter = GroveCastVfx.Clip("vc_arcane_glass_shatter", data, rate);
             }
 
             return shatter;
