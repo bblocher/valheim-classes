@@ -29,6 +29,7 @@ wizard|36|Ray of Frost|Active|Concentrate on a freezing chain that bites one foe
 wizard|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 wizard|20|Spire Portal|Active|Pick a Wizard Spire on your map, then hold open a blue portal to it for your group. Uses concentration.|spire_portal|spireportal|0|0|30|eitr|1|35
 wizard|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1|25
+wizard|24|Arcane Shield|Active|A ward of arcane force that absorbs damage.|arcaneshield|arcaneshield|60|20|30|eitr|1|20
 wizard|26|Blink|Active|A short teleport forward.|blink|blink|8|0|10|eitr|1|30
 wizard|42|Witch Bolt|Active|Concentrate on a lightning arc that shocks one foe.|witchbolt|beam|10|0|2|lightning:eitr|1|40
 wizard|56|Avalanche|Active|Bring boulders down on an area.|avalanche|storm|20|7|18|blunt:eitr|1|60

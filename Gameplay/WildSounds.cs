@@ -15,6 +15,111 @@ namespace ValheimClasses.Gameplay
         private static AudioClip quake;
         private static AudioClip hooves;
         private static AudioClip bellow;
+        private static readonly AudioClip[] casting = new AudioClip[5];
+
+        /// <summary>
+        /// The looping two second voice of a spell while it is being cast. Every pitch fits the loop a whole number of times.
+        /// </summary>
+        /// <param name="voice">1 Solar Flare, 2 Cyclone, 3 Tranquility, 4 Earthquake, 5 Wild Stampede.</param>
+        /// <returns>The clip.</returns>
+        internal static AudioClip Casting(int voice)
+        {
+            int at = Mathf.Clamp(voice, 1, 5) - 1;
+            if (casting[at] == null)
+            {
+                System.Random random = new System.Random(90 + at);
+                float low = 0f;
+                float band = 0f;
+                float grit = 0f;
+                float phase = 0f;
+                System.Func<float, float> wave;
+                switch (at)
+                {
+                    case 0:
+                        // A warm solar hum with a glittering shimmer on top.
+                        wave = delegate (float t)
+                        {
+                            float pulse = 0.8f + (0.2f * Sine(t * 6f));
+                            float hum = (Sine(220f * t) + (0.6f * Sine(330f * t)) + (0.4f * Sine(440.5f * t))) * 0.2f * pulse;
+                            float shimmer = (Sine(2640f * t) + Sine(3520.5f * t)) * 0.06f * Mathf.Abs(Sine(t * 5.5f)) * Mathf.Abs(Sine(t * 3f));
+                            return hum + shimmer;
+                        };
+                        break;
+                    case 1:
+                        // A thin whistle of gathering wind: a narrow filter swept up and down.
+                        wave = delegate (float t)
+                        {
+                            float centre = 1150f + (380f * Sine(t * 0.5f)) + (90f * Sine(t * 3f));
+                            float f = 2f * Mathf.Sin(Mathf.PI * centre / Rate);
+                            float noise = Noise(random);
+                            low += f * band;
+                            float high = noise - low - (0.04f * band);
+                            band += f * high;
+                            return Mathf.Clamp((band * 0.11f) + (noise * 0.03f), -1f, 1f);
+                        };
+                        break;
+                    case 2:
+                        // A soft open chord that breathes in, with small chimes climbing over it.
+                        wave = delegate (float t)
+                        {
+                            float breath = 0.55f - (0.45f * Sine((t * 0.5f) + 0.25f));
+                            float pad = (Sine(330f * t) + Sine(415.5f * t) + Sine(494f * t)) * 0.11f * breath;
+                            float[] notes = { 1318.5f, 1661f, 1975.5f, 2637f };
+                            float bells = 0f;
+                            for (int i = 0; i < notes.Length; i++)
+                            {
+                                float after = t - (i * 0.45f);
+                                if (after > 0f)
+                                {
+                                    bells += Sine(notes[i] * after) * Mathf.Exp(-after * 6f) * Mathf.Clamp01(after / 0.005f);
+                                }
+                            }
+
+                            return pad + (bells * 0.13f);
+                        };
+                        break;
+                    case 3:
+                        // A low trembling under the ground with loose stones ticking.
+                        wave = delegate (float t)
+                        {
+                            float noise = Noise(random);
+                            low = Mathf.Lerp(low, noise, 0.03f);
+                            if (random.NextDouble() < 0.0012)
+                            {
+                                grit = 1f;
+                            }
+
+                            grit *= 0.985f;
+                            float shake = 0.7f + (0.3f * Sine(t * 9f));
+                            float deep = (low * 2.4f) + (Sine(46f * t) * 0.35f) + (Sine(69f * t) * 0.2f) + (Sine(92f * t) * 0.1f);
+                            return Mathf.Clamp(((deep * shake) + (noise * grit * 0.3f)) * 0.8f, -1f, 1f);
+                        };
+                        break;
+                    default:
+                        // Two hunting horn calls, a low note answered a fifth above.
+                        wave = delegate (float t)
+                        {
+                            float note = t < 0.7f ? 146.5f : 220f;
+                            float local = t < 0.7f ? t : t - 0.7f;
+                            float length = t < 0.7f ? 0.7f : 1.3f;
+                            phase += (note + (2.5f * Sine(t * 5.5f) * Mathf.Clamp01(local / 0.3f))) / Rate;
+                            float voiced = 0f;
+                            for (int h = 1; h <= 8; h++)
+                            {
+                                voiced += Sine(phase * h) / h * (h == 3 || h == 4 ? 1.6f : 1f);
+                            }
+
+                            float swell = Mathf.Clamp01(local / 0.09f) * Mathf.Clamp01((length - local) / (length * 0.35f));
+                            return voiced * 0.22f * swell;
+                        };
+                        break;
+                }
+
+                casting[at] = Make("vc_casting_" + at, 2f, wave);
+            }
+
+            return casting[at];
+        }
 
         /// <summary>
         /// A rising shimmer that bursts into a bright chord at the moment the sunlight strikes.

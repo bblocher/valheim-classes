@@ -114,6 +114,7 @@ druid|30|Root|Active|Vines root one foe. Bosses are slowed.|root|root|0.15|4|12|
 druid|30|Lox Form|Active|Take the form of a lox. More health, and you can carry more.|lox|shape|0.15|4|8|lox:eitr|1|45
 druid|31|Creeping Vines|Active|Poison vines cling to your target, slowing and damaging it.|creep|dot|4|10|10|poison:eitr:slow:grove|1|25
 druid|35|Aquatic Form|Active|Take the form of a fish. You can only take this form in water, and it ends if you leave the water. You swim much faster, and swimming costs very little stamina.|anglerfish|shape|0.15|4|8|anglerfish:eitr|1|50
+druid|38|Tree Form|Active|Turn into a tree that foes ignore. Any movement ends it.|tree|treeform|0|0|20|eitr|1|30
 druid|40|Bear Form|Active|Take the form of a bear. More health and armor, and poison hurts you less.|bear|shape|20|0|8|bear:eitr|1|55
 druid|48|Barkskin|Active|Absorb some of the damage dealt to you or an ally.|bark|shield|30|20|14|eitr|1|60
 druid|50|Pack Stride|Aura|Allies and pets near your wolf form move faster.|pack|stats|0|0|0|formSpeed=0.3|0

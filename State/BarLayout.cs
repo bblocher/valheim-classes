@@ -45,6 +45,8 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, NecroKey, "1");
                 SaveSync.Write(player, CasterKey + "." + classId, "1");
                 SaveSync.Write(player, SpiritKey, "1");
+                SaveSync.Write(player, TreeKey, "1");
+                SaveSync.Write(player, ArcaneKey, "1");
                 return;
             }
 
@@ -62,6 +64,8 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, NecroKey, "1");
                 SaveSync.Write(player, CasterKey + "." + classId, "1");
                 SaveSync.Write(player, SpiritKey, "1");
+                SaveSync.Write(player, TreeKey, "1");
+                SaveSync.Write(player, ArcaneKey, "1");
                 return;
             }
 
@@ -125,6 +129,21 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Tree Form is new at 38 and Arcane Shield at 24, so a Druid or Wizard already past them gets the button once.
+            if (classId == "druid" && SaveSync.Read(player, TreeKey) != "1")
+            {
+                Fill(classId, slots, "tree", level);
+                SaveSync.Write(player, TreeKey, "1");
+                dirty = true;
+            }
+
+            if (classId == "wizard" && SaveSync.Read(player, ArcaneKey) != "1")
+            {
+                Fill(classId, slots, "arcaneshield", level);
+                SaveSync.Write(player, ArcaneKey, "1");
+                dirty = true;
+            }
+
             // The level 66 to 76 spells reach Druids already past those levels once.
             if (classId == "druid" && SaveSync.Read(player, WildKey) != "1")
             {
@@ -173,6 +192,8 @@ namespace ValheimClasses.State
         private const string CasterKey = "ValheimClasses.BarCasters";
         private const string WildKey = "ValheimClasses.BarWild";
         private const string SpiritKey = "ValheimClasses.BarNatureSpirit";
+        private const string TreeKey = "ValheimClasses.BarTree";
+        private const string ArcaneKey = "ValheimClasses.BarArcaneShield";
 
         private static bool IsCaster(string classId)
         {

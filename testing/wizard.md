@@ -27,3 +27,5 @@ Test in level order. (P) skills stay off the bar. A step or a hit during a cast 
 **Wizard Spires.** Place each on a slope: no underside should show. Hit one with an axe: it takes no damage, but the hammer still removes it. Old moss and vines should cover them.
 
 **Spire Portal (level 20).** Cast it, click a spire pin, and stand still through the cast. Esc on the map cancels for free. Walk into the blue portal with a second player: both should land beside the spire. It should close when the concentration bar fills.
+
+**Arcane Shield (level 24).** Use it: a blue ward surrounds you for 20 seconds. `vchit blunt 40` should be soaked, with a flash and a crystal knock. Spend the pool and it shatters; so does letting it run out. Watch with a second player.

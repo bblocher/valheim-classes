@@ -10,6 +10,7 @@ namespace ValheimClasses.Gameplay
     internal static class GroveCastVfx
     {
         private const string CastKey = "vc_grove_cast";
+        private const string VoiceKey = "vc_grove_voice";
 
         private sealed class Show
         {
@@ -21,6 +22,8 @@ namespace ValheimClasses.Gameplay
             public float Age;
             public float MoteCarry;
             public float WispCarry;
+            public AudioSource Sound;
+            public int Voice;
         }
 
         private static readonly Dictionary<int, Show> shown = new Dictionary<int, Show>();
@@ -43,6 +46,12 @@ namespace ValheimClasses.Gameplay
                     if (zdo != null && zdo.GetBool(CastKey, false) != casting)
                     {
                         zdo.Set(CastKey, casting);
+                    }
+
+                    int voice = casting ? SkillCast.CastingWild(local) : 0;
+                    if (zdo != null && zdo.GetInt(VoiceKey, 0) != voice)
+                    {
+                        zdo.Set(VoiceKey, voice);
                     }
                 }
             }
@@ -73,6 +82,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     gone.Remove(key);
+                    Sing(player, show);
                     Update(player, show);
                 }
             }
@@ -133,12 +143,11 @@ namespace ValheimClasses.Gameplay
             }
 
             AudioSource source = show.Root.AddComponent<AudioSource>();
-            source.clip = Rustle();
             source.loop = true;
             source.volume = 0.55f;
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
-            source.minDistance = 4f;
+            source.minDistance = 7f;
             source.maxDistance = 30f;
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
@@ -149,8 +158,28 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            source.Play();
+            show.Sound = source;
+            show.Voice = -1;
             return show;
+        }
+
+        // Each high level spell has its own casting voice. Creeping Vines, Entangle, Snare, and Root rustle like leaves.
+        private static void Sing(Player player, Show show)
+        {
+            ZNetView view = player.GetComponent<ZNetView>();
+            int voice = player == Player.m_localPlayer ? SkillCast.CastingWild(player)
+                : (view != null && view.IsValid() && view.GetZDO() != null ? view.GetZDO().GetInt(VoiceKey, 0) : 0);
+            if (voice != show.Voice)
+            {
+                show.Voice = voice;
+                show.Sound.Stop();
+                show.Sound.clip = voice > 0 ? WildSounds.Casting(voice) : Rustle();
+                show.Sound.volume = voice > 0 ? 0.85f : 0.55f;
+                show.Sound.Play();
+            }
+
+            // The sun hum and the wind whistle climb in pitch as the cast builds.
+            show.Sound.pitch = voice == 1 || voice == 2 ? 1f + (0.3f * Mathf.Clamp01(show.Age / 3f)) : 1f;
         }
 
         private static Vector3 HandPoint(Player player, Show show, int side)

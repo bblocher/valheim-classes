@@ -28,3 +28,8 @@ Test in level order. (P) skills stay off the bar. Forms spend stamina. The other
 20. **Earthquake, level 74.** `spawn Greydwarf 3`. Aim at them. Cracks, flying rock, dust, camera shake, and five pulses that slow and stagger.
 21. **Wild Stampede, level 76.** Line up a few foes ahead of you. Glowing beasts should charge the lane and knock them back. Check with a second player that all five spells look and sound the same for them.
 22. **Nature's Avatar, level 80.** `vclevel 80`. Use Nature's Avatar. You should gain every form at once, plus physical damage. `vcalle`, `vchp ally 70`. A group heal over time should tick on the ally.
+
+## Tree Form and spell sounds (0.3.193)
+
+- **Tree Form, level 38.** `vclevel 38`, stand still, use Tree Form. A tree matching the biome should stand where you are and your body should vanish. `spawn Greydwarf` should lose you and ignore you. Walk, jump, crouch, dodge, block, attack, cast, or press Tree Form again: the tree breaks with falling leaves. Try each biome, and watch with a second player.
+- **Spell sounds, levels 66 to 76.** Each of the five should have its own casting sound (sun hum, wind whistle, chime breath, ground tremor, horn calls), with no leaf rustle or vine sound.

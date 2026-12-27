@@ -310,3 +310,5 @@ paladin|swing|fist
 shadowknight|strike|cleaver
 ranger|shot|pierce
 bard|stab|dagger
+druid|tree|tree_form
+wizard|arcaneshield|arcane_shield

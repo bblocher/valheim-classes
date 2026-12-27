@@ -657,6 +657,11 @@ namespace ValheimClasses.Gameplay
                 {
                     float used = Mathf.Min(Absorb, total);
                     Absorb -= used;
+                    if (name == ArcaneShield.Status)
+                    {
+                        ArcaneShield.Struck(m_character);
+                    }
+
                     hit.ApplyModifier(Mathf.Max(0f, (total - used) / total));
                     if (Absorb <= 0f)
                     {

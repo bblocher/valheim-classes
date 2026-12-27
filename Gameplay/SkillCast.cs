@@ -234,6 +234,17 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Pressing Tree Form again stands the Druid back up for free. Using anything else ends it first.
+            if (!delivering)
+            {
+                bool wasTree = TreeForm.End(player);
+                if (wasTree && skill.Op == "treeform")
+                {
+                    EffectVisuals.Say(player, "You return to yourself.");
+                    return;
+                }
+            }
+
             if (!delivering && CancelConcentration(player, skill))
             {
                 return;
@@ -600,6 +611,12 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "blink":
                     Blink(player, skill);
+                    break;
+                case "treeform":
+                    Tree(player, skill);
+                    break;
+                case "arcaneshield":
+                    Ward(player, skill);
                     break;
                 case "groundrecall":
                     GroundingRecall(player);
@@ -1069,6 +1086,7 @@ namespace ValheimClasses.Gameplay
 
             EndTrackedForm(player);
             ShapeBody.Clear(player);
+            TreeForm.End(player);
             Statuses.ClearClass(player);
             if (stealth)
             {
@@ -3885,6 +3903,33 @@ namespace ValheimClasses.Gameplay
             return token;
         }
 
+        private static void Tree(Player player, SkillDef skill)
+        {
+            if (!TreeForm.Begin(player, skill))
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            EachEnemy(player.transform.position, FeignDropRadius, player, delegate (Character foe)
+            {
+                Release(foe, id);
+            });
+            Accept();
+        }
+
+        private static void Ward(Player player, SkillDef skill)
+        {
+            ArcaneShield.Raise(player, skill);
+            ZSyncAnimation anim = player.GetZAnim();
+            if (anim != null)
+            {
+                anim.SetTrigger("staff_fireball0");
+            }
+
+            Accept();
+        }
+
         private static void Shield(Player player, SkillDef skill)
         {
             Character target = Look(player, Reach(player, skill));
@@ -5024,7 +5069,11 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            // Stealth and Feign Death hide the player from anything that looks, even a viewer that is not a creature, such as a turret.
+            // Stealth, Feign Death, and Tree Form hide the player from anything that looks, even a viewer that is not a creature, such as a turret.
+            if (TreeForm.Active(player))
+            {
+                return true;
+            }
 
             if (Statuses.Has(player, "vc_stealth"))
             {
@@ -6614,6 +6663,34 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Which high level Druid spell this player is casting.
+        /// </summary>
+        /// <param name="player">The local caster.</param>
+        /// <returns>1 Solar Flare, 2 Cyclone, 3 Tranquility, 4 Earthquake, 5 Wild Stampede, or 0 for none of them.</returns>
+        internal static int CastingWild(Player player)
+        {
+            PendingCast cast;
+            if (player == null || !casts.TryGetValue(player.GetPlayerID(), out cast) || !WildSpells.Is(cast.Skill))
+            {
+                return 0;
+            }
+
+            switch (cast.Skill.Op)
+            {
+                case WildSpells.Solar:
+                    return 1;
+                case WildSpells.Cyclone:
+                    return 2;
+                case WildSpells.Tranquility:
+                    return 3;
+                case WildSpells.Quake:
+                    return 4;
+                default:
+                    return 5;
+            }
+        }
+
+        /// <summary>
         /// How much of the cooldown is still left, from 1 just after use down to 0 when it is ready.
         /// </summary>
         /// <param name="player">The player who used the skill.</param>
@@ -6907,6 +6984,12 @@ namespace ValheimClasses.Gameplay
                 return 3f;
             }
 
+            // Arcane Shield is a reaction to danger, and Tree Form a way to hide from it. Both are instant.
+            if (skill != null && (skill.Op == "arcaneshield" || skill.Op == "treeform"))
+            {
+                return 0f;
+            }
+
             // Meditate is instant for every class.
             if (skill != null && skill.Op == "meditate")
             {
@@ -7180,6 +7263,10 @@ namespace ValheimClasses.Gameplay
                 case "hot":
                     AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
                     AddPair(lines, "Seconds", skill.B, skill.B);
+                    break;
+                case "arcaneshield":
+                    AddPair(lines, "Absorb", skill.A, ArcaneShield.Absorb(player, skill));
+                    AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
                     break;
                 case "shield":
                     AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill));
@@ -10350,6 +10437,12 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
+            // These make their own sounds. A shared game sound here would blur them together.
+            if (WildSpells.Is(skill) || skill.Op == "arcaneshield" || skill.Op == "treeform")
+            {
+                return null;
+            }
+
             if (ArrowSkill(skill))
             {
                 return "sfx_bow_draw";
