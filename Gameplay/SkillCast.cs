@@ -3317,7 +3317,7 @@ namespace ValheimClasses.Gameplay
                     BloodSiphon.Launch(target, player);
                 }
 
-                float healed = necroTap ? dealt * 0.75f : damage * 0.45f * HealPower(player);
+                float healed = necroTap ? dealt * LifetapHealShare : damage * HarmHealShare * HealPower(player);
                 DarkArts.BeginOwn();
                 try
                 {
@@ -6895,8 +6895,13 @@ namespace ValheimClasses.Gameplay
                 resource = nowCost.ToString("0") + " " + kind;
             }
 
+            if (skill.ClassId == "necromancer")
+            {
+                resource = NecroResource(player, skill, resource);
+            }
+
             // The wolf summon's line shows only its cost and cast time.
-            float cd = WarderSummon(skill) ? 0f : CooldownOf(player, skill);
+            float cd = WarderSummon(skill) || NecroHidesCooldown(skill) ? 0f : CooldownOf(player, skill);
             float castNow = CastSeconds(player, skill);
             string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
             if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
@@ -7094,6 +7099,141 @@ namespace ValheimClasses.Gameplay
             return Mathf.Lerp(15f, 5f, span);
         }
 
+        private const float TinyBonesHealth = 20f;
+        private const float LifetapHealShare = 0.75f;
+        private const float HarmHealShare = 0.45f;
+
+        private static bool IsTinyBones(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "necromancer" && skill.Op == "tiny";
+        }
+
+        // Permanent pets, held spells, and links show no seconds, so the cooldown is not mistaken for a duration.
+        private static bool NecroHidesCooldown(SkillDef skill)
+        {
+            if (skill.ClassId != "necromancer")
+            {
+                return false;
+            }
+
+            switch (skill.Op)
+            {
+                case "tiny":
+                case "pet":
+                case "pet2":
+                case "possess":
+                case "painlink":
+                case "drain":
+                case "grim":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // What the Necromancer pays, where it is more than the plain eitr or stamina number.
+        private static string NecroResource(Player player, SkillDef skill, string resource)
+        {
+            if (skill.Op == "tether")
+            {
+                return "0 eitr";
+            }
+
+            if (player == null)
+            {
+                return resource;
+            }
+
+            if (skill.Op == "pet2")
+            {
+                float health = player.GetHealth() * BigBones.HealthShare(Progress.GetLevel(player));
+                return health.ToString("0") + " health, " + resource;
+            }
+
+            if (Curse.IsCurse(skill))
+            {
+                return resource + ", " + Curse.HealthCost(player, 0).ToString("0") + " health";
+            }
+
+            return resource;
+        }
+
+        // Necromancer hover numbers. False leaves the row to the shared lines.
+        private static bool AddNecroLines(List<string> lines, Player player, SkillDef skill)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            switch (skill.Op)
+            {
+                case "lifetap":
+                    bool tap = skill.Button == "tap";
+                    lines.Add("Damage " + Number(NowHit(player, skill, skill.A)));
+                    float share = tap ? LifetapHealShare : HarmHealShare * HealPower(player);
+                    lines.Add("Heals " + Percent(share * DarkArts.OwnHealFactor(player)) + " of damage");
+                    if (MeleeWeaponSkill(skill))
+                    {
+                        AddPair(lines, "Reach", MeleeWeaponReach(player), MeleeWeaponReach(player));
+                    }
+
+                    return true;
+                case "tiny":
+                case "pet":
+                    GameObject creature = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(skill.Op == "tiny" ? PetService.TinyPrefab : PrefabOf(skill.Arg)) : null;
+                    Character model = creature != null ? creature.GetComponent<Character>() : null;
+                    if (model != null)
+                    {
+                        lines.Add("Health " + Number(Mathf.Max(1f, model.m_health * NecroFormula.HealthScale(player))));
+                        lines.Add("Damage per swing " + Number(PetService.SkeletonSwordDamage() * NecroFormula.DamageScale(player)));
+                    }
+
+                    return true;
+                case "pet2":
+                    lines.Add("Health " + Number(BigBones.Health(player)));
+                    lines.Add("Damage per swing " + Number(BigBones.Damage(player)));
+                    return true;
+                case "dot":
+                    lines.Add("Damage per tick " + Number(HitAmount(player, skill, skill.A) * Infect.Multiplier(1)));
+                    lines.Add("Seconds " + Number(skill.B));
+                    lines.Add("Life on death " + Number(player.GetMaxHealth() * Infect.DeathHealShare * DarkArts.OwnHealFactor(player)));
+                    return true;
+                case "mark":
+                    lines.Add("Max curses " + Curse.MaxStacks);
+                    lines.Add("Seconds " + Number(Curse.Seconds));
+                    lines.Add("Extra health per curse on target " + Number(Curse.HealthCost(player, 1) - Curse.HealthCost(player, 0)));
+                    return true;
+                case "possess":
+                    lines.Add("Max held " + Possession.Limit(player));
+                    lines.Add("Concentration " + Number(Possession.MeterAdd) + " each");
+                    return true;
+                case "painlink":
+                    lines.Add("Damage reflection " + Percent(PainDistribution.Share(player)));
+                    lines.Add("Concentration " + Number(PainDistribution.MeterAdd));
+                    return true;
+                case "tether":
+                    float cost = BloodTether.CostShare(player);
+                    lines.Add("Life taken per tick " + (cost * 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% (" + Number(player.GetMaxHealth() * cost) + " health)");
+                    lines.Add("Healing per tick " + Percent(BloodTether.HealShare) + " of target max health");
+                    lines.Add("Concentration " + Number(BloodTether.MeterAdd));
+                    return true;
+                case "drain":
+                    float drained = DrainingEssence.TickDamage(player);
+                    lines.Add("Damage per tick " + Number(drained));
+                    lines.Add("Healing per tick " + Number(drained * DarkArts.OwnHealFactor(player)));
+                    lines.Add("Eitr per tick " + Number(DrainingEssence.TickEitr(player)));
+                    lines.Add("Concentration " + Number(DrainingEssence.MeterAdd));
+                    return true;
+                case "grim":
+                    lines.Add("Radius " + Number(GrimPossession.Range) + " m");
+                    lines.Add("Concentration " + Number(GrimPossession.MeterAdd));
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private static void AddStatLines(List<string> lines, Player player, SkillDef skill)
         {
             string arg = skill.Arg ?? string.Empty;
@@ -7179,6 +7319,11 @@ namespace ValheimClasses.Gameplay
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
             string form = FormOf(skill.Arg);
+            if (skill.ClassId == "necromancer" && AddNecroLines(lines, player, skill))
+            {
+                return;
+            }
+
             switch (op)
             {
                 case "field":
@@ -7355,19 +7500,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "pet":
                 case "pet2":
-                    if (skill.ClassId == "necromancer")
-                    {
-                        GameObject creature = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(PrefabOf(skill.Arg)) : null;
-                        Character model = creature != null ? creature.GetComponent<Character>() : null;
-                        if (model != null)
-                        {
-                            AddPair(lines, "Health", model.m_health * 0.5f, model.m_health * (player == null ? 0.5f : NecroFormula.HealthScale(player)));
-                            AddPair(lines, "Damage", 0.75f, player == null ? 0.75f : NecroFormula.DamageScale(player));
-                        }
-
-                        break;
-                    }
-
                     if (WarderSummon(skill))
                     {
                         // The same numbers the summoned wolf gets: its health, and one bite.
@@ -8232,6 +8364,12 @@ namespace ValheimClasses.Gameplay
 
         private static bool Afford(Player player, SkillDef skill)
         {
+            if (IsTinyBones(skill) && player.GetHealth() <= TinyBonesHealth)
+            {
+                EffectVisuals.Say(player, "Not enough health.");
+                return false;
+            }
+
             if (NoResource(skill))
             {
                 return true;
@@ -8261,6 +8399,12 @@ namespace ValheimClasses.Gameplay
 
         private static void Spend(Player player, SkillDef skill)
         {
+            if (IsTinyBones(skill))
+            {
+                player.UseHealth(TinyBonesHealth);
+                return;
+            }
+
             if (NoResource(skill))
             {
                 return;
@@ -8286,6 +8430,12 @@ namespace ValheimClasses.Gameplay
             }
 
             if (op == "stun" && arg.IndexOf("song") >= 0)
+            {
+                return true;
+            }
+
+            // Tiny Bones is paid for in health, not eitr.
+            if (IsTinyBones(skill))
             {
                 return true;
             }
@@ -8358,6 +8508,11 @@ namespace ValheimClasses.Gameplay
                 if (skill.Op == "cannibalize")
                 {
                     return skill.A.ToString("0") + " health";
+                }
+
+                if (IsTinyBones(skill))
+                {
+                    return TinyBonesHealth.ToString("0") + " health";
                 }
 
                 if ((skill.Arg ?? string.Empty).IndexOf("empower") >= 0)

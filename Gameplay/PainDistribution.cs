@@ -14,7 +14,7 @@ namespace ValheimClasses.Gameplay
     public static class PainDistribution
     {
         internal const string StatusName = "vc_pain";
-        private const float MeterAdd = 5f;
+        internal const float MeterAdd = 5f;
         private const float FullShare = 0.5f;
         private const float FullLevel = 80f;
         private const float BaseCooldown = 20f;

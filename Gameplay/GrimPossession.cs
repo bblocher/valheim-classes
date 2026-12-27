@@ -19,8 +19,8 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class GrimPossession
     {
-        private const float Range = 10f;
-        private const float MeterAdd = 60f;
+        internal const float Range = 10f;
+        internal const float MeterAdd = 60f;
         private static readonly HashSet<long> active = new HashSet<long>();
         private static readonly Dictionary<long, ValheimClasses.Catalog.SkillDef> skills = new Dictionary<long, ValheimClasses.Catalog.SkillDef>();
         private static readonly List<GrimShade> shades = new List<GrimShade>();

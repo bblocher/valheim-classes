@@ -52,6 +52,14 @@ namespace ValheimClasses.Gameplay
             ownDepth = Mathf.Max(0, ownDepth - 1);
         }
 
+        /// <summary>The bonus a Necromancer gets on healing from their own spells.</summary>
+        /// <param name="player">The Necromancer.</param>
+        /// <returns>1 plus 25% at class level 80.</returns>
+        internal static float OwnHealFactor(Player player)
+        {
+            return 1f + (0.25f * (Level(player) / 80f));
+        }
+
         /// <summary>Adjusts a heal arriving on a Necromancer.</summary>
         /// <param name="character">The creature being healed.</param>
         /// <param name="hp">The heal amount.</param>
@@ -66,7 +74,7 @@ namespace ValheimClasses.Gameplay
             float level = Level(character);
             if (ownDepth > 0)
             {
-                hp *= 1f + (0.25f * (level / 80f));
+                hp *= OwnHealFactor(character as Player);
                 return;
             }
 

@@ -14,7 +14,7 @@ namespace ValheimClasses.Gameplay
     public static class DrainingEssence
     {
         internal const string StatusName = "vc_drain";
-        private const float MeterAdd = 15f;
+        internal const float MeterAdd = 15f;
         private const float TickSeconds = 1f;
         private const float BaseDamage = 45f;
 
@@ -188,6 +188,28 @@ namespace ValheimClasses.Gameplay
         }
 
         // One second of siphoning: damage the foe, heal the caster for that damage, and give the caster eitr.
+        /// <summary>Damage one tick deals: 45 x level / 80 x Blood Magic / 100.</summary>
+        /// <param name="caster">The Necromancer.</param>
+        /// <returns>Damage before resistances.</returns>
+        internal static float TickDamage(Player caster)
+        {
+            float blood = 0f;
+            if (caster.GetSkills() != null)
+            {
+                blood = Mathf.Clamp(caster.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic), 0f, 100f);
+            }
+
+            return BaseDamage * (Mathf.Max(1, Progress.GetLevel(caster)) / 80f) * (blood / 100f);
+        }
+
+        /// <summary>Eitr one tick gives back.</summary>
+        /// <param name="caster">The Necromancer.</param>
+        /// <returns>Level / 80.</returns>
+        internal static float TickEitr(Player caster)
+        {
+            return Mathf.Max(1, Progress.GetLevel(caster)) / 80f;
+        }
+
         private static void Strike(Drain drain)
         {
             if (drain.Caster == null || drain.Target == null || drain.Target.IsDead())
@@ -195,14 +217,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float level = Mathf.Max(1, Progress.GetLevel(drain.Caster));
-            float blood = 0f;
-            if (drain.Caster.GetSkills() != null)
-            {
-                blood = Mathf.Clamp(drain.Caster.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic), 0f, 100f);
-            }
-
-            float damage = BaseDamage * (level / 80f) * (blood / 100f);
+            float damage = TickDamage(drain.Caster);
             if (damage > 0f)
             {
                 EffectVisuals.Hit(drain.Target, drain.Caster, "poison", damage, false, Skills.SkillType.BloodMagic);
@@ -217,7 +232,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            drain.Caster.AddEitr(level / 80f);
+            drain.Caster.AddEitr(TickEitr(drain.Caster));
             drain.Caster.RaiseSkill(Skills.SkillType.BloodMagic, 0.25f);
         }
     }

@@ -1003,6 +1003,15 @@ namespace ValheimClasses.Gameplay
 
         private const string TinySword = "skeleton_sword";
 
+        /// <summary>The damage of one swing of the sword Tiny Bones and Bones carry, before the Necromancer formula.</summary>
+        /// <returns>0 before the item database is loaded.</returns>
+        internal static float SkeletonSwordDamage()
+        {
+            GameObject prefab = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(TinySword) : null;
+            ItemDrop item = prefab != null ? prefab.GetComponent<ItemDrop>() : null;
+            return item != null ? item.m_itemData.m_shared.m_damages.GetTotalDamage() : 0f;
+        }
+
         /// <summary>
         /// Leaves Tiny Bones with only the skeleton sword: removes bows, shields, and other gear, and equips the sword.
         /// </summary>

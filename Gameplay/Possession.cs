@@ -21,7 +21,7 @@ namespace ValheimClasses.Gameplay
         private const string RisenDamageKey = "vc_risen_dmg";
         private const string StatusName = "vc_possess";
         private const string RisenName = "Possessed";
-        private const float MeterAdd = 20f;
+        internal const float MeterAdd = 20f;
         private const float DecayShare = 0.01f;
 
         private class Hold

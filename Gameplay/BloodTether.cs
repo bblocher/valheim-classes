@@ -15,11 +15,11 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class BloodTether
     {
-        private const float MeterAdd = 10f;
+        internal const float MeterAdd = 10f;
         private const float TickSeconds = 1f;
         private const float StartCost = 0.01f;
         private const float MaxSkillCost = 0.0025f;
-        private const float HealShare = 0.01f;
+        internal const float HealShare = 0.01f;
         private const float TickExperience = 0.25f;
         internal const string StatusName = "vc_tether";
 
@@ -344,7 +344,11 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static float CostShare(Player player)
+        /// <summary>Share of the caster's max health each tick costs.</summary>
+        /// <param name="player">The caster.</param>
+        /// <returns>0.01, down to 0.0025 at Blood Magic 100.</returns>
+
+        internal static float CostShare(Player player)
         {
             float level = 0f;
             if (player.GetSkills() != null)
