@@ -21,7 +21,8 @@ namespace ValheimClasses.Gameplay
         private static bool failed;
 
         private readonly float[] turn = new float[LeopardPose.Bones.Length * 3];
-        private readonly float[] shift = new float[3];
+        private readonly float[] shift = new float[4];
+        private SkinnedMeshRenderer hide;
         private Transform holder;
         private Transform[] bones;
         private Character character;
@@ -84,11 +85,15 @@ namespace ValheimClasses.Gameplay
             skin.layer = gameObject.layer;
             skin.transform.SetParent(holder, false);
             SkinnedMeshRenderer renderer = skin.AddComponent<SkinnedMeshRenderer>();
+            hide = renderer;
             renderer.sharedMesh = mesh;
             renderer.bones = bones;
             renderer.rootBone = bones[0];
             renderer.sharedMaterial = material;
             renderer.localBounds = new Bounds(new Vector3(0f, 0.7f, -0.5f), new Vector3(3f, 3f, 5f));
+
+            // Two leopards side by side do not blink and look about together.
+            clock = Random.Range(0f, 600f);
         }
 
         private void Start()
@@ -161,6 +166,7 @@ namespace ValheimClasses.Gameplay
             }
 
             bones[1].localPosition = rest[1] + new Vector3(shift[0], shift[1], shift[2]);
+            hide.SetBlendShapeWeight(0, shift[3] * 100f);
         }
 
         // Follows the slope under the shoulders and hips. A running picture also takes its own shake from its transform.
@@ -223,6 +229,21 @@ namespace ValheimClasses.Gameplay
             }
 
             swipes = now;
+        }
+
+        // Where each point of the ribs and shoulders goes on a full breath: out to the sides and up along the back.
+        private static Vector3[] Breath(Vector3[] points)
+        {
+            Vector3[] swell = new Vector3[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 at = points[i];
+                float along = (at.z - 0.1f) / 0.3f;
+                float much = Mathf.Exp(-along * along) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.56f, at.y));
+                swell[i] = new Vector3(at.x * 0.09f, Mathf.Max(0f, at.y - 0.62f) * 0.08f, 0f) * much;
+            }
+
+            return swell;
         }
 
         private static byte[] Resource(string name)
@@ -336,6 +357,7 @@ namespace ValheimClasses.Gameplay
                 mesh.boneWeights = weights;
                 mesh.triangles = triangles;
                 mesh.bindposes = binds;
+                mesh.AddBlendShapeFrame("breathe", 100f, Breath(points), null, null);
                 mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
             }
@@ -417,6 +439,11 @@ namespace ValheimClasses.Gameplay
             {
                 // Everything goes slack, with the head and jaw dropping a little.
                 float droop = i == 4 ? 14f : i == 6 ? 12f : 0f;
+                if (i == LeopardPose.LidLeft || i == LeopardPose.LidRight)
+                {
+                    droop = LeopardPose.LidShut;
+                }
+
                 bones[i].localRotation = Quaternion.Slerp(start[i], Quaternion.Euler(droop, 0f, 0f), over);
             }
 
