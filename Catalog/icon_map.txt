@@ -226,6 +226,11 @@ wizard|light|spark
 wizard|bolt|icicle
 wizard|hex|eye
 wizard|meditate|meditation
+cleric|meditate|meditation
+druid|meditate|meditation
+shaman|meditate|meditation
+magician|meditate|meditation
+enchanter|meditate|meditation
 wizard|blink|portal
 wizard|avalanche|avalanche
 wizard|blizzard|blizzard
@@ -256,6 +261,8 @@ cleric|renewal|sprout
 cleric|barrier|glowshield
 cleric|judgment|strike
 druid|creep|creeping_vines
+druid|snare|snare
+druid|root|root
 druid|bark|leather
 shaman|venom|poison
 shaman|fleet|boot

@@ -32,6 +32,8 @@ namespace ValheimClasses.Gameplay
             public readonly HashSet<Character> Wrapped = new HashSet<Character>();
         }
 
+        private const string GripRpc = "VC_GroveGrip";
+
         private static readonly List<Zone> zones = new List<Zone>();
         private static ZRoutedRpc listening;
 
@@ -46,6 +48,26 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Whether this row puts vines or roots on one foe instead of growing over an area.
+        /// </summary>
+        /// <param name="skill">The catalog row.</param>
+        /// <returns>True for Snare and Root.</returns>
+        internal static bool IsSingle(SkillDef skill)
+        {
+            return skill != null && skill.Arg != null && skill.Arg.IndexOf("vinegrip") >= 0;
+        }
+
+        /// <summary>
+        /// Whether this row is one of the growing spells, over an area or on one foe.
+        /// </summary>
+        /// <param name="skill">The catalog row.</param>
+        /// <returns>True for Creeping Vines, Entangle, Snare, and Root.</returns>
+        internal static bool Grows(SkillDef skill)
+        {
+            return Is(skill) || IsSingle(skill);
+        }
+
+        /// <summary>
         /// Registers the message that shares a new patch with every client, once for each world joined.
         /// </summary>
         internal static void Register()
@@ -57,6 +79,7 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZPackage>(Rpc, OnZone);
+            listening.Register<ZPackage>(GripRpc, OnGrip);
         }
 
         /// <summary>
@@ -128,6 +151,53 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillAudit.Detail("radius " + radius.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Winds vines or roots around one foe for every client. The client that moves the foe applies the hold.
+        /// </summary>
+        /// <param name="player">The local Druid who cast it.</param>
+        /// <param name="skill">The spell.</param>
+        /// <param name="foe">The targeted foe.</param>
+        /// <param name="dot">Poison dealt each tick by vines. Roots deal none.</param>
+        /// <param name="seconds">How long the hold lasts.</param>
+        internal static void Grip(Player player, SkillDef skill, Character foe, float dot, float seconds)
+        {
+            ZPackage package = new ZPackage();
+            package.Write(foe.GetZDOID());
+            package.Write(seconds);
+            package.Write(player.GetPlayerID());
+            package.Write(skill.Id);
+            package.Write(dot);
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, GripRpc, package);
+            }
+        }
+
+        private static void OnGrip(long sender, ZPackage package)
+        {
+            ZDOID id = package.ReadZDOID();
+            float seconds = package.ReadSingle();
+            long caster = package.ReadLong();
+            SkillDef skill = SkillCatalog.Find(package.ReadString());
+            float dot = package.ReadSingle();
+            GameObject body = ZNetScene.instance != null ? ZNetScene.instance.FindInstance(id) : null;
+            Character foe = body != null ? body.GetComponent<Character>() : null;
+            if (skill == null || foe == null || foe.IsDead())
+            {
+                return;
+            }
+
+            if (!Application.isBatchMode)
+            {
+                GroveVisual.Grip(foe, skill.Op == "root", seconds);
+            }
+
+            if (foe.IsOwner())
+            {
+                SkillCast.GroveAfflict(foe, skill, caster, dot, seconds);
+            }
         }
 
         private static void OnZone(long sender, ZPackage package)

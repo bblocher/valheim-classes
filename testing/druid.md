@@ -10,11 +10,11 @@ Test in level order. (P) skills stay off the bar. Forms spend stamina. The other
 2. **Stinging Swarm, level 2.** `vclevel 2`. `spawn Greyling`. Use Stinging Swarm. It should be quick to cast, and a swarm should damage the greyling over time. Use it again while that is still ticking. The timer should reset, and the damage should not stack.
 3. **Firefly, level 5.** `vclevel 5`. Use Firefly. A firefly should circle you. Use it again to toggle it off.
 4. **Regrowth, level 8.** `vclevel 8`. `vchp 50`. Use Regrowth. `vcalle`, `vchp ally 50`, look at the ally, and use it again. A heal over time on you or an ally.
-5. **Creeping Vines, level 11.** `vclevel 11`. `spawn Greyling`. Use Creeping Vines. A poison that stays on one foe.
+5. **Snare, level 11.** `vclevel 11`. `spawn Greyling`. Use Snare. Vines wrap that one foe, slow it, and poison it. At level 31, Creeping Vines grows over an area.
 6. **Nature's Wrath, level 15.** `vclevel 15`. `spawn Greyling`. Use Nature's Wrath. It should be a direct hit of fire, frost, or lightning, and the element can change between casts.
 7. **Thorns, level 20.** `vclevel 20`. Use Thorns, then `spawn Greyling` and let it hit you. The attacker should take damage. `vcalle`, put Thorns on the ally, and `vchit blunt ally 40` from a greyling is the live version. The command hit has no attacker, so use the greyling for the thorns check.
 8. **Wolf Form, level 26.** `vclevel 26`. Use Wolf Form. You should become a wolf and move 30% faster. Use it again to leave the form.
-9. **Entangle, level 30.** `vclevel 30`. `spawn Greyling`. Use Entangle. A normal foe should be rooted. `spawn Eikthyr` and use it again. A boss should slow.
+9. **Root, level 30.** `vclevel 30`. `spawn Greyling`. Use Root. That one foe should be rooted. `spawn Eikthyr` and use it again. A boss should slow. At level 50, Entangle grows over an area.
 10. **Lox Form, level 35.** `vclevel 35`. Use Lox Form. You should become a lox, with a lot more health, and carry much more. `spawn Wood 20` and pick it up if you want to see the weight.
 11. **Nature Spirit, level 38.** `vclevel 38`. `spawn Greyling`. Use Nature Spirit. A random nature animal should appear and fight. It should despawn after 30 seconds. Use it again. Recast should replace it.
 12. **Bear Form, level 44.** `vclevel 44`. Use Bear Form. You should become a bear, with more health and armor. `vchit poison 40` in the form should hurt less. Use it again to leave.

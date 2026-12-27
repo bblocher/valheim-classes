@@ -462,6 +462,12 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
+                    if (GroveZones.IsSingle(skill))
+                    {
+                        Grip(player, skill);
+                        break;
+                    }
+
                     Root(player, skill);
                     break;
                 case "mark":
@@ -622,6 +628,12 @@ namespace ValheimClasses.Gameplay
                     if (GroveZones.Is(skill))
                     {
                         Grove(player, skill);
+                        break;
+                    }
+
+                    if (GroveZones.IsSingle(skill))
+                    {
+                        Grip(player, skill);
                         break;
                     }
 
@@ -4086,8 +4098,22 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+        // Snare and Root put the Creeping Vines or Entangle hold on the one foe under the crosshair.
+        private static void Grip(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            float dot = skill.Op == "root" ? 0f : HitAmount(player, skill, skill.A);
+            GroveZones.Grip(player, skill, target, dot, GroveZones.Seconds(player, skill));
+            Accept();
+        }
+
         /// <summary>
-        /// Poisons or roots one foe standing in a Creeping Vines or Entangle patch.
+        /// Poisons or roots one foe caught by Creeping Vines, Entangle, Snare, or Root.
         /// </summary>
         /// <param name="foe">The foe, on the client that owns it.</param>
         /// <param name="skill">The spell.</param>
@@ -6511,14 +6537,14 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Whether this player is casting Creeping Vines or Entangle.
+        /// Whether this player is casting Creeping Vines, Entangle, Snare, or Root.
         /// </summary>
         /// <param name="player">The local caster.</param>
         /// <returns>True during the cast.</returns>
         internal static bool CastingGrove(Player player)
         {
             PendingCast cast;
-            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && GroveZones.Is(cast.Skill);
+            return player != null && casts.TryGetValue(player.GetPlayerID(), out cast) && GroveZones.Grows(cast.Skill);
         }
 
         /// <summary>
@@ -7033,6 +7059,10 @@ namespace ValheimClasses.Gameplay
                         AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
                         AddPair(lines, "Seconds", GroveZones.Seconds(null, skill), GroveZones.Seconds(player, skill));
                     }
+                    else if (GroveZones.IsSingle(skill))
+                    {
+                        AddPair(lines, "Seconds", GroveZones.Seconds(null, skill), GroveZones.Seconds(player, skill));
+                    }
 
                     if (MeleeWeaponSkill(skill))
                     {
@@ -7131,7 +7161,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     AddPair(lines, "Foe speed", skill.A, skill.A);
-                    AddPair(lines, "Seconds", skill.B + 2f, GroveZones.Is(skill) ? GroveZones.Seconds(player, skill) : skill.B + 2f);
+                    AddPair(lines, "Seconds", skill.B + 2f, GroveZones.Grows(skill) ? GroveZones.Seconds(player, skill) : skill.B + 2f);
                     if (GroveZones.Is(skill))
                     {
                         AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));

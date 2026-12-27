@@ -42,6 +42,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, BeastKey2, "1");
                 SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
+                SaveSync.Write(player, CasterKey + "." + classId, "1");
                 return;
             }
 
@@ -57,6 +58,7 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, BeastKey2, "1");
                 SaveSync.Write(player, BeastKey3, "1");
                 SaveSync.Write(player, NecroKey, "1");
+                SaveSync.Write(player, CasterKey + "." + classId, "1");
                 return;
             }
 
@@ -99,6 +101,14 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Snare, Root, and the level 10 Meditate reach casters already past those levels once.
+            if (IsCaster(classId) && SaveSync.Read(player, CasterKey + "." + classId) != "1")
+            {
+                AddCasterButtons(classId, slots, seen, level);
+                SaveSync.Write(player, CasterKey + "." + classId, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(classId, slots, level);
@@ -132,6 +142,51 @@ namespace ValheimClasses.State
         private const string BeastKey2 = "ValheimClasses.BarBeasts2";
         private const string BeastKey3 = "ValheimClasses.BarBeasts3";
         private const string NecroKey = "ValheimClasses.BarPossess";
+        private const string CasterKey = "ValheimClasses.BarCasters";
+
+        private static bool IsCaster(string classId)
+        {
+            return classId == "wizard" || classId == "magician" || classId == "cleric"
+                || classId == "druid" || classId == "shaman" || classId == "enchanter";
+        }
+
+        // Snare and Root take the slots of the area spells that moved above this level. Meditate takes an empty slot.
+        private static void AddCasterButtons(string classId, string[] slots, int seen, int level)
+        {
+            if (classId == "druid")
+            {
+                Replace(classId, slots, "creep", "snare", level);
+                Replace(classId, slots, "entangle", "root", level);
+            }
+
+            // A Wizard already past the old level 22 has had Meditate, so a removed one stays removed.
+            if (classId != "wizard" || seen < 22)
+            {
+                Fill(classId, slots, "meditate", level);
+            }
+        }
+
+        private static void Replace(string classId, string[] slots, string moved, string added, int level)
+        {
+            if (!Known(classId, added, level) || Holds(slots, added))
+            {
+                return;
+            }
+
+            if (!Known(classId, moved, level))
+            {
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] == moved)
+                    {
+                        slots[i] = added;
+                        return;
+                    }
+                }
+            }
+
+            Fill(classId, slots, added, level);
+        }
 
         private static void Fill(string classId, string[] slots, string button, int level)
         {

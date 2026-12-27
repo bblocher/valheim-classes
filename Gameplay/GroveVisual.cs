@@ -26,6 +26,10 @@ namespace ValheimClasses.Gameplay
         private static readonly Material[,] materials = new Material[2, 3];
         private static readonly AudioClip[] made = new AudioClip[2];
 
+        private static readonly List<GroveVisual> grips = new List<GroveVisual>();
+
+        // The one foe a Snare or Root follows. Null for a ground patch.
+        private Character held;
         private bool roots;
         private float radius;
         private float life;
@@ -61,6 +65,42 @@ namespace ValheimClasses.Gameplay
             visual.Effects();
             visual.Erupt(center);
             return visual;
+        }
+
+        /// <summary>
+        /// Grows vines or roots on one foe alone, following it until the spell ends. A new cast of the same
+        /// kind on that foe replaces the old growth.
+        /// </summary>
+        /// <param name="foe">The foe.</param>
+        /// <param name="roots">True for Root, false for Snare.</param>
+        /// <param name="seconds">How long it lasts, including drawing back.</param>
+        internal static void Grip(Character foe, bool roots, float seconds)
+        {
+            for (int i = grips.Count - 1; i >= 0; i--)
+            {
+                GroveVisual old = grips[i];
+                if (old == null)
+                {
+                    grips.RemoveAt(i);
+                }
+                else if (old.held == foe && old.roots == roots)
+                {
+                    Destroy(old.gameObject);
+                    grips.RemoveAt(i);
+                }
+            }
+
+            GameObject go = new GameObject(roots ? "vc-root" : "vc-snare");
+            go.transform.position = foe.transform.position;
+            GroveVisual visual = go.AddComponent<GroveVisual>();
+            visual.roots = roots;
+            visual.radius = Mathf.Max(1f, foe.GetRadius() + 0.6f);
+            visual.life = Mathf.Max(seconds, WitherSeconds + 1f);
+            visual.held = foe;
+            visual.Effects();
+            visual.Wrap(foe);
+            visual.Erupt(foe.transform.position);
+            grips.Add(visual);
         }
 
         /// <summary>
@@ -331,7 +371,13 @@ namespace ValheimClasses.Gameplay
         private void Update()
         {
             age += Time.deltaTime;
-            if (age >= life)
+            bool single = !ReferenceEquals(held, null);
+            if (single && held != null && !held.IsDead())
+            {
+                transform.position = held.transform.position;
+            }
+
+            if (age >= life || (single && (held == null || held.IsDead())))
             {
                 Destroy(gameObject);
                 return;
