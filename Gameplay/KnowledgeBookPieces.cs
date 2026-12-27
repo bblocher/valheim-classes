@@ -10,8 +10,8 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Registers the five craftable Ancient Book of Knowledge pedestal variations on the Hammer (Misc tab).
-    /// Each pedestal is skinned with custom textures, carries pulsing multi-color ancient runes, emits a soft
-    /// aura from its open worn tome, and opens the F8 class selection view when interacted with.
+    /// Each pedestal combines a carved stone base carrying bright pulsing runes, a distinct wood top table/lectern,
+    /// and a realistic open worn brown leather tome with dirty white ragged-edge pages that opens the F8 class selection view.
     /// </summary>
     internal static class KnowledgeBookPieces
     {
@@ -20,20 +20,29 @@ namespace ValheimClasses.Gameplay
         private static readonly string[] Numerals = { "I", "II", "III", "IV", "V" };
         private static readonly string[] Descriptions =
         {
-            "Runestone Pillar — a weathered Nordic stone pedestal bearing pulsing runes and an open worn tome of knowledge.",
-            "Timber & Iron Lectern — a carved dark oak lectern bound in forged iron with glowing runes and an open grimoire.",
-            "Obsidian Obelisk — a tapered volcanic obsidian pillar with a floating collar, pulsing glyphs, and a hovering relic tome.",
-            "Mossy Ruin Altar — a cracked moss-streaked ruin column inlaid with pulsing runes and a battered open tome.",
-            "Gilded Temple Pedestal — a fluted marble temple pedestal with burnished gold trim, pulsing runes, and an ornate open tome."
+            "Runestone Pillar — a carved Nordic stone base with glowing runes, an oak wood tabletop, and an open worn leather tome.",
+            "Stone & Timber Lectern — an iron-bound stone pedestal with glowing runes, a slanted oak reading desk, and an open worn leather tome.",
+            "Basalt Obelisk Lectern — a tapered volcanic stone obelisk with glowing runes, a wood tabletop, and a hovering worn leather tome.",
+            "Mossy Ruin Altar — a moss-streaked stone ruin column with glowing runes, a heavy timber tabletop, and an open worn leather tome.",
+            "Temple Pedestal — a fluted pale stone column with gilded rings, glowing runes, a carved wood tabletop, and an open worn leather tome."
         };
 
         private static readonly string[] BodySkins =
         {
             "knowledge_stone_nordic",
-            "knowledge_wood_oak",
+            "knowledge_stone_nordic",
             "knowledge_obsidian",
             "knowledge_stone_mossy",
             "knowledge_stone_temple"
+        };
+
+        private static readonly Color[] BodyTints =
+        {
+            Color.white,
+            new Color(0.76f, 0.77f, 0.80f, 1f),
+            Color.white,
+            Color.white,
+            Color.white
         };
 
         private static readonly string[] TrimSkins =
@@ -104,7 +113,7 @@ namespace ValheimClasses.Gameplay
 
             WearNTear wear = prefab.AddComponent<WearNTear>();
             wear.m_health = 600f;
-            wear.m_materialType = variation == 2 ? WearNTear.MaterialType.Wood : WearNTear.MaterialType.Stone;
+            wear.m_materialType = WearNTear.MaterialType.Stone;
             wear.m_supports = false;
             wear.m_noSupportWear = true;
             wear.m_noRoofWear = false;
@@ -122,15 +131,16 @@ namespace ValheimClasses.Gameplay
             KnowledgeBookGeometry.Design design = KnowledgeBookGeometry.Build(variation);
             string baseName = prefab.name;
 
-            Material bodyMat = SkinnedMaterial(scene, BodySkins[variation - 1], variation == 3 ? 0.35f : 0.08f, variation == 3 ? 0.15f : 0f, Color.white);
+            Material bodyMat = SkinnedMaterial(scene, BodySkins[variation - 1], variation == 3 ? 0.30f : 0.08f, variation == 3 ? 0.12f : 0f, BodyTints[variation - 1]);
             Material trimMat = SkinnedMaterial(
                 scene,
                 TrimSkins[variation - 1],
                 variation == 2 ? 0.45f : (variation == 5 ? 0.58f : 0.14f),
                 variation == 2 ? 0.55f : (variation == 5 ? 0.65f : 0.04f),
                 variation == 1 || variation == 4 ? new Color(0.84f, 0.84f, 0.86f, 1f) : Color.white);
-            Material leatherMat = SkinnedMaterial(scene, "knowledge_book_leather", 0.22f, 0.08f, Color.white);
-            Material pagesMat = SkinnedMaterial(scene, "knowledge_book_pages", 0.04f, 0f, Color.white);
+            Material woodTopMat = SkinnedMaterial(scene, "knowledge_wood_oak", 0.18f, 0f, Color.white);
+            Material leatherMat = SkinnedMaterial(scene, "knowledge_book_leather", 0.18f, 0.04f, Color.white);
+            Material pagesMat = SkinnedMaterial(scene, "knowledge_book_pages", 0.03f, 0f, Color.white);
             Material runeMat = RuneBaseMaterial();
 
             AddPart(prefab.transform, "body", layer, WizardSpire.ToMesh(design.Body, baseName + "_body"), bodyMat);
@@ -139,6 +149,7 @@ namespace ValheimClasses.Gameplay
                 AddPart(prefab.transform, "trim", layer, WizardSpire.ToMesh(design.Trim, baseName + "_trim"), trimMat);
             }
 
+            AddPart(prefab.transform, "wood_top", layer, WizardSpire.ToMesh(design.WoodTop, baseName + "_wood_top"), woodTopMat);
             AddPart(prefab.transform, "runes", layer, WizardSpire.ToMesh(design.Runes, baseName + "_runes"), runeMat);
 
             // Book (and floating collar on Variation III) live under a dedicated pivot so Variation III can gently bob.
@@ -160,6 +171,7 @@ namespace ValheimClasses.Gameplay
             KnowledgeBookBehaviour behaviour = prefab.AddComponent<KnowledgeBookBehaviour>();
             behaviour.VariationIndex = variation;
             behaviour.BookAuraLocalPos = design.BookCenter;
+            behaviour.RuneLightLocalPos = design.RuneLightPos;
             behaviour.HoverBook = design.HoverBook;
             return prefab;
         }
@@ -182,6 +194,7 @@ namespace ValheimClasses.Gameplay
             if (name == "runes")
             {
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
             }
         }
 
@@ -193,25 +206,115 @@ namespace ValheimClasses.Gameplay
                 return cached;
             }
 
+            byte[] bytes = ReadTextureBytes(name);
+            if (bytes != null && bytes.Length > 0)
+            {
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                if (SkillIcons.TryLoadImage(tex, bytes))
+                {
+                    tex.name = name;
+                    tex.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                    tex.filterMode = FilterMode.Trilinear;
+                    tex.Apply(true);
+                    textureCache[name] = tex;
+                    return tex;
+                }
+
+                Object.Destroy(tex);
+            }
+
+            // Guaranteed distinct procedural fallback so wood, leather, pages, and runes can never fall back to stone.
+            Texture2D fallback = ProceduralFallbackTexture(name, clamp);
+            textureCache[name] = fallback;
+            return fallback;
+        }
+
+        private static byte[] ReadTextureBytes(string name)
+        {
+            // 1. Prefer loose PNG in textures/ beside the plugin DLL if present.
             string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string path = Path.Combine(folder ?? string.Empty, "textures", name + ".png");
-            if (!File.Exists(path))
+            if (File.Exists(path))
             {
-                return null;
+                try
+                {
+                    return File.ReadAllBytes(path);
+                }
+                catch (System.Exception)
+                {
+                }
             }
 
-            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!SkillIcons.TryLoadImage(tex, File.ReadAllBytes(path)))
+            // 2. Fallback to PNG embedded directly inside ValheimClasses.dll so DLL-only installs always render properly.
+            Assembly asm = typeof(KnowledgeBookPieces).Assembly;
+            using (Stream stream = asm.GetManifestResourceStream("ValheimClasses.Textures." + name + ".png"))
             {
-                Object.Destroy(tex);
-                return null;
-            }
+                if (stream == null)
+                {
+                    return null;
+                }
 
-            tex.name = name;
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    stream.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+        }
+
+        private static Texture2D ProceduralFallbackTexture(string name, bool clamp)
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.name = name + "_proc";
             tex.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Trilinear;
+
+            bool isWood = name.Contains("wood");
+            bool isLeather = name.Contains("leather");
+            bool isPages = name.Contains("pages");
+            bool isRunes = name.Contains("runes");
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    if (isRunes)
+                    {
+                        bool border = x < 8 || x >= size - 8 || y < 8 || y >= size - 8;
+                        bool stem = Mathf.Abs(x - (size / 2)) < 5 && y > 16 && y < size - 16;
+                        bool diag = Mathf.Abs((x - (size / 2)) - (y - (size / 2))) < 5 && y > 24 && y < size - 24;
+                        float a = (border || stem || diag) ? 1f : 0f;
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    }
+                    else if (isWood)
+                    {
+                        float grain = 0.5f + (0.5f * Mathf.Sin((u * 18f + Mathf.PerlinNoise(u * 4f, v * 2f) * 3f) * Mathf.PI));
+                        float seam = ((u * 4f) % 1f < 0.04f) ? 0.45f : 1f;
+                        float s = (0.72f + (0.28f * grain)) * seam;
+                        tex.SetPixel(x, y, new Color(0.54f * s, 0.34f * s, 0.18f * s, 1f));
+                    }
+                    else if (isLeather)
+                    {
+                        float n = 0.78f + (0.22f * Mathf.PerlinNoise(u * 8f, v * 8f));
+                        tex.SetPixel(x, y, new Color(0.40f * n, 0.24f * n, 0.13f * n, 1f));
+                    }
+                    else if (isPages)
+                    {
+                        float n = 0.86f + (0.14f * Mathf.PerlinNoise(u * 7f, v * 7f));
+                        tex.SetPixel(x, y, new Color(0.92f * n, 0.90f * n, 0.84f * n, 1f));
+                    }
+                    else
+                    {
+                        float n = 0.45f + (0.28f * Mathf.PerlinNoise(u * 6f, v * 6f));
+                        tex.SetPixel(x, y, new Color(n, n, n * 1.02f, 1f));
+                    }
+                }
+            }
+
             tex.Apply(true);
-            textureCache[name] = tex;
             return tex;
         }
 
@@ -239,7 +342,6 @@ namespace ValheimClasses.Gameplay
                 Object.Destroy(tex);
             }
 
-            // Fallback procedural icon if png is ever missing
             Texture2D fallback = new Texture2D(64, 64, TextureFormat.RGBA32, false);
             Color[] px = new Color[64 * 64];
             for (int i = 0; i < px.Length; i++)
@@ -256,18 +358,23 @@ namespace ValheimClasses.Gameplay
 
         private static Material SkinnedMaterial(ZNetScene scene, string texName, float gloss, float metallic, Color tint)
         {
-            string key = texName + "_" + gloss.ToString("F2") + "_" + metallic.ToString("F2");
+            string key = texName + "_" + gloss.ToString("F2") + "_" + metallic.ToString("F2") + "_" + tint.r.ToString("F2");
             Material cached;
             if (materialCache.TryGetValue(key, out cached) && cached != null && cached.shader != null)
             {
                 return cached;
             }
 
-            Material baseRock = WizardSpire.Stone(scene);
-            Shader shader = baseRock != null && baseRock.shader != null ? baseRock.shader : Shader.Find("Standard");
+            Shader shader = Shader.Find("Standard");
             if (shader == null)
             {
-                return baseRock;
+                Material baseRock = WizardSpire.Stone(scene);
+                shader = baseRock != null ? baseRock.shader : null;
+            }
+
+            if (shader == null)
+            {
+                return WizardSpire.Stone(scene);
             }
 
             Material mat = new Material(shader);
@@ -277,10 +384,6 @@ namespace ValheimClasses.Gameplay
             if (tex != null)
             {
                 mat.mainTexture = tex;
-            }
-            else if (baseRock != null)
-            {
-                mat.mainTexture = baseRock.mainTexture;
             }
 
             if (mat.HasProperty("_Color"))
@@ -333,7 +436,7 @@ namespace ValheimClasses.Gameplay
                 mat.mainTexture = runeTex;
             }
 
-            mat.color = new Color(0.45f, 0.88f, 1f, 0.92f);
+            mat.color = new Color(0.45f, 0.95f, 1f, 1f);
             materialCache["runes_base"] = mat;
             return mat;
         }
@@ -378,7 +481,7 @@ namespace ValheimClasses.Gameplay
             return item;
         }
 
-        // Requires 10 Stone and 10 Wood, fully recoverable on dismantle.
+        // Requires 10 Stone, 10 Wood, and 1 Leather Scraps, fully recoverable on dismantle.
         private static bool ApplyRecipe(Piece piece)
         {
             if (piece == null)
@@ -388,9 +491,11 @@ namespace ValheimClasses.Gameplay
 
             GameObject stoneGo = FindItem("Stone");
             GameObject woodGo = FindItem("Wood");
+            GameObject leatherGo = FindItem("LeatherScraps");
             ItemDrop stone = stoneGo != null ? stoneGo.GetComponent<ItemDrop>() : null;
             ItemDrop wood = woodGo != null ? woodGo.GetComponent<ItemDrop>() : null;
-            if (stone == null || wood == null)
+            ItemDrop leather = leatherGo != null ? leatherGo.GetComponent<ItemDrop>() : null;
+            if (stone == null || wood == null || leather == null)
             {
                 return false;
             }
@@ -398,7 +503,8 @@ namespace ValheimClasses.Gameplay
             piece.m_resources = new[]
             {
                 new Piece.Requirement { m_resItem = stone, m_amount = 10, m_recover = true },
-                new Piece.Requirement { m_resItem = wood, m_amount = 10, m_recover = true }
+                new Piece.Requirement { m_resItem = wood, m_amount = 10, m_recover = true },
+                new Piece.Requirement { m_resItem = leather, m_amount = 1, m_recover = true }
             };
             return true;
         }
@@ -496,8 +602,8 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Live placed Ancient Book of Knowledge pedestal: animates pulsing multi-color runes on the pedestal sides,
-    /// emits a soft pulsing aura and rising luminous motes from the open tome, and opens the F8 class selection view.
+    /// Live placed Ancient Book of Knowledge pedestal: animates bright pulsing multi-color runes on the stone pedestal sides,
+    /// emits a pedestal rune glow and soft aura with rising motes from the open tome, and opens the F8 class selection view.
     /// </summary>
     internal sealed class KnowledgeBookBehaviour : MonoBehaviour, Hoverable, Interactable
     {
@@ -506,15 +612,16 @@ namespace ValheimClasses.Gameplay
         private static readonly string[] Numerals = { "I", "II", "III", "IV", "V" };
         private static readonly Color[] RunePalette =
         {
-            new Color(0.28f, 0.88f, 1.00f, 1f), // Arcane Cyan
-            new Color(0.38f, 0.56f, 1.00f, 1f), // Deep Sapphire
-            new Color(0.76f, 0.42f, 1.00f, 1f), // Mystic Violet
-            new Color(1.00f, 0.80f, 0.34f, 1f), // Ancient Gold
-            new Color(0.34f, 0.96f, 0.64f, 1f)  // Runic Emerald
+            new Color(0.28f, 0.94f, 1.00f, 1f), // Arcane Cyan
+            new Color(0.42f, 0.64f, 1.00f, 1f), // Deep Sapphire
+            new Color(0.84f, 0.46f, 1.00f, 1f), // Mystic Violet
+            new Color(1.00f, 0.84f, 0.36f, 1f), // Ancient Gold
+            new Color(0.36f, 1.00f, 0.68f, 1f)  // Runic Emerald
         };
 
         internal int VariationIndex = 1;
         internal Vector3 BookAuraLocalPos = new Vector3(0f, 1.46f, 0f);
+        internal Vector3 RuneLightLocalPos = new Vector3(0f, 0.66f, 0f);
         internal bool HoverBook;
 
         private readonly List<Material> ownedMaterials = new List<Material>();
@@ -524,11 +631,13 @@ namespace ValheimClasses.Gameplay
         private readonly float[] moteRadii = new float[MoteCount];
         private readonly float[] moteAngles = new float[MoteCount];
 
+        private MeshRenderer runeRenderer;
         private Material runeMat;
         private Material haloMat;
         private Transform haloTransform;
         private Transform bookPivot;
         private Light auraLight;
+        private Light runeLight;
         private bool liveBuilt;
         private float seedOffset;
 
@@ -630,15 +739,30 @@ namespace ValheimClasses.Gameplay
 
             float t = Time.time + seedOffset;
 
-            // Smoothly cycle ancient symbols through multiple arcane hues with a gentle breathing pulse.
+            // Smoothly cycle ancient symbols through vivid arcane hues with a clear luminous pulse.
             Color runeColor = SamplePalette(t * 0.18f);
-            float runePulse = 0.68f + (0.32f * (0.5f + (0.5f * Mathf.Sin(t * 2.1f))));
+            float runePulse = 0.80f + (0.28f * (0.5f + (0.5f * Mathf.Sin(t * 2.1f))));
             if (runeMat != null)
             {
-                runeMat.color = new Color(runeColor.r * runePulse, runeColor.g * runePulse, runeColor.b * runePulse, 0.88f * runePulse);
+                runeMat.color = new Color(
+                    Mathf.Min(1.25f, runeColor.r * runePulse * 1.15f),
+                    Mathf.Min(1.25f, runeColor.g * runePulse * 1.15f),
+                    Mathf.Min(1.25f, runeColor.b * runePulse * 1.15f),
+                    0.96f);
             }
 
-            // Soft pulsing aura above the open book (warm golden-parchment blended with the cycling arcane hue).
+            if (runeRenderer != null)
+            {
+                runeRenderer.SetPropertyBlock(null);
+            }
+
+            if (runeLight != null)
+            {
+                runeLight.color = runeColor;
+                runeLight.intensity = 0.95f + (0.55f * (0.5f + (0.5f * Mathf.Sin(t * 2.1f))));
+            }
+
+            // Soft pulsing aura above the open book.
             float auraPulse = 0.5f + (0.5f * Mathf.Sin(t * 1.65f));
             Color warmBook = new Color(1.00f, 0.90f, 0.64f, 1f);
             Color auraColor = Color.Lerp(warmBook, runeColor, 0.35f);
@@ -662,7 +786,7 @@ namespace ValheimClasses.Gameplay
                 haloMat.color = new Color(auraColor.r, auraColor.g, auraColor.b, 0.24f + (0.18f * auraPulse));
             }
 
-            // Variation III (Obsidian Obelisk) gently bobs its hovering tome and collar.
+            // Variation III (Basalt Obelisk) gently bobs its hovering tome and collar.
             if (HoverBook && bookPivot != null)
             {
                 float bob = Mathf.Sin(t * 1.8f) * 0.025f;
@@ -694,15 +818,28 @@ namespace ValheimClasses.Gameplay
         {
             liveBuilt = true;
 
-            // Give this placed pedestal its own rune material instance so its color pulse is independent.
+            // Give this placed pedestal its own unlit glowing rune material instance and clear any WearNTear property block.
             Transform runesChild = transform.Find("runes");
-            MeshRenderer runeRenderer = runesChild != null ? runesChild.GetComponent<MeshRenderer>() : null;
+            runeRenderer = runesChild != null ? runesChild.GetComponent<MeshRenderer>() : null;
             if (runeRenderer != null)
             {
                 runeMat = new Material(KnowledgeBookPieces.RuneBaseMaterial());
                 ownedMaterials.Add(runeMat);
                 runeRenderer.sharedMaterial = runeMat;
+                runeRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                runeRenderer.receiveShadows = false;
+                runeRenderer.SetPropertyBlock(null);
             }
+
+            // Accent point light at pedestal shaft height so the glowing runes illuminate the carved stone around them.
+            GameObject runeLightGo = new GameObject("pedestal_rune_light");
+            runeLightGo.transform.SetParent(transform, false);
+            runeLightGo.transform.localPosition = RuneLightLocalPos;
+            runeLight = runeLightGo.AddComponent<Light>();
+            runeLight.type = LightType.Point;
+            runeLight.range = 2.6f;
+            runeLight.intensity = 1.1f;
+            runeLight.shadows = LightShadows.None;
 
             // Soft point light above the open book.
             GameObject lightGo = new GameObject("book_aura_light");
@@ -750,7 +887,7 @@ namespace ValheimClasses.Gameplay
                     moteMats[i] = mm;
                     motePhases[i] = i / (float)MoteCount;
                     moteRadii[i] = 0.06f + ((i % 4) * 0.055f);
-                    moteAngles[i] = i * 2.39996f; // golden angle spread
+                    moteAngles[i] = i * 2.39996f;
                 }
             }
         }

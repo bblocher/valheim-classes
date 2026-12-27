@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.219</Version>
+    <Version>0.3.220</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -33,6 +33,7 @@
     <EmbeddedResource Include="Catalog\leopard_normal.png" LogicalName="ValheimClasses.Catalog.leopard_normal.png" />
     <None Include="portraits\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="icons\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="textures\knowledge_*.png" LogicalName="ValheimClasses.Textures.%(Filename)%(Extension)" />
     <None Include="textures\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Compile Remove="_dump\**\*.cs" />
     <Compile Remove="obj\**\*.cs" />
