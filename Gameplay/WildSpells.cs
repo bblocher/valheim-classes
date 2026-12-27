@@ -36,17 +36,20 @@ namespace ValheimClasses.Gameplay
         private const float BeatEvery = 2f;
         private const float BeatLost = 7f;
 
-        // A held Cyclone pulls, staggers, and throws at a quarter of the old five second rate.
-        private const float CyclonePull = 1f;
+        // A held Cyclone traps, swirls, staggers, and loft-tosses non-boss foes inside the funnel.
+        private const float CyclonePullMin = 8f;
+        private const float CyclonePullMax = 24f;
+        private const float CycloneSwirlSpeed = 5f;
         private const int CycloneStaggerEvery = 10;
         private const float CycloneTossEvery = 20f;
-        private const float CycloneTossRest = 1.5f;
+        private const float CycloneTossUp = 7.5f;
+        private const float CycloneTossSwirl = 2.5f;
 
         private const string StopRpc = "VC_WildStop";
         private const string MoveRpc = "VC_WildMove";
 
-        // A held Cyclone follows the caster's crosshair. It closes most of the gap in about a third of a second.
-        private const float FollowRate = 4f;
+        // A held Cyclone follows the caster's top-down ground cursor (or crosshair fallback).
+        private const float FollowRate = 6f;
         // The caster shares the moving center this often, and again once it settles.
         private const float MoveEvery = 0.15f;
         private const float MoveEpsilon = 0.03f;
@@ -76,8 +79,10 @@ namespace ValheimClasses.Gameplay
             public float Seen;
             public WildVisual Visual;
             public Vector3 Goal;
+            public Vector3 Velocity;
             public readonly HashSet<Character> Hit = new HashSet<Character>();
             public readonly HashSet<Character> Moved = new HashSet<Character>();
+            public readonly HashSet<Character> Trapped = new HashSet<Character>();
         }
 
         private sealed class Held
@@ -224,6 +229,10 @@ namespace ValheimClasses.Gameplay
             {
                 held.Remove(mine);
                 SendStop(mine.CasterId, id);
+                if (skill.Op == Cyclone)
+                {
+                    CycloneCamera.OnCycloneEnded();
+                }
             };
             held.Add(mine);
             SendBeat(mine);
@@ -263,6 +272,57 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < all.Length; i++)
             {
                 if (held.Contains(all[i]) && all[i].CasterId == casterId && all[i].Skill.Op == skill.Op)
+                {
+                    Drop(all[i], player);
+                    ended = true;
+                }
+            }
+
+            return ended;
+        }
+
+        /// <summary>
+        /// Whether the given local player currently holds an active Cyclone.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <returns>True when this player has a held Cyclone.</returns>
+        internal static bool HasLocalCyclone(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            long casterId = player.GetPlayerID();
+            for (int i = 0; i < held.Count; i++)
+            {
+                if (held[i].CasterId == casterId && held[i].Skill != null && held[i].Skill.Op == Cyclone)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Cancels the local player's held Cyclone, if one is active.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <returns>True when a held Cyclone was ended.</returns>
+        internal static bool CancelLocalCyclone(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            long casterId = player.GetPlayerID();
+            bool ended = false;
+            Held[] all = held.ToArray();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (held.Contains(all[i]) && all[i].CasterId == casterId && all[i].Skill != null && all[i].Skill.Op == Cyclone)
                 {
                     Drop(all[i], player);
                     ended = true;
@@ -381,13 +441,19 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Moves a held Cyclone after the caster's crosshair, and glides other clients' copies toward the shared center.
+        // Moves a held Cyclone after the caster's top-down cursor (or crosshair), and glides other clients' copies toward the shared center.
         private static void Follow(Cast_ cast)
         {
+            Vector3 prev = cast.Center;
             Player caster = LocalCaster(cast);
             if (caster != null)
             {
-                Vector3 want = SkillCast.LookGround(caster);
+                Vector3 want;
+                if (!CycloneCamera.TryGetAimPoint(out want))
+                {
+                    want = SkillCast.LookGround(caster);
+                }
+
                 float step = 1f - Mathf.Exp(-FollowRate * Time.deltaTime);
                 Vector3 next = Vector3.Lerp(cast.Center, want, step);
                 next.y = Mathf.Max(cast.Center.y, want.y);
@@ -402,6 +468,10 @@ namespace ValheimClasses.Gameplay
                 next.y = Mathf.Max(cast.Center.y, cast.Goal.y);
                 cast.Center = Grounded(next);
             }
+
+            Vector3 delta = cast.Center - prev;
+            delta.y = 0f;
+            cast.Velocity = Time.deltaTime > 0.0001f ? delta / Time.deltaTime : Vector3.zero;
 
             if (cast.Visual != null)
             {
@@ -588,39 +658,151 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void CycloneTick(Cast_ cast, float age)
+        /// <summary>
+        /// Keeps non-boss foes trapped, swirling, and carried along inside any active Cyclone on their owning client.
+        /// Runs after Character.CustomFixedUpdate so enemy AI walking cannot pull them out of the vortex.
+        /// </summary>
+        /// <param name="foe">The character updated this physics step.</param>
+        /// <param name="dt">Physics step duration.</param>
+        internal static void HoldCycloneFoe(Character foe, float dt)
         {
-            // A throw every twenty seconds. The pull rests just after it so the throw carries.
-            int due = Mathf.FloorToInt(age / CycloneTossEvery);
-            bool toss = due > cast.Tosses;
-            bool resting = due > 0 && age - (due * CycloneTossEvery) < CycloneTossRest;
-            foreach (Character foe in Foes(cast.Center, cast.Radius))
+            if (live.Count == 0 || foe == null || !Foe(foe) || !foe.IsOwner() || SkillCast.Boss(foe))
             {
-                if (!foe.IsOwner() || SkillCast.Boss(foe))
+                return;
+            }
+
+            for (int i = 0; i < live.Count; i++)
+            {
+                Cast_ cast = live[i];
+                if (cast.Op != Cyclone)
                 {
                     continue;
                 }
 
-                Vector3 inward = cast.Center - foe.transform.position;
-                inward.y = 0f;
-                float far = inward.magnitude;
-                if (toss)
+                bool trapped = cast.Trapped.Contains(foe);
+                if (!trapped)
                 {
-                    Vector3 away = far > 0.3f ? -inward / far : foe.transform.forward;
-                    foe.ForceJump((away * 7f) + (Vector3.up * 6f), false);
+                    if (!Inside(cast.Center, cast.Radius, foe))
+                    {
+                        continue;
+                    }
+
+                    cast.Trapped.Add(foe);
                 }
-                else if (!resting && far > 1f)
+
+                Vector3 pos = foe.transform.position;
+                Vector3 toCenter = cast.Center - pos;
+                toCenter.y = 0f;
+                float dist = toCenter.magnitude;
+                float dropDist = (cast.Radius * 3f) + 15f;
+                if (dist > dropDist)
                 {
-                    // A push toward the eye, turned a little so the foe circles on the way in.
-                    Vector3 way = inward / far;
-                    Vector3 pull = way + (Vector3.Cross(Vector3.up, way) * 0.7f);
-                    Rigidbody body = foe.GetComponent<Rigidbody>();
-                    foe.ApplyPushback(pull, CyclonePull * (body != null ? body.mass : 10f));
+                    cast.Trapped.Remove(foe);
+                    continue;
+                }
+
+                Vector3 dir = dist > 0.05f ? toCenter / dist : foe.transform.forward;
+                Vector3 tangent = Vector3.Cross(Vector3.up, dir);
+                float orbitRadius = Mathf.Clamp(cast.Radius * 0.32f, 1.1f, 2.2f);
+                float maxRadius = Mathf.Max(1.6f, cast.Radius * 0.82f);
+
+                float radialSpeed;
+                if (dist > orbitRadius)
+                {
+                    float t = Mathf.Clamp01((dist - orbitRadius) / Mathf.Max(1f, cast.Radius));
+                    radialSpeed = Mathf.Lerp(CyclonePullMin, CyclonePullMax, t);
+                }
+                else
+                {
+                    radialSpeed = -(orbitRadius - dist) * 2f;
+                }
+
+                Vector3 desiredXZ = (dir * radialSpeed) + (tangent * CycloneSwirlSpeed) + cast.Velocity;
+                Rigidbody body = foe.GetComponent<Rigidbody>();
+                if (body != null)
+                {
+                    Vector3 vel = body.linearVelocity;
+                    vel.x = desiredXZ.x;
+                    vel.z = desiredXZ.z;
+                    if (foe.IsFlying())
+                    {
+                        float targetY = cast.Center.y + 2.2f;
+                        vel.y = Mathf.Clamp((targetY - pos.y) * 4f, -6f, 6f);
+                    }
+
+                    body.linearVelocity = vel;
+                }
+
+                if (dist > maxRadius)
+                {
+                    Vector3 clamped = cast.Center - (dir * maxRadius);
+                    Vector3 ground = Grounded(clamped);
+                    clamped.y = Mathf.Max(pos.y, ground.y + 0.05f);
+                    foe.transform.position = clamped;
+                }
+
+                break;
+            }
+        }
+
+        private static void CycloneTick(Cast_ cast, float age)
+        {
+            // Capture any non-boss foes entering the funnel and prune invalid/dead entries.
+            List<Character> inRange = Foes(cast.Center, cast.Radius);
+            for (int i = 0; i < inRange.Count; i++)
+            {
+                Character foe = inRange[i];
+                if (!SkillCast.Boss(foe))
+                {
+                    cast.Trapped.Add(foe);
                 }
             }
 
+            if (cast.Trapped.Count > 0)
+            {
+                List<Character> drop = null;
+                foreach (Character foe in cast.Trapped)
+                {
+                    if (!Foe(foe) || SkillCast.Boss(foe))
+                    {
+                        if (drop == null)
+                        {
+                            drop = new List<Character>();
+                        }
+
+                        drop.Add(foe);
+                    }
+                }
+
+                if (drop != null)
+                {
+                    for (int i = 0; i < drop.Count; i++)
+                    {
+                        cast.Trapped.Remove(drop[i]);
+                    }
+                }
+            }
+
+            // Every twenty seconds, loft trapped non-boss foes upward inside the funnel so they tumble back into the vortex.
+            int due = Mathf.FloorToInt(age / CycloneTossEvery);
+            bool toss = due > cast.Tosses;
             if (toss)
             {
+                foreach (Character foe in cast.Trapped)
+                {
+                    if (!foe.IsOwner())
+                    {
+                        continue;
+                    }
+
+                    Vector3 inward = cast.Center - foe.transform.position;
+                    inward.y = 0f;
+                    float far = inward.magnitude;
+                    Vector3 dir = far > 0.2f ? inward / far : foe.transform.forward;
+                    Vector3 tangent = Vector3.Cross(Vector3.up, dir);
+                    foe.ForceJump((dir * 2f) + (tangent * CycloneTossSwirl) + (Vector3.up * CycloneTossUp), false);
+                }
+
                 cast.Tosses = due;
             }
 
@@ -635,8 +817,24 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            foreach (Character foe in Foes(cast.Center, cast.Radius))
+            HashSet<Character> damaged = new HashSet<Character>();
+            for (int i = 0; i < inRange.Count; i++)
             {
+                damaged.Add(inRange[i]);
+            }
+
+            foreach (Character foe in cast.Trapped)
+            {
+                damaged.Add(foe);
+            }
+
+            foreach (Character foe in damaged)
+            {
+                if (!Foe(foe))
+                {
+                    continue;
+                }
+
                 HitData hit = NewHit(caster, foe, foe.transform.position - cast.Center);
                 EffectVisuals.ApplyElement(hit, "blunt", cast.Amount);
                 foe.Damage(hit);
