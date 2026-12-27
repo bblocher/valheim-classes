@@ -167,7 +167,6 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                Draw(beam);
                 if (Time.time >= beam.NextTick)
                 {
                     beam.NextTick = Mathf.Max(beam.NextTick + TickSeconds, Time.time);
@@ -241,6 +240,21 @@ namespace ValheimClasses.Gameplay
             }
 
             return hand.position;
+        }
+
+        /// <summary>
+        /// Redraws every active beam from the caster's posed left hand. Call from LateUpdate after ChannelPose.Tick.
+        /// </summary>
+        public static void DrawAll()
+        {
+            for (int i = 0; i < beams.Count; i++)
+            {
+                Beam beam = beams[i];
+                if (beam.Caster != null && !beam.Caster.IsDead() && beam.Target != null && !beam.Target.IsDead())
+                {
+                    Draw(beam);
+                }
+            }
         }
 
         private static void Draw(Beam beam)

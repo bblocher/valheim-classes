@@ -1033,9 +1033,15 @@ namespace ValheimClasses.Gameplay
         private Transform hand;
         private Transform body;
         private bool searched;
+        private bool parented;
 
         private void LateUpdate()
         {
+            if (parented)
+            {
+                return;
+            }
+
             if (!searched)
             {
                 searched = true;
@@ -1049,7 +1055,10 @@ namespace ValheimClasses.Gameplay
 
             if (hand != null)
             {
-                transform.position = hand.position;
+                // Parent directly to the posed hand bone so the glow never lags or separates during ChannelPose.
+                transform.SetParent(hand, false);
+                transform.localPosition = Vector3.zero;
+                parented = true;
             }
             else if (body != null)
             {

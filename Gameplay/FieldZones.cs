@@ -345,71 +345,156 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Gives a foe on a Sheet of Ice the game's own iceberg footing. The game slides any creature whose ground has no
-    /// dynamic friction, so for the length of one walking update the ground under that foe is swapped for a frictionless one.
+    /// Gives foes on a Sheet of Ice true low-traction sliding physics after Character.CustomFixedUpdate.
+    /// Preserves horizontal momentum, makes turning and braking sluggish so foes skid and overshoot,
+    /// and amplifies knockback carry across the ice without halting movement.
     /// </summary>
-    [HarmonyPatch(typeof(Character), "UpdateWalking")]
+    [HarmonyPatch(typeof(Character), nameof(Character.CustomFixedUpdate))]
     public static class FieldIcePatch
     {
-        private static readonly AccessTools.FieldRef<Character, Collider> ground =
-            AccessTools.FieldRefAccess<Character, Collider>("m_lastGroundCollider");
-        private static Collider ice;
+        private const float NormalTraction = 0.95f;
+        private const float BrakeTraction = 0.45f;
+        private const float BossTraction = 2.4f;
+        private const float MinPushAccel = 2.8f;
+        private const float IceDrag = 0.28f;
+        private const float KnockbackBoost = 1.35f;
+        private const float MaxSlideSpeed = 12f;
+
+        private sealed class SlideState
+        {
+            public Vector3 Velocity;
+            public float LastSeen;
+        }
+
+        private static readonly Dictionary<int, SlideState> slides = new Dictionary<int, SlideState>();
+        private static float nextPrune;
 
         /// <summary>
-        /// Swaps in the frictionless ground.
+        /// Applies low-traction ice momentum to foes standing on a Sheet of Ice on their owning client.
         /// </summary>
-        /// <param name="__instance">The walking creature.</param>
-        /// <param name="__state">The real ground, or null when nothing was swapped.</param>
-        [HarmonyPrefix]
-        public static void Prefix(Character __instance, out Collider __state)
+        /// <param name="__instance">The character updated this physics step.</param>
+        /// <param name="dt">Physics step duration.</param>
+        [HarmonyPostfix]
+        public static void Postfix(Character __instance, float dt)
         {
-            __state = null;
-            if (!FieldZones.OnIce(__instance))
+            if (__instance == null || dt <= 0f || !__instance.IsOwner())
             {
                 return;
             }
 
-            Collider real = ground(__instance);
-            if (real == null)
+            int id = __instance.GetInstanceID();
+            if (__instance.IsFlying() || !FieldZones.OnIce(__instance))
+            {
+                slides.Remove(id);
+                Prune();
+                return;
+            }
+
+            Rigidbody body = __instance.GetComponent<Rigidbody>();
+            if (body == null)
             {
                 return;
             }
 
-            __state = real;
-            ground(__instance) = Ice();
-        }
-
-        /// <summary>
-        /// Puts the real ground back, even if the walking update threw.
-        /// </summary>
-        /// <param name="__instance">The walking creature.</param>
-        /// <param name="__state">The real ground, or null when nothing was swapped.</param>
-        [HarmonyFinalizer]
-        public static void Finalizer(Character __instance, Collider __state)
-        {
-            if ((object)__state != null)
+            Vector3 vel = body.linearVelocity;
+            if (float.IsNaN(vel.x) || float.IsNaN(vel.z) || float.IsInfinity(vel.x) || float.IsInfinity(vel.z))
             {
-                ground(__instance) = __state;
-            }
-        }
-
-        // Never touches the world: the collider is switched off and only lends its material.
-        private static Collider Ice()
-        {
-            if (ice != null)
-            {
-                return ice;
+                return;
             }
 
-            GameObject go = new GameObject("vc-ice-footing");
-            Object.DontDestroyOnLoad(go);
-            go.layer = LayerMask.NameToLayer("Default");
-            BoxCollider box = go.AddComponent<BoxCollider>();
-            box.enabled = false;
-            box.material.dynamicFriction = 0f;
-            box.material.staticFriction = 0f;
-            ice = box;
-            return ice;
+            Vector3 aiVel = new Vector3(vel.x, 0f, vel.z);
+            SlideState state;
+            if (!slides.TryGetValue(id, out state))
+            {
+                state = new SlideState();
+                // Carry entry momentum onto the ice so the foe immediately begins gliding.
+                state.Velocity = aiVel;
+                state.LastSeen = Time.time;
+                slides[id] = state;
+            }
+            else
+            {
+                state.LastSeen = Time.time;
+                Vector3 prev = state.Velocity;
+                float prevMag = prev.magnitude;
+                float aiMag = aiVel.magnitude;
+                Vector3 delta = aiVel - prev;
+
+                // Sudden large velocity jumps (knockback / stagger push) carry extra momentum across the ice.
+                bool boss = __instance.IsBoss();
+                if (!boss && delta.magnitude > 4.5f && aiMag > prevMag + 2f)
+                {
+                    state.Velocity = prev + (delta * KnockbackBoost);
+                }
+                else
+                {
+                    bool brakingOrTurning = prevMag > 0.8f && (aiMag < prevMag * 0.45f || Vector3.Dot(prev.normalized, aiMag > 0.1f ? aiVel / aiMag : Vector3.zero) < 0.3f);
+                    float traction = boss ? BossTraction : (brakingOrTurning ? BrakeTraction : NormalTraction);
+                    float blend = 1f - Mathf.Exp(-traction * dt);
+                    Vector3 next = Vector3.Lerp(prev, aiVel, blend);
+
+                    // Ensure a foe trying to start moving from near-rest always gets a small push so it never stalls.
+                    if (aiMag > 0.25f && prevMag < 1.2f)
+                    {
+                        Vector3 pushed = Vector3.MoveTowards(prev, aiVel, MinPushAccel * dt);
+                        if (pushed.sqrMagnitude > next.sqrMagnitude)
+                        {
+                            next = pushed;
+                        }
+                    }
+
+                    // Gentle ice drag so an unpowered slide gradually settles instead of gliding forever.
+                    next *= Mathf.Exp(-IceDrag * dt);
+                    state.Velocity = next;
+                }
+            }
+
+            float speed = state.Velocity.magnitude;
+            if (speed > MaxSlideSpeed)
+            {
+                state.Velocity *= MaxSlideSpeed / speed;
+            }
+
+            if (!float.IsNaN(state.Velocity.x) && !float.IsNaN(state.Velocity.z))
+            {
+                vel.x = state.Velocity.x;
+                vel.z = state.Velocity.z;
+                body.linearVelocity = vel;
+            }
+
+            Prune();
+        }
+
+        private static void Prune()
+        {
+            if (slides.Count == 0 || Time.time < nextPrune)
+            {
+                return;
+            }
+
+            nextPrune = Time.time + 2f;
+            List<int> stale = null;
+            float cutoff = Time.time - 1.5f;
+            foreach (KeyValuePair<int, SlideState> entry in slides)
+            {
+                if (entry.Value.LastSeen < cutoff)
+                {
+                    if (stale == null)
+                    {
+                        stale = new List<int>();
+                    }
+
+                    stale.Add(entry.Key);
+                }
+            }
+
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    slides.Remove(stale[i]);
+                }
+            }
         }
     }
 }

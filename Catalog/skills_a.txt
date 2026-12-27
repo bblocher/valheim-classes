@@ -86,7 +86,7 @@ cleric|2|Wrath|Active|A short spirit hit.|wrath|bolt|16|0|8|spirit:eitr|1
 cleric|5|Holy Light|Toggle|A holy light circles you.|light|light|8|0|0|gold|1
 cleric|6|Heal|Active|A solid heal on yourself or a nearby ally.|heal|heal|45|0|12|eitr|1
 cleric|10|Sound|Active|A short stun.|sound|stun|1.4|0|12|spirit:eitr|1
-cleric|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 cleric|14|Blessing|Aura|Group armor.|blessing|stats|0|0|0|armorAura=8|0
 cleric|21|Smite|Active|A physical burst, heavier on undead.|smite|burst|28|4.5|14|spirit:eitr|1|35
 cleric|25|Renewal|Active|A heal over time on you or an ally.|renewal|hot|36|12|12|eitr|1|40

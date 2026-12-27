@@ -3,7 +3,7 @@ shaman|1|Spirit Watch|Aura|A small damage and health aura on nearby allies.|watc
 shaman|2|Shock|Active|A short spirit bolt.|shock|bolt|16|0|8|spirit:eitr|1
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you.|light|light|7|0|0|orange|1
 shaman|7|Malaise|Active|Slow one foe's movement.|malaise|slow|0.65|8|12|eitr|1
-shaman|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+shaman|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 shaman|12|Heal|Active|A heal.|heal|heal|30|0|10|eitr|1|25
 shaman|20|Haste|Aura|Attack speed for you and nearby allies.|haste|stats|0|0|0|attackSpeed=0.1;hasteAura=0.1|0
 shaman|24|Venom|Active|A poison over time.|venom|dot|5|10|12|poison:eitr|1|30
@@ -18,38 +18,38 @@ shaman|68|Glacier|Active|A frost bolt.|glacier|bolt|36|0|14|frost:eitr|1|95
 shaman|72|Elemental Weapon|Aura|Ally weapons gain frost or lightning.|weapon|stats|0|0|0|weaponFrost=6|0
 shaman|80|Torpor|Upgrade|Malaise becomes a long slow that also cuts attack speed.|malaise|slow|0.35|18|18|eitr:area:cut:attack|0|100
 # Wizard
-wizard|1|Evocation|Passive|More spell damage and less health.|evocation|stats|0|0|0|eitr=45;spell=0.15|0
-wizard|2|Stone Strike|Active|A bolt of earth.|earthbolt|bolt|22|0|1|blunt:eitr|1
+wizard|1|Evocation|Passive|Channel your mind to bend the elements to your will, empowering every elemental spell you cast.|evocation|stats|0|0|0|eitr=45;spell=0.15|0
+wizard|2|Stone Strike|Active|Use your mind to throw a rock at your foe.|earthbolt|bolt|22|0|1|blunt:eitr|1
 wizard|5|Spark|Toggle|A spark circles you.|light|light|6|0|0|blue|1
-wizard|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
-wizard|31|Earthen Grasp|Active|Concentrate on a chain of stone that crushes one foe.|earthgrasp|beam|6|0|2|blunt:eitr|1|20
+wizard|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
+wizard|32|Earthen Grasp|Active|Concentrate on a chain of stone that crushes one foe.|earthgrasp|beam|6|0|2|blunt:eitr|1|20
 wizard|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1|20
 wizard|17|Hex|Active|The target takes more damage from your spells.|hex|mark|0.25|20|12|spell:eitr|1|35
 wizard|36|Ray of Frost|Active|Concentrate on a freezing chain that bites one foe.|frostray|beam|8|0|2|frost:eitr|1|30
 wizard|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
-wizard|20|Spire Portal|Active|Pick a Wizard Spire on your map, then hold open a blue portal to it for your group. Uses concentration.|spire_portal|spireportal|0|0|30|eitr|1|35
+wizard|20|Spire Portal|Active|Open a portal to a known spire location.|spire_portal|spireportal|0|0|30|eitr|1|35
 wizard|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1|25
 wizard|24|Arcane Shield|Active|A ward of arcane force that absorbs damage.|arcaneshield|arcaneshield|60|20|30|eitr|1|20
 wizard|26|Blink|Active|A short teleport forward.|blink|blink|8|0|10|eitr|1|30
 wizard|42|Witch Bolt|Active|Concentrate on a lightning arc that shocks one foe.|witchbolt|beam|10|0|2|lightning:eitr|1|40
 wizard|56|Avalanche|Active|Bring boulders down on an area.|avalanche|storm|20|7|18|blunt:eitr|1|60
-wizard|60|Blizzard|Active|A frost ground blast.|blizzard|storm|20|7|18|frost:eitr|1|65
-wizard|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
+wizard|60|Blizzard|Active|Calls a devastating winter storm to freeze and damage your enemies.|blizzard|storm|20|7|18|frost:eitr|1|65
+wizard|31|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
 wizard|66|Lightning Storm|Active|Call a storm of lightning down on an area.|lightningstorm|storm|24|7|20|lightning:eitr|1|75
 wizard|72|Meteor Storm|Active|A delayed fire blast.|meteor|storm|28|7|20|fire:eitr|1|80
 wizard|48|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
 wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|40
-wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|25|eitr|1|80
-wizard|70|Triad|Active|One cast releases frost, fire, and lightning.|triad|triad|40|4|28|eitr|1|135
+wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|1800|eitr|1|80
+wizard|70|Elemental Triad|Active|Unleash a converging blast of frost, fire, and lightning on your target area.|triad|triad|95|4.5|28|eitr|1|135
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
-wizard|80|Staff of the Four|Upgrade|More of the triad ignores resistance.|triad|triad|40|5|30|eitr:penetrate|0|160
+wizard|80|Fourfold Cataclysm|Upgrade|Adds crushing earth to the Elemental Triad, unleashing all four elements in a devastating blast that pierces resistance.|triad|triad|120|6|30|eitr:penetrate|0|160
 # Magician
 magician|1|Elemental Pact|Passive|Your spells call upon the powers of earth, water, air and fire.|pact|stats|0|0|0|eitr=40;spell=0.08|0
 magician|2|Stone Strike|Active|A bolt of earth.|earthbolt|bolt|22|0|1|blunt:eitr|1
 magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
 magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
-magician|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+magician|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 magician|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1|20
 magician|15|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
 magician|20|Water Elemental|Pet|Summon a Water Elemental to fight beside you.|water|pet|140|9|12|BlobFrost:frost:eitr|1|40
@@ -72,7 +72,7 @@ enchanter|1|Beguile|Aura|Eitr regeneration for you and a little for nearby allie
 enchanter|2|Spike|Active|A short spirit hit.|spike|bolt|16|0|8|spirit:eitr|1
 enchanter|5|Glimmer|Toggle|A glimmer circles you.|light|light|6|0|0|violet|1
 enchanter|8|Mesmerize|Active|One foe sleeps until hurt. Bosses slow for a moment.|mes|sleep|6|0|14|eitr|1
-enchanter|10|Meditate|Active|Stand still and restore eitr quickly.|meditate|meditate|30|3|0|eitr|1
+enchanter|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 enchanter|11|Languid|Active|One foe moves slower.|languid|slow|0.7|8|10|eitr|1|25
 enchanter|14|Clarity|Aura|Restores eitr and stamina for the group.|clarity|stats|0|0|0|staminaRegen=0.12;eitrRegen=0.1|0
 enchanter|20|Rune|Active|The next several weapon hits deal bonus physical damage.|rune|buff|8|20|12|rune:eitr|1|35

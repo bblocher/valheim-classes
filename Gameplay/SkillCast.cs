@@ -5814,13 +5814,16 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 pos = aim.Target != null ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
+            bool fourfold = skill.Arg != null && skill.Arg.IndexOf("penetrate") >= 0;
             float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
-            if (skill.Arg.IndexOf("penetrate") >= 0)
+            if (fourfold)
             {
-                damage *= 1.25f;
+                damage *= 1.15f;
             }
 
-            string[] elements = { "frost", "fire", "lightning" };
+            string[] elements = fourfold
+                ? new[] { "frost", "fire", "lightning", "blunt" }
+                : new[] { "frost", "fire", "lightning" };
             Vector3 from = player.transform.position + (Vector3.up * 1.2f);
             bool landed = false;
             System.Action land = delegate
@@ -5838,12 +5841,19 @@ namespace ValheimClasses.Gameplay
                     {
                         EffectVisuals.Hit(foe, player, landedElement, damage, false);
                     });
+                    if (landedElement == "blunt")
+                    {
+                        EffectVisuals.Impact(pos, "blunt");
+                    }
+
                     EffectVisuals.Flash(pos, landedElement, skill.B);
                 }
             };
             for (int i = 0; i < elements.Length; i++)
             {
-                EffectVisuals.ShowShot(from, pos + Vector3.up, elements[i], false, land);
+                string elem = elements[i];
+                bool isEarth = elem == "blunt";
+                EffectVisuals.ShowShot(from, pos + Vector3.up, isEarth ? "Stone" : elem, isEarth, land);
             }
 
             Accept();
@@ -6970,7 +6980,7 @@ namespace ValheimClasses.Gameplay
 
             if (cd > 0f)
             {
-                string cdLabel = skill.Op == "groundrecall" ? MinutesLabel(cd) : cd.ToString("0") + "s";
+                string cdLabel = (skill.Op == "groundrecall" || skill.Op == "recall" || cd >= 120f) ? MinutesLabel(cd) : cd.ToString("0") + "s";
                 line = line.Length == 0 ? cdLabel : line + ", " + cdLabel;
             }
 
@@ -7066,8 +7076,8 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
-            // Wizard Blink is instant.
-            if (skill != null && skill.Op == "blink")
+            // Wizard Blink and Evacuate are instant.
+            if (skill != null && (skill.Op == "blink" || skill.Op == "recall"))
             {
                 return 0f;
             }
@@ -7471,14 +7481,19 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "burst":
                 case "explode":
-                case "triad":
-                    float damage = NowHit(player, skill, skill.A);
-                    if (op == "triad" && arg.IndexOf("penetrate") >= 0)
+                    AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    if (skill.B > 0f)
                     {
-                        damage *= 1.25f;
+                        lines.Add("Radius " + Number(skill.B) + " m");
                     }
 
-                    AddPair(lines, "Damage", skill.A, damage);
+                    break;
+                case "triad":
+                    bool fourfold = arg.IndexOf("penetrate") >= 0;
+                    int elemCount = fourfold ? 4 : 3;
+                    float elemDamage = NowHit(player, skill, skill.A) * (fourfold ? 1.15f : 1f);
+                    AddPair(lines, "Damage per element", skill.A, elemDamage);
+                    AddPair(lines, "Total damage (" + elemCount + " elements)", skill.A * elemCount, elemDamage * elemCount);
                     break;
                 case "heal":
                 case "healpet":
