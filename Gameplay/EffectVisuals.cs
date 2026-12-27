@@ -689,7 +689,7 @@ namespace ValheimClasses.Gameplay
         // Hits the mod lands itself, which skip the reactions meant for weapon swings.
         internal static bool IsClassHit(int hash)
         {
-            return hash == 4242 || hash == VampiricTouch.HitMark;
+            return hash == 4242 || hash == VampiricTouch.HitMark || Cremation.IsHit(hash);
         }
 
         /// <summary>

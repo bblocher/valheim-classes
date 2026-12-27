@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using ValheimClasses.State;
@@ -21,6 +22,7 @@ namespace ValheimClasses.Gameplay
         private const int NoProp = 0;
         private const int HelmetProp = 1;
         private const int CrownProp = 2;
+        private static readonly int HitMark = "vc_cremation_hit".GetStableHashCode();
 
         private static ZRoutedRpc listening;
 
@@ -233,11 +235,36 @@ namespace ValheimClasses.Gameplay
                 hit.m_point = foe.GetCenterPoint();
                 hit.m_dir = (foe.transform.position - center).normalized;
                 hit.m_hitType = HitData.HitType.PlayerHit;
-                // The class spell mark keeps weapon bonuses off this hit.
-                hit.m_statusEffectHash = 4242;
+                // The class spell mark keeps weapon bonuses off this hit, and has its fire land all at once.
+                hit.m_statusEffectHash = HitMark;
                 hit.m_toolTier = 99;
                 hit.SetAttacker(player);
                 foe.Damage(hit);
+            }
+        }
+
+        internal static bool IsHit(int hash)
+        {
+            return hash == HitMark;
+        }
+
+        // The game turns fire damage into burning over several seconds. Runs on the creature's owner, just before
+        // the hit is applied: the creature's own resistances are taken off here and what is left lands as one blow.
+        [HarmonyPatch(typeof(Character), "RPC_Damage")]
+        private static class Instant
+        {
+            private static void Prefix(Character __instance, HitData hit)
+            {
+                if (__instance == null || hit == null || hit.m_statusEffectHash != HitMark || hit.m_damage.m_fire <= 0f)
+                {
+                    return;
+                }
+
+                HitData fire = new HitData();
+                fire.m_damage.m_fire = hit.m_damage.m_fire;
+                fire.ApplyResistance(__instance.GetDamageModifiers(), out _);
+                hit.m_damage.m_damage += fire.m_damage.m_fire;
+                hit.m_damage.m_fire = 0f;
             }
         }
 
@@ -525,6 +552,8 @@ namespace ValheimClasses.Gameplay
         private const float SinkAt = 25f;
         private const int Segments = 24;
         private const int Rings = 5;
+        // The heap, its embers, and its smoke against the creature's size. Gear resting on it keeps its own size.
+        private const float Shrink = 0.5f;
 
         private readonly List<Material> materials = new List<Material>();
         private readonly List<Transform> embers = new List<Transform>();
@@ -541,7 +570,7 @@ namespace ValheimClasses.Gameplay
         {
             GameObject go = new GameObject("vc-cremation-ash");
             CremationAsh ash = go.AddComponent<CremationAsh>();
-            ash.radius = Mathf.Clamp(Mathf.Max(width * 0.55f, tall * 0.3f), 0.3f, 3f);
+            ash.radius = Shrink * Mathf.Clamp(Mathf.Max(width * 0.55f, tall * 0.3f), 0.3f, 3f);
             ash.height = ash.radius * 0.38f;
             ash.ground = Floor(feet);
             go.transform.position = ash.ground;
@@ -642,14 +671,14 @@ namespace ValheimClasses.Gameplay
             {
                 float angle = (float)random.NextDouble() * Mathf.PI * 2f;
                 float out01 = (float)random.NextDouble() * 0.75f;
-                Transform ember = SoftSprite.Shared(transform, emberSkin, 0.05f);
-                ember.localPosition = new Vector3(Mathf.Cos(angle) * radius * out01, (height * (1f - (out01 * out01))) + 0.04f, Mathf.Sin(angle) * radius * out01);
+                Transform ember = SoftSprite.Shared(transform, emberSkin, 0.05f * Shrink);
+                ember.localPosition = new Vector3(Mathf.Cos(angle) * radius * out01, (height * (1f - (out01 * out01))) + (0.04f * Shrink), Mathf.Sin(angle) * radius * out01);
                 embers.Add(ember);
             }
 
             for (int i = 0; i < 8; i++)
             {
-                wisp.Add(SoftSprite.Shared(transform, smokeSkin, 0.1f));
+                wisp.Add(SoftSprite.Shared(transform, smokeSkin, 0.1f * Shrink));
             }
         }
 
@@ -697,7 +726,7 @@ namespace ValheimClasses.Gameplay
             emberSkin.color = new Color(1f, 0.25f + (0.3f * heat), 0.05f, (0.25f + (0.75f * heat)) * (1f - sink));
             for (int i = 0; i < embers.Count; i++)
             {
-                embers[i].localScale = Vector3.one * (0.03f + (0.05f * Mathf.PerlinNoise(i * 3.7f, age * 2f)));
+                embers[i].localScale = Vector3.one * (Shrink * (0.03f + (0.05f * Mathf.PerlinNoise(i * 3.7f, age * 2f))));
                 SoftSprite.Face(embers[i]);
             }
 
@@ -705,8 +734,8 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < wisp.Count; i++)
             {
                 float t = Mathf.Repeat((age * 0.3f) + (i / (float)wisp.Count), 1f);
-                wisp[i].localPosition = new Vector3(Mathf.Sin((age * 1.3f) + (t * 5f)) * 0.15f * t, height + (t * (1f + radius)), 0f);
-                wisp[i].localScale = Vector3.one * (0.12f + (t * radius * 0.6f)) * Mathf.Sin(t * Mathf.PI);
+                wisp[i].localPosition = new Vector3(Mathf.Sin((age * 1.3f) + (t * 5f)) * 0.15f * Shrink * t, height + (t * (Shrink + radius)), 0f);
+                wisp[i].localScale = Vector3.one * ((0.12f * Shrink) + (t * radius * 0.6f)) * Mathf.Sin(t * Mathf.PI);
                 SoftSprite.Face(wisp[i]);
             }
         }

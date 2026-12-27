@@ -15,6 +15,10 @@ namespace ValheimClasses.Gameplay
         private readonly HashSet<ItemDrop.ItemData> tuned = new HashSet<ItemDrop.ItemData>();
         private float next;
         private bool dressed;
+        private Renderer crownDrawn;
+
+        // The highest point of the worn crown, or lowest possible when none is drawn.
+        internal float CrownTop => crownDrawn != null ? crownDrawn.bounds.max.y : float.MinValue;
 
         private void Start()
         {
@@ -233,6 +237,7 @@ namespace ValheimClasses.Gameplay
             crown.AddComponent<MeshFilter>().sharedMesh = CrownMesh();
             MeshRenderer renderer = crown.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[] { Gold(basis), Gem(basis, 0), Gem(basis, 1), Gem(basis, 2) };
+            crownDrawn = renderer;
         }
 
         // The same crown on its own, for the ash Cremation leaves behind.
@@ -573,7 +578,6 @@ namespace ValheimClasses.Gameplay
                 }
 
                 ItemDrop.ItemData.SharedData shared = item.m_shared;
-                shared.m_aiAttackRange = Mathf.Max(shared.m_aiAttackRange, 7f);
                 shared.m_attack = Reach(shared.m_attack);
                 if (shared.m_secondaryAttack != null && !string.IsNullOrEmpty(shared.m_secondaryAttack.m_attackAnimation))
                 {
@@ -582,7 +586,8 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Scaled about 2.2x with the larger blade: longer reach, a wider and broader arc, and deeper low sweeps.
+        // Scaled with the larger blade: longer reach, a wider swing, and deeper low sweeps. The arc stays under 180
+        // degrees, because the game only throws away hits behind the attacker below that.
         private static Attack Reach(Attack attack)
         {
             Attack copy = attack.Clone();
@@ -592,7 +597,7 @@ namespace ValheimClasses.Gameplay
             copy.m_attackHeightChar1 = -1.3f;
             copy.m_attackHeightChar2 = 1.5f;
             copy.m_attackRayWidthCharExtra = 0.66f;
-            copy.m_attackAngle = Mathf.Max(attack.m_attackAngle * 2.2f, 180f);
+            copy.m_attackAngle = 150f;
             copy.m_hitTerrain = false;
             copy.m_lowerDamagePerHit = false;
             return copy;

@@ -569,6 +569,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 c.gameObject.AddComponent<BigBonesDress>();
+                TinyReach.AttachBig(c.gameObject);
             }
         }
     }
@@ -593,6 +594,38 @@ namespace ValheimClasses.Gameplay
 
             BigBones.Tick(this, wait);
             wait = 0f;
+        }
+    }
+
+    /// <summary>Lifts Big Bones' nametag and health bar above his head and crown.</summary>
+    [HarmonyPatch(typeof(Character), nameof(Character.GetTopPoint))]
+    public static class BigBonesTopPatch
+    {
+        /// <summary>
+        /// The game adds half the body's height without its scale, which puts the top of a doubled body in its chest.
+        /// </summary>
+        /// <param name="__instance">The creature asked about.</param>
+        /// <param name="__result">The point the game hangs the nametag and health bar on.</param>
+        public static void Postfix(Character __instance, ref Vector3 __result)
+        {
+            if (__instance is Player || !BigBones.Is(__instance))
+            {
+                return;
+            }
+
+            CapsuleCollider body = __instance.GetComponent<CapsuleCollider>();
+            if (body != null)
+            {
+                Transform root = __instance.transform;
+                float head = root.position.y + ((body.center.y + (body.height * 0.5f)) * root.lossyScale.y);
+                __result.y = Mathf.Max(__result.y, head + 0.5f);
+            }
+
+            BigBonesDress dress = __instance.GetComponent<BigBonesDress>();
+            if (dress != null)
+            {
+                __result.y = Mathf.Max(__result.y, dress.CrownTop + 0.3f);
+            }
         }
     }
 
