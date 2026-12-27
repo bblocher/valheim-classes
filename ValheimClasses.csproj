@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.174</Version>
+    <Version>0.3.175</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -28,6 +28,9 @@
     <EmbeddedResource Include="Catalog\croc_model.bin" LogicalName="ValheimClasses.Catalog.croc_model.bin" />
     <EmbeddedResource Include="Catalog\croc_skin.png" LogicalName="ValheimClasses.Catalog.croc_skin.png" />
     <EmbeddedResource Include="Catalog\croc_normal.png" LogicalName="ValheimClasses.Catalog.croc_normal.png" />
+    <EmbeddedResource Include="Catalog\leopard_model.bin" LogicalName="ValheimClasses.Catalog.leopard_model.bin" />
+    <EmbeddedResource Include="Catalog\leopard_skin.png" LogicalName="ValheimClasses.Catalog.leopard_skin.png" />
+    <EmbeddedResource Include="Catalog\leopard_normal.png" LogicalName="ValheimClasses.Catalog.leopard_normal.png" />
     <None Include="portraits\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="icons\*.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="textures\*.png" CopyToOutputDirectory="PreserveNewest" />

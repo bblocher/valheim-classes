@@ -97,7 +97,8 @@ namespace ValheimClasses.Gameplay
                 go.transform.localScale = Vector3.Scale(prefab.transform.localScale, new Vector3(0.9f, 0.95f, 1.15f));
                 Speed(character, model, 1.35f);
                 Dress(go, prefab, form);
-                go.AddComponent<SnowLeopardLife>();
+                // The wolf's own corpse would not look like this creature; the leopard leaves its own.
+                character.m_deathEffects = new EffectList();
                 return;
             }
 
@@ -318,7 +319,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (form == Leopard)
                 {
-                    BeastBody.Leopard(go, prefab);
+                    LeopardBody.Dress(go, prefab);
                 }
                 else
                 {

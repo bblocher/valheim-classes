@@ -7,8 +7,7 @@ using ValheimClasses.UI;
 
 namespace ValheimClasses.Gameplay
 {
-    // Builds the Beastlord's own creatures out of Valheim's: the snow leopard from the wolf, and the Primal Behemoth
-    // from a bear carrying parts of all five animals. Everything added here is a bare transform or renderer under the
+    // Builds the Primal Behemoth out of Valheim's creatures: a bear carrying parts of all five animals. Everything added here is a bare transform or renderer under the
     // creature's own bones, so it animates with the body, has no collider or network record, and dies with it.
     // Numbers are in the space of each creature's prefab: +z forward, +y up.
     internal static class BeastBody
@@ -24,109 +23,11 @@ namespace ValheimClasses.Gameplay
         };
 
         private static readonly float[] TailRadius = { 0.15f, 0.115f, 0.125f, 0.135f, 0.145f, 0.15f, 0.152f, 0.148f, 0.13f, 0.085f };
-        // The snow leopard's own tail: a flared base that covers the whole rump opening, then the same long tail.
-        private static readonly Vector3[] LeopardTailPath =
-        {
-            new Vector3(0f, 0.83f, -0.54f), new Vector3(0f, 0.84f, -0.70f), new Vector3(0f, 0.88f, -0.84f), new Vector3(0f, 0.87f, -0.98f),
-            new Vector3(0f, 0.78f, -1.12f), new Vector3(0f, 0.62f, -1.32f), new Vector3(0f, 0.50f, -1.53f), new Vector3(0f, 0.47f, -1.74f),
-            new Vector3(0f, 0.53f, -1.93f), new Vector3(0f, 0.66f, -2.05f), new Vector3(0f, 0.80f, -2.08f)
-        };
-
-        private static readonly float[] LeopardTailRadius = { 0.11f, 0.18f, 0.148f, 0.13f, 0.135f, 0.147f, 0.151f, 0.152f, 0.148f, 0.13f, 0.085f };
         private static readonly string[] HeadBones = { "Head", "Jaw", "Tongue", "Eye L", "Eye R", "L Cheek", "R Cheek", "L Ear", "R Ear" };
 
         private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
         private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
-
-        /// <summary>
-        /// Turns a freshly spawned wolf into a snow leopard: cat head, heavy legs and paws, a long thick tail, and a painted coat.
-        /// </summary>
-        /// <param name="go">The creature.</param>
-        /// <param name="prefab">Its wolf prefab, read for the rest pose.</param>
-        internal static void Leopard(GameObject go, GameObject prefab)
-        {
-            SkinnedMeshRenderer body = Renderer(go, "M");
-            SkinnedMeshRenderer source = Renderer(prefab, "M");
-            if (body == null || source == null)
-            {
-                return;
-            }
-
-            Mesh cat = CatMesh(prefab, source);
-            Material coat = Coat(source.sharedMaterial);
-            if (cat != null)
-            {
-                body.sharedMesh = cat;
-            }
-
-            body.sharedMaterial = coat;
-
-            LongTail(go, prefab, TailMaterial(source.sharedMaterial));
-        }
-
-        // The long tail hangs from its own bones on the hips, the same bone as the rump around it. The wolf's tail bones
-        // hang from the spine instead and droop hard at a walk, which knotted the long tail up.
-        private static void LongTail(GameObject go, GameObject prefab, Material fur)
-        {
-            Transform hips = Find(go.transform, "Pelvis");
-            Transform hipsRest = Find(prefab.transform, "Pelvis");
-            Transform body = Find(go.transform, "CG");
-            Transform bodyRest = Find(prefab.transform, "CG");
-            Mesh mesh = LeopardTailMesh();
-            if (hips == null || hipsRest == null || body == null || bodyRest == null || mesh == null)
-            {
-                return;
-            }
-
-            // Points along the tail's own path where it bends.
-            int[] bends = { 1, 3, 5, 6, 7, 8 };
-            Matrix4x4 rest = Rest(prefab, hipsRest);
-            Transform[] bones = new Transform[bends.Length + 1];
-            Matrix4x4[] binds = new Matrix4x4[bends.Length + 1];
-            bones[0] = hips;
-            binds[0] = rest.inverse;
-            Matrix4x4 above = rest;
-            for (int i = 0; i < bends.Length; i++)
-            {
-                Matrix4x4 at = Matrix4x4.Translate(LeopardTailPath[bends[i]]);
-                bones[i + 1] = Child(bones[i], "tail" + i);
-                Set(bones[i + 1], above.inverse * at);
-                binds[i + 1] = at.inverse;
-                above = at;
-            }
-
-            // Where each bone takes over along the tail, from the hips to the tip.
-            float[] along = { -0.68f, -0.86f, -1.06f, -1.32f, -1.53f, -1.74f, -1.93f };
-            Vector3[] points = mesh.vertices;
-            BoneWeight[] weights = new BoneWeight[points.Length];
-            for (int v = 0; v < points.Length; v++)
-            {
-                int low = 0;
-                while (low < along.Length - 2 && points[v].z < along[low + 1])
-                {
-                    low++;
-                }
-
-                float blend = Mathf.Clamp01(Mathf.InverseLerp(along[low], along[low + 1], points[v].z));
-                weights[v].boneIndex0 = low;
-                weights[v].weight0 = 1f - blend;
-                weights[v].boneIndex1 = low + 1;
-                weights[v].weight1 = blend;
-            }
-
-            Mesh skinned = UnityEngine.Object.Instantiate(mesh);
-            skinned.boneWeights = weights;
-            skinned.bindposes = binds;
-            Skin(hips, "tail", skinned, bones, fur);
-
-            // A still frame that turns with the whole animal, so the tail can tell how far the hips have tipped.
-            Transform level = Child(body.parent, "tail-frame");
-            Set(level, Rest(prefab, bodyRest.parent).inverse);
-            Transform[] joints = new Transform[bends.Length];
-            Array.Copy(bones, 1, joints, 0, joints.Length);
-            go.AddComponent<LeopardTail>().Set(level, hips, rest.rotation, joints);
-        }
 
         /// <summary>
         /// Builds the Primal Behemoth on a freshly spawned bear: a wolf head, snow leopard and Asksvin heads on the
@@ -505,11 +406,6 @@ namespace ValheimClasses.Gameplay
         private static Mesh TailMesh()
         {
             return SweptTail("tail", TailPath, TailRadius, 30, 12, false);
-        }
-
-        private static Mesh LeopardTailMesh()
-        {
-            return SweptTail("leopard_tail", LeopardTailPath, LeopardTailRadius, 36, 14, true);
         }
 
         private static Mesh SweptTail(string key, Vector3[] path, float[] thickness, int rings, int sides, bool sealRoot)
