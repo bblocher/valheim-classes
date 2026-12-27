@@ -43,7 +43,7 @@ wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|f
 wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|1800|eitr|1|80
 wizard|70|Elemental Triad|Active|Unleash a random blast of frost, fire, or lightning on your target area.|triad|triad|428|4.5|5|eitr|1|135
 wizard|75|Penetration|Passive|A share of your elemental damage ignores resistance.|pen|stats|0|0|0|penetrate=0.3|0
-wizard|80|Fourfold Cataclysm|Active|Unleashes all four elements in a devastating blast of fire, frost, lightning, and crushing earth that pierces resistance.|fourfold|triad|180|6|15|eitr:penetrate|1|160
+wizard|80|Fourfold Cataclysm|Active|Unleashes all four elements in a devastating blast of fire, frost, lightning, and crushing earth that pierces resistance.|fourfold|triad|428|6|15|eitr:penetrate|1|160
 # Magician
 magician|1|Elemental Pact|Passive|Your spells call upon the powers of earth, water, air and fire.|pact|stats|0|0|0|eitr=40;spell=0.08|0
 magician|2|Stone Strike|Active|Use your mind to throw a rock at your foe.|earthbolt|bolt|22|0|1|blunt:eitr|1

@@ -5839,11 +5839,6 @@ namespace ValheimClasses.Gameplay
             // Fourfold Cataclysm is its own button; Elemental Triad rolls one of its three elements each cast.
             bool fourfold = skill.Button == "fourfold";
             float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
-            if (fourfold)
-            {
-                damage *= 1.15f;
-            }
-
             string[] elements = fourfold
                 ? new[] { "frost", "fire", "lightning", "blunt" }
                 : new[] { RollTriadElement(player) };
@@ -7527,7 +7522,7 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
-                    float elemDamage = NowHit(player, skill, skill.A) * 1.15f;
+                    float elemDamage = NowHit(player, skill, skill.A);
                     AddPair(lines, "Damage per element", skill.A, elemDamage);
                     AddPair(lines, "Total damage (4 elements)", skill.A * 4f, elemDamage * 4f);
                     break;
