@@ -52,11 +52,29 @@ namespace ValheimClasses.Gameplay
         /// <returns>The vines.</returns>
         internal static List<Vine> Briars(Vector3 center, int direction, float radius, float height, bool upright, int seed)
         {
+            return Briars(center, direction, radius, radius, height, upright, seed);
+        }
+
+        /// <summary>
+        /// Lays out the briars around a body whose cross-section may be wider one way than the other, such as a torso.
+        /// </summary>
+        /// <param name="center">Body center, in the space the briars are drawn in.</param>
+        /// <param name="direction">Body axis: 0 is x, 1 is y, 2 is z.</param>
+        /// <param name="radius">Half-width across the body, along the first cross axis.</param>
+        /// <param name="depth">Half-width front to back, along the second cross axis.</param>
+        /// <param name="height">Body height along its axis.</param>
+        /// <param name="upright">True for a standing body such as a player, where the wrap stays below the shoulders and head.</param>
+        /// <param name="seed">Varies the spiral.</param>
+        /// <returns>The vines.</returns>
+        internal static List<Vine> Briars(Vector3 center, int direction, float radius, float depth, float height, bool upright, int seed)
+        {
             System.Random random = new System.Random(seed);
             List<Vine> vines = new List<Vine>();
             Vector3 axis = Axis(direction);
-            radius = Mathf.Max(0.12f, radius);
-            height = Mathf.Max(height, radius * 2f);
+            radius = Mathf.Max(0.08f, radius);
+            depth = Mathf.Max(0.08f, depth);
+            float slim = Mathf.Min(radius, depth);
+            height = Mathf.Max(height, slim * 2f);
 
             // Standing bodies: hips to just under the shoulders. Other bodies: most of the capsule, clear of both ends.
             float low = upright ? -0.2f : -0.36f;
@@ -64,8 +82,8 @@ namespace ValheimClasses.Gameplay
             float from = height * low;
             float to = height * high;
             float span = Mathf.Max(0.2f, to - from);
-            float turns = Mathf.Clamp(span / (radius * 0.8f), 2.2f, 4f);
-            float girth = Mathf.Clamp(radius * 0.11f, 0.026f, 0.075f);
+            float turns = Mathf.Clamp(span / (slim * 0.8f), 2.2f, 4f);
+            float girth = Mathf.Clamp(slim * 0.11f, 0.02f, 0.075f);
             float gap = girth * 0.9f;
 
             Vector3 side = Vector3.Cross(axis, Mathf.Abs(axis.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
@@ -94,8 +112,9 @@ namespace ValheimClasses.Gameplay
                     // Ends tuck in a little so the wrap looks tied off.
                     float tuck = 1f - (0.1f * Mathf.Pow(Mathf.Abs((s * 2f) - 1f), 3f));
                     float weave = 1f + (0.55f * Mathf.Sin((s * turns * 6.283f * Vines) + (v * 2.094f)));
-                    float wide = ((radius * tuck) + gap + (girth * weave)) ;
-                    vine.Path[k] = center + (axis * Mathf.Lerp(from, to, s)) + (outward * wide);
+                    // An oval cross-section: radius side to side, depth front to back.
+                    Vector3 surface = (side * (Mathf.Cos(angle) * radius)) + (other * (Mathf.Sin(angle) * depth));
+                    vine.Path[k] = center + (axis * Mathf.Lerp(from, to, s)) + (surface * tuck) + (outward * (gap + (girth * weave)));
                     vine.Out[k] = outward;
                 }
 

@@ -6616,6 +6616,12 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            // Creeping Vines and Entangle grow where the Druid looks on the ground and need no foe under the crosshair.
+            if (GroveZones.Is(skill))
+            {
+                return false;
+            }
+
             string arg = skill.Arg ?? string.Empty;
             switch (skill.Op)
             {

@@ -336,6 +336,10 @@ namespace ValheimClasses.Gameplay
         private float nextShape;
         private Vector3 lastPoint;
         private Quaternion lastTurn = Quaternion.identity;
+        private Transform hips;
+        private Transform chest;
+        private bool onTorso;
+        private bool torsoChecked;
 
         /// <summary>
         /// Starts the wrap on a character.
@@ -403,6 +407,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (!torsoChecked)
+            {
+                torsoChecked = true;
+                FindTorso();
+            }
+
             CapsuleCollider capsule = target.GetCollider();
             Transform space = target.transform;
             Vector3 center;
@@ -434,8 +444,73 @@ namespace ValheimClasses.Gameplay
 
             shapeRadius = radius;
             shapeHeight = height;
+            onTorso = hips != null && chest != null;
+            if (onTorso)
+            {
+                // A humanoid torso is far slimmer than its capsule (a player's capsule is 0.5 m in radius), so the briars
+                // are laid out in the torso's own frame: an oval a little wider side to side than front to back,
+                // from the waist up to the upper chest, sized with the body.
+                float unit = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(space.lossyScale.x), Mathf.Max(Mathf.Abs(space.lossyScale.y), Mathf.Abs(space.lossyScale.z))));
+                float torso = Vector3.Distance(hips.position, chest.position) / unit;
+                // Shorter or taller torsos scale the oval a little.
+                float fit = torso > 0.05f ? Mathf.Clamp(torso / TorsoLength, 0.8f, 1.25f) : 1f;
+                float wide = TorsoHalfWidth * fit;
+                float deep = TorsoHalfDepth * fit;
+                // The layout spans 70% of its height, so size it to reach from the waist up past the chest toward the shoulders.
+                float span = torso > 0.05f ? torso * 1.3f : TorsoLength * 1.3f;
+                float tall = span / 0.7f;
+                vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
+                torsoFrom = -tall * 0.36f;
+                torsoTo = tall * 0.34f;
+                return;
+            }
+
+            // Creatures without a humanoid spine: hug a snugger share of the collider instead of its full width.
+            float snug = radius * SnugShare;
             bool upright = direction == 1 && target is Player;
-            vines = ThornsGeometry.Briars(center, direction, radius, height, upright, target.GetInstanceID());
+            if (target is Player)
+            {
+                snug = Mathf.Min(snug, TorsoHalfWidth);
+            }
+
+            vines = ThornsGeometry.Briars(center, direction, snug, snug * 0.86f, height, upright, target.GetInstanceID());
+        }
+
+        private const float SnugShare = 0.6f;
+        private const float TorsoHalfWidth = 0.235f;
+        private const float TorsoHalfDepth = 0.19f;
+        private const float TorsoLength = 0.32f;
+        private float torsoFrom;
+        private float torsoTo;
+
+        // Finds the hips and chest bones of a humanoid rig, when the character has one.
+        private void FindTorso()
+        {
+            hips = null;
+            chest = null;
+            GameObject visual = target.GetVisual();
+            Animator animator = visual != null ? visual.GetComponentInChildren<Animator>(true) : null;
+            if (animator == null)
+            {
+                animator = target.GetComponentInChildren<Animator>(true);
+            }
+
+            if (animator == null || !animator.isHuman)
+            {
+                return;
+            }
+
+            hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            chest = animator.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (chest == null)
+            {
+                chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+            }
+
+            if (chest == null)
+            {
+                chest = animator.GetBoneTransform(HumanBodyBones.Neck);
+            }
         }
 
         private void Follow()
@@ -446,6 +521,33 @@ namespace ValheimClasses.Gameplay
                 lastTurn = target.transform.rotation;
                 Vector3 scale = target.transform.lossyScale;
                 transform.localScale = scale;
+            }
+
+            if (onTorso && hips != null && chest != null && target != null)
+            {
+                // Ride the torso: the wrap sits between the hips and the chest and leans with the spine.
+                Vector3 up = chest.position - hips.position;
+                if (up.sqrMagnitude > 0.0001f)
+                {
+                    up.Normalize();
+                    Vector3 forward = Vector3.ProjectOnPlane(target.transform.forward, up);
+                    if (forward.sqrMagnitude < 0.0001f)
+                    {
+                        forward = Vector3.ProjectOnPlane(hips.forward, up);
+                    }
+
+                    if (forward.sqrMagnitude > 0.0001f)
+                    {
+                        Quaternion turn = Quaternion.LookRotation(forward.normalized, up);
+                        Vector3 middle = Vector3.Lerp(hips.position, chest.position, 0.5f);
+                        // The layout is centered on its own middle, so shift it to sit between waist and upper chest.
+                        float middleAlong = (torsoFrom + torsoTo) * 0.5f;
+                        float unit = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(target.transform.lossyScale.x), Mathf.Max(Mathf.Abs(target.transform.lossyScale.y), Mathf.Abs(target.transform.lossyScale.z))));
+                        transform.localScale = target.transform.lossyScale;
+                        transform.SetPositionAndRotation(middle - (up * middleAlong * unit), turn);
+                        return;
+                    }
+                }
             }
 
             transform.SetPositionAndRotation(lastPoint, lastTurn);
