@@ -21,6 +21,6 @@ Test in level order. (P) skills stay off the bar.
 11. **Convert Undead (P), level 48.** `vclevel 48`, raise Blood Magic. Hurt a wild skeleton below the tooltip's HP threshold inside its range. It should join you, lose 1% of its max health each second, and fall on its own.
 12. **Harm Touch, level 57.** `vclevel 57`. `vchp 70`. `spawn Greyling`. Use Harm Touch. One heavy physical hit that also heals you. It spends stamina.
 13. **Bone Golem, level 62.** `vclevel 62`. Ready Bone Golem on the shared button and cast it. A heavy blunt undead.
-14. **Ash Bone (P), level 66.** `vclevel 66`. `heal`. `vchit fire 40`. Fire should hurt you less than at `vclevel 65`.
+14. **Cremation, level 66.** `vclevel 66`. Hurt nothing: look at one of your tames or minions near enemies and cast. It should erupt in flames, vanish, burn the enemies around it, and leave ash for about 30 seconds (with the helmet on top for Bones, the crown for Big Bones). Looking at no tame should cost nothing.
 15. **Grave Army, level 75.** `vclevel 75`. Have one undead already out. Use Grave Army. A second permanent undead. Its own bar button.
 16. **Shadowed Soul, level 80.** `vclevel 80`. `spawn Greyling`. Put a damage over time on it. The ticks should be twice as fast as at `vclevel 79`, and both undead should stay stronger until they die.

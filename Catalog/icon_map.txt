@@ -137,7 +137,7 @@ necromancer|cold|blood
 necromancer|essence|disease
 necromancer|convert|convert_undead
 necromancer|harm|hand
-necromancer|ash|flame
+necromancer|ash|cremation
 necromancer|army|army
 necromancer|shadow|soul
 paladin|oath|shield

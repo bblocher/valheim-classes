@@ -235,6 +235,20 @@ namespace ValheimClasses.Gameplay
             renderer.sharedMaterials = new[] { Gold(basis), Gem(basis, 0), Gem(basis, 1), Gem(basis, 2) };
         }
 
+        // The same crown on its own, for the ash Cremation leaves behind.
+        internal static GameObject LooseCrown(float scale)
+        {
+            GameObject crown = new GameObject(Added);
+            crown.transform.localScale = Vector3.one * scale;
+            crown.AddComponent<MeshFilter>().sharedMesh = CrownMesh();
+            // Take the skeleton's own material as the base, as the worn crown does.
+            GameObject skeleton = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(PetService.TinyPrefab) : null;
+            SkinnedMeshRenderer body = skeleton != null ? skeleton.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
+            Material basis = body != null ? body.sharedMaterial : null;
+            crown.AddComponent<MeshRenderer>().sharedMaterials = new[] { Gold(basis), Gem(basis, 0), Gem(basis, 1), Gem(basis, 2) };
+            return crown;
+        }
+
         private static Mesh crownMesh;
 
         private const int CrownSides = 48;

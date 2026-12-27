@@ -98,7 +98,7 @@ namespace ValheimClasses.Gameplay
             return Mathf.Sin(Mathf.PI * 2f * frequency * t);
         }
 
-        private static AudioClip Make(string name, float seconds, System.Func<float, float> wave)
+        internal static AudioClip Make(string name, float seconds, System.Func<float, float> wave)
         {
             float[] data = new float[Mathf.RoundToInt(Rate * seconds)];
             for (int i = 0; i < data.Length; i++)

@@ -7,7 +7,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Necromancer passive Convert Undead. A nearby hostile skeleton that is weak enough dies, drops its loot,
+    /// Necromancer passive Convert Undead. A nearby hostile undead that is weak enough dies, drops its loot,
     /// and is reanimated for the caster, then loses 1% of its max health each second like the other risen.
     /// </summary>
     public static class ConvertUndead
@@ -16,6 +16,8 @@ namespace ValheimClasses.Gameplay
         private const int UnlockLevel = 48;
         private const float FullRange = 5f;
         private const float FullMark = 80f;
+        private const float LesserShare = 0.75f;
+        private const int CharredLevel = 73;
 
         /// <summary>True for the Convert Undead catalog row.</summary>
         /// <param name="skill">The row to check.</param>
@@ -54,11 +56,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            lines.Add("HP threshold: " + (Threshold(player) * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
+            string others = Progress.GetLevel(player) >= CharredLevel ? "Draugr, Wraith, Charred" : "Draugr, Wraith";
+            lines.Add("HP threshold (skeletons): " + (Threshold(player) * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
+            lines.Add("HP threshold (" + others + "): " + (Threshold(player) * LesserShare * 100f).ToString("0", CultureInfo.InvariantCulture) + "%");
             lines.Add("Range: " + Range(player).ToString("0.0", CultureInfo.InvariantCulture) + "m");
         }
 
-        /// <summary>Once a second: the local necromancer takes over every weak enough skeleton in reach.</summary>
+        /// <summary>Once a second: the local necromancer takes over every weak enough undead in reach.</summary>
         public static void Tick()
         {
             Player player = Player.m_localPlayer;
@@ -74,13 +78,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            bool charred = Progress.GetLevel(player) >= CharredLevel;
             List<Character> all = Character.GetAllCharacters();
             for (int i = all.Count - 1; i >= 0; i--)
             {
                 Character target = all[i];
-                if (!IsWildSkeleton(target)
+                float share = ShareFor(target, charred);
+                if (share <= 0f
                     || Vector3.Distance(player.transform.position, target.transform.position) > range
-                    || target.GetHealth() / Mathf.Max(1f, target.GetMaxHealth()) >= threshold)
+                    || target.GetHealth() / Mathf.Max(1f, target.GetMaxHealth()) >= threshold * share)
                 {
                     continue;
                 }
@@ -92,24 +98,42 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Skeleton and its Skeleton_ variants. Brenna (Skeleton_Hildir) is a named mini boss and is left alone.
-        private static bool IsWildSkeleton(Character target)
+        // The part of the skeleton threshold this creature must be under, or 0 when it cannot be converted.
+        // Named mini bosses (Brenna and the other Hildir foes, and Lord Reto, the Dyrnwyn Charred) are left alone.
+        private static float ShareFor(Character target, bool charred)
         {
             if (target == null || target is Player || target.IsDead() || target.IsBoss() || target.IsTamed()
                 || target.GetFaction() == Character.Faction.Players || target.GetHealth() <= 0f)
             {
-                return false;
+                return 0f;
             }
 
             string name = Utils.GetPrefabName(target.gameObject);
-            if (name != "Skeleton" && !name.StartsWith("Skeleton_", System.StringComparison.Ordinal))
+            if (name.IndexOf("Hildir", System.StringComparison.Ordinal) >= 0
+                || name.IndexOf("Dyrnwyn", System.StringComparison.Ordinal) >= 0
+                || target.GetComponent<PetMark>() != null
+                || target.GetComponent<GrimShade>() != null)
             {
-                return false;
+                return 0f;
             }
 
-            return name.IndexOf("Hildir", System.StringComparison.Ordinal) < 0
-                && target.GetComponent<PetMark>() == null
-                && target.GetComponent<GrimShade>() == null;
+            if (Is(name, "Skeleton"))
+            {
+                return 1f;
+            }
+
+            if (Is(name, "Draugr") || name == "Wraith" || (charred && name.StartsWith("Charred_", System.StringComparison.Ordinal)))
+            {
+                return LesserShare;
+            }
+
+            return 0f;
+        }
+
+        // The base prefab or one of its underscore variants.
+        private static bool Is(string name, string family)
+        {
+            return name == family || name.StartsWith(family + "_", System.StringComparison.Ordinal);
         }
     }
 

@@ -90,6 +90,12 @@ namespace ValheimClasses.Gameplay
                 && target.GetComponent<GrimShade>() == null;
         }
 
+        // Who raised this creature, or 0 when it was never reanimated.
+        internal static long RisenOwner(ZDO zdo)
+        {
+            return zdo == null ? 0L : zdo.GetLong(RisenKey, 0L);
+        }
+
         /// <summary>True when this network record belongs to a reanimated creature.</summary>
         /// <param name="zdo">The creature's record.</param>
         /// <returns>True when it already serves a necromancer.</returns>

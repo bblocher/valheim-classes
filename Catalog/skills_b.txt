@@ -103,7 +103,7 @@ necromancer|43|Draining Essence|Active|Tap into a creature's soul or magic, slow
 necromancer|48|Convert Undead|Passive|Convert nearby weakened undead to your side|convert|stats|0|0|0|-|0
 necromancer|57|Vampiric Touch|Active|A powerful touch that can shrivel a body in a second, quickly transferring its life into you|harm|lifetap|350|0|60|blunt:eitr|1|45
 necromancer|62|Grim Possesion|Active|A concentration spell. A creature that dies within 10 m is reanimated as a friendly unit and loses 1% of its max health each second.|grim|grim|60|10|18|eitr|1|100
-necromancer|66|Ash Bone|Passive|A stronger personal fire ward.|ash|stats|0|0|0|fire=0.45|0
+necromancer|66|Cremation|Active|The tame or minion you look at erupts in flames and dies. The health it had left burns nearby enemies.|ash|cremate|0|0|30|eitr|1|35
 necromancer|75|Big Bones|Upgrade|Summons Big Bones, a giant crowned skeleton in plate armor with a huge sword. In combat it calls Tiny Bones, and Tiny Bones that die heal it.|army|pet2|0|0|20|eitr|1|100
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether or linked with Pain Distribution, the one with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin

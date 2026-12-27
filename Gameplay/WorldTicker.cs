@@ -33,6 +33,7 @@ namespace ValheimClasses.Gameplay
             ArcaneShield.Tick();
             GroveZones.Register();
             VampiricTouch.Register();
+            Cremation.Register();
             GroveZones.Tick();
             WildSpells.Register();
             WildSpells.Tick();

@@ -686,6 +686,21 @@ namespace ValheimClasses.Gameplay
                 case "bond":
                     Bond(player, skill);
                     break;
+                case "cremate":
+                    Character offering = Cremation.Target(player);
+                    if (offering == null)
+                    {
+                        EffectVisuals.Say(player, "Look at one of your tames or minions.");
+                        break;
+                    }
+
+                    NecroVfx.Gesture(player, "staff_fireball0");
+                    if (Cremation.Cast(player, offering))
+                    {
+                        Accept();
+                    }
+
+                    break;
                 case "painlink":
                     if (PainDistribution.Begin(player, skill, Look(player, Reach(player, skill))))
                     {
@@ -6800,6 +6815,11 @@ namespace ValheimClasses.Gameplay
                 return PetService.Pet(player, 0) != null;
             }
 
+            if (skill.Op == "cremate")
+            {
+                return Cremation.Target(player) != null;
+            }
+
             if (skill.Op == "painlink")
             {
                 return PainDistribution.Linkable(player, Look(player, Reach(player, skill)));
@@ -7030,6 +7050,12 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            // Cremation takes the tame under the crosshair at once.
+            if (skill != null && skill.Op == "cremate")
+            {
+                return 0f;
+            }
+
             // Wizard Blink is instant.
             if (skill != null && skill.Op == "blink")
             {
@@ -7244,6 +7270,10 @@ namespace ValheimClasses.Gameplay
                 case "possess":
                     lines.Add("Max held " + Possession.Limit(player));
                     lines.Add("Concentration " + Number(Possession.MeterAdd) + " each");
+                    return true;
+                case "cremate":
+                    lines.Add("Radius " + (Cremation.Radius(player)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m");
+                    lines.Add("Fire damage " + Percent(Cremation.Share(player)) + " of the tame's remaining health");
                     return true;
                 case "painlink":
                     lines.Add("Damage reflection " + Percent(PainDistribution.Share(player)));
