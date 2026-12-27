@@ -6862,7 +6862,11 @@ namespace ValheimClasses.Gameplay
             Player player = Player.m_localPlayer;
             if (skill.Op == "stats")
             {
-                if (skill.Level > 1)
+                if (ConvertUndead.Is(skill))
+                {
+                    ConvertUndead.AddLines(lines, player);
+                }
+                else if (skill.Level > 1)
                 {
                     AddStatLines(lines, player, skill);
                 }

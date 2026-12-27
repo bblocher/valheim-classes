@@ -361,6 +361,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 PetService.TinyBonesSword(go);
+                TinyReach.Attach(go);
                 EffectVisuals.Flash(pos, "pierce", 3f);
             }
         }

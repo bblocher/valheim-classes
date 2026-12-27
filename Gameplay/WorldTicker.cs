@@ -89,6 +89,7 @@ namespace ValheimClasses.Gameplay
             }
 
             wait = 0f;
+            ConvertUndead.Tick();
             Possession.Tick();
             BeastForm.Sweep();
             BigBones.Sweep();

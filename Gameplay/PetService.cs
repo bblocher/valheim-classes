@@ -145,6 +145,7 @@ namespace ValheimClasses.Gameplay
             }
 
             PetService.TinyBonesSword(__instance.gameObject);
+            TinyReach.Attach(__instance.gameObject);
             return false;
         }
     }
@@ -1719,6 +1720,7 @@ namespace ValheimClasses.Gameplay
             {
                 SetUpTinyBones(go, owner);
                 TinyBonesSword(go);
+                TinyReach.Attach(go);
                 EffectVisuals.Flash(pos, parts[4], 3f);
                 return;
             }

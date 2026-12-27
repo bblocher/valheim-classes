@@ -135,7 +135,7 @@ necromancer|grim|ghost
 necromancer|bond|bond
 necromancer|cold|blood
 necromancer|essence|disease
-necromancer|grave|shield
+necromancer|convert|convert_undead
 necromancer|harm|hand
 necromancer|ash|flame
 necromancer|army|army

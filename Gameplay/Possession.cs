@@ -19,6 +19,7 @@ namespace ValheimClasses.Gameplay
         internal const string BossLine = "Possession doesn't work on bosses.";
         private const string RisenKey = "vc_risen";
         private const string RisenDamageKey = "vc_risen_dmg";
+        private const string ConvertedKey = "vc_converted";
         private const string StatusName = "vc_possess";
         private const string RisenName = "Possessed";
         internal const float MeterAdd = 20f;
@@ -220,6 +221,40 @@ namespace ValheimClasses.Gameplay
             risen.SetHealth(health);
             risen.SetTamed(true);
             Enlist(risen, made, owner);
+        }
+
+        /// <summary>
+        /// Turns a living creature to the necromancer's side with its current health. It then rots like the risen,
+        /// and still drops its own loot when it falls, since it never died before.
+        /// </summary>
+        /// <param name="owner">The local necromancer.</param>
+        /// <param name="target">The hostile creature to take over.</param>
+        /// <returns>True when the creature changed sides.</returns>
+        internal static bool Convert(Player owner, Character target)
+        {
+            ZDO zdo = ZdoOf(target);
+            if (owner == null || zdo == null || zdo.GetLong(RisenKey, 0L) != 0L || zdo.GetLong(MarkKey, 0L) != 0L
+                || zdo.GetLong(PetService.OwnerKey, 0L) != 0L)
+            {
+                return false;
+            }
+
+            ZNetView view = GameRefs.View(target);
+            view.ClaimOwnership();
+            zdo.Set(RisenKey, owner.GetPlayerID());
+            zdo.Set(RisenDamageKey, NecroFormula.DamageScale(owner));
+            zdo.Set(ConvertedKey, true);
+            target.SetTamed(true);
+            MonsterAI ai = target.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetHuntPlayer(false);
+                ai.SetFollowTarget(null);
+                ai.MakeTame();
+            }
+
+            Enlist(target, zdo, owner);
+            return true;
         }
 
         /// <summary>
@@ -445,6 +480,10 @@ namespace ValheimClasses.Gameplay
             if (shade == null)
             {
                 shade = risen.gameObject.AddComponent<GrimShade>();
+                if (zdo.GetBool(ConvertedKey, false))
+                {
+                    ConvertFlash.Show(risen.transform.position);
+                }
             }
 
             shade.OwnerId = zdo.GetLong(RisenKey, 0L);
@@ -514,7 +553,7 @@ namespace ValheimClasses.Gameplay
             private static bool Prefix(CharacterDrop __instance, ref List<KeyValuePair<GameObject, int>> __result)
             {
                 ZDO zdo = ZdoOf(__instance.GetComponent<Character>());
-                if (zdo == null || zdo.GetLong(RisenKey, 0L) == 0L)
+                if (zdo == null || zdo.GetLong(RisenKey, 0L) == 0L || zdo.GetBool(ConvertedKey, false))
                 {
                     return true;
                 }

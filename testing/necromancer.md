@@ -18,7 +18,7 @@ Test in level order. (P) skills stay off the bar.
 8. **Possession, level 30.** `vclevel 30`. `spawn Greyling` and hurt it. Aim at it and press the Possession button (drag it from the class book if it is not on your bar), then stand still for 3 seconds. You lose health, a purple chomping skull circles it, and you hold 20 concentration. Kill it: it should get back up on your side, drop nothing, and rot away in 100 seconds.
 9. **Pain Distribution, level 34.** `vclevel 34`. Summon Bones, look at it, and use Pain Distribution. A violet chain should join you. `vchit blunt` on yourself: you should lose less and Bones should take 50% x level / 80 of it.
 10. **Cold Bone (P), level 43.** `vclevel 43`. `vcstatus Cold`. Freezing should hurt you less than at `vclevel 42`. `vcstatus clear` after. `heal`, then `vchit frost 40` if you also want the frost number.
-11. **Grave Armor (P), level 48.** `vclevel 48`. `heal`. `vchit pierce 40`. Pierce should hurt you less than at `vclevel 47`.
+11. **Convert Undead (P), level 48.** `vclevel 48`, raise Blood Magic. Hurt a wild skeleton below the tooltip's HP threshold inside its range. It should join you, lose 1% of its max health each second, and fall on its own.
 12. **Harm Touch, level 57.** `vclevel 57`. `vchp 70`. `spawn Greyling`. Use Harm Touch. One heavy physical hit that also heals you. It spends stamina.
 13. **Bone Golem, level 62.** `vclevel 62`. Ready Bone Golem on the shared button and cast it. A heavy blunt undead.
 14. **Ash Bone (P), level 66.** `vclevel 66`. `heal`. `vchit fire 40`. Fire should hurt you less than at `vclevel 65`.
