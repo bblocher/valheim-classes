@@ -7282,7 +7282,7 @@ namespace ValheimClasses.Gameplay
                 case "tether":
                     float cost = BloodTether.CostShare(player);
                     lines.Add("Life taken per tick " + (cost * 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% (" + Number(player.GetMaxHealth() * cost) + " health)");
-                    lines.Add("Healing per tick " + Percent(BloodTether.HealShare) + " of target max health");
+                    lines.Add("Healing per tick " + FinePercent(BloodTether.HealShare(player)) + " of target max health");
                     lines.Add("Concentration " + Number(BloodTether.MeterAdd));
                     return true;
                 case "drain":

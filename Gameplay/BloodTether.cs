@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Blood Tether: a necromancer concentration spell that spends a share of the caster's max health
-    /// to heal one friendly creature for 1% of that creature's max health.
+    /// to heal one friendly creature for a share of that creature's max health, rising linearly from 1% at class level 0 to 2% at class level 80.
     /// While the stack stays concentrated, that health cost and that heal activate again every second.
     /// Each cast adds 10 concentration, and one caster can tether several creatures at once.
     /// Casting it again on a tethered creature removes that tether and its concentration. Otherwise tethers last until concentration breaks.
@@ -19,7 +20,9 @@ namespace ValheimClasses.Gameplay
         private const float TickSeconds = 1f;
         private const float StartCost = 0.01f;
         private const float MaxSkillCost = 0.0025f;
-        internal const float HealShare = 0.01f;
+        private const float HealShareStart = 0.01f;
+        private const float HealShareGain = 0.01f;
+        private const float FullLevel = 80f;
         private const float TickExperience = 0.25f;
         internal const string StatusName = "vc_tether";
 
@@ -199,7 +202,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Heals each concentrated Blood Tether target for 1% of its max health every second, and keeps the bloody chain between caster and target.
+        /// Heals each concentrated Blood Tether target for a share of its max health (1% at class level 0, up to 2% at class level 80) every second, and keeps the bloody chain between caster and target.
         /// </summary>
         public static void Tick()
         {
@@ -292,7 +295,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare, false);
+            stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare(stack.Caster), false);
         }
 
         private static void DrawChain(Stack stack)
@@ -342,6 +345,15 @@ namespace ValheimClasses.Gameplay
                 Object.Destroy(stack.Chain);
                 stack.Chain = null;
             }
+        }
+
+        /// <summary>Share of the target's max health each Blood Tether tick heals, rising linearly with the caster's Necromancer level.</summary>
+        /// <param name="player">The caster.</param>
+        /// <returns>0.01 at class level 0, up to 0.02 at class level 80.</returns>
+        internal static float HealShare(Player player)
+        {
+            float level = player != null ? Progress.GetLevel(player) : 0f;
+            return HealShareStart + (HealShareGain * Mathf.Clamp01(level / FullLevel));
         }
 
         /// <summary>Share of the caster's max health each tick costs.</summary>
