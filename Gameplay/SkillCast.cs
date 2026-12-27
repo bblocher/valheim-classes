@@ -752,6 +752,13 @@ namespace ValheimClasses.Gameplay
                 case "leap":
                     Leap(player, skill);
                     break;
+                case "crashleap":
+                    if (CrashingLeap.Begin(player, skill))
+                    {
+                        Accept();
+                    }
+
+                    break;
                 case "stealth":
                     Stealth(player, skill);
                     break;
@@ -9003,6 +9010,12 @@ namespace ValheimClasses.Gameplay
                 return 50f;
             }
 
+            // Crashing Leap costs a flat 50 stamina, past the formula's cap.
+            if (CrashingLeap.Is(skill))
+            {
+                return CrashingLeap.StaminaCost;
+            }
+
             // Summoning the Beastlord's wolf.
             if (WarderSummon(skill))
             {
@@ -9163,6 +9176,11 @@ namespace ValheimClasses.Gameplay
             if (op == "cannibalize")
             {
                 return 12f;
+            }
+
+            if (CrashingLeap.Is(skill))
+            {
+                return CrashingLeap.Cooldown(player);
             }
 
             if (op == "meditate")
@@ -11128,6 +11146,11 @@ namespace ValheimClasses.Gameplay
             if (op == "pickpocket")
             {
                 return null;
+            }
+
+            if (op == "crashleap")
+            {
+                return "sfx_jump";
             }
 
             if (op == "leap" || op == "blink" || op == "stealth" || op == "feign")

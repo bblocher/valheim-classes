@@ -26,7 +26,7 @@ beastlord|leopard|snowleopard
 beastlord|menagerie|menagerie
 berserker|frenzy|axe
 berserker|thrown|axethrow
-berserker|skin|armor
+berserker|skin|crashing_leap
 berserker|roar|howl
 berserker|reckless|broken
 berserker|fever|poison

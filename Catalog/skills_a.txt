@@ -66,7 +66,7 @@ rogue|80|Assassinate|Passive|A strike from behind can kill.|finisher|stats|0|0|0
 berserker|1|Bloody Knuckles|Passive|For every 1% of your max health missing, you deal 1.5% * level/80 more damage.|frenzy|stats|0|0|0||0
 berserker|2|Reckless Attack|Active|Each successful hit adds attack speed until you are hit or the time runs out. The hit that ends it deals 50% more damage.|chop|buff|0.10|5|20|hittempo:sta|1
 berserker|8|Thrown Axe|Active|Hurl an axe.|thrown|bolt|24|0|10|slash:sta|1
-berserker|14|Thick Skin|Passive|More armor, harder to stagger.|skin|stats|0|0|0|armor=12;stagger=0.1|0
+berserker|14|Crashing Leap|Active|Leap forward in a high arc with arms and legs spread, striking foes you touch, then slam the ground on landing.|skin|crashleap|0|50|60|sta|1
 berserker|18|War Cry|Active|Nearby foes focus you.|cry|taunt|8|18|12|sta|1
 berserker|21|Roar|Active|Nearby foes slow. Others stun briefly.|roar|slow|0.6|5|14|sta:stun|1
 berserker|27|Reckless|Active|Lose armor, gain damage.|reckless|buff|0.25|20|8|reckless:sta|1

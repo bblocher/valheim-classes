@@ -144,6 +144,14 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Crashing Leap replaced the Thick Skin passive at 14, so a Berserker who already learned Volume II gets the button once.
+            if (classId == "berserker" && SaveSync.Read(player, CrashKey) != "1")
+            {
+                Fill(player, classId, slots, "skin", level);
+                SaveSync.Write(player, CrashKey, "1");
+                dirty = true;
+            }
+
             // The level 66 to 76 spells reach Druids already past those levels once.
             if (classId == "druid" && SaveSync.Read(player, WildKey) != "1")
             {
@@ -194,6 +202,7 @@ namespace ValheimClasses.State
         private const string SpiritKey = "ValheimClasses.BarNatureSpirit";
         private const string TreeKey = "ValheimClasses.BarTree";
         private const string ArcaneKey = "ValheimClasses.BarArcaneShield";
+        private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)
         {

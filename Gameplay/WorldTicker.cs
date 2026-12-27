@@ -53,6 +53,7 @@ namespace ValheimClasses.Gameplay
             InfectSkulls.Tick();
             AreaStorm.Tick();
             CreatureHealthBars.Tick();
+            CrashingLeap.Tick();
             SkillCast.TickForms();
             Statuses.Flush();
             BigBones.ShowCooldown(Player.m_localPlayer);
