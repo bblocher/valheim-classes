@@ -77,8 +77,9 @@ namespace ValheimClasses.Gameplay
             height = Mathf.Max(height, slim * 2f);
 
             // Standing bodies: hips to just under the shoulders. Other bodies: most of the capsule, clear of both ends.
-            float low = upright ? -0.2f : -0.36f;
-            float high = upright ? 0.24f : 0.34f;
+            // A standing player without a usable spine: waist to chest.
+            float low = upright ? 0.0f : -0.36f;
+            float high = upright ? 0.22f : 0.34f;
             float from = height * low;
             float to = height * high;
             float span = Mathf.Max(0.2f, to - from);

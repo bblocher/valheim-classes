@@ -434,6 +434,7 @@ namespace ValheimClasses.Gameplay
             formFront = null;
             formRenderer = null;
             onTorso = false;
+            torsoShift = 0f;
             if (formMesh != null && ShapeForm())
             {
                 return;
@@ -488,19 +489,21 @@ namespace ValheimClasses.Gameplay
             {
                 // A humanoid torso is far slimmer than its capsule (a player's capsule is 0.5 m in radius), so the briars
                 // are laid out in the torso's own frame: an oval a little wider side to side than front to back,
-                // from the waist up to the upper chest, sized with the body.
+                // from the waist up to the chest, sized with the body.
                 float unit = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(space.lossyScale.x), Mathf.Max(Mathf.Abs(space.lossyScale.y), Mathf.Abs(space.lossyScale.z))));
                 float torso = Vector3.Distance(hips.position, chest.position) / unit;
                 // Shorter or taller torsos scale the oval a little.
                 float fit = torso > 0.05f ? Mathf.Clamp(torso / TorsoLength, 0.8f, 1.25f) : 1f;
                 float wide = TorsoHalfWidth * fit;
                 float deep = TorsoHalfDepth * fit;
-                // The layout spans 70% of its height, so size it to reach from the waist up past the chest toward the shoulders.
-                float span = torso > 0.05f ? torso * 1.3f : TorsoLength * 1.3f;
-                float tall = span / 0.7f;
+                // The layout spans 70% of its height, so size it to reach from the waist up to the chest, clear of the shoulders.
+                float reach = torso > 0.05f ? torso : TorsoLength;
+                float tall = reach * TorsoBand / 0.7f;
                 vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
                 torsoFrom = -tall * 0.36f;
                 torsoTo = tall * 0.34f;
+                // Waist to chest sits below the middle of the hips-to-upper-chest line.
+                torsoShift = reach * TorsoBandDrop;
                 return;
             }
 
@@ -510,6 +513,12 @@ namespace ValheimClasses.Gameplay
             if (target is Player)
             {
                 snug = Mathf.Min(snug, TorsoHalfWidth);
+            }
+
+            if (!upright)
+            {
+                // Other creatures: shorten the wrap onto the middle of the body, clear of the shoulders, neck, and leg joints.
+                height *= CreatureBand;
             }
 
             vines = ThornsGeometry.Briars(center, direction, snug, snug * 0.86f, height, upright, target.GetInstanceID());
@@ -571,7 +580,9 @@ namespace ValheimClasses.Gameplay
                 {
                     float length = Vector3.Distance(formRear.position, formFront.position);
                     formDrop = trunk.Drop * formScale;
-                    LayOut(trunk.HalfWidth * formScale, trunk.HalfDepth * formScale, length * 1.15f);
+                    LayOut(trunk.HalfWidth * formScale, trunk.HalfDepth * formScale, length * TrunkBand);
+                    // Sit the shorter wrap on the midsection, a little toward the rear, away from the shoulders and front legs.
+                    torsoShift = length * TrunkBandDrop;
                     return true;
                 }
 
@@ -592,7 +603,8 @@ namespace ValheimClasses.Gameplay
             }
 
             formDrop = 0f;
-            LayOut(wide, deep.magnitude, along.magnitude * 1.2f);
+            LayOut(wide, deep.magnitude, along.magnitude * MeshBand);
+            torsoShift = 0f;
             return true;
         }
 
@@ -661,6 +673,7 @@ namespace ValheimClasses.Gameplay
         // Lays the briars out as an oval sleeve of this length, centered on the body axis.
         private void LayOut(float wide, float deep, float length)
         {
+            torsoShift = 0f;
             // The layout spans 70% of its height.
             float tall = length / 0.7f;
             vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
@@ -708,7 +721,7 @@ namespace ValheimClasses.Gameplay
 
             Quaternion turn = Quaternion.LookRotation(back, up);
             transform.localScale = Vector3.one;
-            transform.SetPositionAndRotation(middle - (up * (torsoFrom + torsoTo) * 0.5f), turn);
+            transform.SetPositionAndRotation(middle - (up * (((torsoFrom + torsoTo) * 0.5f) + torsoShift)), turn);
             return true;
         }
 
@@ -728,8 +741,17 @@ namespace ValheimClasses.Gameplay
         private const float TorsoHalfWidth = 0.235f;
         private const float TorsoHalfDepth = 0.19f;
         private const float TorsoLength = 0.32f;
+
+        // Band lengths as a share of the body measure, and how far each band's middle sits below (humanoids) or behind (forms) the old middle.
+        private const float TorsoBand = 0.66f;
+        private const float TorsoBandDrop = 0.13f;
+        private const float TrunkBand = 0.62f;
+        private const float TrunkBandDrop = 0.07f;
+        private const float MeshBand = 0.72f;
+        private const float CreatureBand = 0.6f;
         private float torsoFrom;
         private float torsoTo;
+        private float torsoShift;
 
         // Finds the hips and chest bones of a humanoid rig, when the character has one.
         private void FindTorso()
@@ -794,7 +816,7 @@ namespace ValheimClasses.Gameplay
                         Quaternion turn = Quaternion.LookRotation(forward.normalized, up);
                         Vector3 middle = Vector3.Lerp(hips.position, chest.position, 0.5f);
                         // The layout is centered on its own middle, so shift it to sit between waist and upper chest.
-                        float middleAlong = (torsoFrom + torsoTo) * 0.5f;
+                        float middleAlong = ((torsoFrom + torsoTo) * 0.5f) + torsoShift;
                         float unit = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(target.transform.lossyScale.x), Mathf.Max(Mathf.Abs(target.transform.lossyScale.y), Mathf.Abs(target.transform.lossyScale.z))));
                         transform.localScale = target.transform.lossyScale;
                         transform.SetPositionAndRotation(middle - (up * middleAlong * unit), turn);
