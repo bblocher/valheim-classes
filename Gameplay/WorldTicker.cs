@@ -20,6 +20,8 @@ namespace ValheimClasses.Gameplay
         {
             SkillCast.TickLights();
             BleedDrips.Tick();
+            ThornsWrap.Register();
+            ThornsWrap.Tick();
             PackStrength.Tick();
             SkillCast.TickCasts();
             SpireWorld.Tick();

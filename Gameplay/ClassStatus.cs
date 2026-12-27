@@ -189,6 +189,11 @@ namespace ValheimClasses.Gameplay
                 BleedDrips.Mark(character, m_ttl - m_time);
             }
 
+            if (Thorns > 0f)
+            {
+                ThornsWrap.Hold(character, GetRemaningTime());
+            }
+
             if (m_icon == null)
             {
                 m_icon = EffectVisuals.Icon(Token);
@@ -331,6 +336,11 @@ namespace ValheimClasses.Gameplay
                 BleedDrips.Clear(m_character);
             }
 
+            if (Thorns > 0f)
+            {
+                ThornsWrap.Release(m_character);
+            }
+
             if (name == "vc_dot" && Infected)
             {
                 Infect.Clear(m_character);
@@ -342,6 +352,11 @@ namespace ValheimClasses.Gameplay
         public override void UpdateStatusEffect(float dt)
         {
             base.UpdateStatusEffect(dt);
+            if (Thorns > 0f && m_character != null)
+            {
+                ThornsWrap.Hold(m_character, GetRemaningTime());
+            }
+
             if (name == BleedDrips.Status && m_character != null)
             {
                 bleedMarkWait -= dt;
@@ -652,6 +667,7 @@ namespace ValheimClasses.Gameplay
             if (Thorns > 0f && physical > 0f && attacker != null && attacker != m_character)
             {
                 EffectVisuals.Hit(attacker, m_character, "pierce", physical * Thorns, false);
+                ThornsWrap.Flash(m_character);
             }
         }
 
