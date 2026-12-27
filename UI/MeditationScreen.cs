@@ -1,27 +1,36 @@
-using System.Collections.Generic;
 using Jotunn.Managers;
 using UnityEngine;
 using UnityEngine.UI;
-using ValheimClasses.Catalog;
 using ValheimClasses.Gameplay;
-using ValheimClasses.State;
 
 namespace ValheimClasses.UI
 {
     /// <summary>
-    /// A black screen above every other canvas, with its own copy of the health bar, eitr bar, and skill bar.
+    /// The world blurred and darkened behind the health and eitr bars. The spell book opens above it.
     /// It also drives meditation each frame, so losing the screen always ends the meditation.
     /// </summary>
     public sealed class MeditationScreen : MonoBehaviour
     {
-        private const float SlotSize = 64f;
-        private const float SlotGap = 4f;
-        private const float BarWidth = (SlotSize * BarLayout.Slots) + (SlotGap * (BarLayout.Slots - 1));
+        private const float BarWidth = 676f;
         private const float BarHeight = 26f;
+        private const float FadeInSeconds = 0.7f;
+        private const float FadeOutSeconds = 0.25f;
 
-        private readonly List<SkillDef> skills = new List<SkillDef>();
-        private readonly List<Image> sweeps = new List<Image>();
+        // Above the game's own HUD, and just under the canvas the spell book is drawn on.
+        private const int SortingOrder = 1999;
+
+        /// <summary>
+        /// Share of the screen height, from the bottom, that the health and eitr bars use.
+        /// </summary>
+        public const float BarShare = 80f / 1080f;
+
         private static Sprite white;
+        private static Sprite vignette;
+        private CanvasGroup group;
+        private RawImage view;
+        private MeditationBlur blur;
+        private float fade;
+        private bool closing;
         private Player player;
         private RectTransform healthFill;
         private RectTransform healthTrail;
@@ -31,22 +40,26 @@ namespace ValheimClasses.UI
         private float trail = -1f;
 
         /// <summary>
-        /// Builds the black screen for one meditation.
+        /// Builds the screen for one meditation. It starts clear and fades in.
         /// </summary>
         /// <param name="player">The local player who is meditating.</param>
         /// <returns>The screen that is now showing.</returns>
         public static MeditationScreen Open(Player player)
         {
-            GameObject root = new GameObject("vc-meditation", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            GameObject root = new GameObject("vc-meditation", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
             Canvas canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 32000;
+            canvas.sortingOrder = SortingOrder;
             CanvasScaler scaler = root.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = 1f;
             MeditationScreen screen = root.AddComponent<MeditationScreen>();
             screen.player = player;
+            screen.group = root.GetComponent<CanvasGroup>();
+            screen.group.alpha = 0f;
+            screen.group.interactable = false;
+            screen.group.blocksRaycasts = false;
             try
             {
                 screen.Build();
@@ -60,16 +73,30 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
-        /// Removes the black screen.
+        /// Fades the screen away and then removes it.
         /// </summary>
         public void Close()
         {
-            gameObject.SetActive(false);
-            Destroy(gameObject);
+            closing = true;
         }
 
         private void Update()
         {
+            if (closing)
+            {
+                fade -= Time.unscaledDeltaTime / FadeOutSeconds;
+                if (fade <= 0f)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+
+                group.alpha = Mathf.SmoothStep(0f, 1f, fade);
+                return;
+            }
+
+            fade = Mathf.Clamp01(fade + (Time.unscaledDeltaTime / FadeInSeconds));
+            group.alpha = Mathf.SmoothStep(0f, 1f, fade);
             try
             {
                 Meditation.Tick(Time.deltaTime);
@@ -84,6 +111,7 @@ namespace ValheimClasses.UI
         private void LateUpdate()
         {
             Meditation.HoldSilence();
+            ShowView();
             if (player == null || healthFill == null || eitrFill == null)
             {
                 return;
@@ -101,18 +129,18 @@ namespace ValheimClasses.UI
             float maxEitr = player.GetMaxEitr();
             SetShare(eitrFill, maxEitr > 0f ? Mathf.Clamp01(eitr / maxEitr) : 0f);
             eitrText.text = Mathf.FloorToInt(eitr) + " / " + Mathf.CeilToInt(maxEitr);
+        }
 
-            for (int i = 0; i < sweeps.Count; i++)
+        private void ShowView()
+        {
+            if (view == null || blur == null)
             {
-                if (sweeps[i] == null)
-                {
-                    continue;
-                }
-
-                float fraction = skills[i] == null ? 0f : SkillCast.CooldownFraction(player, skills[i]);
-                sweeps[i].enabled = fraction > 0.02f;
-                sweeps[i].fillAmount = fraction;
+                return;
             }
+
+            RenderTexture picture = blur.Picture;
+            view.texture = picture;
+            view.enabled = picture != null;
         }
 
         private void OnDisable()
@@ -122,6 +150,12 @@ namespace ValheimClasses.UI
 
         private void OnDestroy()
         {
+            if (blur != null)
+            {
+                Destroy(blur);
+                blur = null;
+            }
+
             Meditation.Lost(this);
         }
 
@@ -132,70 +166,76 @@ namespace ValheimClasses.UI
 
         private void Build()
         {
-            RectTransform black = Box("black", transform, Color.black);
-            black.anchorMin = Vector2.zero;
-            black.anchorMax = Vector2.one;
-            black.offsetMin = Vector2.zero;
-            black.offsetMax = Vector2.zero;
+            // Black sits under the blurred view, so the screen is never clearer than intended if no view arrives.
+            Stretch(Box("black", transform, Color.black));
+            BuildView();
 
-            RectTransform healthBack = Bar("health", 200f);
+            // The game blends UI in linear light, where a dark veil needs more alpha to look as dark.
+            float veil = QualitySettings.activeColorSpace == ColorSpace.Linear ? 0.9f : 0.77f;
+            Stretch(Box("veil", transform, new Color(0.01f, 0.01f, 0.02f, veil)));
+            RectTransform edge = Box("vignette", transform, Color.black);
+            edge.GetComponent<Image>().sprite = Vignette();
+            Stretch(edge);
+
+            RectTransform healthBack = Bar("health", 56f);
             healthTrail = Fill(healthBack, new Color(0.95f, 0.75f, 0.35f, 1f));
             healthFill = Fill(healthBack, new Color(0.72f, 0.08f, 0.06f, 1f));
             healthText = Label(healthBack, BarWidth, BarHeight, 18, TextAnchor.MiddleCenter);
 
-            RectTransform eitrBack = Bar("eitr", 168f);
+            RectTransform eitrBack = Bar("eitr", 24f);
             eitrFill = Fill(eitrBack, new Color(0.36f, 0.3f, 0.88f, 1f));
             eitrText = Label(eitrBack, BarWidth, BarHeight, 18, TextAnchor.MiddleCenter);
-
-            BuildSkills();
         }
 
-        private void BuildSkills()
+        private void BuildView()
         {
-            string classId = ClassSave.GetClassId(player);
-            if (string.IsNullOrEmpty(classId))
+            GameObject go = new GameObject("view", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(transform, false);
+            Stretch(go.GetComponent<RectTransform>());
+            view = go.GetComponent<RawImage>();
+            view.raycastTarget = false;
+            view.enabled = false;
+            if (GameCamera.instance != null)
             {
-                return;
+                blur = GameCamera.instance.gameObject.AddComponent<MeditationBlur>();
+            }
+        }
+
+        private static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        // Clear in the middle, darker toward the corners.
+        private static Sprite Vignette()
+        {
+            if (vignette != null)
+            {
+                return vignette;
             }
 
-            int level = Progress.GetLevel(player);
-            string[] laid = BarLayout.Read(player, classId);
-            float left = -BarWidth * 0.5f;
-            for (int i = 0; i < BarLayout.Slots; i++)
+            const int size = 128;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
             {
-                string buttonId = i < laid.Length ? laid[i] : string.Empty;
-                SkillDef skill = string.IsNullOrEmpty(buttonId) ? null : SkillMath.Shown(classId, level, buttonId);
-                bool meditate = skill != null && skill.Op == "meditate";
-                Color edge = meditate ? new Color(0.95f, 0.75f, 0.3f, 1f) : new Color(0.3f, 0.24f, 0.16f, 1f);
-                RectTransform frame = Box("slot", transform, edge);
-                Place(frame, left + (i * (SlotSize + SlotGap)) + (SlotSize * 0.5f), 90f, SlotSize, SlotSize);
-                RectTransform inner = Box("back", frame, new Color(0.08f, 0.06f, 0.04f, 1f));
-                Inset(inner, 3f);
-
-                Image sweep = null;
-                if (skill != null)
+                for (int x = 0; x < size; x++)
                 {
-                    GameObject mark = new GameObject("icon", typeof(RectTransform), typeof(RawImage));
-                    mark.transform.SetParent(frame, false);
-                    Inset(mark.GetComponent<RectTransform>(), 6f);
-                    RawImage icon = mark.GetComponent<RawImage>();
-                    icon.texture = SkillIcons.For(skill);
-                    icon.raycastTarget = false;
-
-                    RectTransform cover = Box("cooldown", frame, new Color(0.45f, 0.44f, 0.42f, 0.54f));
-                    Inset(cover, 6f);
-                    sweep = cover.GetComponent<Image>();
-                    sweep.type = Image.Type.Filled;
-                    sweep.fillMethod = Image.FillMethod.Radial360;
-                    sweep.fillOrigin = (int)Image.Origin360.Top;
-                    sweep.enabled = false;
+                    float dx = ((x + 0.5f) / size * 2f) - 1f;
+                    float dy = ((y + 0.5f) / size * 2f) - 1f;
+                    float t = Mathf.Clamp01((Mathf.Sqrt((dx * dx) + (dy * dy)) - 0.35f) / 0.9f);
+                    pixels[(y * size) + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, t) * 0.85f);
                 }
-
-                Text key = Label(frame, SlotSize - 8f, SlotSize - 4f, 15, TextAnchor.UpperLeft);
-                key.text = i == 9 ? "0" : (i + 1).ToString();
-                skills.Add(skill);
-                sweeps.Add(sweep);
             }
+
+            texture.SetPixels(pixels);
+            texture.Apply();
+            vignette = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            return vignette;
         }
 
         private RectTransform Bar(string name, float height)

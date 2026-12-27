@@ -29,6 +29,8 @@ namespace ValheimClasses.UI
         private int page;
         private bool open;
         private bool built;
+        private bool raised;
+        private Vector2 homePosition;
 
         public static ClassBook Instance { get; private set; }
 
@@ -68,6 +70,30 @@ namespace ValheimClasses.UI
             }
 
             GUIManager.BlockInput(false);
+
+            // Closing the book is one of the ways to stand up.
+            if (Meditation.Active)
+            {
+                Meditation.End();
+            }
+        }
+
+        /// <summary>
+        /// Opens the book on the player's own class page, where skills can be dragged onto the bar.
+        /// </summary>
+        public void OpenForMeditation()
+        {
+            tab = 0;
+            page = 0;
+            pendingId = ClassSave.GetClassId();
+            if (open)
+            {
+                Refresh();
+                FitToScreen();
+                return;
+            }
+
+            Open();
         }
 
         private void Open()
@@ -120,6 +146,7 @@ namespace ValheimClasses.UI
         private void ReleaseBook()
         {
             built = false;
+            raised = false;
             if (panel != null)
             {
                 UnityEngine.Object.Destroy(panel);
@@ -211,10 +238,29 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            float scale = Mathf.Min(parentW / size.x, parentH / size.y) * 0.94f;
-            if (scale < 1f)
+            // While meditating the book stays clear of the health and eitr bars along the bottom.
+            bool meditating = Meditation.Active;
+            float reserve = meditating ? parentH * MeditationScreen.BarShare : 0f;
+            float scale = Mathf.Min(parentW / size.x, (parentH - reserve) / size.y) * 0.94f;
+            if (scale < 1f && !meditating)
             {
                 scale = 1f;
+            }
+
+            if (meditating)
+            {
+                if (!raised)
+                {
+                    homePosition = rect.anchoredPosition;
+                    raised = true;
+                }
+
+                rect.anchoredPosition = new Vector2(0f, reserve * 0.5f);
+            }
+            else if (raised)
+            {
+                rect.anchoredPosition = homePosition;
+                raised = false;
             }
 
             panel.transform.localScale = new Vector3(scale, scale, 1f);
@@ -371,7 +417,8 @@ namespace ValheimClasses.UI
             bool classTab = tab == 0;
             if (chooseButton != null)
             {
-                chooseButton.SetActive(classTab);
+                // No class change in the middle of a meditation.
+                chooseButton.SetActive(classTab && !Meditation.Active);
             }
 
             foreach (KeyValuePair<string, Image> pair in classButtons)

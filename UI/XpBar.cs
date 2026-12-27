@@ -28,7 +28,7 @@ namespace ValheimClasses.UI
             }
 
             Player player = Player.m_localPlayer;
-            bool show = player != null && !Menu.IsVisible();
+            bool show = player != null && !Menu.IsVisible() && !Gameplay.Meditation.Active;
             if (!show)
             {
                 if (root != null)

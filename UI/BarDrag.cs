@@ -65,6 +65,22 @@ namespace ValheimClasses.UI
             Move(eventData);
         }
 
+        private void OnDisable()
+        {
+            // A book closed in the middle of a drag sends no end of drag, so drop the floating icon here.
+            if (ghost != null)
+            {
+                Destroy(ghost);
+                ghost = null;
+            }
+
+            dragging = false;
+        }
+
+        /// <summary>
+        /// Drops the dragged skill on a slot, or clears the slot it was dragged off.
+        /// </summary>
+        /// <param name="eventData">The pointer that was dragging.</param>
         public void OnEndDrag(PointerEventData eventData)
         {
             if (ghost != null)

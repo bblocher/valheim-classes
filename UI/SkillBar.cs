@@ -91,6 +91,15 @@ namespace ValheimClasses.UI
 
             EnforceVanilla();
             Player player = Player.m_localPlayer;
+
+            // No playable bar while meditating. Only the Meditate key still works.
+            if (Meditation.Active)
+            {
+                Hide();
+                ReadMeditateKey(player);
+                return;
+            }
+
             bool show = Swapped
                 && !bookOpen
                 && player != null
@@ -149,6 +158,39 @@ namespace ValheimClasses.UI
                 }
 
                 SkillCast.UseButton(Player.m_localPlayer, buttons[i]);
+            }
+        }
+
+        // The open book holds back the game's text input, so AcceptingKeys cannot be used here.
+        private static void ReadMeditateKey(Player player)
+        {
+            if (player == null || Console.IsVisible() || (Chat.instance != null && Chat.instance.HasFocus()))
+            {
+                return;
+            }
+
+            string classId = ClassSave.GetClassId();
+            if (string.IsNullOrEmpty(classId))
+            {
+                return;
+            }
+
+            int level = Progress.GetLevel(player);
+            string[] laid = BarLayout.Read(player, classId);
+            for (int i = 0; i < laid.Length && i < BarLayout.Slots; i++)
+            {
+                KeyCode key = i == 9 ? KeyCode.Alpha0 : (KeyCode)((int)KeyCode.Alpha1 + i);
+                if (string.IsNullOrEmpty(laid[i]) || !Input.GetKeyDown(key))
+                {
+                    continue;
+                }
+
+                SkillDef skill = SkillMath.Shown(classId, level, laid[i]);
+                if (skill != null && skill.Op == "meditate")
+                {
+                    Meditation.End();
+                    return;
+                }
             }
         }
 
@@ -505,7 +547,7 @@ namespace ValheimClasses.UI
     {
         public static bool Prefix()
         {
-            return !SkillBar.Swapped;
+            return !SkillBar.Swapped && !Meditation.Active;
         }
     }
 }

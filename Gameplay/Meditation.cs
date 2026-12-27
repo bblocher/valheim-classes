@@ -7,7 +7,7 @@ using ValheimClasses.UI;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// The local player sits and blacks out the world. Only health, eitr, and the skill bar stay on screen,
+    /// The local player sits while the world fades to a dark blur. Health, eitr, and the spell book stay on screen,
     /// all sound is muted, and eitr comes back faster the longer the sit lasts. Any class with a meditate skill can use it.
     /// </summary>
     public static class Meditation
@@ -70,9 +70,54 @@ namespace ValheimClasses.Gameplay
             sitter = player;
             elapsed = 0f;
             airborne = 0f;
+            BreakConcentration(player);
             screen = MeditationScreen.Open(player);
             heldVolume = AudioListener.volume;
             AudioListener.volume = 0f;
+            OpenBook();
+        }
+
+        // The same break as a full concentration meter without its Sacrificial Rites exception: every spell ends.
+        private static void BreakConcentration(Player player)
+        {
+            try
+            {
+                Concentration.EndAll(player);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not end every concentration spell for meditation: " + ex.Message);
+            }
+        }
+
+        private static void OpenBook()
+        {
+            try
+            {
+                if (ClassBook.Instance != null)
+                {
+                    ClassBook.Instance.OpenForMeditation();
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not open the spell book for meditation: " + ex.Message);
+            }
+        }
+
+        private static void CloseBook()
+        {
+            try
+            {
+                if (ClassBook.Instance != null)
+                {
+                    ClassBook.Instance.Close();
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not close the spell book after meditation: " + ex.Message);
+            }
         }
 
         /// <summary>
@@ -99,6 +144,8 @@ namespace ValheimClasses.Gameplay
             {
                 closing.Close();
             }
+
+            CloseBook();
 
             try
             {
@@ -235,12 +282,16 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape) || ZInput.GetButtonDown("JoyMenu") || ZInput.GetButtonDown("Use"))
+            // With the book open, its own patch takes Escape, so the game menu does not open on the same press.
+            bool reading = ClassBook.Instance != null && ClassBook.Instance.IsOpen;
+            if ((!reading && Input.GetKeyDown(KeyCode.Escape)) || ZInput.GetButtonDown("JoyMenu") || ZInput.GetButtonDown("Use"))
             {
                 return true;
             }
 
-            if (ClassBook.Instance != null && ClassBook.Instance.IsOpen)
+            // The open book holds back the game's input, so SetControls never sees a movement key. Read them here.
+            if (reading && (ZInput.GetButton("Forward") || ZInput.GetButton("Backward") || ZInput.GetButton("Left")
+                || ZInput.GetButton("Right") || ZInput.GetButton("Jump") || ZInput.GetButton("Crouch") || ZInput.GetButton("Sit")))
             {
                 return true;
             }
@@ -254,7 +305,7 @@ namespace ValheimClasses.Gameplay
             return Console.IsVisible()
                 || InventoryGui.IsVisible()
                 || Menu.IsVisible()
-                || TextInput.IsVisible()
+                || (TextInput.IsVisible() && !(ClassBook.Instance != null && ClassBook.Instance.IsOpen))
                 || (Chat.instance != null && Chat.instance.HasFocus())
                 || Minimap.IsOpen()
                 || StoreGui.IsVisible()
