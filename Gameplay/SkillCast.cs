@@ -7041,6 +7041,12 @@ namespace ValheimClasses.Gameplay
                 return SpirePortal.CastSeconds(player);
             }
 
+            // Elemental Triad always takes 5s and Fourfold Cataclysm always takes 10s, with no level shave.
+            if (skill != null && skill.ClassId == "wizard" && skill.Op == "triad")
+            {
+                return skill.Button == "fourfold" ? 10f : 5f;
+            }
+
             // Grounding Recall takes 4s when learned at 15, down to 2s at level 80.
             if (skill != null && skill.Op == "groundrecall")
             {
