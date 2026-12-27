@@ -88,6 +88,16 @@ namespace ValheimClasses.Gameplay
             return visual;
         }
 
+        /// <summary>
+        /// Moves this picture, and the sound on it, to a new center. A held Cyclone uses this as it follows the crosshair.
+        /// </summary>
+        /// <param name="point">The new ground center.</param>
+        internal void MoveTo(Vector3 point)
+        {
+            center = point;
+            transform.position = point;
+        }
+
         private void Build()
         {
             motes = StormArt.Particles(transform, "motes", 900, -0.02f);

@@ -3425,6 +3425,16 @@ namespace ValheimClasses.Gameplay
             return player.transform.position + (player.GetLookDir() * 12f);
         }
 
+        /// <summary>
+        /// The ground point the Druid is looking at, the same point a ground spell such as Cyclone lands on.
+        /// </summary>
+        /// <param name="player">The Druid.</param>
+        /// <returns>The aimed point, snapped to the ground.</returns>
+        internal static Vector3 LookGround(Player player)
+        {
+            return FieldCenter(player);
+        }
+
         // The foe under the crosshair, else the ground looked at, else a spot ahead.
         private static Vector3 FieldCenter(Player player)
         {

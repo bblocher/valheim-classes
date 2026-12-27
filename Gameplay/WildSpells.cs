@@ -43,6 +43,15 @@ namespace ValheimClasses.Gameplay
         private const float CycloneTossRest = 1.5f;
 
         private const string StopRpc = "VC_WildStop";
+        private const string MoveRpc = "VC_WildMove";
+
+        // A held Cyclone follows the caster's crosshair. It closes most of the gap in about a third of a second.
+        private const float FollowRate = 4f;
+        // The caster shares the moving center this often, and again once it settles.
+        private const float MoveEvery = 0.15f;
+        private const float MoveEpsilon = 0.03f;
+        // Other clients glide to each shared center over about this long.
+        private const float GlideRate = 12f;
         private const string Rpc = "VC_Wild";
         private const float Above = 6f;
         private const float Below = 6f;
@@ -66,6 +75,7 @@ namespace ValheimClasses.Gameplay
             public int Id;
             public float Seen;
             public WildVisual Visual;
+            public Vector3 Goal;
             public readonly HashSet<Character> Hit = new HashSet<Character>();
             public readonly HashSet<Character> Moved = new HashSet<Character>();
         }
@@ -79,6 +89,10 @@ namespace ValheimClasses.Gameplay
             public float Started;
             public float NextBeat;
             public System.Action End;
+            public Vector3 Center;
+            public Vector3 Sent;
+            public float NextMove;
+            public int Id;
         }
 
         private static readonly List<Cast_> live = new List<Cast_>();
@@ -145,6 +159,7 @@ namespace ValheimClasses.Gameplay
             held.Clear();
             listening.Register<ZPackage>(Rpc, OnCast);
             listening.Register<ZPackage>(StopRpc, OnStop);
+            listening.Register<ZPackage>(MoveRpc, OnMove);
         }
 
         /// <summary>
@@ -174,12 +189,13 @@ namespace ValheimClasses.Gameplay
 
             int id = ++nextId;
             long casterId = player.GetPlayerID();
+            Held mine = sustained ? new Held() : null;
             System.Func<float, ZPackage> pack = delegate (float elapsed)
             {
                 ZPackage package = new ZPackage();
                 package.Write(skill.Id);
                 package.Write(casterId);
-                package.Write(center);
+                package.Write(mine != null ? mine.Center : center);
                 package.Write(forward);
                 package.Write(radius);
                 package.Write(amount);
@@ -195,7 +211,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Held mine = new Held();
+            mine.Center = center;
+            mine.Sent = center;
+            mine.Id = id;
             mine.Caster = player;
             mine.CasterId = casterId;
             mine.Skill = skill;
@@ -309,6 +327,7 @@ namespace ValheimClasses.Gameplay
             cast.Seconds = Seconds(cast.Op, cast.Radius);
             cast.Born = Time.time - elapsed;
             cast.Seen = Time.time;
+            cast.Goal = cast.Center;
             if (Sustained(cast.Op))
             {
                 for (int i = 0; i < live.Count; i++)
@@ -316,6 +335,13 @@ namespace ValheimClasses.Gameplay
                     if (live[i].Caster == cast.Caster && live[i].Id == cast.Id && live[i].Op == cast.Op)
                     {
                         live[i].Seen = Time.time;
+                        // The heartbeat carries the current center, so a copy that missed a move catches up.
+                        Player mine = Player.m_localPlayer;
+                        if (live[i].Op == Cyclone && (mine == null || mine.GetPlayerID() != cast.Caster))
+                        {
+                            live[i].Goal = cast.Center;
+                        }
+
                         return;
                     }
                 }
@@ -332,6 +358,99 @@ namespace ValheimClasses.Gameplay
             if (!Application.isBatchMode)
             {
                 cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds);
+            }
+        }
+
+        private static void OnMove(long sender, ZPackage package)
+        {
+            long casterId = package.ReadLong();
+            int id = package.ReadInt();
+            Vector3 center = package.ReadVector3();
+            Player local = Player.m_localPlayer;
+            if (local != null && local.GetPlayerID() == casterId)
+            {
+                return;
+            }
+
+            for (int i = 0; i < live.Count; i++)
+            {
+                if (live[i].Caster == casterId && live[i].Id == id && live[i].Op == Cyclone)
+                {
+                    live[i].Goal = center;
+                }
+            }
+        }
+
+        // Moves a held Cyclone after the caster's crosshair, and glides other clients' copies toward the shared center.
+        private static void Follow(Cast_ cast)
+        {
+            Player caster = LocalCaster(cast);
+            if (caster != null)
+            {
+                Vector3 want = SkillCast.LookGround(caster);
+                float step = 1f - Mathf.Exp(-FollowRate * Time.deltaTime);
+                Vector3 next = Vector3.Lerp(cast.Center, want, step);
+                next.y = Mathf.Max(cast.Center.y, want.y);
+                cast.Center = Grounded(next);
+                cast.Goal = cast.Center;
+                ShareCenter(cast);
+            }
+            else
+            {
+                float step = 1f - Mathf.Exp(-GlideRate * Time.deltaTime);
+                Vector3 next = Vector3.Lerp(cast.Center, cast.Goal, step);
+                next.y = Mathf.Max(cast.Center.y, cast.Goal.y);
+                cast.Center = Grounded(next);
+            }
+
+            if (cast.Visual != null)
+            {
+                cast.Visual.MoveTo(cast.Center);
+            }
+        }
+
+        // Keeps a moving center on the ground under it, the way the first aim is snapped down.
+        private static Vector3 Grounded(Vector3 point)
+        {
+            int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
+            RaycastHit floor;
+            if (Physics.Raycast(point + (Vector3.up * 2f), Vector3.down, out floor, 30f, mask, QueryTriggerInteraction.Ignore))
+            {
+                point.y = floor.point.y;
+            }
+
+            return point;
+        }
+
+        private static void ShareCenter(Cast_ cast)
+        {
+            if (ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < held.Count; i++)
+            {
+                Held entry = held[i];
+                if (entry.CasterId != cast.Caster || entry.Id != cast.Id || entry.Skill.Op != Cyclone)
+                {
+                    continue;
+                }
+
+                entry.Center = cast.Center;
+                if (Time.time < entry.NextMove || (entry.Center - entry.Sent).sqrMagnitude < MoveEpsilon * MoveEpsilon)
+                {
+                    return;
+                }
+
+                entry.NextMove = Time.time + MoveEvery;
+                entry.Sent = entry.Center;
+                ZPackage package = new ZPackage();
+                package.Write(entry.CasterId);
+                package.Write(entry.Id);
+                package.Write(entry.Center);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, MoveRpc, package);
+                return;
             }
         }
 
@@ -415,6 +534,7 @@ namespace ValheimClasses.Gameplay
                         SolarTick(cast, age);
                         break;
                     case Cyclone:
+                        Follow(cast);
                         CycloneTick(cast, age);
                         break;
                     case Tranquility:
