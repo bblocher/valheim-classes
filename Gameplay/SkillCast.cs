@@ -234,6 +234,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Casting a held Cyclone or Tranquility again ends it, with no eitr, cast time, or ready check.
+            if (!delivering && WildSpells.Cancel(player, skill))
+            {
+                return;
+            }
+
             // Pressing Tree Form again stands the Druid back up for free. Using anything else ends it first.
             if (!delivering)
             {
@@ -4218,7 +4224,7 @@ namespace ValheimClasses.Gameplay
             anim.SetTrigger(attack != null && !string.IsNullOrEmpty(attack.m_attackAnimation) ? SwingTrigger(attack) : "staff_fireball0");
         }
 
-        private const float TranquilStamina = 8f;
+        private const float TranquilStamina = 2f;
 
         /// <summary>
         /// Poisons or roots one foe caught by Creeping Vines, Entangle, Snare, or Root.
@@ -7352,7 +7358,11 @@ namespace ValheimClasses.Gameplay
                     }
 
                     AddPair(lines, op == WildSpells.Stampede ? "Distance" : "Radius", skill.B, skill.B * wild);
-                    if (op != WildSpells.Solar && op != WildSpells.Stampede)
+                    if (WildSpells.Sustained(op))
+                    {
+                        lines.Add("Concentration " + Number(WildSpells.HoldCost));
+                    }
+                    else if (op == WildSpells.Quake)
                     {
                         lines.Add("Seconds " + Number(WildSpells.Seconds(op, skill.B)));
                     }

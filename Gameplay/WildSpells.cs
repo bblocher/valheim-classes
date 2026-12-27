@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using ValheimClasses.Catalog;
+using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
@@ -8,6 +9,8 @@ namespace ValheimClasses.Gameplay
     /// The Druid's level 66 to 76 spells: Solar Flare, Cyclone, Tranquility, Earthquake, and Wild Stampede.
     /// Every client keeps the same effect. The caster's client deals the damage, the client that moves a foe
     /// pulls, throws, and slows it, and each client heals the friends it owns.
+    /// Cyclone and Tranquility are concentration spells: they stay up until the Druid's concentration ends them
+    /// or the Druid casts them again.
     /// </summary>
     internal static class WildSpells
     {
@@ -23,6 +26,23 @@ namespace ValheimClasses.Gameplay
         internal const float HerdBack = 4f;
         internal const float HerdDelay = 0.2f;
 
+        /// <summary>Concentration that Cyclone and Tranquility each hold while they are up.</summary>
+        internal const float HoldCost = 50f;
+
+        // Stands for "no end" in the effect and picture timers of a held spell.
+        private const float HeldSeconds = 1000000000f;
+
+        // The caster repeats a held cast this often. A copy that stops hearing it, because the caster left, ends.
+        private const float BeatEvery = 2f;
+        private const float BeatLost = 7f;
+
+        // A held Cyclone pulls, staggers, and throws at a quarter of the old five second rate.
+        private const float CyclonePull = 1f;
+        private const int CycloneStaggerEvery = 10;
+        private const float CycloneTossEvery = 20f;
+        private const float CycloneTossRest = 1.5f;
+
+        private const string StopRpc = "VC_WildStop";
         private const string Rpc = "VC_Wild";
         private const float Above = 6f;
         private const float Below = 6f;
@@ -42,13 +62,29 @@ namespace ValheimClasses.Gameplay
             public float Control;
             public float Born;
             public int Pulses;
-            public bool Tossed;
+            public int Tosses;
+            public int Id;
+            public float Seen;
+            public WildVisual Visual;
             public readonly HashSet<Character> Hit = new HashSet<Character>();
             public readonly HashSet<Character> Moved = new HashSet<Character>();
         }
 
+        private sealed class Held
+        {
+            public Player Caster;
+            public long CasterId;
+            public SkillDef Skill;
+            public System.Func<float, ZPackage> Pack;
+            public float Started;
+            public float NextBeat;
+            public System.Action End;
+        }
+
         private static readonly List<Cast_> live = new List<Cast_>();
+        private static readonly List<Held> held = new List<Held>();
         private static ZRoutedRpc listening;
+        private static int nextId;
 
         /// <summary>
         /// Whether this row is one of the five high level Druid spells.
@@ -71,15 +107,16 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="op">The spell.</param>
         /// <param name="radius">The radius, or the lane length of Wild Stampede.</param>
-        /// <returns>The duration in seconds.</returns>
+        /// <returns>The duration in seconds. Cyclone and Tranquility have no fixed end, so theirs is very large.</returns>
         internal static float Seconds(string op, float radius)
         {
             switch (op)
             {
                 case Solar:
                     return 3f;
+                case Cyclone:
                 case Tranquility:
-                    return 10f;
+                    return HeldSeconds;
                 case Stampede:
                     return ((radius + HerdBack) / HerdSpeed) + 1.2f;
                 default:
@@ -98,12 +135,20 @@ namespace ValheimClasses.Gameplay
             }
 
             listening = ZRoutedRpc.instance;
+            // A new world connection starts with nothing from the last one.
+            for (int i = 0; i < live.Count; i++)
+            {
+                Dispose(live[i]);
+            }
+
             live.Clear();
+            held.Clear();
             listening.Register<ZPackage>(Rpc, OnCast);
+            listening.Register<ZPackage>(StopRpc, OnStop);
         }
 
         /// <summary>
-        /// Sends a cast to every client.
+        /// Sends a cast to every client. Cyclone and Tranquility are also recorded as concentration spells.
         /// </summary>
         /// <param name="player">The local Druid who cast it.</param>
         /// <param name="skill">The spell.</param>
@@ -115,19 +160,130 @@ namespace ValheimClasses.Gameplay
         /// <param name="control">The Nature multiplier on how long staggers and slows last.</param>
         internal static void Send(Player player, SkillDef skill, Vector3 center, Vector3 forward, float radius, float amount, float stamina, float control)
         {
-            ZPackage package = new ZPackage();
-            package.Write(skill.Id);
-            package.Write(player.GetPlayerID());
-            package.Write(center);
-            package.Write(forward);
-            package.Write(radius);
-            package.Write(amount);
-            package.Write(stamina);
-            package.Write(control);
-            if (ZRoutedRpc.instance != null)
+            if (player == null || skill == null || ZRoutedRpc.instance == null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, package);
+                return;
             }
+
+            Register();
+            bool sustained = Sustained(skill.Op);
+            if (sustained)
+            {
+                Cancel(player, skill);
+            }
+
+            int id = ++nextId;
+            long casterId = player.GetPlayerID();
+            System.Func<float, ZPackage> pack = delegate (float elapsed)
+            {
+                ZPackage package = new ZPackage();
+                package.Write(skill.Id);
+                package.Write(casterId);
+                package.Write(center);
+                package.Write(forward);
+                package.Write(radius);
+                package.Write(amount);
+                package.Write(stamina);
+                package.Write(control);
+                package.Write(id);
+                package.Write(elapsed);
+                return package;
+            };
+            if (!sustained)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, pack(0f));
+                return;
+            }
+
+            Held mine = new Held();
+            mine.Caster = player;
+            mine.CasterId = casterId;
+            mine.Skill = skill;
+            mine.Pack = pack;
+            mine.Started = Time.time;
+            mine.NextBeat = Time.time + BeatEvery;
+            mine.End = delegate
+            {
+                held.Remove(mine);
+                SendStop(mine.CasterId, id);
+            };
+            held.Add(mine);
+            SendBeat(mine);
+
+            string status = "vc_" + skill.Op;
+            Statuses.FromSkill(player, status, skill.Op == Cyclone ? "blunt" : "heal", 99999f, 1f, skill, false);
+            // A meter that cannot fit the spell ends it here, after every client has been told to start it.
+            Concentration.Remember(player, status, mine.End, HoldCost, skill.Op == Cyclone);
+        }
+
+        /// <summary>
+        /// Whether this spell stays up on concentration.
+        /// </summary>
+        /// <param name="op">The spell.</param>
+        /// <returns>True for Cyclone and Tranquility.</returns>
+        internal static bool Sustained(string op)
+        {
+            return op == Cyclone || op == Tranquility;
+        }
+
+        /// <summary>
+        /// Ends this player's held copy of a Cyclone or Tranquility and frees its concentration.
+        /// </summary>
+        /// <param name="player">The local Druid.</param>
+        /// <param name="skill">The spell being cast again.</param>
+        /// <returns>True when a held copy was ended.</returns>
+        internal static bool Cancel(Player player, SkillDef skill)
+        {
+            if (player == null || !Is(skill) || !Sustained(skill.Op))
+            {
+                return false;
+            }
+
+            long casterId = player.GetPlayerID();
+            bool ended = false;
+            Held[] all = held.ToArray();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (held.Contains(all[i]) && all[i].CasterId == casterId && all[i].Skill.Op == skill.Op)
+                {
+                    Drop(all[i], player);
+                    ended = true;
+                }
+            }
+
+            return ended;
+        }
+
+        private static void Drop(Held entry, Player holder)
+        {
+            if (holder == null || !Concentration.Release(holder, entry.End))
+            {
+                entry.End();
+            }
+        }
+
+        // The same message starts the effect and keeps it alive. It ends with how long the spell has been up.
+        private static void SendBeat(Held entry)
+        {
+            if (ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, entry.Pack(Time.time - entry.Started));
+        }
+
+        private static void SendStop(long casterId, int id)
+        {
+            if (ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            ZPackage package = new ZPackage();
+            package.Write(casterId);
+            package.Write(id);
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, StopRpc, package);
         }
 
         private static void OnCast(long sender, ZPackage package)
@@ -141,6 +297,8 @@ namespace ValheimClasses.Gameplay
             cast.Amount = package.ReadSingle();
             cast.Stamina = package.ReadSingle();
             cast.Control = package.ReadSingle();
+            cast.Id = package.ReadInt();
+            float elapsed = package.ReadSingle();
             if (skill == null)
             {
                 return;
@@ -149,11 +307,82 @@ namespace ValheimClasses.Gameplay
             cast.Skill = skill;
             cast.Op = skill.Op;
             cast.Seconds = Seconds(cast.Op, cast.Radius);
-            cast.Born = Time.time;
+            cast.Born = Time.time - elapsed;
+            cast.Seen = Time.time;
+            if (Sustained(cast.Op))
+            {
+                for (int i = 0; i < live.Count; i++)
+                {
+                    if (live[i].Caster == cast.Caster && live[i].Id == cast.Id && live[i].Op == cast.Op)
+                    {
+                        live[i].Seen = Time.time;
+                        return;
+                    }
+                }
+
+                // A client that arrives late joins the spell where it is, without replaying what it missed.
+                if (elapsed > 0.5f)
+                {
+                    cast.Pulses = Mathf.FloorToInt(elapsed);
+                    cast.Tosses = Mathf.FloorToInt(elapsed / CycloneTossEvery);
+                }
+            }
+
             live.Add(cast);
             if (!Application.isBatchMode)
             {
-                WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds);
+                cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds);
+            }
+        }
+
+        private static void OnStop(long sender, ZPackage package)
+        {
+            long casterId = package.ReadLong();
+            int id = package.ReadInt();
+            for (int i = live.Count - 1; i >= 0; i--)
+            {
+                if (live[i].Caster == casterId && live[i].Id == id && Sustained(live[i].Op))
+                {
+                    Dispose(live[i]);
+                    live.RemoveAt(i);
+                }
+            }
+        }
+
+        // Takes a held spell's picture and sound away at once.
+        private static void Dispose(Cast_ cast)
+        {
+            if (cast.Visual != null && Sustained(cast.Op))
+            {
+                UnityEngine.Object.Destroy(cast.Visual.gameObject);
+            }
+        }
+
+        // Ends held spells whose caster can no longer hold them, and repeats the rest.
+        private static void TickHeld()
+        {
+            Held[] mine = held.ToArray();
+            for (int i = 0; i < mine.Length; i++)
+            {
+                Held entry = mine[i];
+                if (!held.Contains(entry))
+                {
+                    continue;
+                }
+
+                Player caster = entry.Caster;
+                if (caster == null || caster.IsDead() || ClassSave.GetClassId(caster) != entry.Skill.ClassId || FeignBody.Lying(caster))
+                {
+                    Player holder = caster != null ? caster : Player.m_localPlayer;
+                    Drop(entry, holder != null && holder.GetPlayerID() == entry.CasterId ? holder : null);
+                    continue;
+                }
+
+                if (Time.time >= entry.NextBeat)
+                {
+                    entry.NextBeat = Time.time + BeatEvery;
+                    SendBeat(entry);
+                }
             }
         }
 
@@ -162,12 +391,20 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         internal static void Tick()
         {
+            TickHeld();
             for (int i = live.Count - 1; i >= 0; i--)
             {
+                // A hit can fill the caster's meter and end held spells while this list is being run.
+                if (i >= live.Count)
+                {
+                    continue;
+                }
+
                 Cast_ cast = live[i];
                 float age = Time.time - cast.Born;
-                if (age > cast.Seconds)
+                if (age > cast.Seconds || (Sustained(cast.Op) && Time.time - cast.Seen > BeatLost))
                 {
+                    Dispose(cast);
                     live.RemoveAt(i);
                     continue;
                 }
@@ -193,7 +430,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // True once for each second of the effect, five times for the damaging areas and ten for Tranquility.
+        // True once for each second of the effect, up to the most pulses that spell has.
         private static bool Pulse(Cast_ cast, float age, int most)
         {
             if (cast.Pulses >= most || age < 0.25f + cast.Pulses)
@@ -233,7 +470,10 @@ namespace ValheimClasses.Gameplay
 
         private static void CycloneTick(Cast_ cast, float age)
         {
-            bool toss = !cast.Tossed && age >= 4.5f;
+            // A throw every twenty seconds. The pull rests just after it so the throw carries.
+            int due = Mathf.FloorToInt(age / CycloneTossEvery);
+            bool toss = due > cast.Tosses;
+            bool resting = due > 0 && age - (due * CycloneTossEvery) < CycloneTossRest;
             foreach (Character foe in Foes(cast.Center, cast.Radius))
             {
                 if (!foe.IsOwner() || SkillCast.Boss(foe))
@@ -249,22 +489,22 @@ namespace ValheimClasses.Gameplay
                     Vector3 away = far > 0.3f ? -inward / far : foe.transform.forward;
                     foe.ForceJump((away * 7f) + (Vector3.up * 6f), false);
                 }
-                else if (age < 4.5f && far > 1f)
+                else if (!resting && far > 1f)
                 {
                     // A push toward the eye, turned a little so the foe circles on the way in.
                     Vector3 way = inward / far;
                     Vector3 pull = way + (Vector3.Cross(Vector3.up, way) * 0.7f);
                     Rigidbody body = foe.GetComponent<Rigidbody>();
-                    foe.ApplyPushback(pull, 4f * (body != null ? body.mass : 10f));
+                    foe.ApplyPushback(pull, CyclonePull * (body != null ? body.mass : 10f));
                 }
             }
 
             if (toss)
             {
-                cast.Tossed = true;
+                cast.Tosses = due;
             }
 
-            if (!Pulse(cast, age, 5))
+            if (!Pulse(cast, age, int.MaxValue))
             {
                 return;
             }
@@ -280,8 +520,8 @@ namespace ValheimClasses.Gameplay
                 HitData hit = NewHit(caster, foe, foe.transform.position - cast.Center);
                 EffectVisuals.ApplyElement(hit, "blunt", cast.Amount);
                 foe.Damage(hit);
-                // The first and third gusts stagger, which breaks an attack already under way.
-                if ((cast.Pulses == 1 || cast.Pulses == 3) && !SkillCast.Boss(foe))
+                // The first gust and every tenth after it stagger, which breaks an attack already under way.
+                if (cast.Pulses % CycloneStaggerEvery == 1 && !SkillCast.Boss(foe))
                 {
                     foe.Stagger(cast.Center - foe.transform.position);
                 }
@@ -290,7 +530,7 @@ namespace ValheimClasses.Gameplay
 
         private static void TranquilityTick(Cast_ cast, float age)
         {
-            if (!Pulse(cast, age, 10))
+            if (!Pulse(cast, age, int.MaxValue))
             {
                 return;
             }

@@ -73,7 +73,8 @@ namespace ValheimClasses.Gameplay
         /// <param name="forward">The flat direction the caster faces.</param>
         /// <param name="radius">The radius, or the lane length of Wild Stampede.</param>
         /// <param name="seconds">How long it lasts.</param>
-        internal static void Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds)
+        /// <returns>The picture, so a held spell can remove it when concentration ends.</returns>
+        internal static WildVisual Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds)
         {
             GameObject go = new GameObject("vc-wild-" + op);
             go.transform.position = center;
@@ -84,6 +85,7 @@ namespace ValheimClasses.Gameplay
             visual.radius = radius;
             visual.seconds = seconds;
             visual.Build();
+            return visual;
         }
 
         private void Build()
@@ -446,7 +448,7 @@ namespace ValheimClasses.Gameplay
             }
 
             // A chime and a widening ripple with each pulse of healing.
-            if (beat < 10 && age >= 0.25f + beat)
+            if (age >= 0.25f + beat)
             {
                 beat++;
                 AddRing(0.4f, new Color(0.65f, 1f, 0.6f, 0.6f), 0.12f, 0f, 0f, 1f, radius);
