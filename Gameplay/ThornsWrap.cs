@@ -340,6 +340,14 @@ namespace ValheimClasses.Gameplay
         private Transform chest;
         private bool onTorso;
         private bool torsoChecked;
+        private ShapeBody form;
+        private Transform formMesh;
+        private Transform formRear;
+        private Transform formFront;
+        private Renderer formRenderer;
+        private float formScale;
+        private float formDrop;
+        private int posedFrame = -1;
 
         /// <summary>
         /// Starts the wrap on a character.
@@ -366,6 +374,19 @@ namespace ValheimClasses.Gameplay
             }
 
             Shape();
+            Follow();
+            // Posed again just before each frame is drawn, after every animation and body tweak has moved the bones.
+            Camera.onPreCull += PoseForCamera;
+        }
+
+        private void PoseForCamera(Camera camera)
+        {
+            if (posedFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            posedFrame = Time.frameCount;
             Follow();
         }
 
@@ -407,7 +428,25 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (!torsoChecked)
+            form = ShapeBody.On(target);
+            formMesh = form != null ? form.FormMesh : null;
+            formRear = null;
+            formFront = null;
+            formRenderer = null;
+            onTorso = false;
+            if (formMesh != null && ShapeForm())
+            {
+                return;
+            }
+
+            // A form's own mesh could not be measured: fall back to the collider, never the hidden body's bones.
+            if (formMesh != null)
+            {
+                hips = null;
+                chest = null;
+                torsoChecked = false;
+            }
+            else if (!torsoChecked || hips == null)
             {
                 torsoChecked = true;
                 FindTorso();
@@ -476,6 +515,215 @@ namespace ValheimClasses.Gameplay
             vines = ThornsGeometry.Briars(center, direction, snug, snug * 0.86f, height, upright, target.GetInstanceID());
         }
 
+        // The torso of one animal form, measured from the creature's mesh in the mesh's own units:
+        // the bones at the rear and front of the trunk, half its width and depth, and how far its middle hangs below the spine.
+        private struct Trunk
+        {
+            public readonly string Rear;
+            public readonly string Front;
+            public readonly float HalfWidth;
+            public readonly float HalfDepth;
+            public readonly float Drop;
+
+            public Trunk(string rear, string front, float halfWidth, float halfDepth, float drop)
+            {
+                Rear = rear;
+                Front = front;
+                HalfWidth = halfWidth;
+                HalfDepth = halfDepth;
+                Drop = drop;
+            }
+        }
+
+        private static readonly Dictionary<string, Trunk> trunks = new Dictionary<string, Trunk>
+        {
+            { "wolf", new Trunk("Pelvis", "Spine2", 0.2f, 0.26f, 0.07f) },
+            { "bear", new Trunk("Hip", "Chest", 0.71f, 0.84f, 0.27f) },
+            { "lox", new Trunk("Hip", "Spine2", 0.98f, 1.27f, 0.22f) },
+            { "avatar", new Trunk("Pelvis", "Spine2", 0.52f, 0.62f, 0.25f) },
+            { "drake", new Trunk("Spine1", "Neck1", 0.17f, 0.15f, 0.03f) }
+        };
+
+        // Fits the briars to the worn animal form: along its spine bones when it has them, otherwise around its drawn mesh.
+        private bool ShapeForm()
+        {
+            formScale = Mathf.Abs(formMesh.lossyScale.x);
+            shapeRadius = 0f;
+            shapeHeight = 0f;
+            Trunk trunk;
+            if (trunks.TryGetValue(form.FormId, out trunk))
+            {
+                Transform[] bones = formMesh.GetComponentsInChildren<Transform>();
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    if (formRear == null && bones[i].name == trunk.Rear)
+                    {
+                        formRear = bones[i];
+                    }
+
+                    if (formFront == null && bones[i].name == trunk.Front)
+                    {
+                        formFront = bones[i];
+                    }
+                }
+
+                if (formRear != null && formFront != null)
+                {
+                    float length = Vector3.Distance(formRear.position, formFront.position);
+                    formDrop = trunk.Drop * formScale;
+                    LayOut(trunk.HalfWidth * formScale, trunk.HalfDepth * formScale, length * 1.15f);
+                    return true;
+                }
+
+                formRear = null;
+                formFront = null;
+            }
+
+            // The fish has no bones: wrap the middle of its mesh along its longest side.
+            formRenderer = formMesh.GetComponentInChildren<Renderer>();
+            Vector3 center;
+            Vector3 along;
+            Vector3 deep;
+            float wide;
+            if (!MeshFrame(out center, out along, out deep, out wide))
+            {
+                formRenderer = null;
+                return false;
+            }
+
+            formDrop = 0f;
+            LayOut(wide, deep.magnitude, along.magnitude * 1.2f);
+            return true;
+        }
+
+        // Center, half-length, half-depth, and half-width of the form's first mesh, in world space.
+        private bool MeshFrame(out Vector3 center, out Vector3 along, out Vector3 deep, out float wide)
+        {
+            center = Vector3.zero;
+            along = Vector3.zero;
+            deep = Vector3.zero;
+            wide = 0f;
+            if (formRenderer == null)
+            {
+                return false;
+            }
+
+            Bounds bounds;
+            SkinnedMeshRenderer skin = formRenderer as SkinnedMeshRenderer;
+            if (skin != null)
+            {
+                bounds = skin.localBounds;
+            }
+            else
+            {
+                MeshFilter filter = formRenderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    return false;
+                }
+
+                bounds = filter.sharedMesh.bounds;
+            }
+
+            Transform space = skin != null && skin.rootBone != null ? skin.rootBone : formRenderer.transform;
+            center = space.TransformPoint(bounds.center);
+            Vector3 x = space.TransformVector(new Vector3(bounds.extents.x, 0f, 0f));
+            Vector3 y = space.TransformVector(new Vector3(0f, bounds.extents.y, 0f));
+            Vector3 z = space.TransformVector(new Vector3(0f, 0f, bounds.extents.z));
+            // Longest side is the body axis; of the other two, the more upright one is its depth.
+            Vector3 one;
+            Vector3 two;
+            if (x.sqrMagnitude >= y.sqrMagnitude && x.sqrMagnitude >= z.sqrMagnitude)
+            {
+                along = x;
+                one = y;
+                two = z;
+            }
+            else if (y.sqrMagnitude >= z.sqrMagnitude)
+            {
+                along = y;
+                one = x;
+                two = z;
+            }
+            else
+            {
+                along = z;
+                one = x;
+                two = y;
+            }
+
+            bool firstUp = Mathf.Abs(one.normalized.y) >= Mathf.Abs(two.normalized.y);
+            deep = firstUp ? one : two;
+            wide = (firstUp ? two : one).magnitude;
+            return along.sqrMagnitude > 0.0001f;
+        }
+
+        // Lays the briars out as an oval sleeve of this length, centered on the body axis.
+        private void LayOut(float wide, float deep, float length)
+        {
+            // The layout spans 70% of its height.
+            float tall = length / 0.7f;
+            vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
+            torsoFrom = -tall * 0.36f;
+            torsoTo = tall * 0.34f;
+        }
+
+        // Places the briars on the animal form's trunk for this frame.
+        private bool FollowForm()
+        {
+            Vector3 middle;
+            Vector3 up;
+            Vector3 back;
+            if (formRear != null && formFront != null)
+            {
+                up = (formFront.position - formRear.position).normalized;
+                // The body's own right side never lines up with the spine, so it gives a steady top of the back.
+                back = Vector3.Cross(up, formMesh.right);
+                if (back.sqrMagnitude < 0.0001f)
+                {
+                    back = Vector3.ProjectOnPlane(formMesh.up, up);
+                }
+
+                back.Normalize();
+                middle = Vector3.Lerp(formRear.position, formFront.position, 0.5f) - (back * formDrop);
+            }
+            else
+            {
+                Vector3 along;
+                Vector3 deep;
+                float wide;
+                if (!MeshFrame(out middle, out along, out deep, out wide))
+                {
+                    return false;
+                }
+
+                up = along.normalized;
+                back = Vector3.ProjectOnPlane(deep, up).normalized;
+            }
+
+            if (up.sqrMagnitude < 0.5f || back.sqrMagnitude < 0.5f)
+            {
+                return false;
+            }
+
+            Quaternion turn = Quaternion.LookRotation(back, up);
+            transform.localScale = Vector3.one;
+            transform.SetPositionAndRotation(middle - (up * (torsoFrom + torsoTo) * 0.5f), turn);
+            return true;
+        }
+
+        // True when the character has shifted into or out of a form, or the form has been resized.
+        private bool FormChanged()
+        {
+            ShapeBody now = ShapeBody.On(target);
+            if (!ReferenceEquals(now, form))
+            {
+                return true;
+            }
+
+            return formMesh != null && Mathf.Abs(Mathf.Abs(formMesh.lossyScale.x) - formScale) > formScale * 0.05f;
+        }
+
         private const float SnugShare = 0.6f;
         private const float TorsoHalfWidth = 0.235f;
         private const float TorsoHalfDepth = 0.19f;
@@ -515,6 +763,11 @@ namespace ValheimClasses.Gameplay
 
         private void Follow()
         {
+            if (formMesh != null && (formRear != null || formRenderer != null) && FollowForm())
+            {
+                return;
+            }
+
             if (target != null)
             {
                 lastPoint = target.transform.position;
@@ -553,7 +806,8 @@ namespace ValheimClasses.Gameplay
             transform.SetPositionAndRotation(lastPoint, lastTurn);
         }
 
-        private void Update()
+        // LateUpdate, so the bones have already been animated for this frame.
+        private void LateUpdate()
         {
             float dt = Time.deltaTime;
             age += dt;
@@ -573,9 +827,13 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            Follow();
+            if (target != null && FormChanged())
+            {
+                Shape();
+            }
+
             nextShape -= dt;
-            if (target != null && nextShape <= 0f)
+            if (target != null && formMesh == null && nextShape <= 0f)
             {
                 nextShape = 0.5f;
                 CapsuleCollider capsule = target.GetCollider();
@@ -596,6 +854,7 @@ namespace ValheimClasses.Gameplay
             ThornsGeometry.Build(vines, age, unwind, flash, wood, thorns);
             Fill(meshes[0], wood);
             Fill(meshes[1], thorns);
+            Follow();
         }
 
         private static void Fill(Mesh mesh, GroveGeometry.Sheet sheet)
@@ -676,6 +935,7 @@ namespace ValheimClasses.Gameplay
 
         private void OnDestroy()
         {
+            Camera.onPreCull -= PoseForCamera;
             for (int i = 0; i < 2; i++)
             {
                 if (meshes[i] != null)

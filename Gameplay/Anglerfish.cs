@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Tuna Form (button id anglerfish): the swimming speed and stamina changes, the swim motion on the tuna model, and the water-only rules.
+    /// Aquatic Form (button id anglerfish): the swimming speed and stamina changes, the swim motion on the tuna model, and the water-only rules.
     /// </summary>
     public static class Anglerfish
     {
@@ -15,22 +15,22 @@ namespace ValheimClasses.Gameplay
         private const float LandGraceSeconds = 0.35f;
         private static Player landPlayer;
         private static float landSince = -1f;
-        // Cruising Fish Form swims 1.8 times a normal swim; holding Sprint raises that to 3 times.
+        // Cruising Aquatic Form swims 1.8 times a normal swim; holding Sprint raises that to 3 times.
         private const float SwimSpeedMul = 1.8f;
         private const float SprintSpeedMul = 3f;
         private const float LandSpeedMul = 0.45f;
         private const float SwimStaminaShare = 0.08f;
-        // Extra stamina per second while sprinting, before the Fish Form swim stamina share is applied.
+        // Extra stamina per second while sprinting, before the Aquatic Form swim stamina share is applied.
         private const float SprintStaminaPerSecond = 4f;
         private static bool sprintHeld;
         private static Player accelPlayer;
         private static float accelBase = -1f;
 
         /// <summary>
-        /// True when this player is wearing Tuna Form.
+        /// True when this player is wearing Aquatic Form.
         /// </summary>
         /// <param name="player">The player to check.</param>
-        /// <returns>True in Tuna Form.</returns>
+        /// <returns>True in Aquatic Form.</returns>
         public static bool IsAnglerfish(Player player)
         {
             ClassStatus shape = player == null ? null : Statuses.Find(player, "vc_shape");
@@ -59,7 +59,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// True when the player is in water deep enough to swim, which Tuna Form needs.
+        /// True when the player is in water deep enough to swim, which Aquatic Form needs.
         /// </summary>
         /// <param name="player">The player to check.</param>
         /// <returns>True while in swimming-depth water.</returns>
@@ -69,7 +69,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Ends Tuna Form shortly after the player leaves swimming-depth water. Call once a frame.
+        /// Ends Aquatic Form shortly after the player leaves swimming-depth water. Call once a frame.
         /// </summary>
         public static void Tick()
         {
@@ -106,14 +106,14 @@ namespace ValheimClasses.Gameplay
 
             landSince = -1f;
             SkillCast.EndShape(player, Form);
-            EffectVisuals.Say(player, "Fish Form ends out of water.");
+            EffectVisuals.Say(player, "Aquatic Form ends out of water.");
         }
 
         /// <summary>
-        /// True when Fish Form is sprinting: Sprint is held, the player is moving and swimming, and stamina is left.
+        /// True when Aquatic Form is sprinting: Sprint is held, the player is moving and swimming, and stamina is left.
         /// </summary>
         /// <param name="player">The player to check.</param>
-        /// <returns>True while the Fish Form sprint boost applies.</returns>
+        /// <returns>True while the Aquatic Form sprint boost applies.</returns>
         public static bool IsSprinting(Player player)
         {
             return sprintHeld && player != null && player == Player.m_localPlayer && IsAnglerfish(player)
@@ -169,7 +169,7 @@ namespace ValheimClasses.Gameplay
         private static class ControlsPatch
         {
             /// <summary>
-            /// Remembers whether Sprint is held. Vanilla swimming never reads this, so Fish Form reads it here.
+            /// Remembers whether Sprint is held. Vanilla swimming never reads this, so Aquatic Form reads it here.
             /// </summary>
             /// <param name="__instance">The player receiving input.</param>
             /// <param name="run">True while Sprint is held.</param>
@@ -186,7 +186,7 @@ namespace ValheimClasses.Gameplay
         private static class SpeedPatch
         {
             /// <summary>
-            /// Tuna Form swims much faster and moves slowly on land.
+            /// Aquatic Form swims much faster and moves slowly on land.
             /// </summary>
             /// <param name="___m_character">The creature the speed belongs to.</param>
             /// <param name="speed">The speed after status effects.</param>
@@ -212,7 +212,7 @@ namespace ValheimClasses.Gameplay
         private static class StaminaPatch
         {
             /// <summary>
-            /// Swimming in Tuna Form uses very little stamina.
+            /// Swimming in Aquatic Form uses very little stamina.
             /// </summary>
             /// <param name="__instance">The player spending stamina.</param>
             /// <param name="v">The stamina cost about to be spent.</param>

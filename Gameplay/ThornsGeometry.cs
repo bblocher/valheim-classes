@@ -83,7 +83,8 @@ namespace ValheimClasses.Gameplay
             float to = height * high;
             float span = Mathf.Max(0.2f, to - from);
             float turns = Mathf.Clamp(span / (slim * 0.8f), 2.2f, 4f);
-            float girth = Mathf.Clamp(slim * 0.11f, 0.02f, 0.075f);
+            // Fine briar tendrils: under a centimeter in radius on a person, a little heavier on big beasts.
+            float girth = Mathf.Clamp(slim * 0.044f, 0.008f, 0.028f);
             float gap = girth * 0.9f;
 
             Vector3 side = Vector3.Cross(axis, Mathf.Abs(axis.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
@@ -170,7 +171,7 @@ namespace ValheimClasses.Gameplay
 
                 float breathe = 1f + (0.035f * Mathf.Sin((time * 1.7f) + vine.Phase));
                 float length = Length(vine.Path);
-                int rings = Mathf.Clamp(Mathf.CeilToInt(length * 9f), 12, 90);
+                int rings = Mathf.Clamp(Mathf.CeilToInt(length * 14f), 12, 160);
                 int first = wood.Points.Count;
                 Vector3 normal = Vector3.zero;
                 for (int r = 0; r <= rings; r++)
@@ -208,7 +209,7 @@ namespace ValheimClasses.Gameplay
                     }
                 }
 
-                float spacing = Mathf.Max(0.07f, vine.Girth * 2.6f);
+                float spacing = Mathf.Max(0.045f, vine.Girth * 4f);
                 int i = 0;
                 for (float d = spacing * 0.5f; d < length * grow * 0.97f; d += spacing, i++)
                 {

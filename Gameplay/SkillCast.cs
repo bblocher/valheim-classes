@@ -5292,7 +5292,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // Tuna Form can only be taken in water.
+            // Aquatic Form can only be taken in water.
             if (form == Anglerfish.Form && !Anglerfish.InWater(player))
             {
                 SkillAudit.Fail(player, skill, "not in water");

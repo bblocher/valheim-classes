@@ -58,6 +58,33 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// The creature shape a character is wearing on this client, if any.
+        /// </summary>
+        /// <param name="character">The character to check.</param>
+        /// <returns>The shape, or null for a character in its own body.</returns>
+        public static ShapeBody On(Character character)
+        {
+            Player owner = character as Player;
+            return owner == null ? null : owner.GetComponentInChildren<ShapeBody>();
+        }
+
+        /// <summary>
+        /// The id of the worn form: wolf, bear, lox, drake, anglerfish, or avatar.
+        /// </summary>
+        public string FormId
+        {
+            get { return form; }
+        }
+
+        /// <summary>
+        /// The creature mesh that stands in for the body.
+        /// </summary>
+        public Transform FormMesh
+        {
+            get { return transform.Find("vc-shape-mesh"); }
+        }
+
+        /// <summary>
         /// Removes the creature mesh and shows the human body again.
         /// </summary>
         /// <param name="player">The player leaving the form.</param>
