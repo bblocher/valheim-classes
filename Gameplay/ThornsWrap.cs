@@ -489,25 +489,28 @@ namespace ValheimClasses.Gameplay
             {
                 // A humanoid torso is far slimmer than its capsule (a player's capsule is 0.5 m in radius), so the briars
                 // are laid out in the torso's own frame: an oval a little wider side to side than front to back,
-                // from the waist up to the chest, sized with the body.
+                // from just above the waist up to the upper chest, hugging the body.
                 float unit = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(space.lossyScale.x), Mathf.Max(Mathf.Abs(space.lossyScale.y), Mathf.Abs(space.lossyScale.z))));
                 float torso = Vector3.Distance(hips.position, chest.position) / unit;
                 // Shorter or taller torsos scale the oval a little.
-                float fit = torso > 0.05f ? Mathf.Clamp(torso / TorsoLength, 0.8f, 1.25f) : 1f;
+                // Never grow the oval past its base size: a player's hips-to-chest line is about 0.54 m, which used to push the fit to 1.25 and float the vines off the body.
+                float fit = torso > 0.05f ? Mathf.Clamp(torso / TorsoLength, 0.8f, 1f) : 1f;
                 float wide = TorsoHalfWidth * fit;
                 float deep = TorsoHalfDepth * fit;
-                // The layout spans 70% of its height, so size it to reach from the waist up to the chest, clear of the shoulders.
+                // The layout spans 70% of its height, so size it to reach from just above the waist up to the upper chest, clear of the shoulders.
                 float reach = torso > 0.05f ? torso : TorsoLength;
                 float tall = reach * TorsoBand / 0.7f;
-                vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
+                // Vine thickness stays as it was before the wrap was pulled in: scaled from the earlier, wider oval.
+                float girthBasis = TorsoGirthBasis * (torso > 0.05f ? Mathf.Clamp(torso / TorsoLength, 0.8f, 1.25f) : 1f);
+                vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID(), girthBasis);
                 torsoFrom = -tall * 0.36f;
                 torsoTo = tall * 0.34f;
-                // Waist to chest sits below the middle of the hips-to-upper-chest line.
+                // Just above the waist to the upper chest sits a little above the middle of the hips-to-upper-chest line.
                 torsoShift = reach * TorsoBandDrop;
                 return;
             }
 
-            // Creatures without a humanoid spine: hug a snugger share of the collider instead of its full width.
+            // Creatures without a humanoid spine: hug a tight share of the collider instead of its full width.
             float snug = radius * SnugShare;
             bool upright = direction == 1 && target is Player;
             if (target is Player)
@@ -521,7 +524,14 @@ namespace ValheimClasses.Gameplay
                 height *= CreatureBand;
             }
 
-            vines = ThornsGeometry.Briars(center, direction, snug, snug * 0.86f, height, upright, target.GetInstanceID());
+            // Keep the vine thickness of the earlier, looser wrap.
+            float loose = radius * LooseShare;
+            if (target is Player)
+            {
+                loose = Mathf.Min(loose, TorsoGirthWidth);
+            }
+
+            vines = ThornsGeometry.Briars(center, direction, snug, snug * 0.86f, height, upright, target.GetInstanceID(), loose * 0.86f);
         }
 
         // The torso of one animal form, measured from the creature's mesh in the mesh's own units:
@@ -580,8 +590,8 @@ namespace ValheimClasses.Gameplay
                 {
                     float length = Vector3.Distance(formRear.position, formFront.position);
                     formDrop = trunk.Drop * formScale;
-                    LayOut(trunk.HalfWidth * formScale, trunk.HalfDepth * formScale, length * TrunkBand);
-                    // Sit the shorter wrap on the midsection, a little toward the rear, away from the shoulders and front legs.
+                    LayOut(trunk.HalfWidth * formScale * TrunkSnug, trunk.HalfDepth * formScale * TrunkSnug, length * TrunkBand);
+                    // Sit the wrap on the midsection, shifted a little forward toward the chest and ribcage.
                     torsoShift = length * TrunkBandDrop;
                     return true;
                 }
@@ -603,7 +613,7 @@ namespace ValheimClasses.Gameplay
             }
 
             formDrop = 0f;
-            LayOut(wide, deep.magnitude, along.magnitude * MeshBand);
+            LayOut(wide * TrunkSnug, deep.magnitude * TrunkSnug, along.magnitude * MeshBand);
             torsoShift = 0f;
             return true;
         }
@@ -676,7 +686,8 @@ namespace ValheimClasses.Gameplay
             torsoShift = 0f;
             // The layout spans 70% of its height.
             float tall = length / 0.7f;
-            vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID());
+            // Vine thickness follows the earlier, looser oval.
+            vines = ThornsGeometry.Briars(Vector3.zero, 1, wide, deep, tall, false, target.GetInstanceID(), Mathf.Min(wide, deep) / TrunkSnug);
             torsoFrom = -tall * 0.36f;
             torsoTo = tall * 0.34f;
         }
@@ -737,18 +748,24 @@ namespace ValheimClasses.Gameplay
             return formMesh != null && Mathf.Abs(Mathf.Abs(formMesh.lossyScale.x) - formScale) > formScale * 0.05f;
         }
 
-        private const float SnugShare = 0.6f;
-        private const float TorsoHalfWidth = 0.235f;
-        private const float TorsoHalfDepth = 0.19f;
+        private const float SnugShare = 0.48f;
+        private const float TorsoHalfWidth = 0.18f;
+        private const float TorsoHalfDepth = 0.143f;
+        // Earlier oval sizes, kept only so vine thickness does not shrink with the tighter wrap.
+        private const float TorsoGirthBasis = 0.19f;
+        private const float TorsoGirthWidth = 0.235f;
+        private const float LooseShare = 0.6f;
         private const float TorsoLength = 0.32f;
 
         // Band lengths as a share of the body measure, and how far each band's middle sits below (humanoids) or behind (forms) the old middle.
-        private const float TorsoBand = 0.66f;
-        private const float TorsoBandDrop = 0.13f;
+        private const float TorsoBand = 0.62f;
+        private const float TorsoBandDrop = -0.01f;
         private const float TrunkBand = 0.62f;
-        private const float TrunkBandDrop = 0.07f;
+        private const float TrunkBandDrop = -0.03f;
         private const float MeshBand = 0.72f;
         private const float CreatureBand = 0.6f;
+        // Animal forms and the mesh fallback pull their oval in by this share so the vines hug the coat.
+        private const float TrunkSnug = 0.8f;
         private float torsoFrom;
         private float torsoTo;
         private float torsoShift;

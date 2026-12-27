@@ -68,6 +68,23 @@ namespace ValheimClasses.Gameplay
         /// <returns>The vines.</returns>
         internal static List<Vine> Briars(Vector3 center, int direction, float radius, float depth, float height, bool upright, int seed)
         {
+            return Briars(center, direction, radius, depth, height, upright, seed, 0f);
+        }
+
+        /// <summary>
+        /// Lays out the briars around a body whose cross-section may be wider one way than the other, with the vine thickness taken from a separate size.
+        /// </summary>
+        /// <param name="center">Body center, in the space the briars are drawn in.</param>
+        /// <param name="direction">Body axis: 0 is x, 1 is y, 2 is z.</param>
+        /// <param name="radius">Half-width across the body, along the first cross axis.</param>
+        /// <param name="depth">Half-width front to back, along the second cross axis.</param>
+        /// <param name="height">Body height along its axis.</param>
+        /// <param name="upright">True for a standing body such as a player, where the wrap stays below the shoulders and head.</param>
+        /// <param name="seed">Varies the spiral.</param>
+        /// <param name="girthBasis">Half-size the vine thickness is scaled from, so a tighter wrap keeps its vine thickness. Zero uses the smaller of radius and depth.</param>
+        /// <returns>The vines.</returns>
+        internal static List<Vine> Briars(Vector3 center, int direction, float radius, float depth, float height, bool upright, int seed, float girthBasis)
+        {
             System.Random random = new System.Random(seed);
             List<Vine> vines = new List<Vine>();
             Vector3 axis = Axis(direction);
@@ -85,7 +102,7 @@ namespace ValheimClasses.Gameplay
             float span = Mathf.Max(0.2f, to - from);
             float turns = Mathf.Clamp(span / (slim * 0.8f), 2.2f, 4f);
             // Fine briar tendrils: under a centimeter in radius on a person, a little heavier on big beasts.
-            float girth = Mathf.Clamp(slim * 0.044f, 0.008f, 0.028f);
+            float girth = Mathf.Clamp((girthBasis > 0f ? girthBasis : slim) * 0.044f, 0.008f, 0.028f);
             float gap = girth * 0.9f;
 
             Vector3 side = Vector3.Cross(axis, Mathf.Abs(axis.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
