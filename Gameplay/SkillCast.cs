@@ -605,6 +605,11 @@ namespace ValheimClasses.Gameplay
                         status.CostMul = orb ? 0.5f : 1f;
                     });
                     PetService.MakeElite(player);
+                    if (orb)
+                    {
+                        MagicianCastVfx.BurstOrbOfMastery(player.transform.position + (Vector3.up * 1.15f));
+                    }
+
                     EffectVisuals.Say(player, skill.Name + ".");
                     Accept();
                     break;
@@ -6859,6 +6864,166 @@ namespace ValheimClasses.Gameplay
                     return 4;
                 default:
                     return 5;
+            }
+        }
+
+        /// <summary>
+        /// Active Druid cast kind and normalized progress (0 to 1) for the 11 cast-bar spells outside Grove/Wild spells.
+        /// </summary>
+        /// <param name="player">The local caster.</param>
+        /// <param name="kind">Receives the Druid cast kind constant, or 0 when none.</param>
+        /// <param name="progress">Receives normalized cast progress from 0 to 1.</param>
+        /// <returns>True when the player is currently casting one of those 11 Druid spells.</returns>
+        internal static bool CastingDruidExtra(Player player, out int kind, out float progress)
+        {
+            kind = DruidCastVfx.KindNone;
+            progress = 0f;
+            PendingCast cast;
+            if (player == null || !casts.TryGetValue(player.GetPlayerID(), out cast) || cast.Skill == null || cast.Skill.ClassId != "druid")
+            {
+                return false;
+            }
+
+            if (GroveZones.Grows(cast.Skill) || WildSpells.Is(cast.Skill))
+            {
+                return false;
+            }
+
+            switch (cast.Skill.Button)
+            {
+                case "regrowth":
+                    kind = DruidCastVfx.KindRegrowth;
+                    break;
+                case "ember":
+                    kind = DruidCastVfx.KindNaturesWrath;
+                    break;
+                case "thorns":
+                    kind = DruidCastVfx.KindThorns;
+                    break;
+                case "bark":
+                    kind = DruidCastVfx.KindBarkskin;
+                    break;
+                case "storm":
+                    kind = DruidCastVfx.KindMurderOfCrows;
+                    break;
+                case "wolf":
+                    kind = DruidCastVfx.KindWolfForm;
+                    break;
+                case "lox":
+                    kind = DruidCastVfx.KindLoxForm;
+                    break;
+                case "anglerfish":
+                    kind = DruidCastVfx.KindAquaticForm;
+                    break;
+                case "bear":
+                    kind = DruidCastVfx.KindBearForm;
+                    break;
+                case "drake":
+                    kind = DruidCastVfx.KindDrakeForm;
+                    break;
+                case "avatar":
+                    kind = DruidCastVfx.KindNaturesAvatar;
+                    break;
+                default:
+                    return false;
+            }
+
+            progress = Mathf.Clamp01((Time.time - cast.Started) / Mathf.Max(0.05f, cast.End - cast.Started));
+            return true;
+        }
+
+        /// <summary>
+        /// Active Magician cast kind and normalized progress (0 to 1) for all 10 cast-bar Active spells.
+        /// </summary>
+        /// <param name="player">The local caster.</param>
+        /// <param name="kind">Receives the Magician cast kind constant, or 0 when none.</param>
+        /// <param name="progress">Receives normalized cast progress from 0 to 1.</param>
+        /// <returns>True when the player is currently casting a Magician Active spell handled by <see cref="MagicianCastVfx"/>.</returns>
+        internal static bool CastingMagician(Player player, out int kind, out float progress)
+        {
+            kind = MagicianCastVfx.KindNone;
+            progress = 0f;
+            PendingCast cast;
+            if (player == null || !casts.TryGetValue(player.GetPlayerID(), out cast) || cast.Skill == null || cast.Skill.ClassId != "magician")
+            {
+                return false;
+            }
+
+            switch (cast.Skill.Button)
+            {
+                case "earthbolt":
+                    kind = MagicianCastVfx.KindStoneStrike;
+                    break;
+                case "bolt":
+                    kind = MagicianCastVfx.KindFrostBolt;
+                    break;
+                case "airbolt":
+                    kind = MagicianCastVfx.KindAirBolt;
+                    break;
+                case "firebolt":
+                    kind = MagicianCastVfx.KindFireBolt;
+                    break;
+                case "mend":
+                    kind = MagicianCastVfx.KindMendCompanion;
+                    break;
+                case "manifest":
+                    kind = MagicianProjectionKind(player);
+                    break;
+                case "burnout":
+                    kind = MagicianCastVfx.KindSacrifice;
+                    break;
+                case "difficultterrain":
+                    kind = MagicianCastVfx.KindDifficultTerrain;
+                    break;
+                case "cocoon":
+                    kind = MagicianCastVfx.KindElementalBond;
+                    break;
+                case "orb":
+                    kind = MagicianCastVfx.KindOrbOfMastery;
+                    break;
+                default:
+                    return false;
+            }
+
+            progress = Mathf.Clamp01((Time.time - cast.Started) / Mathf.Max(0.05f, cast.End - cast.Started));
+            return true;
+        }
+
+        private static int MagicianProjectionKind(Player player)
+        {
+            Character pet = PetService.Pet(player, 0);
+            if (pet == null)
+            {
+                return MagicianCastVfx.KindProjMulti;
+            }
+
+            string element = null;
+            PetMark mark = pet.GetComponent<PetMark>();
+            if (mark != null)
+            {
+                string typed = PetService.ElementalType(mark.Look);
+                if (!string.IsNullOrEmpty(typed))
+                {
+                    element = typed;
+                }
+                else if (!string.IsNullOrEmpty(mark.Element))
+                {
+                    element = mark.Element;
+                }
+            }
+
+            switch (element)
+            {
+                case "blunt":
+                    return MagicianCastVfx.KindProjEarth;
+                case "frost":
+                    return MagicianCastVfx.KindProjFrost;
+                case "lightning":
+                    return MagicianCastVfx.KindProjAir;
+                case "fire":
+                    return MagicianCastVfx.KindProjFire;
+                default:
+                    return MagicianCastVfx.KindProjMulti;
             }
         }
 

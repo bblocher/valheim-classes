@@ -29,7 +29,9 @@ namespace ValheimClasses.Gameplay
             SpirePortal.Tick();
             SpireCastVfx.Tick();
             GroveCastVfx.Tick();
+            DruidCastVfx.Tick();
             WizardCastVfx.Tick();
+            MagicianCastVfx.Tick();
             TreeForm.Tick();
             ArcaneShield.Tick();
             GroveZones.Register();
