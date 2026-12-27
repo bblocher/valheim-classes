@@ -33,6 +33,7 @@ namespace ValheimClasses.Gameplay
         private const float QuakeSeconds = 50f;
         internal const float QuakeDamageShare = 0.25f;
         private const float QuakeStaggerEvery = 1.5f;
+        private const float QuakeDeformEvery = 1.25f;
 
         /// <summary>Concentration that Cyclone and Tranquility each hold while they are up.</summary>
         internal const float HoldCost = 50f;
@@ -95,6 +96,7 @@ namespace ValheimClasses.Gameplay
             public int Waves = 1;
             public readonly List<HashSet<Character>> WaveHit = new List<HashSet<Character>>();
             public int Staggers;
+            public int Deforms;
         }
 
         private sealed class Held
@@ -902,6 +904,17 @@ namespace ValheimClasses.Gameplay
 
         private static void QuakeTick(Cast_ cast, float age)
         {
+            Player caster = LocalCaster(cast);
+            if (caster != null)
+            {
+                int deformDue = age >= 0.25f ? 1 + Mathf.FloorToInt((age - 0.25f) / QuakeDeformEvery) : 0;
+                if (deformDue > cast.Deforms)
+                {
+                    cast.Deforms = deformDue;
+                    QuakeTerrain.Pulse(cast.Center, cast.Radius);
+                }
+            }
+
             // Non-boss foes are staggered every 1.5 seconds for the whole quake, apart from the damage pulses.
             int due = age >= 0.25f ? 1 + Mathf.FloorToInt((age - 0.25f) / QuakeStaggerEvery) : 0;
             if (due > cast.Staggers)
@@ -920,8 +933,6 @@ namespace ValheimClasses.Gameplay
             {
                 return;
             }
-
-            Player caster = LocalCaster(cast);
             foreach (Character foe in Foes(cast.Center, cast.Radius))
             {
                 if (foe.IsOwner())

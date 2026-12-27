@@ -44,17 +44,6 @@ namespace ValheimClasses.Gameplay
             public int Wave;
         }
 
-        private sealed class Slab
-        {
-            public Transform Body;
-            public Vector3 Home;
-            public Quaternion Rest;
-            public float Phase;
-            public float Speed;
-            public float Lift;
-            public float Tilt;
-        }
-
         private static Material flakeMaterial;
 
         private string op;
@@ -76,7 +65,6 @@ namespace ValheimClasses.Gameplay
         private readonly List<LineRenderer> strands = new List<LineRenderer>();
         private readonly List<Beast> herd = new List<Beast>();
         private readonly List<Flake> rocks = new List<Flake>();
-        private readonly List<Slab> slabs = new List<Slab>();
         private int waves = 1;
         private int wavesHeard = 1;
         private float nextPound;
@@ -194,13 +182,6 @@ namespace ValheimClasses.Gameplay
                 Destroy(herd[i].Skin);
             }
 
-            for (int i = 0; i < slabs.Count; i++)
-            {
-                if (slabs[i].Body != null)
-                {
-                    Destroy(slabs[i].Body.gameObject);
-                }
-            }
         }
 
         // ---- Solar Flare: motes gather, a pillar of sun slams down, and a corona with rings bursts out.
@@ -504,86 +485,17 @@ namespace ValheimClasses.Gameplay
             glow.intensity = fade * (1f + (0.35f * Mathf.Sin(age * 6.283f)));
         }
 
-        // ---- Earthquake: a cracked ring, rock thrown up, dust, and a shaking camera on each pulse.
+        // ---- Earthquake: ground ring, brief crack flashes, rock thrown up, dust, and a shaking camera on each pulse.
+        // Real terrain deformation is applied by QuakeTerrain.Pulse on the caster's client and synced by Valheim.
         private void BuildQuake()
         {
             glow.color = new Color(1f, 0.55f, 0.2f);
             glow.range = radius * 1.6f;
             AddRing(radius, new Color(0.14f, 0.09f, 0.05f, 0.95f), 0.4f, 0f, 0.07f, seconds, 0f);
             AddRing(radius * 0.97f, new Color(1f, 0.55f, 0.12f, 0.8f), 0.09f, 0f, 0.07f, seconds, 0f);
-            // Cracks run out from the middle, a dark split with a glowing seam inside.
-            for (int i = 0; i < 11; i++)
-            {
-                LineRenderer dark = Strand(new Color(0.1f, 0.06f, 0.03f, 0.95f), 0.42f, 9);
-                LineRenderer seam = Strand(new Color(1f, 0.6f, 0.15f, 0.9f), 0.1f, 9);
-                float angle = (i * 6.283f / 11f) + Random.Range(-0.2f, 0.2f);
-                for (int p = 0; p < 9; p++)
-                {
-                    float out_ = radius * (p / 8f);
-                    float bend = angle + (p == 0 ? 0f : Random.Range(-0.22f, 0.22f));
-                    Vector3 at = OnGround(Mathf.Cos(bend) * out_, Mathf.Sin(bend) * out_, 0.1f);
-                    dark.SetPosition(p, at);
-                    seam.SetPosition(p, at + (Vector3.up * 0.03f));
-                }
-
-                dark.endWidth = 0.08f;
-                seam.endWidth = 0.02f;
-            }
-
-            BuildSlabs();
+            voice = WildSounds.Play(gameObject, WildSounds.QuakeLoop(), 0f, true);
             nextPound = 0.25f;
             nextCrack = 0.6f;
-        }
-
-        // Flat plates of ground that heave up, tilt, and settle again. They are only pictures, so the terrain itself never changes.
-        private void BuildSlabs()
-        {
-            Material look = StormArt.Plain();
-            int count = Mathf.Clamp(Mathf.RoundToInt(radius * 2.2f), 10, 26);
-            for (int i = 0; i < count; i++)
-            {
-                Vector2 spot = Random.insideUnitCircle * radius * 0.85f;
-                GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plate.name = "vc-quake-slab";
-                foreach (Collider solid in plate.GetComponentsInChildren<Collider>())
-                {
-                    Destroy(solid);
-                }
-
-                plate.transform.SetParent(transform, false);
-                float wide = Random.Range(1.1f, 2.4f);
-                plate.transform.localScale = new Vector3(wide, Random.Range(0.18f, 0.32f), wide * Random.Range(0.7f, 1.2f));
-                Vector3 home = OnGround(spot.x, spot.y, -0.08f);
-                plate.transform.position = home;
-                Quaternion rest = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-                plate.transform.rotation = rest;
-                MeshRenderer renderer = plate.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = look;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                Color earth = new Color(Random.Range(0.2f, 0.3f), Random.Range(0.15f, 0.22f), Random.Range(0.1f, 0.15f), 1f);
-                renderer.material.color = earth;
-                slabs.Add(new Slab { Body = plate.transform, Home = home, Rest = rest, Phase = Random.Range(0f, 6.283f), Speed = Random.Range(2.2f, 3.6f), Lift = Random.Range(0.35f, 0.9f), Tilt = Random.Range(6f, 16f) });
-            }
-        }
-
-        private void Heave(float fade)
-        {
-            for (int i = 0; i < slabs.Count; i++)
-            {
-                Slab slab = slabs[i];
-                if (slab.Body == null)
-                {
-                    continue;
-                }
-
-                float wave = Mathf.Sin((age * slab.Speed) + slab.Phase);
-                float rise = Mathf.Max(0f, wave) * slab.Lift * fade;
-                float shudder = Mathf.Sin(age * 37f + slab.Phase) * 0.03f * fade;
-                slab.Body.position = slab.Home + (Vector3.up * (rise + shudder));
-                float tilt = wave * slab.Tilt * fade;
-                slab.Body.rotation = slab.Rest * Quaternion.Euler(tilt, 0f, tilt * 0.6f);
-            }
         }
 
         // A fresh split opens across the ground now and then, dark with a glowing seam, and closes again.
@@ -642,13 +554,14 @@ namespace ValheimClasses.Gameplay
         {
             float since = age - 0.25f - (beat - 1);
             float throb = beat == 0 ? 0f : Mathf.Clamp01(1f - (since / 0.5f));
-            for (int i = 0; i < strands.Count; i++)
+            glow.intensity = fade * (0.4f + (2.2f * throb));
+            if (voice != null)
             {
-                Tint(strands[i], i % 2 == 0 ? fade : fade * (0.35f + (0.65f * throb)));
+                float soundFade = Mathf.Clamp01(age / 0.6f) * Mathf.Clamp01((seconds - age) / 1.2f);
+                voice.volume = 0.85f * soundFade;
+                voice.pitch = 0.97f + (0.04f * Mathf.Sin(age * 0.43f));
             }
 
-            glow.intensity = fade * (0.4f + (2.2f * throb));
-            Heave(fade);
             FadeCracks(fade);
             // Pounds, debris, dust, rumble, and camera shake keep going for the whole quake.
             if (age < seconds && age >= nextPound)
@@ -709,9 +622,6 @@ namespace ValheimClasses.Gameplay
                 StormArt.Emit(dust, OnGround(spot.x, spot.y, 0.2f), velocity, Random.Range(0.5f, 1.6f), Random.Range(0.7f, 1.5f), new Color(0.5f, 0.41f, 0.3f, 0.55f));
             }
 
-            WildSounds.Play(gameObject, WildSounds.Quake(), beat == 1 ? 1f : 0.75f, false).pitch = Random.Range(0.88f, 1.08f);
-            WildSounds.Game(center, Random.Range(0.7f, 0.85f), 0.8f, "sfx_rock_destroyed", "sfx_troll_rock_destroyed", "sfx_rock_wall_crumble");
-            WildSounds.Game(center, Random.Range(0.6f, 0.75f), 0.5f, "sfx_stonegolem_attack_hit", "sfx_troll_attack_hit", "sfx_rock_hit");
             if (GameCamera.instance != null)
             {
                 GameCamera.instance.AddShake(center, radius * 2.5f, 1.6f, false);

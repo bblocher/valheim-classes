@@ -13,6 +13,7 @@ namespace ValheimClasses.Gameplay
         private static AudioClip wind;
         private static AudioClip chime;
         private static AudioClip quake;
+        private static AudioClip quakeLoop;
         private static AudioClip hooves;
         private static AudioClip bellow;
         private static readonly AudioClip[] casting = new AudioClip[5];
@@ -238,6 +239,93 @@ namespace ValheimClasses.Gameplay
             }
 
             return quake;
+        }
+
+        /// <summary>
+        /// A clean, seamless eight-second looping seismic rumble for Earthquake.
+        /// Built from layered low-frequency brown/pink earth rumble and subtle shifting gravel,
+        /// wrapped with an equal-power crossfade so the loop boundary is inaudible.
+        /// </summary>
+        /// <returns>The looping clip.</returns>
+        internal static AudioClip QuakeLoop()
+        {
+            if (quakeLoop == null)
+            {
+                const float length = 8f;
+                const float fade = 1.5f;
+                int loopLen = (int)(Rate * length);
+                int fadeLen = (int)(Rate * fade);
+                int totalLen = loopLen + fadeLen;
+                float[] raw = new float[totalLen];
+                System.Random random = new System.Random(741);
+
+                // Cascaded low-pass states for deep sub-rumble, mid tectonic roll, and soft gravel texture.
+                float sub1 = 0f;
+                float sub2 = 0f;
+                float mid1 = 0f;
+                float mid2 = 0f;
+                float grit1 = 0f;
+                float grit2 = 0f;
+
+                // Warm up filter states so t=0 starts with steady energy.
+                for (int w = 0; w < Rate / 2; w++)
+                {
+                    float n = Noise(random);
+                    sub1 += (n - sub1) * 0.018f;
+                    sub2 += (sub1 - sub2) * 0.018f;
+                    mid1 += (n - mid1) * 0.065f;
+                    mid2 += (mid1 - mid2) * 0.065f;
+                    grit1 += (n - grit1) * 0.19f;
+                    grit2 += (grit1 - grit2) * 0.12f;
+                }
+
+                for (int i = 0; i < totalLen; i++)
+                {
+                    float t = i / (float)Rate;
+                    float n = Noise(random);
+
+                    // Deep seismic sub-rumble (~60 Hz rolloff).
+                    sub1 += (n - sub1) * 0.018f;
+                    sub2 += (sub1 - sub2) * 0.018f;
+
+                    // Mid-low tectonic grinding body (~90-220 Hz band).
+                    mid1 += (n - mid1) * 0.065f;
+                    mid2 += (mid1 - mid2) * 0.065f;
+                    float midBand = mid2 - sub2;
+
+                    // Soft shifting earth/gravel texture (~250-550 Hz band).
+                    grit1 += (n - grit1) * 0.19f;
+                    grit2 += (grit1 - grit2) * 0.12f;
+                    float gravel = grit2 - mid2;
+
+                    // Slow organic swell with whole cycles over the 8-second loop.
+                    float swell = 0.86f + (0.09f * Sine(t * 0.125f)) + (0.05f * Sine((t * 0.25f) + 0.31f));
+                    float gravelSwell = 0.65f + (0.35f * Sine((t * 0.375f) + 0.17f));
+                    float bed = (Sine(34f * t) * 0.10f) + (Sine(47.5f * t) * 0.06f);
+
+                    float sample = ((sub2 * 3.4f) + (midBand * 1.45f) + (gravel * 0.38f * gravelSwell) + bed) * swell;
+                    raw[i] = Mathf.Clamp(sample, -0.92f, 0.92f);
+                }
+
+                // Equal-power crossfade the extra tail into the head so loop[loopLen - 1] flows seamlessly into loop[0].
+                float[] loop = new float[loopLen];
+                for (int i = 0; i < fadeLen; i++)
+                {
+                    float p = i / (float)fadeLen;
+                    float wIn = Mathf.Sin(p * Mathf.PI * 0.5f);
+                    float wOut = Mathf.Cos(p * Mathf.PI * 0.5f);
+                    loop[i] = Mathf.Clamp((raw[i] * wIn) + (raw[loopLen + i] * wOut), -0.92f, 0.92f);
+                }
+
+                for (int i = fadeLen; i < loopLen; i++)
+                {
+                    loop[i] = raw[i];
+                }
+
+                quakeLoop = GroveCastVfx.Clip("vc_quake_loop", loop, Rate);
+            }
+
+            return quakeLoop;
         }
 
         /// <summary>
