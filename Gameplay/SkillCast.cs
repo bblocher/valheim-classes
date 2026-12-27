@@ -5804,6 +5804,24 @@ namespace ValheimClasses.Gameplay
             Accept();
         }
 
+        private static readonly Dictionary<long, string> lastTriadElement = new Dictionary<long, string>();
+
+        private static string RollTriadElement(Player player)
+        {
+            string[] pool = { "frost", "fire", "lightning" };
+            string last;
+            lastTriadElement.TryGetValue(player.GetPlayerID(), out last);
+            string chosen;
+            do
+            {
+                chosen = pool[UnityEngine.Random.Range(0, pool.Length)];
+            }
+            while (last != null && chosen == last);
+
+            lastTriadElement[player.GetPlayerID()] = chosen;
+            return chosen;
+        }
+
         private static void Triad(Player player, SkillDef skill)
         {
             Aim aim = FoeAim(player, Reach(player, skill));
@@ -5814,7 +5832,8 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 pos = aim.Target != null ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
-            bool fourfold = skill.Arg != null && skill.Arg.IndexOf("penetrate") >= 0;
+            // Fourfold Cataclysm is its own button; Elemental Triad rolls one of its three elements each cast.
+            bool fourfold = skill.Button == "fourfold";
             float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
             if (fourfold)
             {
@@ -5823,7 +5842,7 @@ namespace ValheimClasses.Gameplay
 
             string[] elements = fourfold
                 ? new[] { "frost", "fire", "lightning", "blunt" }
-                : new[] { "frost", "fire", "lightning" };
+                : new[] { RollTriadElement(player) };
             Vector3 from = player.transform.position + (Vector3.up * 1.2f);
             bool landed = false;
             System.Action land = delegate
@@ -7490,11 +7509,17 @@ namespace ValheimClasses.Gameplay
 
                     break;
                 case "triad":
-                    bool fourfold = arg.IndexOf("penetrate") >= 0;
-                    int elemCount = fourfold ? 4 : 3;
-                    float elemDamage = NowHit(player, skill, skill.A) * (fourfold ? 1.15f : 1f);
+                    bool fourfold = skill.Button == "fourfold";
+                    if (!fourfold)
+                    {
+                        AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                        lines.Add("Random element: frost, fire, or lightning");
+                        break;
+                    }
+
+                    float elemDamage = NowHit(player, skill, skill.A) * 1.15f;
                     AddPair(lines, "Damage per element", skill.A, elemDamage);
-                    AddPair(lines, "Total damage (" + elemCount + " elements)", skill.A * elemCount, elemDamage * elemCount);
+                    AddPair(lines, "Total damage (4 elements)", skill.A * 4f, elemDamage * 4f);
                     break;
                 case "heal":
                 case "healpet":

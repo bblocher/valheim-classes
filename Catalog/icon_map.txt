@@ -253,6 +253,7 @@ wizard|immolation|flame
 wizard|evacuate|hearth
 wizard|triad|triad
 wizard|Fourfold Cataclysm|fourfold_cataclysm
+wizard|fourfold|fourfold_cataclysm
 wizard|pen|pierce
 wizard|spire_portal|spire_portal
 wizard|grounding_recall|grounding_recall
