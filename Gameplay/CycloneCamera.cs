@@ -11,6 +11,11 @@ namespace ValheimClasses.Gameplay
     {
         private const float TopHeight = 36f;
         private const float TopBack = 6f;
+        private const float MinZoom = 4f;
+        private const float MaxZoom = 45f;
+        private const float ZoomPerNotch = 3f;
+        private const float ZoomRate = 10f;
+        private const float WindowsNotch = 120f;
         private const float BlendInRate = 8f;
         private const float BlendOutRate = 10f;
         private const float CastReach = 28f;
@@ -28,6 +33,13 @@ namespace ValheimClasses.Gameplay
         private static Vector3 lastTopPos;
         private static Quaternion lastTopRot = Quaternion.identity;
         private static bool wasControlling;
+        private static bool zoomActive;
+        private static float zoomDistance = TopHeight;
+        private static float zoomTarget = TopHeight;
+        private static bool hasSavedGameDistance;
+        private static float savedGameDistance;
+        private static readonly AccessTools.FieldRef<GameCamera, float> gameDistanceRef =
+            AccessTools.FieldRefAccess<GameCamera, float>("m_distance");
 
         private static GameObject reticleRoot;
         private static LineRenderer outerReticle;
@@ -99,6 +111,7 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         internal static void Restore()
         {
+            EndZoom();
             blend = 0f;
             wasControlling = false;
             hasLockedForward = false;
@@ -132,6 +145,13 @@ namespace ValheimClasses.Gameplay
 
             if (active)
             {
+                if (!zoomActive)
+                {
+                    BeginZoom(cam, local);
+                }
+
+                UpdateZoom(cam, dt);
+
                 if (!hasLockedForward)
                 {
                     Vector3 fwd = cam.transform.forward;
@@ -154,7 +174,10 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Vector3 anchor = local.transform.position;
-                Vector3 topPos = anchor + (Vector3.up * TopHeight) - (lockedForward * TopBack);
+                // Keep the original top-down pitch (36 m up, 6 m back) and scale the whole offset by the current zoom distance.
+                float baseLength = Mathf.Sqrt((TopHeight * TopHeight) + (TopBack * TopBack));
+                float scale = zoomDistance / baseLength;
+                Vector3 topPos = anchor + (Vector3.up * (TopHeight * scale)) - (lockedForward * (TopBack * scale));
                 Quaternion topRot = Quaternion.LookRotation((anchor - topPos).normalized, lockedForward);
                 lastTopPos = topPos;
                 lastTopRot = topRot;
@@ -178,6 +201,7 @@ namespace ValheimClasses.Gameplay
 
             if (local == null || local.IsDead() || UiBlocking() || GameCamera.InFreeFly())
             {
+                EndZoom();
                 blend = 0f;
                 hasLockedForward = false;
                 hasCursorPoint = false;
@@ -193,12 +217,93 @@ namespace ValheimClasses.Gameplay
                 {
                     blend = 0f;
                     hasLockedForward = false;
+                    EndZoom();
                     return;
                 }
 
                 cam.transform.position = Vector3.Lerp(cam.transform.position, lastTopPos, blend);
                 cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, lastTopRot, blend);
+                HoldGameDistance(cam);
             }
+            else
+            {
+                EndZoom();
+            }
+        }
+
+        private static void BeginZoom(GameCamera cam, Player local)
+        {
+            zoomActive = true;
+            float start = TopHeight;
+            if (local != null)
+            {
+                start = Vector3.Distance(cam.transform.position, local.GetHeadPoint());
+            }
+
+            zoomDistance = Mathf.Clamp(start, MinZoom, MaxZoom);
+            zoomTarget = zoomDistance;
+            try
+            {
+                savedGameDistance = gameDistanceRef(cam);
+                hasSavedGameDistance = true;
+            }
+            catch (System.Exception)
+            {
+                hasSavedGameDistance = false;
+            }
+        }
+
+        private static void UpdateZoom(GameCamera cam, float dt)
+        {
+            float scroll = ZInput.GetMouseScrollWheel();
+            if (Mathf.Abs(scroll) > 0.0001f)
+            {
+                // ZInput scales the raw wheel delta by 0.15, so one notch is about 0.15, or about 18 on Windows (raw 120).
+                float raw = scroll / 0.15f;
+                float notches = Mathf.Abs(raw) > 10f ? raw / WindowsNotch : raw;
+                notches = Mathf.Clamp(notches, -3f, 3f);
+                // Scroll up (positive) zooms in, matching the normal Valheim camera.
+                zoomTarget = Mathf.Clamp(zoomTarget - (notches * ZoomPerNotch), MinZoom, MaxZoom);
+            }
+
+            float step = 1f - Mathf.Exp(-ZoomRate * Mathf.Max(0.0001f, dt));
+            zoomDistance = Mathf.Lerp(zoomDistance, zoomTarget, step);
+            if (Mathf.Abs(zoomDistance - zoomTarget) < 0.01f)
+            {
+                zoomDistance = zoomTarget;
+            }
+
+            // Vanilla already applied this scroll to its own camera distance before this postfix; undo it so the
+            // normal camera comes back at the zoom it had before Cyclone.
+            HoldGameDistance(cam);
+        }
+
+        private static void HoldGameDistance(GameCamera cam)
+        {
+            if (!hasSavedGameDistance || cam == null)
+            {
+                return;
+            }
+
+            try
+            {
+                gameDistanceRef(cam) = savedGameDistance;
+            }
+            catch (System.Exception)
+            {
+                hasSavedGameDistance = false;
+            }
+        }
+
+        private static void EndZoom()
+        {
+            if (hasSavedGameDistance)
+            {
+                HoldGameDistance(GameCamera.instance);
+            }
+
+            zoomActive = false;
+            hasSavedGameDistance = false;
         }
 
         private static bool UiBlocking()

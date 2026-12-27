@@ -57,7 +57,8 @@ namespace ValheimClasses.Gameplay
         private const string MoveRpc = "VC_WildMove";
 
         // A held Cyclone follows the caster's top-down ground cursor (or crosshair fallback).
-        private const float FollowRate = 6f;
+        // 0.3.209: slowed 10x from 6 so the funnel gravitates toward the cursor instead of snapping to it.
+        private const float FollowRate = 0.6f;
         // The caster shares the moving center this often, and again once it settles.
         private const float MoveEvery = 0.15f;
         private const float MoveEpsilon = 0.03f;
