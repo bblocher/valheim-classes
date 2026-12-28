@@ -1596,8 +1596,9 @@ namespace ValheimClasses.UI
             RectTransform content;
             secondaryScroll = MakeSplitScroll(panel.transform, new Vector2(leftCenter, (SplitTop + SplitBottom) * 0.5f), new Vector2(SplitLeftWidth, viewHeight), contentHeight, secondaryScrollPos, out content);
             rows.Add(secondaryScroll.gameObject);
-            // One wheel notch moves about one 60px row plus its 6px gap.
-            secondaryScroll.scrollSensitivity = 60f;
+            // ScrollRect moves content by scrollDelta * scrollSensitivity, and one wheel notch
+            // arrives as a scrollDelta of about 0.1, so 600 moves about one 60px row plus its 6px gap.
+            secondaryScroll.scrollSensitivity = 600f;
             if (contentHeight > viewHeight)
             {
                 AddSplitScrollbar(secondaryScroll, viewHeight);
@@ -1799,7 +1800,8 @@ namespace ValheimClasses.UI
             scrollRect.anchorMax = new Vector2(0f, 1f);
             scrollRect.pivot = new Vector2(0f, 1f);
             scrollRect.anchoredPosition = new Vector2(18f, -top);
-            bonusScroll.scrollSensitivity = 60f;
+            // Same ~0.1 scrollDelta per notch as the Secondary Skills list, so 600 moves about 60px.
+            bonusScroll.scrollSensitivity = 600f;
             if (scrolls)
             {
                 AddSplitScrollbar(bonusScroll, listHeight);

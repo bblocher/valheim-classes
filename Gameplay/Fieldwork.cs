@@ -15,10 +15,8 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<int, float> pregTime = new Dictionary<int, float>();
         private static readonly Dictionary<int, int> loveNeed = new Dictionary<int, int>();
         private static readonly Dictionary<int, float> cartMass = new Dictionary<int, float>();
-        private static readonly Dictionary<int, float> hookChance = new Dictionary<int, float>();
         private static float ranksUntil;
         private static int handlerRank;
-        private static int anglerRank;
         private static int packerRank;
         private static int sailorRank;
 
@@ -34,7 +32,6 @@ namespace ValheimClasses.Gameplay
 
             ranksUntil = Time.time + 0.5f;
             handlerRank = MaxRank("handler");
-            anglerRank = MaxRank("angler");
             packerRank = MaxRank("packer");
             sailorRank = MaxRank("sailor");
         }
@@ -368,62 +365,121 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        [HarmonyPatch(typeof(Fish), nameof(Fish.GetStaminaUse))]
-        public static class AnglerStaminaPatch
+        private static readonly System.Reflection.MethodInfo FloatOwnerMethod = AccessTools.Method(typeof(FishingFloat), "GetOwner");
+
+        /// <summary>
+        /// Returns the player whose rod owns a fishing float, or null when the owner is not a player.
+        /// </summary>
+        /// <param name="fishingFloat">Float to look up.</param>
+        /// <returns>The owning player, or null.</returns>
+        private static Player FloatOwner(FishingFloat fishingFloat)
         {
-            public static void Postfix(ref float __result)
+            if (fishingFloat == null || FloatOwnerMethod == null)
             {
-                RefreshRanks();
-                if (anglerRank <= 0)
+                return null;
+            }
+
+            return FloatOwnerMethod.Invoke(fishingFloat, null) as Player;
+        }
+
+        [HarmonyPatch(typeof(FishingFloat), "SetCatch")]
+        public static class AnglerBaitPatch
+        {
+            /// <summary>
+            /// Refunds the bait when Angler's 3% per rank chance to not use bait succeeds.
+            /// Valheim removes the bait when the rod is cast and only gives it back (ReturnBait) if no fish was hooked.
+            /// Hooking a fish sets m_baitConsumed, so the bait is lost from that point; giving one bait back here is the save.
+            /// </summary>
+            /// <param name="__instance">Float that hooked or released a fish.</param>
+            /// <param name="fish">Hooked fish, or null when the catch is released.</param>
+            /// <param name="__state">Whether a fish was already hooked before this call.</param>
+            public static void Prefix(FishingFloat __instance, Fish fish, out bool __state)
+            {
+                __state = __instance != null && __instance.GetCatch() != null;
+            }
+
+            /// <summary>
+            /// Rolls the bait save once, when a fish is first hooked on this float.
+            /// </summary>
+            /// <param name="__instance">Float that hooked or released a fish.</param>
+            /// <param name="fish">Hooked fish, or null when the catch is released.</param>
+            /// <param name="__state">Whether a fish was already hooked before this call.</param>
+            public static void Postfix(FishingFloat __instance, Fish fish, bool __state)
+            {
+                if (__instance == null || fish == null || __state)
                 {
                     return;
                 }
 
-                Player player = Player.m_localPlayer;
-                if (player == null)
+                Player player = FloatOwner(__instance);
+                if (player == null || player != Player.m_localPlayer)
                 {
                     return;
                 }
 
                 int rank = Progress.SecondaryRank(player, "angler");
-                if (rank > 0)
+                if (rank <= 0 || UnityEngine.Random.value >= rank * 0.03f)
                 {
-                    __result *= Mathf.Clamp(1f - (rank * 0.04f), 0.2f, 1f);
+                    return;
                 }
+
+                string bait = __instance.GetBait();
+                GameObject prefab = string.IsNullOrEmpty(bait) || ZNetScene.instance == null ? null : ZNetScene.instance.GetPrefab(bait);
+                if (prefab == null)
+                {
+                    return;
+                }
+
+                if (!player.GetInventory().AddItem(prefab, 1))
+                {
+                    ItemDrop dropped = ItemDrop.DropItem(prefab.GetComponent<ItemDrop>().m_itemData.Clone(), 1, player.transform.position + (Vector3.up * 0.5f), Quaternion.identity);
+                    if (dropped != null)
+                    {
+                        dropped.m_itemData.m_stack = 1;
+                    }
+                }
+
+                player.Message(MessageHud.MessageType.TopLeft, "Angler: bait saved");
             }
         }
 
-        [HarmonyPatch(typeof(Fish), nameof(Fish.CustomFixedUpdate))]
-        public static class AnglerHookPatch
+        [HarmonyPatch(typeof(FishingFloat), nameof(FishingFloat.Catch))]
+        public static class AnglerQualityPatch
         {
-            public static void Postfix(Fish __instance)
+            /// <summary>
+            /// Raises a reeled-in fish's quality by 1 when Angler's 1% per rank chance succeeds, before it enters the inventory.
+            /// Only FishingFloat.Catch is hooked, so picking a dropped fish up from the ground never rerolls its quality.
+            /// </summary>
+            /// <param name="fish">Fish being reeled in.</param>
+            /// <param name="owner">Character that owns the rod.</param>
+            public static void Prefix(Fish fish, Character owner)
             {
-                if (__instance == null)
+                Player player = owner as Player;
+                if (fish == null || player == null || player != Player.m_localPlayer)
                 {
                     return;
                 }
 
-                RefreshRanks();
-                int id = __instance.GetInstanceID();
-                if (anglerRank <= 0)
+                int rank = Progress.SecondaryRank(player, "angler");
+                if (rank <= 0 || UnityEngine.Random.value >= rank * 0.01f)
                 {
-                    float stored;
-                    if (hookChance.TryGetValue(id, out stored))
-                    {
-                        __instance.m_baseHookChance = stored;
-                    }
-
                     return;
                 }
-                if (!hookChance.ContainsKey(id))
+
+                ItemDrop itemDrop = fish.GetComponent<ItemDrop>();
+                if (itemDrop == null || itemDrop.m_itemData == null || itemDrop.m_itemData.m_shared == null)
                 {
-                    hookChance[id] = __instance.m_baseHookChance;
+                    return;
                 }
 
-                Player player = Player.m_localPlayer;
-                int rank = player != null ? Progress.SecondaryRank(player, "angler") : 0;
-                float original = hookChance[id];
-                __instance.m_baseHookChance = rank > 0 ? original * (1f + (rank * 0.08f)) : original;
+                int max = Mathf.Max(1, itemDrop.m_itemData.m_shared.m_maxQuality);
+                if (itemDrop.m_itemData.m_quality >= max)
+                {
+                    return;
+                }
+
+                itemDrop.SetQuality(itemDrop.m_itemData.m_quality + 1);
+                player.Message(MessageHud.MessageType.TopLeft, "Angler: better fish");
             }
         }
 
