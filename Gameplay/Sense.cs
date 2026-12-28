@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using Jotunn.Managers;
 using Splatform;
 using UnityEngine;
@@ -9,11 +10,30 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Local mist sight and short-lived creature pings. Nothing is written onto the saved map.
+    /// Local mist sight, short-lived creature pings, and in-world paw-print trails to a map-selected animal.
+    /// Nothing is written onto the saved map.
     /// </summary>
     public static class Sense
     {
         private const float PinRefreshSeconds = 0.5f;
+        private const float TrackClickRadius = 26f;
+        private const float TrailDurationSeconds = 60f;
+        private const float TrailRefreshSeconds = 0.25f;
+        private const float TrailArriveDistance = 5f;
+        private const float TrailStartOffset = 2.5f;
+        private const float TrailStepDistance = 2.8f;
+        private const float TrailTargetStopBuffer = 2f;
+        private const float TrailLateralOffset = 0.30f;
+        private const float TrailGroundLift = 0.10f;
+        private const int TrailMaxPrints = 16;
+
+        private struct TrackedPin
+        {
+            public Minimap.PinData Pin;
+            public Character Creature;
+            public string Kind;
+            public int ColorSlot;
+        }
 
         // Bright, high-contrast colors for creature types. Dark or muddy colors are left out so dots read on the map.
         private static readonly Color[] TypePalette = new Color[]
@@ -42,8 +62,9 @@ namespace ValheimClasses.Gameplay
         private static float pinWait = PinRefreshSeconds;
         private static Minimap pinMap;
         private static readonly Dictionary<int, Sprite> pinDotSprites = new Dictionary<int, Sprite>();
+        private static readonly Dictionary<int, Sprite> selectedPinDotSprites = new Dictionary<int, Sprite>();
         private static readonly Dictionary<int, Sprite> legendDotSprites = new Dictionary<int, Sprite>();
-        private static readonly List<Minimap.PinData> pins = new List<Minimap.PinData>();
+        private static readonly List<TrackedPin> trackedPins = new List<TrackedPin>();
         private static readonly List<string> trackedTypes = new List<string>();
         private static readonly Dictionary<string, int> typeColors = new Dictionary<string, int>();
         private static GameObject legendRoot;
@@ -51,8 +72,21 @@ namespace ValheimClasses.Gameplay
         private static string legendSignature;
         private static float trackingXpWait;
 
+        private static Character trailTarget;
+        private static string trailTargetName;
+        private static float trailExpiresAt;
+        private static float trailWait = TrailRefreshSeconds;
+        private static int pickedFrame = -1;
+        private static GameObject trailRoot;
+        private static readonly List<GameObject> trailPrints = new List<GameObject>();
+        private static readonly List<MeshRenderer> trailRenderers = new List<MeshRenderer>();
+        private static Texture2D pawPrintTexture;
+        private static Mesh pawPrintMesh;
+        private static Material pawPrintMaterial;
+        private static MaterialPropertyBlock pawPrintProps;
+
         /// <summary>
-        /// Keeps the local player's mist sight and creature pings in step with their skills.
+        /// Keeps the local player's mist sight, creature pings, and active paw-print trail in step with their skills.
         /// </summary>
         /// <param name="player">The local player. Other clients draw their own.</param>
         public static void Tick(Player player)
@@ -61,6 +95,7 @@ namespace ValheimClasses.Gameplay
             {
                 ClearDemister();
                 StopTracking();
+                ClearTrail();
                 return;
             }
 
@@ -73,8 +108,18 @@ namespace ValheimClasses.Gameplay
                 ClearDemister();
             }
 
+            if (player.IsDead())
+            {
+                StopTracking();
+                ClearTrail();
+                return;
+            }
+
+            // Keep an already-selected paw-print trail alive for its full 60 s window even after the 10 s map scan ends.
+            TickTrail(player);
+
             // Mobs only show on the maps while the Track active is running.
-            if (!Statuses.Has(player, SkillCast.TrackStatus) || player.IsDead())
+            if (!Statuses.Has(player, SkillCast.TrackStatus))
             {
                 StopTracking();
                 return;
@@ -97,7 +142,7 @@ namespace ValheimClasses.Gameplay
         private static void StopTracking()
         {
             trackingXpWait = 0f;
-            if (pins.Count > 0)
+            if (trackedPins.Count > 0)
             {
                 ClearPins();
             }
@@ -299,7 +344,9 @@ namespace ValheimClasses.Gameplay
 
                 string kind = kinds[drawn];
                 drawn++;
-                Sprite dot = PinDotSprite(typeColors[kind]);
+                int colorSlot = typeColors[kind];
+                bool selected = trailTarget != null && creature == trailTarget;
+                Sprite dot = selected ? SelectedPinDotSprite(colorSlot) : PinDotSprite(colorSlot);
                 Minimap.PinData pin = map.AddPin(creature.transform.position, Minimap.PinType.Ping, string.Empty, false, false, 0L, default(PlatformUserID));
                 if (pin != null)
                 {
@@ -310,7 +357,12 @@ namespace ValheimClasses.Gameplay
 
                     pin.m_animate = false;
                     pin.m_doubleSize = false;
-                    pins.Add(pin);
+                    TrackedPin entry = new TrackedPin();
+                    entry.Pin = pin;
+                    entry.Creature = creature;
+                    entry.Kind = kind;
+                    entry.ColorSlot = colorSlot;
+                    trackedPins.Add(entry);
                 }
 
                 if (!trackedTypes.Contains(kind))
@@ -320,6 +372,427 @@ namespace ValheimClasses.Gameplay
             }
 
             trackedTypes.Sort(System.StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static bool TrySelectTrackedPin(Minimap map)
+        {
+            if (map == null || map.m_mode != Minimap.MapMode.Large || trackedPins.Count == 0)
+            {
+                return false;
+            }
+
+            Player player = Player.m_localPlayer;
+            if (player == null || player.IsDead() || !Statuses.Has(player, SkillCast.TrackStatus))
+            {
+                return false;
+            }
+
+            Vector2 pointer = ZInput.pointerPosition;
+            int bestIndex = -1;
+            float closest = float.MaxValue;
+            for (int i = 0; i < trackedPins.Count; i++)
+            {
+                TrackedPin entry = trackedPins[i];
+                if (entry.Creature == null || entry.Creature.IsDead() || entry.Pin == null)
+                {
+                    continue;
+                }
+
+                RectTransform mark = entry.Pin.m_uiElement;
+                if (mark == null || !mark.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                float radius = TrackClickRadius * Mathf.Max(0.75f, mark.lossyScale.x);
+                float distance = Vector2.Distance(pointer, RectTransformUtility.WorldToScreenPoint(null, mark.position));
+                if (distance < closest && distance <= radius)
+                {
+                    closest = distance;
+                    bestIndex = i;
+                }
+            }
+
+            if (bestIndex < 0)
+            {
+                return false;
+            }
+
+            TrackedPin chosen = trackedPins[bestIndex];
+            trailTarget = chosen.Creature;
+            trailTargetName = chosen.Kind;
+            trailExpiresAt = Time.time + TrailDurationSeconds;
+            trailWait = TrailRefreshSeconds;
+            pickedFrame = Time.frameCount;
+
+            // Immediately highlight the newly selected dot and unhighlight any previously selected dot.
+            for (int i = 0; i < trackedPins.Count; i++)
+            {
+                TrackedPin entry = trackedPins[i];
+                if (entry.Pin == null)
+                {
+                    continue;
+                }
+
+                bool isSelected = entry.Creature == trailTarget;
+                Sprite sprite = isSelected ? SelectedPinDotSprite(entry.ColorSlot) : PinDotSprite(entry.ColorSlot);
+                entry.Pin.m_icon = sprite;
+                if (entry.Pin.m_iconElement != null)
+                {
+                    entry.Pin.m_iconElement.sprite = sprite;
+                }
+            }
+
+            player.Message(MessageHud.MessageType.TopLeft, "Tracking " + trailTargetName);
+            RefreshTrail(player);
+            return true;
+        }
+
+        private static void TickTrail(Player player)
+        {
+            if (trailTarget == null)
+            {
+                if (trailRoot != null || trailPrints.Count > 0)
+                {
+                    ClearTrail();
+                }
+
+                return;
+            }
+
+            if (trailTarget.IsDead() || Time.time >= trailExpiresAt)
+            {
+                ClearTrail();
+                return;
+            }
+
+            Vector3 toTarget = trailTarget.transform.position - player.transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude <= TrailArriveDistance * TrailArriveDistance)
+            {
+                ClearTrail();
+                return;
+            }
+
+            trailWait += Time.deltaTime;
+            if (trailWait < TrailRefreshSeconds)
+            {
+                return;
+            }
+
+            trailWait = 0f;
+            RefreshTrail(player);
+        }
+
+        private static void RefreshTrail(Player player)
+        {
+            if (player == null || trailTarget == null || trailTarget.IsDead())
+            {
+                ClearTrail();
+                return;
+            }
+
+            Vector3 origin = player.transform.position;
+            Vector3 dest = trailTarget.transform.position;
+            Vector3 flat = dest - origin;
+            flat.y = 0f;
+            float totalDist = flat.magnitude;
+            if (totalDist <= TrailArriveDistance)
+            {
+                ClearTrail();
+                return;
+            }
+
+            EnsureTrailPool();
+            if (trailRoot == null || trailPrints.Count == 0)
+            {
+                return;
+            }
+
+            Vector3 dir = flat / totalDist;
+            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+            float maxDist = Mathf.Max(0f, totalDist - TrailTargetStopBuffer);
+            int visible = 0;
+            for (int i = 0; i < trailPrints.Count; i++)
+            {
+                float along = TrailStartOffset + (i * TrailStepDistance);
+                if (along > maxDist)
+                {
+                    break;
+                }
+
+                visible++;
+            }
+
+            if (pawPrintProps == null)
+            {
+                pawPrintProps = new MaterialPropertyBlock();
+            }
+
+            for (int i = 0; i < trailPrints.Count; i++)
+            {
+                GameObject print = trailPrints[i];
+                if (print == null)
+                {
+                    continue;
+                }
+
+                if (i >= visible)
+                {
+                    if (print.activeSelf)
+                    {
+                        print.SetActive(false);
+                    }
+
+                    continue;
+                }
+
+                float along = TrailStartOffset + (i * TrailStepDistance);
+                float side = (i % 2 == 0 ? -1f : 1f) * TrailLateralOffset;
+                Vector3 pos = origin + (dir * along) + (right * side);
+                Vector3 normal = Vector3.up;
+                if (ZoneSystem.instance != null)
+                {
+                    Heightmap.Biome biome;
+                    Heightmap.BiomeArea biomeArea;
+                    Heightmap hmap;
+                    ZoneSystem.instance.GetGroundData(ref pos, out normal, out biome, out biomeArea, out hmap);
+                    if (normal.sqrMagnitude < 0.01f)
+                    {
+                        normal = Vector3.up;
+                    }
+                    else
+                    {
+                        normal.Normalize();
+                    }
+                }
+                else
+                {
+                    pos.y = origin.y;
+                }
+
+                Vector3 tangentFwd = Vector3.ProjectOnPlane(dir, normal);
+                if (tangentFwd.sqrMagnitude < 0.001f)
+                {
+                    tangentFwd = dir;
+                }
+                else
+                {
+                    tangentFwd.Normalize();
+                }
+
+                print.transform.position = pos + (normal * TrailGroundLift);
+                print.transform.rotation = Quaternion.LookRotation(tangentFwd, normal);
+                print.transform.localScale = new Vector3(0.55f, 1f, 0.65f);
+
+                // Gently fade out the last few prints when the trail reaches its preview limit.
+                float alpha = 0.92f;
+                int remain = visible - 1 - i;
+                if (visible >= 5 && remain < 3)
+                {
+                    alpha = Mathf.Lerp(0.35f, 0.92f, remain / 3f);
+                }
+
+                MeshRenderer mr = trailRenderers[i];
+                if (mr != null)
+                {
+                    pawPrintProps.SetColor("_Color", new Color(1.00f, 0.80f, 0.24f, alpha));
+                    mr.SetPropertyBlock(pawPrintProps);
+                }
+
+                if (!print.activeSelf)
+                {
+                    print.SetActive(true);
+                }
+            }
+        }
+
+        private static void EnsureTrailPool()
+        {
+            if (trailRoot != null && trailPrints.Count == TrailMaxPrints)
+            {
+                return;
+            }
+
+            DestroyTrailObjects();
+            Material mat = PawPrintMaterial();
+            Mesh mesh = PawPrintMesh();
+            if (mat == null || mesh == null)
+            {
+                return;
+            }
+
+            trailRoot = new GameObject("ValheimClassesTrackTrail");
+            for (int i = 0; i < TrailMaxPrints; i++)
+            {
+                GameObject go = new GameObject("PawPrint_" + i);
+                go.transform.SetParent(trailRoot.transform, false);
+                MeshFilter mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                go.SetActive(false);
+                trailPrints.Add(go);
+                trailRenderers.Add(mr);
+            }
+        }
+
+        private static void ClearTrail()
+        {
+            trailTarget = null;
+            trailTargetName = null;
+            trailExpiresAt = 0f;
+            trailWait = TrailRefreshSeconds;
+            DestroyTrailObjects();
+
+            // Unhighlight any pin that was marked as selected while Track is still open.
+            for (int i = 0; i < trackedPins.Count; i++)
+            {
+                TrackedPin entry = trackedPins[i];
+                if (entry.Pin == null)
+                {
+                    continue;
+                }
+
+                Sprite sprite = PinDotSprite(entry.ColorSlot);
+                entry.Pin.m_icon = sprite;
+                if (entry.Pin.m_iconElement != null)
+                {
+                    entry.Pin.m_iconElement.sprite = sprite;
+                }
+            }
+        }
+
+        private static void DestroyTrailObjects()
+        {
+            if (trailRoot != null)
+            {
+                Object.Destroy(trailRoot);
+                trailRoot = null;
+            }
+
+            trailPrints.Clear();
+            trailRenderers.Clear();
+        }
+
+        private static Mesh PawPrintMesh()
+        {
+            if (pawPrintMesh != null)
+            {
+                return pawPrintMesh;
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "vc-track-paw-quad";
+            mesh.vertices = new Vector3[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f, -0.5f)
+            };
+            mesh.normals = new Vector3[]
+            {
+                Vector3.up,
+                Vector3.up,
+                Vector3.up,
+                Vector3.up
+            };
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f)
+            };
+            mesh.triangles = new int[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            pawPrintMesh = mesh;
+            return pawPrintMesh;
+        }
+
+        private static Material PawPrintMaterial()
+        {
+            if (pawPrintMaterial != null)
+            {
+                return pawPrintMaterial;
+            }
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Particles/Standard Unlit");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Custom/Piece");
+            }
+
+            if (shader == null)
+            {
+                return null;
+            }
+
+            Material mat = new Material(shader);
+            mat.name = "vc-track-paw-mat";
+            mat.mainTexture = PawPrintTexture();
+            mat.color = new Color(1.00f, 0.80f, 0.24f, 0.92f);
+            pawPrintMaterial = mat;
+            return pawPrintMaterial;
+        }
+
+        private static Texture2D PawPrintTexture()
+        {
+            if (pawPrintTexture != null)
+            {
+                return pawPrintTexture;
+            }
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) / size;
+                    float py = (y + 0.5f) / size;
+
+                    // Crisp main pad and four toes pointing along +V (forward toward the target).
+                    float core = PawEllipse(px, py, 0.50f, 0.34f, 0.24f, 0.18f, 6f);
+                    core = Mathf.Max(core, PawEllipse(px, py, 0.22f, 0.64f, 0.085f, 0.105f, 6f));
+                    core = Mathf.Max(core, PawEllipse(px, py, 0.40f, 0.77f, 0.085f, 0.115f, 6f));
+                    core = Mathf.Max(core, PawEllipse(px, py, 0.60f, 0.77f, 0.085f, 0.115f, 6f));
+                    core = Mathf.Max(core, PawEllipse(px, py, 0.78f, 0.64f, 0.085f, 0.105f, 6f));
+
+                    // Soft luminous outer halo so prints read clearly in grass, forest shade, and snow.
+                    float glow = PawEllipse(px, py, 0.50f, 0.34f, 0.33f, 0.26f, 1.8f);
+                    glow = Mathf.Max(glow, PawEllipse(px, py, 0.22f, 0.64f, 0.14f, 0.16f, 1.8f));
+                    glow = Mathf.Max(glow, PawEllipse(px, py, 0.40f, 0.77f, 0.14f, 0.17f, 1.8f));
+                    glow = Mathf.Max(glow, PawEllipse(px, py, 0.60f, 0.77f, 0.14f, 0.17f, 1.8f));
+                    glow = Mathf.Max(glow, PawEllipse(px, py, 0.78f, 0.64f, 0.14f, 0.16f, 1.8f));
+
+                    float alpha = Mathf.Clamp01(Mathf.Max(core, glow * 0.38f));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            tex.Apply(false, true);
+            pawPrintTexture = tex;
+            return pawPrintTexture;
+        }
+
+        private static float PawEllipse(float x, float y, float cx, float cy, float rx, float ry, float sharpness)
+        {
+            float dx = (x - cx) / rx;
+            float dy = (y - cy) / ry;
+            float d = Mathf.Sqrt((dx * dx) + (dy * dy));
+            return Mathf.Clamp01((1f - d) * sharpness);
         }
 
         // Wild animals whose faction is not AnimalsVeg. Valheim puts most animals in monster factions
@@ -452,8 +925,21 @@ namespace ValheimClasses.Gameplay
             }
 
             // Half-size dot inside a 32x32 canvas so Minimap.UpdatePins draws it at half diameter on both small and large maps.
-            sprite = BuildDotSprite(32, 0.24f, 0.17f, TypePalette[slot]);
+            sprite = BuildDotSprite(32, 0.24f, 0.17f, TypePalette[slot], false);
             pinDotSprites[slot] = sprite;
+            return sprite;
+        }
+
+        private static Sprite SelectedPinDotSprite(int slot)
+        {
+            Sprite sprite;
+            if (selectedPinDotSprites.TryGetValue(slot, out sprite) && sprite != null)
+            {
+                return sprite;
+            }
+
+            sprite = BuildDotSprite(32, 0.30f, 0.21f, TypePalette[slot], true);
+            selectedPinDotSprites[slot] = sprite;
             return sprite;
         }
 
@@ -465,19 +951,21 @@ namespace ValheimClasses.Gameplay
                 return sprite;
             }
 
-            sprite = BuildDotSprite(16, 0.46f, 0.34f, TypePalette[slot]);
+            sprite = BuildDotSprite(16, 0.46f, 0.34f, TypePalette[slot], false);
             legendDotSprites[slot] = sprite;
             return sprite;
         }
 
-        private static Sprite BuildDotSprite(int size, float outerShare, float innerShare, Color fill)
+        private static Sprite BuildDotSprite(int size, float outerShare, float innerShare, Color fill, bool goldHalo)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             float center = (size - 1) * 0.5f;
             float outer = size * outerShare;
             float inner = size * innerShare;
+            float haloOuter = size * 0.46f;
             Color rim = new Color(0.08f, 0.06f, 0.05f, 0.95f);
+            Color halo = new Color(1.00f, 0.86f, 0.32f, 0.98f);
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -493,7 +981,16 @@ namespace ValheimClasses.Gameplay
                     {
                         tex.SetPixel(x, y, rim);
                     }
-                    else if (dist <= outer + 1f)
+                    else if (goldHalo && dist <= haloOuter)
+                    {
+                        tex.SetPixel(x, y, halo);
+                    }
+                    else if (goldHalo && dist <= haloOuter + 1f)
+                    {
+                        float alpha = halo.a * Mathf.Clamp01(haloOuter + 1f - dist);
+                        tex.SetPixel(x, y, new Color(halo.r, halo.g, halo.b, alpha));
+                    }
+                    else if (!goldHalo && dist <= outer + 1f)
                     {
                         float alpha = rim.a * Mathf.Clamp01(outer + 1f - dist);
                         tex.SetPixel(x, y, new Color(rim.r, rim.g, rim.b, alpha));
@@ -713,17 +1210,35 @@ namespace ValheimClasses.Gameplay
             Minimap map = Minimap.instance;
             if (map != null && (pinMap == null || pinMap == map))
             {
-                for (int i = 0; i < pins.Count; i++)
+                for (int i = 0; i < trackedPins.Count; i++)
                 {
-                    if (pins[i] != null)
+                    if (trackedPins[i].Pin != null)
                     {
-                        map.RemovePin(pins[i]);
+                        map.RemovePin(trackedPins[i].Pin);
                     }
                 }
             }
 
-            pins.Clear();
+            trackedPins.Clear();
             pinMap = null;
+        }
+
+        [HarmonyPatch(typeof(Minimap), nameof(Minimap.OnMapLeftClick))]
+        private static class TrackLeftClick
+        {
+            private static bool Prefix(Minimap __instance)
+            {
+                return !TrySelectTrackedPin(__instance);
+            }
+        }
+
+        [HarmonyPatch(typeof(Minimap), nameof(Minimap.OnMapDblClick))]
+        private static class TrackDoubleClick
+        {
+            private static bool Prefix()
+            {
+                return Time.frameCount != pickedFrame;
+            }
         }
     }
 }

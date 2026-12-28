@@ -2,6 +2,7 @@ using Jotunn.Configs;
 using Jotunn.Managers;
 using UnityEngine;
 using ValheimClasses.Catalog;
+using ValheimClasses.State;
 using ValheimClasses.UI;
 
 namespace ValheimClasses.Gameplay
@@ -10,17 +11,23 @@ namespace ValheimClasses.Gameplay
     /// The Tracking skill in the vanilla Skills panel. It is saved with the character's other skills.
     /// It is not tied to one class: any class that later gets a Track active can train and use it.
     /// Right now only the Ranger's Track active trains it, once per second while Track is running.
-    /// A higher Tracking level shows creatures on the map from farther away while Track is running.
+    /// Both character level and Tracking skill level increase how far creatures show on the map while Track is running.
     /// </summary>
     public static class TrackingSkill
     {
         private const string Identifier = "com.bbloc.valheimclasses.tracking";
 
-        /// <summary>Map range in meters while Track runs at Tracking level 0.</summary>
+        /// <summary>Base map range in meters while Track runs at character level 0 and Tracking level 0.</summary>
         public const float BaseRange = 30f;
 
-        /// <summary>Map range in meters while Track runs at Tracking level 100.</summary>
-        public const float MaxRange = 140f;
+        /// <summary>Additional map range in meters contributed by character level at level 80.</summary>
+        public const float CharacterLevelRange = 50f;
+
+        /// <summary>Additional map range in meters contributed by Tracking skill level at level 100.</summary>
+        public const float TrackingLevelRange = 80f;
+
+        /// <summary>Maximum map range in meters at character level 80 and Tracking level 100.</summary>
+        public const float MaxRange = BaseRange + CharacterLevelRange + TrackingLevelRange;
 
         /// <summary>Seconds of active Track between Tracking experience grants.</summary>
         public const float ExperienceInterval = 1f;
@@ -87,13 +94,16 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// How far from the player creatures show on the map while Track is active:
-        /// 30 m at Tracking 0, rising in a straight line to 140 m at Tracking 100.
+        /// 30 m base, plus up to 50 m from character class level (0-80), plus up to 80 m from Tracking skill (0-100),
+        /// reaching 160 m at character level 80 and Tracking 100.
         /// </summary>
         /// <param name="player">The player who is tracking.</param>
         /// <returns>The range in meters.</returns>
         public static float Range(Player player)
         {
-            return BaseRange + ((MaxRange - BaseRange) * (Level(player) / 100f));
+            float classShare = player != null ? Mathf.Clamp(Progress.GetLevel(player), 0, 80) / 80f : 0f;
+            float trackingShare = Level(player) / 100f;
+            return BaseRange + (CharacterLevelRange * classShare) + (TrackingLevelRange * trackingShare);
         }
 
         /// <summary>
