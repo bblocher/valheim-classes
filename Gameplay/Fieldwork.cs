@@ -216,12 +216,33 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Smith: when crafting or upgrading at a crafting station, each unit of each material actually consumed
+        /// rolls a 4% chance per Smith rank to be saved and returned to the inventory.
+        /// Building pieces (quality level 0) is not affected.
+        /// </summary>
         [HarmonyPatch(typeof(Player), nameof(Player.ConsumeResources))]
         public static class SmithPatch
         {
+            /// <summary>Chance for one material unit to be saved, per Smith rank.</summary>
+            private const float SaveChancePerRank = 0.04f;
+
+            /// <summary>
+            /// Rolls the Smith save chance once for every unit of every material the craft or upgrade consumed.
+            /// </summary>
+            /// <param name="__instance">The player who crafted or upgraded.</param>
+            /// <param name="requirements">The recipe materials that were consumed.</param>
+            /// <param name="qualityLevel">Quality of the crafted item; 1 for a new craft, 2 or more for an upgrade, 0 for building.</param>
+            /// <param name="multiplier">Number of copies crafted at once.</param>
             public static void Postfix(Player __instance, Piece.Requirement[] requirements, int qualityLevel, int multiplier)
             {
-                if (__instance == null || requirements == null || qualityLevel < 2 || __instance.GetCurrentCraftingStation() == null)
+                if (__instance == null || requirements == null || qualityLevel < 1)
+                {
+                    return;
+                }
+
+                CraftingStation station = __instance.GetCurrentCraftingStation();
+                if (station == null)
                 {
                     return;
                 }
@@ -233,7 +254,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 int copies = multiplier < 1 ? 1 : multiplier;
-                float back = rank * 0.04f;
+                float chance = Mathf.Clamp01(rank * SaveChancePerRank);
                 for (int i = 0; i < requirements.Length; i++)
                 {
                     Piece.Requirement req = requirements[i];
@@ -242,16 +263,25 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    int each = (req.m_amount + (req.m_amountPerLevel * (qualityLevel - 1))) * copies;
-                    float exact = each * back;
-                    int refund = Mathf.FloorToInt(exact);
-                    if (Random.value < exact - refund)
+                    // Match Player.ConsumeResources: an upgrader station only consumes upgrader resources, and any other station only the rest.
+                    if (station.m_upgrader != req.m_upgraderResource)
                     {
-                        refund++;
+                        continue;
                     }
-                    if (refund > 0)
+
+                    int units = req.GetAmount(qualityLevel) * copies;
+                    int saved = 0;
+                    for (int u = 0; u < units; u++)
                     {
-                        __instance.GetInventory().AddItem(req.m_resItem.gameObject, refund);
+                        if (Random.value < chance)
+                        {
+                            saved++;
+                        }
+                    }
+
+                    if (saved > 0)
+                    {
+                        __instance.GetInventory().AddItem(req.m_resItem.gameObject, saved);
                     }
                 }
             }

@@ -1063,6 +1063,7 @@ namespace ValheimClasses.UI
             {
                 description.gameObject.SetActive(true);
                 description.text = shown == null ? "Pick a class." : shown.Summary;
+                PlaceClassPrompt(shown == null);
                 ShowSkills(player, string.IsNullOrEmpty(pendingId) ? saved : pendingId, locked);
                 return;
             }
@@ -1730,19 +1731,27 @@ namespace ValheimClasses.UI
             tipText2.rectTransform.sizeDelta = new Vector2(inner, tipHeight);
             top += tipHeight + 10f;
 
+            // "Current bonus" is its own label row; the value sits on the line below it and takes its full wrapped height,
+            // so a value that wraps to two or three lines never runs into the per-point line.
             AddPanelText(t, "Current bonus", 18f, top, inner * 0.45f, 24f, 16, SplitLabel, TextAnchor.MiddleLeft, false);
             if (string.IsNullOrEmpty(bonus))
             {
                 AddPanelText(t, "No bonus yet", 18f + (inner * 0.4f), top, inner * 0.6f, 24f, 16, SplitMuted, TextAnchor.MiddleRight, false);
+                top += 26f;
             }
             else
             {
-                AddPanelText(t, bonus, 18f + (inner * 0.3f), top, inner * 0.7f, 24f, 17, SplitGold, TextAnchor.MiddleRight, true);
+                top += 24f;
+                Text bonusText = AddPanelText(t, bonus, 18f, top, inner, 24f, 17, SplitGold, TextAnchor.UpperRight, true);
+                float bonusHeight = Mathf.Max(22f, bonusText.preferredHeight);
+                bonusText.rectTransform.sizeDelta = new Vector2(inner, bonusHeight);
+                top += bonusHeight + 4f;
             }
 
-            top += 26f;
-            AddPanelText(t, scale, 18f, top, inner, 22f, 14, SplitLabel, TextAnchor.MiddleLeft, false);
-            top += 32f;
+            Text scaleText = AddPanelText(t, scale, 18f, top, inner, 22f, 14, SplitLabel, TextAnchor.UpperLeft, false);
+            float scaleHeight = Mathf.Max(20f, scaleText.preferredHeight);
+            scaleText.rectTransform.sizeDelta = new Vector2(inner, scaleHeight);
+            top += scaleHeight + 10f;
 
             AddPanelText(t, "All Active Bonuses", 18f, top, inner, 26f, 19, new Color(0.95f, 0.84f, 0.66f, 1f), TextAnchor.MiddleLeft, true);
             top += 28f;
@@ -1758,9 +1767,25 @@ namespace ValheimClasses.UI
             }
 
             const float lineHeight = 24f;
-            float contentHeight = bonuses.Count * lineHeight;
+            const float rowGap = 4f;
+            // Measure each row at the narrower width used when a scrollbar shows, so wrapping is never underestimated.
+            float lineWidth = inner - 14f;
+            float[] rowHeights = new float[bonuses.Count];
+            float contentHeight = 0f;
+            for (int i = 0; i < bonuses.Count; i++)
+            {
+                Text probeName = AddPanelText(t, bonuses[i][0], 0f, 0f, lineWidth * 0.42f, lineHeight, 15, GUIManager.Instance.ValheimOrange, TextAnchor.UpperLeft, true);
+                Text probeValue = AddPanelText(t, bonuses[i][1], lineWidth * 0.42f, 0f, lineWidth * 0.58f, lineHeight, 15, SplitGold, TextAnchor.UpperRight, true);
+                rowHeights[i] = Mathf.Max(lineHeight, Mathf.Max(probeName.preferredHeight, probeValue.preferredHeight));
+                // Moved outside the panel so they are not drawn before Destroy removes them at the end of the frame.
+                probeName.rectTransform.anchoredPosition = new Vector2(-10000f, 0f);
+                probeValue.rectTransform.anchoredPosition = new Vector2(-10000f, 0f);
+                UnityEngine.Object.Destroy(probeName.gameObject);
+                UnityEngine.Object.Destroy(probeValue.gameObject);
+                contentHeight += rowHeights[i] + (i > 0 ? rowGap : 0f);
+            }
+
             bool scrolls = contentHeight > listHeight;
-            float lineWidth = scrolls ? inner - 14f : inner;
             RectTransform content;
             if (bonusScrollTab != tab)
             {
@@ -1774,20 +1799,20 @@ namespace ValheimClasses.UI
             scrollRect.anchorMax = new Vector2(0f, 1f);
             scrollRect.pivot = new Vector2(0f, 1f);
             scrollRect.anchoredPosition = new Vector2(18f, -top);
+            bonusScroll.scrollSensitivity = 60f;
             if (scrolls)
             {
                 AddSplitScrollbar(bonusScroll, listHeight);
             }
 
+            float y = 0f;
             for (int i = 0; i < bonuses.Count; i++)
             {
-                float y = i * lineHeight;
-                Text n = AddPanelText(content, bonuses[i][0], 0f, y, lineWidth * 0.42f, lineHeight, 15, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft, true);
-                n.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Text v = AddPanelText(content, bonuses[i][1], lineWidth * 0.42f, y, lineWidth * 0.58f, lineHeight, 15, SplitGold, TextAnchor.MiddleRight, true);
-                v.resizeTextForBestFit = true;
-                v.resizeTextMinSize = 11;
-                v.resizeTextMaxSize = 15;
+                float rowHeight = rowHeights[i];
+                Text n = AddPanelText(content, bonuses[i][0], 0f, y, lineWidth * 0.42f, rowHeight, 15, GUIManager.Instance.ValheimOrange, TextAnchor.UpperLeft, true);
+                n.horizontalOverflow = HorizontalWrapMode.Wrap;
+                AddPanelText(content, bonuses[i][1], lineWidth * 0.42f, y, lineWidth * 0.58f, rowHeight, 15, SplitGold, TextAnchor.UpperRight, true);
+                y += rowHeight + rowGap;
             }
         }
 
@@ -1908,6 +1933,31 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
+        /// Moves "Pick a class." above the class button grid, centered on the panel, while no class is shown.
+        /// Otherwise restores the description to the portrait layout set by <see cref="LayoutClassHeader"/>.
+        /// </summary>
+        /// <param name="prompt">True when the Class tab shows "Pick a class." because no class is saved or pending.</param>
+        private void PlaceClassPrompt(bool prompt)
+        {
+            if (description == null)
+            {
+                return;
+            }
+
+            RectTransform rect = description.rectTransform;
+            if (prompt)
+            {
+                // Between the status line (bottom about -116 from the top) and the first button row (top about -133).
+                rect.anchorMin = new Vector2(0.5f, 1f);
+                rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = new Vector2(0f, -124f);
+                rect.sizeDelta = new Vector2(620f, 26f);
+                description.alignment = TextAnchor.MiddleCenter;
+            }
+        }
+
+        /// <summary>
         /// Sizes and places the class portrait and description. Once a class is accepted the class list is
         /// hidden, so both move up into that space and the portrait grows, keeping its 2:1 aspect ratio.
         /// </summary>
@@ -1925,6 +1975,11 @@ namespace ValheimClasses.UI
             if (description != null)
             {
                 RectTransform rect = description.rectTransform;
+                // Undo the top-anchored "Pick a class." placement before positioning the description.
+                rect.anchorMin = new Vector2(0.5f, 0.5f);
+                rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                description.alignment = TextAnchor.UpperLeft;
                 // Locked view: description sits right of the portrait (portrait right edge -65, 18 padding)
                 // and ends on the right edge of the right skill column (240 + 450/2 = 465). Top matches the portrait top.
                 rect.anchoredPosition = locked ? new Vector2(209f, 176f) : new Vector2(140f, 120f);
