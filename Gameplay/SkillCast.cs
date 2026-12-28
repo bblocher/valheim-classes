@@ -794,6 +794,9 @@ namespace ValheimClasses.Gameplay
                 case "stealth":
                     Stealth(player, skill);
                     break;
+                case "track":
+                    Track(player, skill);
+                    break;
                 case "raise":
                     accepted = Rescue.BeginRaise(player, skill);
                     break;
@@ -6588,6 +6591,19 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>Status id of the Ranger's active Track. Sense shows map creatures only while it is on.</summary>
+        internal const string TrackStatus = "vc_track";
+
+        /// <summary>How long one Track lasts, in seconds.</summary>
+        private const float TrackSeconds = 10f;
+
+        private static void Track(Player player, SkillDef skill)
+        {
+            float seconds = skill.B > 0f ? skill.B : TrackSeconds;
+            Statuses.FromSkill(player, TrackStatus, "slow", seconds, 1f, skill, true);
+            Accept();
+        }
+
         private static void Stealth(Player player, SkillDef skill)
         {
             if (skill.Arg.IndexOf("still") >= 0 && player.GetVelocity().magnitude > 0.3f)
@@ -9077,6 +9093,11 @@ namespace ValheimClasses.Gameplay
         {
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
+            if (op == "track")
+            {
+                return true;
+            }
+
             if (op == "song" || op == "light" || op == "aria" || op == "meditate" || op == "cannibalize" || op == "command" || op == "tether")
             {
                 return true;

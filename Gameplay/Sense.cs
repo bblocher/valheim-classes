@@ -13,29 +13,27 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class Sense
     {
-        private enum TrackKind
-        {
-            Wildlife = 0,
-            Hostile = 1,
-            Starred = 2,
-            Boss = 3
-        }
-
         private const float PinRefreshSeconds = 0.5f;
-        private static readonly Color[] KindColors = new Color[]
-        {
-            new Color(0.28f, 0.88f, 0.36f, 1f), // Wildlife / Passive / Tamed
-            new Color(1f, 0.72f, 0.2f, 1f),     // Hostile
-            new Color(1f, 0.24f, 0.2f, 1f),     // Starred (1-star / 2-star+)
-            new Color(0.76f, 0.34f, 1f, 1f)     // Boss
-        };
 
-        private static readonly string[] KindLabels = new string[]
+        // Bright, high-contrast colors for creature types. Dark or muddy colors are left out so dots read on the map.
+        private static readonly Color[] TypePalette = new Color[]
         {
-            "Wildlife",
-            "Hostile",
-            "Starred",
-            "Boss"
+            new Color(0.30f, 0.90f, 0.38f, 1f), // green
+            new Color(1.00f, 0.78f, 0.18f, 1f), // amber
+            new Color(0.30f, 0.72f, 1.00f, 1f), // sky blue
+            new Color(1.00f, 0.36f, 0.30f, 1f), // red
+            new Color(0.80f, 0.45f, 1.00f, 1f), // violet
+            new Color(0.20f, 0.92f, 0.86f, 1f), // teal
+            new Color(1.00f, 0.56f, 0.16f, 1f), // orange
+            new Color(1.00f, 0.50f, 0.78f, 1f), // pink
+            new Color(0.74f, 0.96f, 0.26f, 1f), // lime
+            new Color(0.58f, 0.64f, 1.00f, 1f), // periwinkle
+            new Color(1.00f, 0.92f, 0.50f, 1f), // pale yellow
+            new Color(0.42f, 1.00f, 0.72f, 1f), // mint
+            new Color(1.00f, 0.30f, 0.60f, 1f), // magenta
+            new Color(0.62f, 0.88f, 1.00f, 1f), // light blue
+            new Color(0.98f, 0.68f, 0.44f, 1f), // peach
+            new Color(0.86f, 0.80f, 1.00f, 1f)  // lavender
         };
 
         private static GameObject demister;
@@ -43,11 +41,15 @@ namespace ValheimClasses.Gameplay
         private static bool demisterFailed;
         private static float pinWait = PinRefreshSeconds;
         private static Minimap pinMap;
-        private static readonly Sprite[] pinDotSprites = new Sprite[4];
-        private static readonly Sprite[] legendDotSprites = new Sprite[4];
+        private static readonly Dictionary<int, Sprite> pinDotSprites = new Dictionary<int, Sprite>();
+        private static readonly Dictionary<int, Sprite> legendDotSprites = new Dictionary<int, Sprite>();
         private static readonly List<Minimap.PinData> pins = new List<Minimap.PinData>();
+        private static readonly List<string> trackedTypes = new List<string>();
+        private static readonly Dictionary<string, int> typeColors = new Dictionary<string, int>();
         private static GameObject legendRoot;
         private static Minimap legendMap;
+        private static string legendSignature;
+        private static float trackingXpWait;
 
         /// <summary>
         /// Keeps the local player's mist sight and creature pings in step with their skills.
@@ -58,8 +60,7 @@ namespace ValheimClasses.Gameplay
             if (player == null)
             {
                 ClearDemister();
-                ClearPins();
-                UpdateLegend(false);
+                StopTracking();
                 return;
             }
 
@@ -72,28 +73,59 @@ namespace ValheimClasses.Gameplay
                 ClearDemister();
             }
 
-            pinWait += Time.deltaTime;
-            float range = SkillMath.Stat(player, "ping");
-            if (range <= 0f)
+            // Mobs only show on the maps while the Track active is running.
+            if (!Statuses.Has(player, SkillCast.TrackStatus) || player.IsDead())
             {
-                ClearPins();
-                UpdateLegend(false);
+                StopTracking();
                 return;
             }
 
-            UpdateLegend(true);
+            TrainTracking(player);
+
+            pinWait += Time.deltaTime;
             if (pinWait < PinRefreshSeconds)
             {
+                UpdateLegend(trackedTypes.Count > 0);
                 return;
             }
 
             pinWait = 0f;
-            RefreshPins(player, range);
+            RefreshPins(player, TrackingSkill.Range(player));
+            UpdateLegend(trackedTypes.Count > 0);
+        }
+
+        private static void StopTracking()
+        {
+            trackingXpWait = 0f;
+            if (pins.Count > 0)
+            {
+                ClearPins();
+            }
+
+            trackedTypes.Clear();
+            typeColors.Clear();
+            UpdateLegend(false);
+        }
+
+        private static void TrainTracking(Player player)
+        {
+            trackingXpWait += Time.deltaTime;
+            while (trackingXpWait >= TrackingSkill.ExperienceInterval)
+            {
+                trackingXpWait -= TrackingSkill.ExperienceInterval;
+                TrackingSkill.GrantTick(player);
+            }
+        }
+
+        private static bool KnowsTrack(Player player)
+        {
+            return SkillMath.Best(player, "track") != null;
         }
 
         private static bool SeesMist(Player player)
         {
-            if (SkillMath.Stat(player, "mist") >= 1f)
+            // Track's mist sight stays on once Track is learned, as it was while Track was a passive.
+            if (SkillMath.Stat(player, "mist") >= 1f || KnowsTrack(player))
             {
                 return true;
             }
@@ -233,6 +265,7 @@ namespace ValheimClasses.Gameplay
         private static void RefreshPins(Player player, float range)
         {
             ClearPins();
+            trackedTypes.Clear();
             Minimap map = Minimap.instance;
             if (map == null)
             {
@@ -241,6 +274,7 @@ namespace ValheimClasses.Gameplay
 
             pinMap = map;
             List<Character> near = new List<Character>();
+            List<string> kinds = new List<string>();
             Character.GetCharactersInRange(player.transform.position, range, near);
             for (int i = 0; i < near.Count; i++)
             {
@@ -250,8 +284,22 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                TrackKind kind = Classify(creature);
-                Sprite dot = PinDotSprite(kind);
+                kinds.Add(CreatureType(creature));
+            }
+
+            AssignColors(kinds);
+            int drawn = 0;
+            for (int i = 0; i < near.Count; i++)
+            {
+                Character creature = near[i];
+                if (creature == null || creature.IsDead() || creature is Player || creature.GetComponent<PetMark>() != null)
+                {
+                    continue;
+                }
+
+                string kind = kinds[drawn];
+                drawn++;
+                Sprite dot = PinDotSprite(typeColors[kind]);
                 Minimap.PinData pin = map.AddPin(creature.transform.position, Minimap.PinType.Ping, string.Empty, false, false, 0L, default(PlatformUserID));
                 if (pin != null)
                 {
@@ -264,58 +312,108 @@ namespace ValheimClasses.Gameplay
                     pin.m_doubleSize = false;
                     pins.Add(pin);
                 }
+
+                if (!trackedTypes.Contains(kind))
+                {
+                    trackedTypes.Add(kind);
+                }
+            }
+
+            trackedTypes.Sort(System.StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static string CreatureType(Character creature)
+        {
+            string raw = creature.m_name;
+            if (string.IsNullOrEmpty(raw))
+            {
+                return "Creature";
+            }
+
+            string name = Localization.instance != null ? Localization.instance.Localize(raw) : raw;
+            name = (name ?? string.Empty).Trim();
+            return name.Length == 0 ? "Creature" : name;
+        }
+
+        /// <summary>
+        /// Gives each creature type a palette color from its name, so a type keeps its color between refreshes.
+        /// When two types in range would share a color, the later name in alphabetical order moves to the next free color.
+        /// </summary>
+        /// <param name="kinds">Creature type name of each tracked creature.</param>
+        private static void AssignColors(List<string> kinds)
+        {
+            List<string> distinct = new List<string>();
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (!distinct.Contains(kinds[i]))
+                {
+                    distinct.Add(kinds[i]);
+                }
+            }
+
+            distinct.Sort(System.StringComparer.OrdinalIgnoreCase);
+            typeColors.Clear();
+            bool[] used = new bool[TypePalette.Length];
+            int taken = 0;
+            for (int i = 0; i < distinct.Count; i++)
+            {
+                int slot = StableHash(distinct[i]) % TypePalette.Length;
+                if (taken < TypePalette.Length)
+                {
+                    while (used[slot])
+                    {
+                        slot = (slot + 1) % TypePalette.Length;
+                    }
+
+                    used[slot] = true;
+                    taken++;
+                }
+
+                typeColors[distinct[i]] = slot;
             }
         }
 
-        private static TrackKind Classify(Character creature)
+        private static int StableHash(string text)
         {
-            Character.Faction faction = creature.GetFaction();
-            if (creature.IsBoss() || faction == Character.Faction.Boss)
+            unchecked
             {
-                return TrackKind.Boss;
-            }
+                uint hash = 2166136261u;
+                string lower = text.ToLowerInvariant();
+                for (int i = 0; i < lower.Length; i++)
+                {
+                    hash ^= lower[i];
+                    hash *= 16777619u;
+                }
 
-            if (creature.IsTamed()
-                || faction == Character.Faction.AnimalsVeg
-                || faction == Character.Faction.Dverger
-                || faction == Character.Faction.Players
-                || faction == Character.Faction.PlayerSpawned
-                || faction == Character.Faction.TrainingDummy)
-            {
-                return TrackKind.Wildlife;
+                return (int)(hash & 0x7fffffffu);
             }
-
-            if (creature.GetLevel() > 1)
-            {
-                return TrackKind.Starred;
-            }
-
-            return TrackKind.Hostile;
         }
 
-        private static Sprite PinDotSprite(TrackKind kind)
+        private static Sprite PinDotSprite(int slot)
         {
-            int idx = (int)kind;
-            if (pinDotSprites[idx] != null)
+            Sprite sprite;
+            if (pinDotSprites.TryGetValue(slot, out sprite) && sprite != null)
             {
-                return pinDotSprites[idx];
+                return sprite;
             }
 
             // Half-size dot inside a 32x32 canvas so Minimap.UpdatePins draws it at half diameter on both small and large maps.
-            pinDotSprites[idx] = BuildDotSprite(32, 0.24f, 0.17f, KindColors[idx]);
-            return pinDotSprites[idx];
+            sprite = BuildDotSprite(32, 0.24f, 0.17f, TypePalette[slot]);
+            pinDotSprites[slot] = sprite;
+            return sprite;
         }
 
-        private static Sprite LegendDotSprite(TrackKind kind)
+        private static Sprite LegendDotSprite(int slot)
         {
-            int idx = (int)kind;
-            if (legendDotSprites[idx] != null)
+            Sprite sprite;
+            if (legendDotSprites.TryGetValue(slot, out sprite) && sprite != null)
             {
-                return legendDotSprites[idx];
+                return sprite;
             }
 
-            legendDotSprites[idx] = BuildDotSprite(16, 0.46f, 0.34f, KindColors[idx]);
-            return legendDotSprites[idx];
+            sprite = BuildDotSprite(16, 0.46f, 0.34f, TypePalette[slot]);
+            legendDotSprites[slot] = sprite;
+            return sprite;
         }
 
         private static Sprite BuildDotSprite(int size, float outerShare, float innerShare, Color fill)
@@ -364,34 +462,58 @@ namespace ValheimClasses.Gameplay
             {
                 legendRoot = null;
                 legendMap = null;
+                legendSignature = null;
                 return;
             }
 
-            if (legendRoot == null || legendMap != map)
+            if (legendRoot != null && legendMap != map)
+            {
+                Object.Destroy(legendRoot);
+                legendRoot = null;
+                legendSignature = null;
+            }
+
+            bool active = show && trackedTypes.Count > 0 && map.m_mode == Minimap.MapMode.Large;
+            if (!active)
+            {
+                if (legendRoot != null && legendRoot.activeSelf)
+                {
+                    legendRoot.SetActive(false);
+                }
+
+                return;
+            }
+
+            string signature = LegendSignature();
+            if (legendRoot == null || legendSignature != signature)
             {
                 if (legendRoot != null)
                 {
                     Object.Destroy(legendRoot);
-                    legendRoot = null;
-                }
-
-                if (!show)
-                {
-                    return;
                 }
 
                 legendMap = map;
                 legendRoot = BuildLegend(map.m_largeRoot.transform);
+                legendSignature = signature;
             }
 
-            if (legendRoot != null)
+            if (legendRoot != null && !legendRoot.activeSelf)
             {
-                bool active = show && map.m_mode == Minimap.MapMode.Large;
-                if (legendRoot.activeSelf != active)
-                {
-                    legendRoot.SetActive(active);
-                }
+                legendRoot.SetActive(true);
             }
+        }
+
+        private static string LegendSignature()
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            for (int i = 0; i < trackedTypes.Count; i++)
+            {
+                int slot;
+                typeColors.TryGetValue(trackedTypes[i], out slot);
+                sb.Append(trackedTypes[i]).Append('=').Append(slot).Append('|');
+            }
+
+            return sb.ToString();
         }
 
         private static GameObject BuildLegend(Transform parent)
@@ -403,7 +525,6 @@ namespace ValheimClasses.Gameplay
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.anchoredPosition = new Vector2(0f, 18f);
-            rt.sizeDelta = new Vector2(400f, 30f);
 
             Image bg = root.AddComponent<Image>();
             bg.color = new Color(0.06f, 0.06f, 0.08f, 0.8f);
@@ -417,44 +538,117 @@ namespace ValheimClasses.Gameplay
                 ? (GUIManager.Instance.AveriaSerifBold ?? GUIManager.Instance.AveriaSerif ?? Resources.GetBuiltinResource<Font>("Arial.ttf"))
                 : Resources.GetBuiltinResource<Font>("Arial.ttf");
 
-            float slotWidth = 96f;
-            float startX = -144f;
-            for (int i = 0; i < KindLabels.Length; i++)
+            // Lay entries out left to right and wrap onto new rows so the key never runs off the screen.
+            RectTransform parentRt = parent as RectTransform;
+            float parentWidth = parentRt != null ? parentRt.rect.width : 0f;
+            float maxWidth = parentWidth > 300f ? Mathf.Min(parentWidth - 120f, 1100f) : 760f;
+            const float padX = 12f;
+            const float padY = 5f;
+            const float rowHeight = 22f;
+            const float dotSize = 12f;
+            const float dotGap = 6f;
+            const float itemGap = 18f;
+
+            List<Text> labels = new List<Text>();
+            List<RectTransform> dots = new List<RectTransform>();
+            List<float> widths = new List<float>();
+            for (int i = 0; i < trackedTypes.Count; i++)
             {
-                float x = startX + (i * slotWidth);
-                GameObject dotGo = new GameObject("Dot_" + KindLabels[i], typeof(RectTransform));
+                string kind = trackedTypes[i];
+                int slot;
+                if (!typeColors.TryGetValue(kind, out slot))
+                {
+                    slot = 0;
+                }
+
+                GameObject dotGo = new GameObject("Dot_" + kind, typeof(RectTransform));
                 dotGo.transform.SetParent(root.transform, false);
                 RectTransform dotRt = dotGo.GetComponent<RectTransform>();
-                dotRt.anchorMin = new Vector2(0.5f, 0.5f);
+                dotRt.anchorMin = new Vector2(0f, 1f);
                 dotRt.anchorMax = dotRt.anchorMin;
-                dotRt.pivot = new Vector2(0.5f, 0.5f);
-                dotRt.anchoredPosition = new Vector2(x - 28f, 0f);
-                dotRt.sizeDelta = new Vector2(12f, 12f);
-
+                dotRt.pivot = new Vector2(0f, 0.5f);
+                dotRt.sizeDelta = new Vector2(dotSize, dotSize);
                 Image dotImg = dotGo.AddComponent<Image>();
-                dotImg.sprite = LegendDotSprite((TrackKind)i);
+                dotImg.sprite = LegendDotSprite(slot);
                 dotImg.raycastTarget = false;
 
-                GameObject labelGo = new GameObject("Label_" + KindLabels[i], typeof(RectTransform));
+                GameObject labelGo = new GameObject("Label_" + kind, typeof(RectTransform));
                 labelGo.transform.SetParent(root.transform, false);
                 RectTransform labelRt = labelGo.GetComponent<RectTransform>();
-                labelRt.anchorMin = new Vector2(0.5f, 0.5f);
+                labelRt.anchorMin = new Vector2(0f, 1f);
                 labelRt.anchorMax = labelRt.anchorMin;
                 labelRt.pivot = new Vector2(0f, 0.5f);
-                labelRt.anchoredPosition = new Vector2(x - 18f, 0f);
-                labelRt.sizeDelta = new Vector2(72f, 24f);
+                labelRt.sizeDelta = new Vector2(200f, rowHeight);
 
                 Text text = labelGo.AddComponent<Text>();
                 text.font = font;
                 text.fontSize = 13;
                 text.color = new Color(0.95f, 0.92f, 0.85f, 1f);
                 text.alignment = TextAnchor.MiddleLeft;
-                text.text = KindLabels[i];
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                text.text = kind;
                 text.raycastTarget = false;
 
                 Shadow shadow = labelGo.AddComponent<Shadow>();
                 shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
                 shadow.effectDistance = new Vector2(1f, -1f);
+
+                float labelWidth = Mathf.Max(text.preferredWidth, 10f);
+                labelRt.sizeDelta = new Vector2(labelWidth + 2f, rowHeight);
+                dots.Add(dotRt);
+                labels.Add(text);
+                widths.Add(dotSize + dotGap + labelWidth);
+            }
+
+            // Break into rows.
+            List<int> rowStart = new List<int>();
+            List<float> rowWidth = new List<float>();
+            float usable = maxWidth - (padX * 2f);
+            int start = 0;
+            float current = 0f;
+            for (int i = 0; i < widths.Count; i++)
+            {
+                float add = widths[i] + (i > start ? itemGap : 0f);
+                if (i > start && current + add > usable)
+                {
+                    rowStart.Add(start);
+                    rowWidth.Add(current);
+                    start = i;
+                    current = widths[i];
+                }
+                else
+                {
+                    current += add;
+                }
+            }
+
+            rowStart.Add(start);
+            rowWidth.Add(current);
+
+            float widest = 0f;
+            for (int r = 0; r < rowWidth.Count; r++)
+            {
+                widest = Mathf.Max(widest, rowWidth[r]);
+            }
+
+            float boxWidth = Mathf.Min(maxWidth, widest + (padX * 2f));
+            float boxHeight = (rowStart.Count * rowHeight) + (padY * 2f);
+            rt.sizeDelta = new Vector2(boxWidth, boxHeight);
+
+            for (int r = 0; r < rowStart.Count; r++)
+            {
+                int from = rowStart[r];
+                int to = r + 1 < rowStart.Count ? rowStart[r + 1] : widths.Count;
+                float x = (boxWidth - rowWidth[r]) * 0.5f;
+                float y = -(padY + (r * rowHeight) + (rowHeight * 0.5f));
+                for (int i = from; i < to; i++)
+                {
+                    dots[i].anchoredPosition = new Vector2(x, y);
+                    RectTransform labelRt = labels[i].rectTransform;
+                    labelRt.anchoredPosition = new Vector2(x + dotSize + dotGap, y);
+                    x += widths[i] + itemGap;
+                }
             }
 
             return root;

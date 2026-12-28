@@ -160,7 +160,7 @@ ranger|38|Dead Draw|Passive|Aimed Shot adds more pierce when you loose it while 
 ranger|50|Concuss|Active|The next arrow staggers your target. A boss only slows.|jolt|stun|1.5|0|12|sta:shot|1
 ranger|56|Trueshot|Active|The next arrow is a heavy crit and marks your target so later arrows and your boar hit harder.|true|trueshot|1.5|0|14|sta:shot|1
 ranger|64|Camouflage|Active|Stand still and nearby foes lose sight of you. A step breaks it.|camo|stealth|0|8|14|sta:still|1
-ranger|72|Track|Passive|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|stats|0|0|0|mist=1;ping=35|0
+ranger|72|Track|Active|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|track|0|10|12|mist|1
 ranger|80|Shared Quarry|Active|The next arrow marks every foe along its path, including foes past the one it sticks in, and your boar hunts that same quarry.|quarry|trueshot|1.5|0|16|sta:shot:seek|1
 # Bard
 bard|1|Voice|Passive|You have more health.|voice|stats|0|0|0|health=16|0
