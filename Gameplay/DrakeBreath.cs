@@ -51,9 +51,9 @@ namespace ValheimClasses.Gameplay
             float speed = attack != null && attack.m_projectileVel > 1f ? attack.m_projectileVel : 25f;
             if (attack != null)
             {
-                attack.m_startEffect.Create(from, Quaternion.LookRotation(aim), null, 1f, -1, player.GetZDOID());
-                attack.m_triggerEffect.Create(from, Quaternion.LookRotation(aim), null, 1f, -1, player.GetZDOID());
-                attack.m_burstEffect.Create(from, Quaternion.LookRotation(aim), null, 1f, -1, player.GetZDOID());
+                State.ClassAudio.CreateScaled(attack.m_startEffect, from, Quaternion.LookRotation(aim), null, 1f, -1, State.ClassAudio.IsLocalPlayer(player));
+                State.ClassAudio.CreateScaled(attack.m_triggerEffect, from, Quaternion.LookRotation(aim), null, 1f, -1, State.ClassAudio.IsLocalPlayer(player));
+                State.ClassAudio.CreateScaled(attack.m_burstEffect, from, Quaternion.LookRotation(aim), null, 1f, -1, State.ClassAudio.IsLocalPlayer(player));
             }
 
             float each = Damage(player) / Shards;

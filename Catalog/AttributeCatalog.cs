@@ -43,7 +43,8 @@ namespace ValheimClasses.Catalog
                 case "wis":
                     return "+" + points + " eitr";
                 case "cha":
-                    return "+" + Num(points * 0.3f) + "% songs and pets";
+                    // Songs and other classes' pets gain 0.3 percent per point; taunt and howl reach (threat) gains 0.2 percent per point.
+                    return "+" + Num(points * 0.3f) + "% songs and pets, +" + Num(points * 0.2f) + "% threat";
                 default:
                     return string.Empty;
             }

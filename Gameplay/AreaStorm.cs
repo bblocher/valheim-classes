@@ -280,7 +280,7 @@ namespace ValheimClasses.Gameplay
             storm.Random = new System.Random(package.ReadInt());
             storm.Started = Time.time;
             storm.NextAt = 0.6f;
-            storm.Scene = new StormScene(storm.Kind, storm.Center, storm.Radius);
+            storm.Scene = new StormScene(storm.Kind, storm.Center, storm.Radius, State.ClassAudio.IsLocalPlayerId(storm.CasterId));
             storms.Add(storm);
         }
 
@@ -372,7 +372,7 @@ namespace ValheimClasses.Gameplay
                 storm.Scene.Impact(point, rate);
                 if (storm.Kind == "avalanche")
                 {
-                    StormSound.RockSmash(point);
+                    StormSound.RockSmash(point, State.ClassAudio.IsLocalPlayerId(storm.CasterId));
                 }
             }
 

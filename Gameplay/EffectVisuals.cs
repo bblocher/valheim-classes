@@ -155,6 +155,17 @@ namespace ValheimClasses.Gameplay
         /// <param name="element">fire, frost, lightning, or blunt.</param>
         public static void Impact(Vector3 point, string element)
         {
+            Impact(point, element, true);
+        }
+
+        /// <summary>
+        /// Plays the game's own hit effect for an element, scaled by the Self or Others class SFX volume.
+        /// </summary>
+        /// <param name="point">World position of the hit.</param>
+        /// <param name="element">fire, frost, lightning, or blunt.</param>
+        /// <param name="isLocalPlayer">True when the hit belongs to the local player's ability.</param>
+        public static void Impact(Vector3 point, string element, bool isLocalPlayer)
+        {
             if (ZNetScene.instance == null)
             {
                 Flash(point, element, 5f);
@@ -163,7 +174,7 @@ namespace ValheimClasses.Gameplay
 
             if (element == "blunt")
             {
-                if (PlayAttackHit("SledgeIron", point) || PlayAttackHit("MaceIron", point))
+                if (PlayAttackHit("SledgeIron", point, isLocalPlayer) || PlayAttackHit("MaceIron", point, isLocalPlayer))
                 {
                     return;
                 }
@@ -177,7 +188,7 @@ namespace ValheimClasses.Gameplay
             Projectile shot = prefab != null ? prefab.GetComponent<Projectile>() : null;
             if (shot != null && shot.m_hitEffects != null && shot.m_hitEffects.m_effectPrefabs != null && shot.m_hitEffects.m_effectPrefabs.Length > 0)
             {
-                shot.m_hitEffects.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                State.ClassAudio.ScaleCreated(shot.m_hitEffects.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, isLocalPlayer);
                 return;
             }
 
@@ -217,7 +228,7 @@ namespace ValheimClasses.Gameplay
             UnityEngine.Object.Destroy(go, seconds);
         }
 
-        private static bool PlayAttackHit(string itemName, Vector3 point)
+        private static bool PlayAttackHit(string itemName, Vector3 point, bool isLocalPlayer)
         {
             if (ZNetScene.instance == null)
             {
@@ -242,7 +253,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            fx.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None);
+            State.ClassAudio.ScaleCreated(fx.Create(point + Vector3.up, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, isLocalPlayer);
             return true;
         }
 

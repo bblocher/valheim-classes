@@ -222,6 +222,18 @@ namespace ValheimClasses.State
                 channel = source.gameObject.AddComponent<ClassAudioChannel>();
             }
 
+            ZSFX sfx = source.GetComponent<ZSFX>();
+            if (sfx != null)
+            {
+                // The game's ZSFX rewrites AudioSource.volume from its own m_vol every frame, so the slider
+                // goes through ZSFX's volume modifier instead. baseVolume is relative to the source's own volume.
+                float current = channel.Configured ? channel.BaseVolume : source.volume;
+                float relative = current > 0.0001f ? Mathf.Max(0f, baseVolume) / current : Mathf.Max(0f, baseVolume);
+                channel.ConfigureZsfx(source, sfx, current, relative, isLocalPlayer);
+                channel.RefreshNow();
+                return;
+            }
+
             channel.Configure(source, Mathf.Max(0f, baseVolume), isLocalPlayer);
             ApplyScaled(source, Mathf.Max(0f, baseVolume) * ScaleFor(isLocalPlayer));
         }
@@ -280,15 +292,54 @@ namespace ValheimClasses.State
                     continue;
                 }
 
-                AudioSource[] sources = created[i].GetComponentsInChildren<AudioSource>(true);
-                for (int s = 0; s < sources.Length; s++)
+                ScaleSources(created[i], volumeMultiplier, isLocalPlayer);
+            }
+        }
+
+        /// <summary>
+        /// Scales every AudioSource on one effect object, and on its children, by the Self or Others class SFX volume.
+        /// </summary>
+        /// <param name="created">The effect object to scale.</param>
+        /// <param name="volumeMultiplier">Additional baseline multiplier (usually 1.0).</param>
+        /// <param name="isLocalPlayer">True when the effect belongs to the local player.</param>
+        public static void ScaleSources(GameObject created, float volumeMultiplier, bool isLocalPlayer)
+        {
+            if (created == null)
+            {
+                return;
+            }
+
+            AudioSource[] sources = created.GetComponentsInChildren<AudioSource>(true);
+            for (int s = 0; s < sources.Length; s++)
+            {
+                if (sources[s] != null)
                 {
-                    if (sources[s] != null)
-                    {
-                        Apply(sources[s], sources[s].volume * volumeMultiplier, isLocalPlayer);
-                    }
+                    Apply(sources[s], sources[s].volume * volumeMultiplier, isLocalPlayer);
                 }
             }
+        }
+
+        /// <summary>
+        /// Creates an EffectList's effects and scales their sounds by the Self or Others class SFX volume.
+        /// </summary>
+        /// <param name="effects">The effect list to create.</param>
+        /// <param name="point">World position.</param>
+        /// <param name="rotation">World rotation.</param>
+        /// <param name="parent">Parent transform, or null.</param>
+        /// <param name="scale">Effect scale passed to EffectList.Create.</param>
+        /// <param name="variant">Variant passed to EffectList.Create.</param>
+        /// <param name="isLocalPlayer">True when the effect belongs to the local player.</param>
+        /// <returns>The created objects, or null when the list is missing.</returns>
+        public static GameObject[] CreateScaled(EffectList effects, Vector3 point, Quaternion rotation, Transform parent, float scale, int variant, bool isLocalPlayer)
+        {
+            if (effects == null)
+            {
+                return null;
+            }
+
+            GameObject[] made = effects.Create(point, rotation, parent, scale, variant, ZDOID.None);
+            ScaleCreated(made, 1f, isLocalPlayer);
+            return made;
         }
 
         /// <summary>
@@ -333,7 +384,7 @@ namespace ValheimClasses.State
             }
         }
 
-        private static void SetGain(AudioSource source, float gain)
+        internal static void SetGain(AudioSource source, float gain)
         {
             ClassAudioGain boost = source.GetComponent<ClassAudioGain>();
             if (gain <= 1.001f)
@@ -390,9 +441,50 @@ namespace ValheimClasses.State
         private float baseVolume;
         private bool isLocalPlayer;
         private bool subscribed;
+        private ZSFX zsfx;
+        private float zsfxBaseModifier = 1f;
+        private float zsfxRelative = 1f;
+        private bool configured;
+
+        internal bool Configured
+        {
+            get { return configured; }
+        }
+
+        internal float BaseVolume
+        {
+            get { return baseVolume; }
+        }
+
+        internal void ConfigureZsfx(AudioSource target, ZSFX sfx, float volume, float relative, bool local)
+        {
+            if (zsfx == null)
+            {
+                zsfxBaseModifier = sfx.GetVolumeModifier();
+            }
+
+            zsfx = sfx;
+            zsfxRelative = relative;
+            source = target;
+            baseVolume = volume;
+            isLocalPlayer = local;
+            configured = true;
+            if (!subscribed)
+            {
+                ClassAudio.Changed += Refresh;
+                subscribed = true;
+            }
+        }
+
+        internal void RefreshNow()
+        {
+            Refresh();
+        }
 
         internal void Configure(AudioSource target, float volume, bool local)
         {
+            zsfx = null;
+            configured = true;
             source = target;
             baseVolume = volume;
             isLocalPlayer = local;
@@ -407,6 +499,29 @@ namespace ValheimClasses.State
         {
             if (source == null)
             {
+                return;
+            }
+
+            if (zsfx != null)
+            {
+                float desired = Mathf.Max(0f, zsfxBaseModifier * zsfxRelative * ClassAudio.ScaleFor(isLocalPlayer));
+                if (desired <= 1f)
+                {
+                    zsfx.SetVolumeModifier(desired);
+                    ClassAudio.SetGain(source, 1f);
+                }
+                else
+                {
+                    // Unity clamps AudioSource.volume at 1, so above 100% keep the modifier and boost in the DSP gain stage.
+                    zsfx.SetVolumeModifier(Mathf.Max(0f, zsfxBaseModifier * zsfxRelative));
+                    ClassAudio.SetGain(source, desired / Mathf.Max(0.0001f, zsfxBaseModifier * zsfxRelative));
+                }
+
+                if (desired <= 0.0001f)
+                {
+                    source.volume = 0f;
+                }
+
                 return;
             }
 

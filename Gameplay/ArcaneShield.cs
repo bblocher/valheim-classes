@@ -132,7 +132,7 @@ namespace ValheimClasses.Gameplay
                         show.Hits = count;
                         show.Flash = 1f;
                         Burst(show.Player.transform.position, 25, 3f);
-                        Sound(show.Player.transform.position, Strike(), 0.8f);
+                        Sound(show.Player, Strike(), 0.8f);
                     }
 
                     if (!zdo.GetBool(UpKey, false))
@@ -145,7 +145,7 @@ namespace ValheimClasses.Gameplay
                         show = Build(player);
                         show.Hits = count;
                         shown[key] = show;
-                        Sound(player.transform.position, Rise(), 0.8f);
+                        Sound(player, Rise(), 0.8f);
                     }
 
                     gone.Remove(key);
@@ -160,7 +160,7 @@ namespace ValheimClasses.Gameplay
                 if (show.Player != null && !show.Player.IsDead())
                 {
                     Burst(show.Player.transform.position, 110, 5.5f);
-                    Sound(show.Player.transform.position, Shatter(), 0.9f);
+                    Sound(show.Player, Shatter(), 0.9f);
                 }
 
                 Drop(show);
@@ -266,11 +266,12 @@ namespace ValheimClasses.Gameplay
             Object.Destroy(root, 1.5f);
         }
 
-        private static void Sound(Vector3 point, AudioClip clip, float volume)
+        private static void Sound(Player owner, AudioClip clip, float volume)
         {
+            Vector3 point = owner != null ? owner.transform.position : Vector3.zero;
             GameObject root = new GameObject("vc-arcane-sound");
             root.transform.position = point + Vector3.up;
-            WildSounds.Play(root, clip, volume, false);
+            WildSounds.Play(root, clip, volume, false, State.ClassAudio.IsLocalPlayer(owner));
             Object.Destroy(root, clip.length + 0.3f);
         }
 

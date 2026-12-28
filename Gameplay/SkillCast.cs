@@ -4661,8 +4661,8 @@ namespace ValheimClasses.Gameplay
             {
                 EffectVisuals.Hit(foe, player, "blunt", damage, true);
             });
-            EffectVisuals.Impact(at, "blunt");
-            PlayNamed(at + Vector3.up, ManifestSound("blunt"));
+            EffectVisuals.Impact(at, "blunt", State.ClassAudio.IsLocalPlayer(player));
+            PlayNamed(player, at + Vector3.up, ManifestSound("blunt"));
         }
 
         private class PetOrder
@@ -4852,13 +4852,13 @@ namespace ValheimClasses.Gameplay
             Vector3 at = pet.transform.position;
             string shot = element == "blunt" ? "MaceIron" : element;
             EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), at + (Vector3.up * 1.2f), shot, element == "blunt");
-            PlayNamed(at + Vector3.up, ManifestSound(element));
+            PlayNamed(player, at + Vector3.up, ManifestSound(element));
 
             float amount = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
             if (element == "blunt")
             {
                 EffectVisuals.Ring(at, shot, true, radius);
-                EffectVisuals.Impact(at, element);
+                EffectVisuals.Impact(at, element, State.ClassAudio.IsLocalPlayer(player));
                 BeginGolemTaunt(player, pet, amount);
                 EffectVisuals.HoldLight(pet.transform, at, element, 1.5f, radius + 2f);
                 Accept();
@@ -4882,7 +4882,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 slammed = true;
-                EffectVisuals.Impact(at, element);
+                EffectVisuals.Impact(at, element, State.ClassAudio.IsLocalPlayer(player));
                 EachEnemy(at, radius, player, delegate (Character foe)
                 {
                     if (element == "lightning")
@@ -5014,7 +5014,7 @@ namespace ValheimClasses.Gameplay
             return "sfx_club_swing";
         }
 
-        private static void PlayNamed(Vector3 point, string name)
+        private static void PlayNamed(Player player, Vector3 point, string name)
         {
             if (ZNetScene.instance == null || string.IsNullOrEmpty(name))
             {
@@ -5032,7 +5032,7 @@ namespace ValheimClasses.Gameplay
             data.m_prefab = prefab;
             data.m_enabled = true;
             list.m_effectPrefabs = new EffectList.EffectData[] { data };
-            State.ClassAudio.ScaleCreated(list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, true);
+            State.ClassAudio.ScaleCreated(list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(player));
         }
 
         private static void Explode(Player player, SkillDef skill)
@@ -5934,7 +5934,7 @@ namespace ValheimClasses.Gameplay
                     });
                     if (landedElement == "blunt")
                     {
-                        EffectVisuals.Impact(pos, "blunt");
+                        EffectVisuals.Impact(pos, "blunt", State.ClassAudio.IsLocalPlayer(player));
                     }
 
                     EffectVisuals.Flash(pos, landedElement, skill.B);
@@ -5982,8 +5982,8 @@ namespace ValheimClasses.Gameplay
             if (swarm)
             {
                 ShowSwarm(player, target);
-                PlayNamed(target.transform.position + Vector3.up, "sfx_Poison_Start");
-                PlayNamed(target.transform.position + Vector3.up, "sfx_blob_alerted");
+                PlayNamed(player, target.transform.position + Vector3.up, "sfx_Poison_Start");
+                PlayNamed(player, target.transform.position + Vector3.up, "sfx_blob_alerted");
             }
             else if (Infect.IsInfect(skill))
             {
@@ -11164,11 +11164,11 @@ namespace ValheimClasses.Gameplay
             if (necroSummon)
             {
                 Vector3 spawn = player.transform.position + (player.transform.forward * 2f) + Vector3.up;
-                list.Create(spawn, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                State.ClassAudio.ScaleCreated(list.Create(spawn, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(player));
                 return;
             }
 
-            list.Create(player.GetEyePoint(), Quaternion.identity, player.transform, 1f, -1, ZDOID.None);
+            State.ClassAudio.ScaleCreated(list.Create(player.GetEyePoint(), Quaternion.identity, player.transform, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(player));
         }
 
         private static string SoundFor(SkillDef skill)

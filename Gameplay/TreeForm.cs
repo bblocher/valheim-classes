@@ -318,7 +318,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            Rustle(player.transform.position);
+            Rustle(player);
             return show;
         }
 
@@ -367,7 +367,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (show.Player != null)
                 {
-                    Rustle(show.Player.transform.position);
+                    Rustle(show.Player);
                 }
 
                 Object.Destroy(show.Root);
@@ -375,8 +375,9 @@ namespace ValheimClasses.Gameplay
         }
 
         // A burst of falling leaves and a brush of branches, on entering and leaving the form.
-        private static void Rustle(Vector3 feet)
+        private static void Rustle(Player who)
         {
+            Vector3 feet = who != null ? who.transform.position : Vector3.zero;
             GameObject root = new GameObject("vc-tree-leaves");
             root.transform.position = feet;
             ParticleSystem leaves = StormArt.Particles(root.transform, "leaves", 120, 0.35f);
@@ -388,7 +389,7 @@ namespace ValheimClasses.Gameplay
                 StormArt.Emit(leaves, at, velocity, Random.Range(0.08f, 0.18f), Random.Range(0.6f, 1.3f), color);
             }
 
-            WildSounds.Play(root, Leaves(), 0.85f, false);
+            WildSounds.Play(root, Leaves(), 0.85f, false, State.ClassAudio.IsLocalPlayer(who));
             Object.Destroy(root, 2f);
         }
 

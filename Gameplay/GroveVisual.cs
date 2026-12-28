@@ -31,6 +31,7 @@ namespace ValheimClasses.Gameplay
         // The one foe a Snare or Root follows. Null for a ground patch.
         private Character held;
         private bool roots;
+        private bool isLocalPlayer = true;
         private float radius;
         private float life;
         private float age;
@@ -49,13 +50,15 @@ namespace ValheimClasses.Gameplay
         /// <param name="radius">The spell radius in meters.</param>
         /// <param name="roots">True for Entangle's roots, false for Creeping Vines.</param>
         /// <param name="seconds">How long it lasts, including drawing back.</param>
+        /// <param name="isLocalPlayer">True when the local player cast the spell.</param>
         /// <returns>The patch.</returns>
-        internal static GroveVisual Patch(Vector3 center, float radius, bool roots, float seconds)
+        internal static GroveVisual Patch(Vector3 center, float radius, bool roots, float seconds, bool isLocalPlayer)
         {
             GameObject go = new GameObject(roots ? "vc-entangle" : "vc-creeping-vines");
             go.transform.position = center;
             GroveVisual visual = go.AddComponent<GroveVisual>();
             visual.roots = roots;
+            visual.isLocalPlayer = isLocalPlayer;
             visual.radius = radius;
             visual.life = Mathf.Max(seconds, WitherSeconds + 1f);
             int seed = Mathf.RoundToInt((center.x * 13f) + (center.z * 7f));
@@ -350,7 +353,7 @@ namespace ValheimClasses.Gameplay
             source.playOnAwake = false;
             source.clip = clip;
             source.pitch = pitch;
-            State.ClassAudio.Apply(source, volume, true);
+            State.ClassAudio.Apply(source, volume, isLocalPlayer);
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = radius + 4f;

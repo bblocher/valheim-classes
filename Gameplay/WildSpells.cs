@@ -460,7 +460,7 @@ namespace ValheimClasses.Gameplay
             live.Add(cast);
             if (!Application.isBatchMode)
             {
-                cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds, cast.Waves);
+                cast.Visual = WildVisual.Spawn(cast.Op, cast.Center, cast.Forward, cast.Radius, cast.Seconds, cast.Waves, State.ClassAudio.IsLocalPlayerId(cast.Caster));
             }
         }
 

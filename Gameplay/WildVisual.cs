@@ -66,12 +66,13 @@ namespace ValheimClasses.Gameplay
         private readonly List<Beast> herd = new List<Beast>();
         private readonly List<Flake> rocks = new List<Flake>();
         private int waves = 1;
+        private bool isLocalPlayer = true;
         private int wavesHeard = 1;
         private float nextPound;
         private float nextCrack;
 
         /// <summary>
-        /// Draws and voices one cast.
+        /// Draws and voices one cast, using the Self or Others class SFX volume.
         /// </summary>
         /// <param name="op">The spell.</param>
         /// <param name="center">The aimed ground point, or where the herd starts.</param>
@@ -79,8 +80,9 @@ namespace ValheimClasses.Gameplay
         /// <param name="radius">The radius, or the lane length of Wild Stampede.</param>
         /// <param name="seconds">How long it lasts.</param>
         /// <param name="waves">How many waves Wild Stampede sends. Other spells ignore it.</param>
+        /// <param name="isLocalPlayer">True when the local player cast the spell.</param>
         /// <returns>The picture, so a held spell can remove it when concentration ends.</returns>
-        internal static WildVisual Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds, int waves = 1)
+        internal static WildVisual Spawn(string op, Vector3 center, Vector3 forward, float radius, float seconds, int waves, bool isLocalPlayer)
         {
             GameObject go = new GameObject("vc-wild-" + op);
             go.transform.position = center;
@@ -91,6 +93,7 @@ namespace ValheimClasses.Gameplay
             visual.radius = radius;
             visual.seconds = seconds;
             visual.waves = Mathf.Clamp(waves, 1, 3);
+            visual.isLocalPlayer = isLocalPlayer;
             visual.Build();
             return visual;
         }
@@ -199,7 +202,7 @@ namespace ValheimClasses.Gameplay
                 Strand(new Color(1f, 0.9f, 0.45f, 0.9f), 0.25f);
             }
 
-            WildSounds.Play(gameObject, WildSounds.SolarFlare(), 0.9f, false);
+            WildSounds.Play(gameObject, WildSounds.SolarFlare(), 0.9f, false, isLocalPlayer);
         }
 
         private void Solar(float dt)
@@ -240,7 +243,7 @@ namespace ValheimClasses.Gameplay
                     StormArt.Emit(motes, heart, way * Random.Range(3f, 11f), Random.Range(0.15f, 0.45f), Random.Range(0.3f, 0.8f), Color.Lerp(new Color(1f, 0.55f, 0.1f, 0.9f), new Color(1f, 1f, 0.75f, 0.95f), Random.value));
                 }
 
-                WildSounds.Game(center, 0.75f, 0.9f, "sfx_staff_lightning_fire");
+                WildSounds.GameFor(center, 0.75f, 0.9f, isLocalPlayer, "sfx_staff_lightning_fire");
             }
 
             float beam = Mathf.Clamp01(1f - ((after - 0.35f) / 0.9f));
@@ -307,9 +310,9 @@ namespace ValheimClasses.Gameplay
                 flake.Speed = Random.Range(4f, 7f);
             }
 
-            WildSounds.Play(gameObject, WildSounds.Wind(), 0f, true);
+            WildSounds.Play(gameObject, WildSounds.Wind(), 0f, true, isLocalPlayer);
             voice = GetComponent<AudioSource>();
-            WildSounds.Game(center, 0.6f, 0.8f, "sfx_spear_throw", "sfx_club_swing");
+            WildSounds.GameFor(center, 0.6f, 0.8f, isLocalPlayer, "sfx_spear_throw", "sfx_club_swing");
         }
 
         private static float Funnel(float height)
@@ -377,7 +380,7 @@ namespace ValheimClasses.Gameplay
             glow.intensity = 1.1f * fade;
             if (voice != null)
             {
-                State.ClassAudio.Apply(voice, 0.95f * fade, true);
+                State.ClassAudio.Apply(voice, 0.95f * fade, isLocalPlayer);
                 voice.pitch = 1f + (0.08f * Mathf.Sin(age * 3f));
             }
         }
@@ -412,7 +415,7 @@ namespace ValheimClasses.Gameplay
                 petal.Speed = Random.Range(0.12f, 0.22f);
             }
 
-            WildSounds.Game(center, 1f, 0.7f, "sfx_Potion_health_Start");
+            WildSounds.GameFor(center, 1f, 0.7f, isLocalPlayer, "sfx_Potion_health_Start");
         }
 
         private void Tranquility(float dt, float fade)
@@ -472,11 +475,11 @@ namespace ValheimClasses.Gameplay
                 AddRing(0.4f, new Color(0.65f, 1f, 0.6f, 0.6f), 0.12f, 0f, 0f, 1f, radius);
                 if (voice == null)
                 {
-                    voice = WildSounds.Play(gameObject, WildSounds.Chime(), 0.6f, false);
+                    voice = WildSounds.Play(gameObject, WildSounds.Chime(), 0.6f, false, isLocalPlayer);
                 }
                 else
                 {
-                    State.ClassAudio.Apply(voice, beat % 3 == 1 ? 0.6f : 0.35f, true);
+                    State.ClassAudio.Apply(voice, beat % 3 == 1 ? 0.6f : 0.35f, isLocalPlayer);
                     voice.pitch = beat % 3 == 0 ? 1.122f : 1f;
                     voice.Play();
                 }
@@ -493,7 +496,7 @@ namespace ValheimClasses.Gameplay
             glow.range = radius * 1.6f;
             AddRing(radius, new Color(0.14f, 0.09f, 0.05f, 0.95f), 0.4f, 0f, 0.07f, seconds, 0f);
             AddRing(radius * 0.97f, new Color(1f, 0.55f, 0.12f, 0.8f), 0.09f, 0f, 0.07f, seconds, 0f);
-            voice = WildSounds.Play(gameObject, WildSounds.QuakeLoop(), 0f, true);
+            voice = WildSounds.Play(gameObject, WildSounds.QuakeLoop(), 0f, true, isLocalPlayer);
             nextPound = 0.25f;
             nextCrack = 0.6f;
         }
@@ -558,7 +561,7 @@ namespace ValheimClasses.Gameplay
             if (voice != null)
             {
                 float soundFade = Mathf.Clamp01(age / 0.6f) * Mathf.Clamp01((seconds - age) / 1.2f);
-                State.ClassAudio.Apply(voice, 0.85f * soundFade, true);
+                State.ClassAudio.Apply(voice, 0.85f * soundFade, isLocalPlayer);
                 voice.pitch = 0.97f + (0.04f * Mathf.Sin(age * 0.43f));
             }
 
@@ -649,9 +652,9 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false);
-            WildSounds.Game(center, 0.7f, 1f, "sfx_fenring_howl", "sfx_wolf_haul");
-            voice = WildSounds.Play(gameObject, WildSounds.Bellow(), 0.9f, false);
+            WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false, isLocalPlayer);
+            WildSounds.GameFor(center, 0.7f, 1f, isLocalPlayer, "sfx_fenring_howl", "sfx_wolf_haul");
+            voice = WildSounds.Play(gameObject, WildSounds.Bellow(), 0.9f, false, isLocalPlayer);
         }
 
         private Beast Spirit(string kind, float size)
@@ -718,8 +721,8 @@ namespace ValheimClasses.Gameplay
             while (wavesHeard < waves && age >= WildSpells.HerdDelay + (wavesHeard * WildSpells.WaveGap))
             {
                 wavesHeard++;
-                WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false);
-                WildSounds.Play(gameObject, WildSounds.Bellow(), 0.9f, false);
+                WildSounds.Play(gameObject, WildSounds.Hooves(), 1f, false, isLocalPlayer);
+                WildSounds.Play(gameObject, WildSounds.Bellow(), 0.9f, false, isLocalPlayer);
             }
 
             float leader = 0f;

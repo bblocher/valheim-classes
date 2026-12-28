@@ -268,6 +268,7 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal sealed class StormScene
     {
+        private readonly bool isLocalPlayer;
         private readonly string kind;
         private readonly Vector3 center;
         private readonly float radius;
@@ -283,8 +284,9 @@ namespace ValheimClasses.Gameplay
         private float owedSmoke;
         private float nextSnow;
 
-        internal StormScene(string kind, Vector3 center, float radius)
+        internal StormScene(string kind, Vector3 center, float radius, bool isLocalPlayer)
         {
+            this.isLocalPlayer = isLocalPlayer;
             this.kind = kind;
             this.center = center;
             this.radius = radius;
@@ -333,13 +335,13 @@ namespace ValheimClasses.Gameplay
             if (kind == "lightningstorm")
             {
                 Bolt(point, 0.45f, true);
-                EffectVisuals.Impact(point, "lightning");
+                EffectVisuals.Impact(point, "lightning", isLocalPlayer);
                 return;
             }
 
             if (kind == "avalanche")
             {
-                EffectVisuals.Impact(point, "blunt");
+                EffectVisuals.Impact(point, "blunt", isLocalPlayer);
                 // The dust thickens as the slide goes on.
                 int clouds = Mathf.RoundToInt(5f * surge);
                 for (int i = 0; i < clouds; i++)
@@ -353,13 +355,13 @@ namespace ValheimClasses.Gameplay
             }
             else if (kind == "blizzard")
             {
-                EffectVisuals.Impact(point, "frost");
+                EffectVisuals.Impact(point, "frost", isLocalPlayer);
                 Chips(point, new Color(0.75f * light, 0.9f * light, light, 1f), 14);
                 StormArt.Emit(puffs, point, Vector3.up * 0.5f, 2.2f, 1.5f, new Color(0.9f * light, 0.94f * light, light, 0.45f));
             }
             else
             {
-                EffectVisuals.Impact(point, "fire");
+                EffectVisuals.Impact(point, "fire", isLocalPlayer);
                 EffectVisuals.Flash(point + Vector3.up, "fire", 10f);
                 Chips(point, new Color(1f, 0.5f, 0.1f, 1f), 18);
                 for (int i = 0; i < 6; i++)
@@ -385,7 +387,7 @@ namespace ValheimClasses.Gameplay
             {
                 float ramp = Mathf.Clamp01(elapsed / 0.4f);
                 float intensity = Mathf.Lerp(1f, 1.65f, Mathf.Clamp01(rate - 1f));
-                State.ClassAudio.Apply(loopAudio, Mathf.Clamp01(0.32f * intensity * ramp), true);
+                State.ClassAudio.Apply(loopAudio, Mathf.Clamp01(0.32f * intensity * ramp), isLocalPlayer);
                 loopAudio.pitch = 0.97f + (0.04f * Mathf.Sin(elapsed * 1.4f)) + (0.04f * Mathf.Clamp01(rate - 1f));
             }
 

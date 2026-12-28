@@ -93,8 +93,8 @@ namespace ValheimClasses.Gameplay
             flat.Normalize();
             Quaternion facing = Quaternion.LookRotation(flat, Vector3.up);
             Vector3 swingPoint = body.position + (Vector3.up * 1.5f);
-            weapon.m_shared.m_triggerEffect.Create(swingPoint, facing, null, 1f, -1, self.GetZDOID());
-            attack.m_triggerEffect.Create(swingPoint, facing, null, 1f, -1, self.GetZDOID());
+            State.ClassAudio.CreateScaled(weapon.m_shared.m_triggerEffect, swingPoint, facing, null, 1f, -1, State.ClassAudio.IsLocalPlayer(PetService.Owner(self)));
+            State.ClassAudio.CreateScaled(attack.m_triggerEffect, swingPoint, facing, null, 1f, -1, State.ClassAudio.IsLocalPlayer(PetService.Owner(self)));
 
             if (characterMask == 0)
             {
@@ -157,8 +157,8 @@ namespace ValheimClasses.Gameplay
 
                 hitCount++;
                 hitSum += point;
-                weapon.m_shared.m_hitEffect.Create(point, Quaternion.identity, null, 1f, -1, self.GetZDOID());
-                attack.m_hitEffect.Create(point, Quaternion.identity, null, 1f, -1, self.GetZDOID());
+                State.ClassAudio.CreateScaled(weapon.m_shared.m_hitEffect, point, Quaternion.identity, null, 1f, -1, State.ClassAudio.IsLocalPlayer(PetService.Owner(self)));
+                State.ClassAudio.CreateScaled(attack.m_hitEffect, point, Quaternion.identity, null, 1f, -1, State.ClassAudio.IsLocalPlayer(PetService.Owner(self)));
 
                 Skills.SkillType skillType = weapon.m_shared.m_skillType;
                 float skillFactor = self.GetRandomSkillFactor(skillType);

@@ -217,7 +217,7 @@ namespace ValheimClasses.Gameplay
             }
             else
             {
-                zone.Visual = GroveVisual.Patch(zone.Center, zone.Radius, zone.Roots, seconds);
+                zone.Visual = GroveVisual.Patch(zone.Center, zone.Radius, zone.Roots, seconds, State.ClassAudio.IsLocalPlayerId(zone.Caster));
             }
 
             zones.Add(zone);

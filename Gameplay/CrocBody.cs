@@ -360,7 +360,7 @@ namespace ValheimClasses.Gameplay
             }
 
             voice.pitch = tone;
-            State.ClassAudio.PlayOneShot(voice, clip, volume, State.ClassAudio.IsLocalPlayer(GetComponentInParent<Player>()));
+            State.ClassAudio.PlayOneShot(voice, clip, volume, State.ClassAudio.IsLocalPlayer(PetService.Owner(character) ?? GetComponentInParent<Player>()));
         }
 
         private static byte[] Resource(string name)
