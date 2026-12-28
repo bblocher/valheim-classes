@@ -519,20 +519,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            Assembly asm = typeof(KnowledgeBookPieces).Assembly;
-            using (Stream stream = asm.GetManifestResourceStream("ValheimClasses.Textures." + name + ".png"))
-            {
-                if (stream == null)
-                {
-                    return null;
-                }
-
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    stream.CopyTo(ms);
-                    return ms.ToArray();
-                }
-            }
+            return null;
         }
 
         private static Texture2D ProceduralFallbackTexture(string name, bool clamp)
