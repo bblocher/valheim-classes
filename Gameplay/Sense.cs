@@ -18,14 +18,15 @@ namespace ValheimClasses.Gameplay
         private const float PinRefreshSeconds = 0.5f;
         private const float TrackClickRadius = 26f;
         private const float TrailDurationSeconds = 60f;
-        private const float TrailRefreshSeconds = 0.25f;
         private const float TrailArriveDistance = 5f;
         private const float TrailStartOffset = 2.5f;
         private const float TrailStepDistance = 2.8f;
         private const float TrailTargetStopBuffer = 2f;
         private const float TrailLateralOffset = 0.30f;
         private const float TrailGroundLift = 0.10f;
-        private const int TrailMaxPrints = 16;
+        private const int TrailMaxPrints = 80;
+        private const float TrailReachDistance = 2.0f;
+        private const float TrailPassLateralDistance = 15f;
 
         private struct TrackedPin
         {
@@ -75,11 +76,17 @@ namespace ValheimClasses.Gameplay
         private static Character trailTarget;
         private static string trailTargetName;
         private static float trailExpiresAt;
-        private static float trailWait = TrailRefreshSeconds;
         private static int pickedFrame = -1;
         private static GameObject trailRoot;
         private static readonly List<GameObject> trailPrints = new List<GameObject>();
         private static readonly List<MeshRenderer> trailRenderers = new List<MeshRenderer>();
+        // Placed prints in trail order (index 0 is the head nearest the player). Each entry indexes the pooled objects above.
+        private static readonly List<int> trailOrder = new List<int>();
+        private static readonly List<Vector3> trailAnchors = new List<Vector3>();
+        private static readonly Stack<int> trailFree = new Stack<int>();
+        private static Vector3 trailLastAnchor;
+        private static bool trailSeeded;
+        private static int trailNextStride;
         private static Texture2D pawPrintTexture;
         private static Mesh pawPrintMesh;
         private static Material pawPrintMaterial;
@@ -422,7 +429,6 @@ namespace ValheimClasses.Gameplay
             trailTarget = chosen.Creature;
             trailTargetName = chosen.Kind;
             trailExpiresAt = Time.time + TrailDurationSeconds;
-            trailWait = TrailRefreshSeconds;
             pickedFrame = Time.frameCount;
 
             // Immediately highlight the newly selected dot and unhighlight any previously selected dot.
@@ -444,7 +450,7 @@ namespace ValheimClasses.Gameplay
             }
 
             player.Message(MessageHud.MessageType.TopLeft, "Tracking " + trailTargetName);
-            RefreshTrail(player);
+            SeedTrail(player);
             return true;
         }
 
@@ -452,7 +458,7 @@ namespace ValheimClasses.Gameplay
         {
             if (trailTarget == null)
             {
-                if (trailRoot != null || trailPrints.Count > 0)
+                if (trailRoot != null || trailPrints.Count > 0 || trailSeeded)
                 {
                     ClearTrail();
                 }
@@ -474,18 +480,26 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            trailWait += Time.deltaTime;
-            if (trailWait < TrailRefreshSeconds)
+            if (!trailSeeded)
             {
+                SeedTrail(player);
                 return;
             }
 
-            trailWait = 0f;
-            RefreshTrail(player);
+            // Existing prints never move: only drop prints the player has walked past and add prints where the animal has gone.
+            PruneTrailHead(player);
+            ExtendTrailTail();
         }
 
-        private static void RefreshTrail(Player player)
+        /// <summary>
+        /// Clears any previous paw prints and lays a new stationary trail from just ahead of the player to the selected animal.
+        /// </summary>
+        /// <param name="player">The local player who picked the animal on the large map.</param>
+        private static void SeedTrail(Player player)
         {
+            RecycleAllPrints();
+            trailSeeded = false;
+            trailNextStride = 0;
             if (player == null || trailTarget == null || trailTarget.IsDead())
             {
                 ClearTrail();
@@ -510,100 +524,227 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 dir = flat / totalDist;
-            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
             float maxDist = Mathf.Max(0f, totalDist - TrailTargetStopBuffer);
-            int visible = 0;
-            for (int i = 0; i < trailPrints.Count; i++)
+            trailLastAnchor = origin;
+            for (float along = TrailStartOffset; along <= maxDist && trailOrder.Count < TrailMaxPrints; along += TrailStepDistance)
             {
-                float along = TrailStartOffset + (i * TrailStepDistance);
-                if (along > maxDist)
+                Vector3 anchor = origin + (dir * along);
+                PlacePrint(anchor, dir);
+                trailLastAnchor = anchor;
+            }
+
+            trailSeeded = true;
+        }
+
+        /// <summary>
+        /// Places one pooled paw print at a fixed world position and appends it to the tail of the trail.
+        /// </summary>
+        /// <param name="anchor">The centerline world position of the print. The visible print is offset sideways from it for the stride.</param>
+        /// <param name="dir">The horizontal direction of travel at this print, used to face the print and offset the stride.</param>
+        private static void PlacePrint(Vector3 anchor, Vector3 dir)
+        {
+            if (trailFree.Count == 0)
+            {
+                if (trailOrder.Count == 0)
                 {
-                    break;
+                    return;
                 }
 
-                visible++;
+                // A very long chase filled the pool: recycle the oldest print at the head.
+                RemoveHeadPrint();
             }
+
+            int slot = trailFree.Pop();
+            GameObject print = trailPrints[slot];
+            if (print == null)
+            {
+                return;
+            }
+
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f)
+            {
+                dir = Vector3.forward;
+            }
+            else
+            {
+                dir.Normalize();
+            }
+
+            float side = (trailNextStride % 2 == 0 ? -1f : 1f) * TrailLateralOffset;
+            trailNextStride++;
+            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+            Vector3 pos = anchor + (right * side);
+            pos.y = anchor.y;
+            Vector3 normal = Vector3.up;
+            if (ZoneSystem.instance != null)
+            {
+                Heightmap.Biome biome;
+                Heightmap.BiomeArea biomeArea;
+                Heightmap hmap;
+                ZoneSystem.instance.GetGroundData(ref pos, out normal, out biome, out biomeArea, out hmap);
+                if (normal.sqrMagnitude < 0.01f)
+                {
+                    normal = Vector3.up;
+                }
+                else
+                {
+                    normal.Normalize();
+                }
+            }
+
+            Vector3 tangentFwd = Vector3.ProjectOnPlane(dir, normal);
+            if (tangentFwd.sqrMagnitude < 0.001f)
+            {
+                tangentFwd = dir;
+            }
+            else
+            {
+                tangentFwd.Normalize();
+            }
+
+            print.transform.position = pos + (normal * TrailGroundLift);
+            print.transform.rotation = Quaternion.LookRotation(tangentFwd, normal);
+            print.transform.localScale = new Vector3(0.55f, 1f, 0.65f);
 
             if (pawPrintProps == null)
             {
                 pawPrintProps = new MaterialPropertyBlock();
             }
 
-            for (int i = 0; i < trailPrints.Count; i++)
+            MeshRenderer mr = trailRenderers[slot];
+            if (mr != null)
             {
-                GameObject print = trailPrints[i];
-                if (print == null)
-                {
-                    continue;
-                }
+                pawPrintProps.SetColor("_Color", new Color(1.00f, 0.80f, 0.24f, 0.92f));
+                mr.SetPropertyBlock(pawPrintProps);
+            }
 
-                if (i >= visible)
+            if (!print.activeSelf)
+            {
+                print.SetActive(true);
+            }
+
+            trailOrder.Add(slot);
+            trailAnchors.Add(anchor);
+        }
+
+        /// <summary>
+        /// Removes prints from the head of the trail that the player has reached or walked past, leaving every print ahead untouched.
+        /// </summary>
+        /// <param name="player">The local player following the trail.</param>
+        private static void PruneTrailHead(Player player)
+        {
+            Vector3 playerPos = player.transform.position;
+            int guard = TrailMaxPrints + 1;
+            while (trailOrder.Count > 0 && guard-- > 0)
+            {
+                Vector3 head = trailAnchors[0];
+                Vector3 toHead = head - playerPos;
+                toHead.y = 0f;
+                bool reached = toHead.sqrMagnitude <= TrailReachDistance * TrailReachDistance;
+                bool passed = false;
+                if (!reached)
                 {
-                    if (print.activeSelf)
+                    Vector3 next;
+                    Vector3 from;
+                    if (trailOrder.Count > 1)
                     {
-                        print.SetActive(false);
+                        from = head;
+                        next = trailAnchors[1];
                     }
-
-                    continue;
-                }
-
-                float along = TrailStartOffset + (i * TrailStepDistance);
-                float side = (i % 2 == 0 ? -1f : 1f) * TrailLateralOffset;
-                Vector3 pos = origin + (dir * along) + (right * side);
-                Vector3 normal = Vector3.up;
-                if (ZoneSystem.instance != null)
-                {
-                    Heightmap.Biome biome;
-                    Heightmap.BiomeArea biomeArea;
-                    Heightmap hmap;
-                    ZoneSystem.instance.GetGroundData(ref pos, out normal, out biome, out biomeArea, out hmap);
-                    if (normal.sqrMagnitude < 0.01f)
+                    else if (trailTarget != null)
                     {
-                        normal = Vector3.up;
+                        from = head;
+                        next = trailTarget.transform.position;
                     }
                     else
                     {
-                        normal.Normalize();
+                        from = head;
+                        next = head;
+                    }
+
+                    Vector3 seg = next - from;
+                    seg.y = 0f;
+                    if (seg.sqrMagnitude > 0.0001f)
+                    {
+                        Vector3 rel = playerPos - from;
+                        rel.y = 0f;
+                        float along = Vector3.Dot(rel, seg) / seg.magnitude;
+                        if (along > 0f)
+                        {
+                            Vector3 lateral = rel - (seg.normalized * along);
+                            passed = lateral.magnitude <= TrailPassLateralDistance;
+                        }
                     }
                 }
-                else
+
+                if (!reached && !passed)
                 {
-                    pos.y = origin.y;
+                    break;
                 }
 
-                Vector3 tangentFwd = Vector3.ProjectOnPlane(dir, normal);
-                if (tangentFwd.sqrMagnitude < 0.001f)
+                RemoveHeadPrint();
+            }
+        }
+
+        private static void RemoveHeadPrint()
+        {
+            if (trailOrder.Count == 0)
+            {
+                return;
+            }
+
+            int slot = trailOrder[0];
+            trailOrder.RemoveAt(0);
+            trailAnchors.RemoveAt(0);
+            if (slot < trailPrints.Count && trailPrints[slot] != null && trailPrints[slot].activeSelf)
+            {
+                trailPrints[slot].SetActive(false);
+            }
+
+            trailFree.Push(slot);
+        }
+
+        private static void ExtendTrailTail()
+        {
+            if (trailTarget == null)
+            {
+                return;
+            }
+
+            Vector3 dest = trailTarget.transform.position;
+            int guard = TrailMaxPrints * 2;
+            while (guard-- > 0)
+            {
+                Vector3 flat = dest - trailLastAnchor;
+                flat.y = 0f;
+                float dist = flat.magnitude;
+                if (dist < TrailStepDistance)
                 {
-                    tangentFwd = dir;
-                }
-                else
-                {
-                    tangentFwd.Normalize();
+                    return;
                 }
 
-                print.transform.position = pos + (normal * TrailGroundLift);
-                print.transform.rotation = Quaternion.LookRotation(tangentFwd, normal);
-                print.transform.localScale = new Vector3(0.55f, 1f, 0.65f);
+                Vector3 dir = flat / dist;
+                Vector3 anchor = trailLastAnchor + (dir * TrailStepDistance);
+                anchor.y = dest.y;
+                PlacePrint(anchor, dir);
+                trailLastAnchor = anchor;
+            }
+        }
 
-                // Gently fade out the last few prints when the trail reaches its preview limit.
-                float alpha = 0.92f;
-                int remain = visible - 1 - i;
-                if (visible >= 5 && remain < 3)
+        private static void RecycleAllPrints()
+        {
+            trailOrder.Clear();
+            trailAnchors.Clear();
+            trailFree.Clear();
+            for (int i = trailPrints.Count - 1; i >= 0; i--)
+            {
+                if (trailPrints[i] != null && trailPrints[i].activeSelf)
                 {
-                    alpha = Mathf.Lerp(0.35f, 0.92f, remain / 3f);
+                    trailPrints[i].SetActive(false);
                 }
 
-                MeshRenderer mr = trailRenderers[i];
-                if (mr != null)
-                {
-                    pawPrintProps.SetColor("_Color", new Color(1.00f, 0.80f, 0.24f, alpha));
-                    mr.SetPropertyBlock(pawPrintProps);
-                }
-
-                if (!print.activeSelf)
-                {
-                    print.SetActive(true);
-                }
+                trailFree.Push(i);
             }
         }
 
@@ -637,6 +778,8 @@ namespace ValheimClasses.Gameplay
                 trailPrints.Add(go);
                 trailRenderers.Add(mr);
             }
+
+            RecycleAllPrints();
         }
 
         private static void ClearTrail()
@@ -644,7 +787,9 @@ namespace ValheimClasses.Gameplay
             trailTarget = null;
             trailTargetName = null;
             trailExpiresAt = 0f;
-            trailWait = TrailRefreshSeconds;
+            trailSeeded = false;
+            trailNextStride = 0;
+            trailLastAnchor = Vector3.zero;
             DestroyTrailObjects();
 
             // Unhighlight any pin that was marked as selected while Track is still open.
@@ -675,6 +820,9 @@ namespace ValheimClasses.Gameplay
 
             trailPrints.Clear();
             trailRenderers.Clear();
+            trailOrder.Clear();
+            trailAnchors.Clear();
+            trailFree.Clear();
         }
 
         private static Mesh PawPrintMesh()
