@@ -28,10 +28,11 @@ namespace ValheimClasses.UI
         private GameObject refundButton;
         private readonly List<InputField> settingsInputs = new List<InputField>();
         private string pendingId;
-        private GameObject closeButton;
-        private GameObject cancelClassButton;
         private GameObject acceptPendingButton;
-        private GameObject cancelPendingButton;
+        private GameObject refundPopup;
+        private Text refundPopupText;
+        private GameObject refundConfirmButton;
+        private int refundPopupTab = -1;
         private readonly Dictionary<string, int> pendingAttributes = new Dictionary<string, int>();
         private readonly Dictionary<string, int> pendingSecondaries = new Dictionary<string, int>();
         private int tab;
@@ -102,6 +103,7 @@ namespace ValheimClasses.UI
 
             open = false;
             DiscardPending();
+            CloseRefundPopup();
             if (panel != null)
             {
                 panel.SetActive(false);
@@ -197,10 +199,11 @@ namespace ValheimClasses.UI
             portrait = null;
             chooseButton = null;
             refundButton = null;
-            cancelClassButton = null;
-            closeButton = null;
             acceptPendingButton = null;
-            cancelPendingButton = null;
+            refundPopup = null;
+            refundPopupText = null;
+            refundConfirmButton = null;
+            refundPopupTab = -1;
             settingsInputs.Clear();
             tip = null;
             tipText = null;
@@ -243,11 +246,8 @@ namespace ValheimClasses.UI
             }
 
             chooseButton = MakeButton("Accept", -360f, 28f, Choose);
-            cancelClassButton = MakeButton("Cancel", -120f, 28f, CancelClassPreview);
             refundButton = MakeButton("Refund", 0f, 28f, Refund);
-            closeButton = MakeButton("Close", 240f, 28f, Close);
-            acceptPendingButton = MakeButton("Accept", -360f, 28f, AcceptPending);
-            cancelPendingButton = MakeButton("Cancel", -120f, 28f, CancelPending);
+            acceptPendingButton = MakeButton("Accept", 0f, 28f, AcceptPending);
             BarLayout.Changed = Refresh;
             built = true;
         }
@@ -356,6 +356,7 @@ namespace ValheimClasses.UI
             {
                 // Uncommitted attribute or secondary points never carry over to another tab.
                 DiscardPending();
+                CloseRefundPopup();
                 tab = index;
                 page = 0;
                 Refresh();
@@ -492,21 +493,6 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
-        /// Clears the previewed class on the Class tab so no class is highlighted until another is picked.
-        /// </summary>
-        private void CancelClassPreview()
-        {
-            if (!string.IsNullOrEmpty(ClassSave.GetClassId()))
-            {
-                return;
-            }
-
-            pendingId = null;
-            page = 0;
-            Refresh();
-        }
-
-        /// <summary>
         /// Commits every staged attribute or secondary point on the open tab to the save.
         /// </summary>
         private void AcceptPending()
@@ -539,23 +525,6 @@ namespace ValheimClasses.UI
                     }
                 }
 
-                pendingSecondaries.Clear();
-            }
-
-            Refresh();
-        }
-
-        /// <summary>
-        /// Throws away every staged attribute or secondary point on the open tab.
-        /// </summary>
-        private void CancelPending()
-        {
-            if (tab == 1)
-            {
-                pendingAttributes.Clear();
-            }
-            else if (tab == 2)
-            {
                 pendingSecondaries.Clear();
             }
 
@@ -670,20 +639,250 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            if (tab == 1)
+            if (tab == 1 || tab == 2)
+            {
+                if (SpentOnTab(player, tab) <= 0)
+                {
+                    player.Message(MessageHud.MessageType.Center, tab == 1 ? "No attribute points to refund." : "No secondary points to refund.");
+                    return;
+                }
+
+                OpenRefundPopup(player, tab);
+            }
+        }
+
+        /// <summary>
+        /// Counts the saved points spent on the Attributes tab (1) or the Secondaries tab (2).
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <param name="which">1 for Attributes, 2 for Secondaries.</param>
+        /// <returns>Total spent points or ranks on that tab.</returns>
+        private static int SpentOnTab(Player player, int which)
+        {
+            int spent = 0;
+            if (which == 1)
+            {
+                foreach (string id in Catalog.AttributeCatalog.Ids)
+                {
+                    spent += Progress.AttributePoints(player, id);
+                }
+            }
+            else if (which == 2)
+            {
+                foreach (string id in Catalog.SecondaryCatalog.Ids)
+                {
+                    spent += Progress.SecondaryRank(player, id);
+                }
+            }
+
+            return spent;
+        }
+
+        /// <summary>
+        /// Centers the bottom buttons that are visible right now as one group, keeping their left-to-right
+        /// order with Accept always furthest right. One visible button sits dead center.
+        /// </summary>
+        private void LayoutFooterButtons()
+        {
+            List<GameObject> visible = new List<GameObject>();
+            if (refundButton != null && refundButton.activeSelf)
+            {
+                visible.Add(refundButton);
+            }
+
+            if (chooseButton != null && chooseButton.activeSelf)
+            {
+                visible.Add(chooseButton);
+            }
+
+            if (acceptPendingButton != null && acceptPendingButton.activeSelf)
+            {
+                visible.Add(acceptPendingButton);
+            }
+
+            const float spacing = 200f;
+            for (int i = 0; i < visible.Count; i++)
+            {
+                float x = (i - ((visible.Count - 1) * 0.5f)) * spacing;
+                visible[i].GetComponent<RectTransform>().anchoredPosition = new Vector2(x, 28f);
+            }
+        }
+
+        /// <summary>
+        /// Opens the refund confirmation popup for the Attributes or Secondaries tab, showing that tab's next refund cost.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <param name="which">1 for Attributes, 2 for Secondaries.</param>
+        private void OpenRefundPopup(Player player, int which)
+        {
+            EnsureRefundPopup();
+            if (refundPopup == null)
+            {
+                return;
+            }
+
+            refundPopupTab = which;
+            UpdateRefundPopup(player);
+            refundPopup.transform.SetAsLastSibling();
+            refundPopup.SetActive(true);
+        }
+
+        /// <summary>Closes the refund confirmation popup without refunding anything.</summary>
+        private void CloseRefundPopup()
+        {
+            refundPopupTab = -1;
+            if (refundPopup != null)
+            {
+                refundPopup.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Writes the popup text for the pending refund and enables Confirm only when the player can pay.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        private void UpdateRefundPopup(Player player)
+        {
+            if (refundPopupText == null || refundPopupTab < 1 || player == null)
+            {
+                return;
+            }
+
+            string name = refundPopupTab == 1 ? "Attributes" : "Secondaries";
+            int cost = Progress.RefundCost(Progress.RefundCount(player, refundPopupTab == 1));
+            int held = Progress.CoinsHeld(player);
+            bool afford = held >= cost;
+            string text;
+            if (cost <= 0)
+            {
+                text = "Refund " + name + "?\nThis refund is free.";
+            }
+            else
+            {
+                text = "Refund " + name + " for " + cost.ToString(System.Globalization.CultureInfo.InvariantCulture) + " Coins?\nYou have " + held.ToString(System.Globalization.CultureInfo.InvariantCulture) + " Coins.";
+                if (!afford)
+                {
+                    text += "\nNot enough Coins.";
+                }
+            }
+
+            refundPopupText.text = text;
+            if (refundConfirmButton != null)
+            {
+                Button confirm = refundConfirmButton.GetComponent<Button>();
+                if (confirm != null)
+                {
+                    confirm.interactable = afford;
+                }
+
+                SetButtonLook(refundConfirmButton, afford);
+            }
+        }
+
+        /// <summary>
+        /// Confirms the popup refund: checks the spawn bed and Coins again, pays the cost, counts the refund,
+        /// and resets only the popup's tab.
+        /// </summary>
+        private void ConfirmRefund()
+        {
+            Player player = Player.m_localPlayer;
+            int which = refundPopupTab;
+            if (player == null || (which != 1 && which != 2))
+            {
+                CloseRefundPopup();
+                return;
+            }
+
+            if (!NearSpawnBed(player))
+            {
+                CloseRefundPopup();
+                player.Message(MessageHud.MessageType.Center, "Rest at your spawn bed to refund points.");
+                return;
+            }
+
+            bool attributes = which == 1;
+            int cost = Progress.RefundCost(Progress.RefundCount(player, attributes));
+            if (cost > 0 && Progress.CoinsHeld(player) < cost)
+            {
+                UpdateRefundPopup(player);
+                player.Message(MessageHud.MessageType.Center, "Not enough Coins.");
+                return;
+            }
+
+            if (cost > 0 && !Progress.TryPayCoins(player, cost))
+            {
+                UpdateRefundPopup(player);
+                return;
+            }
+
+            Progress.AddRefund(player, attributes);
+            if (attributes)
             {
                 pendingAttributes.Clear();
                 Progress.RefundAttributes(player);
                 player.Message(MessageHud.MessageType.Center, "Attribute points refunded.");
             }
-            else if (tab == 2)
+            else
             {
                 pendingSecondaries.Clear();
                 Progress.RefundSecondaries(player);
                 player.Message(MessageHud.MessageType.Center, "Secondary points refunded.");
             }
 
+            CloseRefundPopup();
             Refresh();
+        }
+
+        private void EnsureRefundPopup()
+        {
+            if (refundPopup != null || panel == null)
+            {
+                return;
+            }
+
+            refundPopup = new GameObject("vc-refund-popup", typeof(RectTransform), typeof(Image));
+            refundPopup.transform.SetParent(panel.transform, false);
+            RectTransform shade = refundPopup.GetComponent<RectTransform>();
+            shade.anchorMin = Vector2.zero;
+            shade.anchorMax = Vector2.one;
+            shade.offsetMin = Vector2.zero;
+            shade.offsetMax = Vector2.zero;
+            Image shadeImage = refundPopup.GetComponent<Image>();
+            shadeImage.color = new Color(0f, 0f, 0f, 0.55f);
+            shadeImage.raycastTarget = true;
+
+            GameObject box = GUIManager.Instance.CreateWoodpanel(
+                refundPopup.transform,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                Vector2.zero,
+                520f,
+                260f,
+                false);
+
+            refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), 460f, 130f, 22);
+            refundPopupText.alignment = TextAnchor.UpperCenter;
+
+            GameObject cancel = GUIManager.Instance.CreateButton(
+                "Cancel",
+                box.transform,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(-100f, 48f),
+                160f,
+                40f);
+            cancel.GetComponent<Button>().onClick.AddListener(CloseRefundPopup);
+
+            refundConfirmButton = GUIManager.Instance.CreateButton(
+                "Confirm",
+                box.transform,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(100f, 48f),
+                160f,
+                40f);
+            refundConfirmButton.GetComponent<Button>().onClick.AddListener(ConfirmRefund);
+            refundPopup.SetActive(false);
         }
 
         /// <summary>
@@ -728,6 +927,8 @@ namespace ValheimClasses.UI
             UpdatePageTabs();
             bool hasClass = !string.IsNullOrEmpty(saved);
             bool locked = classTab && hasClass;
+            bool pendingHere = (tab == 1 && PendingTotal(pendingAttributes) > 0) || (tab == 2 && PendingTotal(pendingSecondaries) > 0);
+            bool acceptVisible = (classTab && !hasClass && !Meditation.Active) || pendingHere;
             if (chooseButton != null)
             {
                 // No class change in the middle of a meditation.
@@ -735,32 +936,19 @@ namespace ValheimClasses.UI
                 SetButtonLook(chooseButton, !string.IsNullOrEmpty(pendingId));
             }
 
-            if (cancelClassButton != null)
-            {
-                cancelClassButton.SetActive(classTab && !hasClass && !Meditation.Active);
-            }
-
-            bool pendingHere = (tab == 1 && PendingTotal(pendingAttributes) > 0) || (tab == 2 && PendingTotal(pendingSecondaries) > 0);
             if (acceptPendingButton != null)
             {
                 acceptPendingButton.SetActive(pendingHere);
             }
 
-            if (cancelPendingButton != null)
-            {
-                cancelPendingButton.SetActive(pendingHere);
-            }
-
             if (refundButton != null)
             {
-                refundButton.SetActive(tab != 3 && !(classTab && (!hasClass || Meditation.Active)));
-                refundButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(!classTab && pendingHere ? 120f : 0f, 28f);
+                // Refund stays hidden while Accept is up and points or a class are still being chosen.
+                bool refundVisible = tab != 3 && !acceptVisible && !(classTab && (!hasClass || Meditation.Active));
+                refundButton.SetActive(refundVisible);
             }
 
-            if (closeButton != null)
-            {
-                closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(!classTab && pendingHere ? 360f : 240f, 28f);
-            }
+            LayoutFooterButtons();
 
             foreach (KeyValuePair<string, Image> pair in classButtons)
             {

@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using ValheimClasses.Gameplay;
 
@@ -167,6 +168,88 @@ namespace ValheimClasses.State
             }
 
             FoodScale.Apply(player);
+        }
+
+        private const string AttrRefundsKey = "ValheimClasses.AttrRefunds";
+        private const string SecondaryRefundsKey = "ValheimClasses.SecondaryRefunds";
+
+        /// <summary>Shared item name of Valheim's gold coins.</summary>
+        public const string CoinsName = "$item_coins";
+
+        /// <summary>
+        /// Reads how many paid or free refunds this player has already taken on one tab.
+        /// </summary>
+        /// <param name="player">The player to read.</param>
+        /// <param name="attributes">True for the Attributes counter, false for the Secondaries counter.</param>
+        /// <returns>Refunds already taken on that tab, or 0 when none.</returns>
+        public static int RefundCount(Player player, bool attributes)
+        {
+            return Math.Max(0, ReadInt(player, attributes ? AttrRefundsKey : SecondaryRefundsKey, 0));
+        }
+
+        /// <summary>
+        /// Counts one completed refund on the Attributes or Secondaries tab.
+        /// </summary>
+        /// <param name="player">The player who refunded.</param>
+        /// <param name="attributes">True for the Attributes counter, false for the Secondaries counter.</param>
+        public static void AddRefund(Player player, bool attributes)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            WriteInt(player, attributes ? AttrRefundsKey : SecondaryRefundsKey, RefundCount(player, attributes) + 1);
+        }
+
+        /// <summary>
+        /// Gold cost of the next refund on a tab. The first refund (count 0) is free; later ones cost 2^count Coins,
+        /// with the exponent capped at 20 so the cost stays inside a 32-bit integer.
+        /// </summary>
+        /// <param name="count">Refunds already taken on that tab.</param>
+        /// <returns>Coins the next refund costs.</returns>
+        public static int RefundCost(int count)
+        {
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            return 1 << Math.Min(count, 20);
+        }
+
+        /// <summary>
+        /// Counts the Coins in the player's inventory, including coins from any world level.
+        /// </summary>
+        /// <param name="player">The player whose inventory is counted.</param>
+        /// <returns>Coins held, or 0 when there is no inventory.</returns>
+        public static int CoinsHeld(Player player)
+        {
+            Inventory inventory = player != null ? player.GetInventory() : null;
+            return inventory != null ? inventory.CountItems(CoinsName, -1, false) : 0;
+        }
+
+        /// <summary>
+        /// Removes Coins from the player's inventory when they hold enough.
+        /// </summary>
+        /// <param name="player">The player who pays.</param>
+        /// <param name="cost">Coins to remove.</param>
+        /// <returns>True when nothing was owed or the Coins were removed.</returns>
+        public static bool TryPayCoins(Player player, int cost)
+        {
+            if (cost <= 0)
+            {
+                return true;
+            }
+
+            Inventory inventory = player != null ? player.GetInventory() : null;
+            if (inventory == null || CoinsHeld(player) < cost)
+            {
+                return false;
+            }
+
+            inventory.RemoveItem(CoinsName, cost, -1, false);
+            return true;
         }
 
         /// <summary>
