@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.State;
@@ -7,7 +8,8 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Ranger Arrow Recovery (level 24). Each arrow a bow fires that consumes ammo has a chance equal to the player's bow skill
     /// (bow 40 means 40%) to return one arrow of that type to the inventory.
-    /// Extra arrows created by Multi Shot, Double Shot, Shared Quarry, and Volley do not consume ammo, so they never roll.
+    /// Extra arrows fired by Multi Shot and Double Shot and arrows used by Volley also consume ammo and roll once per arrow.
+    /// Shared Quarry's seeking arrows and Ricochet bounces do not consume ammo, so they never roll.
     /// </summary>
     internal static class ArrowRecovery
     {
@@ -29,7 +31,12 @@ namespace ValheimClasses.Gameplay
 
             Player player = CharacterRef(attack) as Player;
             ItemDrop.ItemData weapon = WeaponRef(attack);
-            if (player == null || player != Player.m_localPlayer || weapon == null || weapon.m_shared == null)
+            Roll(player, weapon, ammo);
+        }
+
+        private static void Roll(Player player, ItemDrop.ItemData weapon, ItemDrop.ItemData ammo)
+        {
+            if (player == null || player != Player.m_localPlayer || weapon == null || weapon.m_shared == null || ammo == null || ammo.m_shared == null)
             {
                 return;
             }
@@ -61,6 +68,88 @@ namespace ValheimClasses.Gameplay
             {
                 inventory.AddItem(prefab.name, 1, ammo.m_quality, ammo.m_variant, 0L, string.Empty, false, false);
             }
+        }
+
+        private static bool SameAmmo(ItemDrop.ItemData a, ItemDrop.ItemData b)
+        {
+            if (a == null || b == null || a.m_shared == null || b.m_shared == null)
+            {
+                return false;
+            }
+
+            if (a.m_dropPrefab != null && b.m_dropPrefab != null)
+            {
+                return a.m_dropPrefab.name == b.m_dropPrefab.name;
+            }
+
+            return a.m_shared.m_name == b.m_shared.m_name;
+        }
+
+        private static ItemDrop.ItemData FindAmmo(Player player, ItemDrop.ItemData ammo)
+        {
+            if (player == null || player != Player.m_localPlayer || ammo == null || ammo.m_shared == null)
+            {
+                return null;
+            }
+
+            Inventory inventory = player.GetInventory();
+            if (inventory == null)
+            {
+                return null;
+            }
+
+            if (ammo.m_stack > 0 && inventory.ContainsItem(ammo))
+            {
+                return ammo;
+            }
+
+            List<ItemDrop.ItemData> items = inventory.GetAllItems();
+            for (int i = 0; i < items.Count; i++)
+            {
+                ItemDrop.ItemData item = items[i];
+                if (item != null && item.m_stack > 0 && SameAmmo(item, ammo))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Tells whether the local player has any ammo of the fired type left.
+        /// </summary>
+        /// <param name="player">The player whose inventory is checked.</param>
+        /// <param name="ammo">The ammo stack that was fired.</param>
+        /// <returns>True when at least one matching arrow or bolt remains.</returns>
+        internal static bool HasAmmo(Player player, ItemDrop.ItemData ammo)
+        {
+            return FindAmmo(player, ammo) != null;
+        }
+
+        /// <summary>
+        /// Takes one arrow of the fired type, preferring the stack that was fired, and rolls Arrow Recovery for it.
+        /// </summary>
+        /// <param name="player">The player using the arrow.</param>
+        /// <param name="weapon">The weapon that fired the original shot.</param>
+        /// <param name="ammo">The ammo stack that was fired.</param>
+        /// <returns>True when an arrow was taken.</returns>
+        internal static bool TakeAmmo(Player player, ItemDrop.ItemData weapon, ItemDrop.ItemData ammo)
+        {
+            ItemDrop.ItemData stack = FindAmmo(player, ammo);
+            if (stack == null)
+            {
+                return false;
+            }
+
+            Inventory inventory = player.GetInventory();
+            if (!inventory.RemoveOneItem(stack))
+            {
+                return false;
+            }
+
+            Roll(player, weapon, stack);
+            return true;
         }
     }
 

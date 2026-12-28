@@ -15,9 +15,18 @@ namespace ValheimClasses.Gameplay
         /// <param name="owner">The character that fired. Ignored unless it is a player.</param>
         /// <param name="hitData">The hit copied onto the projectile. Bonuses are written here.</param>
         /// <param name="item">The weapon that fired. Only bows consume a primed shot.</param>
-        public static void Prefix(Character owner, HitData hitData, ItemDrop.ItemData item)
+        /// <param name="ammo">The arrow item that was fired.</param>
+        public static void Prefix(Character owner, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo)
         {
-            SkillCast.BakeArrow(owner as Player, item, hitData);
+            RangerShots.CaptureFiringAmmo(owner as Player, item, ammo);
+            try
+            {
+                SkillCast.BakeArrow(owner as Player, item, hitData);
+            }
+            finally
+            {
+                RangerShots.ClearFiringAmmo();
+            }
         }
 
         /// <summary>

@@ -11,6 +11,7 @@ namespace ValheimClasses.Gameplay
     /// Ricochet: an arrow that hits a foe bounces to the nearest other foe within 8 m for 60% of that arrow's damage,
     /// and on to a third foe for 60% of the second hit when bow skill is at least 50 and Ranger level is at least 70.
     /// Volley: arrows rain down on the aimed ground point within 6 m, striking every 0.5 s.
+    /// The rain uses alternating 2 and 1 arrows of the fired type per strike, 3 arrows per second, and stops early when that type runs out.
     /// Duration is 3 s + 2.5 x (level - 72) / 8 + 2.5 x bow skill / 100, from 3 s at level 72 and bow 0 to 8 s at level 80 and bow 100.
     /// </summary>
     internal static class RangerShots
@@ -31,7 +32,13 @@ namespace ValheimClasses.Gameplay
         private const float VolleyReach = 40f;
         private const float VolleyInterval = 0.5f;
         private const string VolleyRpc = "VC_ArrowRain";
+        private const string VolleyTrackedRpc = "VC_ArrowRainTracked";
+        private const string VolleyStopRpc = "VC_ArrowRainStop";
         private static ZRoutedRpc listening;
+        internal static readonly Dictionary<string, ArrowRainVisual> VolleyVisuals = new Dictionary<string, ArrowRainVisual>();
+        private static Player firingPlayer;
+        private static ItemDrop.ItemData firingWeapon;
+        private static ItemDrop.ItemData firingAmmo;
 
         /// <summary>
         /// Registers the Volley visual message once the routed RPC system exists.
@@ -45,6 +52,22 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<Vector3, float>(VolleyRpc, OnVolleyVisual);
+            listening.Register<string, Vector3, float>(VolleyTrackedRpc, OnTrackedVolleyVisual);
+            listening.Register<string>(VolleyStopRpc, OnVolleyStop);
+        }
+
+        internal static void CaptureFiringAmmo(Player player, ItemDrop.ItemData weapon, ItemDrop.ItemData ammo)
+        {
+            firingPlayer = player;
+            firingWeapon = weapon;
+            firingAmmo = ammo;
+        }
+
+        internal static void ClearFiringAmmo()
+        {
+            firingPlayer = null;
+            firingWeapon = null;
+            firingAmmo = null;
         }
 
         /// <summary>
@@ -319,6 +342,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            bool captured = firingPlayer != null && firingPlayer == player;
+            ItemDrop.ItemData weapon = captured ? firingWeapon : player.GetCurrentWeapon();
+            ItemDrop.ItemData ammo = captured ? firingAmmo : player.GetAmmoItem();
             float duration = VolleyDuration(player);
             float damage = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
             ArrowRain rain = new GameObject("vc-arrow-rain").AddComponent<ArrowRain>();
@@ -326,15 +352,18 @@ namespace ValheimClasses.Gameplay
             rain.Center = point;
             rain.Damage = damage;
             rain.Duration = duration;
+            rain.Ammo = ammo;
+            rain.Weapon = weapon;
+            rain.Id = System.Guid.NewGuid().ToString("N");
 
             Register();
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, VolleyRpc, point, duration);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, VolleyTrackedRpc, rain.Id, point, duration);
             }
             else
             {
-                ArrowRainVisual.Spawn(point, duration);
+                ArrowRainVisual.Spawn(point, duration, rain.Id, 0L);
             }
 
             EffectVisuals.Say(player, "Volley!");
@@ -363,6 +392,25 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
+        private static void OnTrackedVolleyVisual(long sender, string id, Vector3 point, float duration)
+        {
+            if (ZNet.instance != null && ZNet.instance.IsDedicated())
+            {
+                return;
+            }
+
+            ArrowRainVisual.Spawn(point, duration, id, sender);
+        }
+
+        private static void OnVolleyStop(long sender, string id)
+        {
+            ArrowRainVisual visual;
+            if (id != null && VolleyVisuals.TryGetValue(id, out visual) && visual != null && visual.Sender == sender)
+            {
+                visual.StopRain();
+            }
+        }
+
         private static void OnVolleyVisual(long sender, Vector3 point, float duration)
         {
             if (ZNet.instance != null && ZNet.instance.IsDedicated())
@@ -382,11 +430,41 @@ namespace ValheimClasses.Gameplay
             public Vector3 Center;
             public float Damage;
             public float Duration;
+            public ItemDrop.ItemData Ammo;
+            public ItemDrop.ItemData Weapon;
+            public string Id;
             private float age;
             private float next;
+            private int strikes;
+            private int paid;
+            private bool stopped;
+
+            private void StopEarly()
+            {
+                stopped = true;
+                if (ZRoutedRpc.instance != null && Id != null)
+                {
+                    ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, VolleyStopRpc, Id);
+                }
+                else
+                {
+                    ArrowRainVisual visual;
+                    if (Id != null && VolleyVisuals.TryGetValue(Id, out visual) && visual != null)
+                    {
+                        visual.StopRain();
+                    }
+                }
+
+                Destroy(gameObject);
+            }
 
             private void Update()
             {
+                if (stopped)
+                {
+                    return;
+                }
+
                 if (Owner == null || Owner.IsDead())
                 {
                     Destroy(gameObject);
@@ -397,6 +475,30 @@ namespace ValheimClasses.Gameplay
                 if (Time.time >= next)
                 {
                     next = Time.time + VolleyInterval;
+                    float covered = Mathf.Min(Duration, (strikes + 1) * VolleyInterval);
+                    strikes++;
+                    // 1.5 arrows per half-second strike: take 2, then 1, so every full second takes 3.
+                    int due = Mathf.FloorToInt((covered * 3f) + 0.5f + 0.0001f);
+                    int need = Mathf.Max(0, due - paid);
+                    int taken = 0;
+                    for (int i = 0; i < need; i++)
+                    {
+                        if (!ArrowRecovery.TakeAmmo(Owner, Weapon, Ammo))
+                        {
+                            break;
+                        }
+
+                        taken++;
+                    }
+
+                    paid += taken;
+                    if ((need > 0 && taken == 0) || (need == 0 && !ArrowRecovery.HasAmmo(Owner, Ammo)))
+                    {
+                        StopEarly();
+                        return;
+                    }
+
+                    bool exhausted = taken < need;
                     foreach (Character c in Character.GetAllCharacters())
                     {
                         if (c == null || !RangerKit.IsFoe(c))
@@ -421,10 +523,24 @@ namespace ValheimClasses.Gameplay
                         hit.SetAttacker(Owner);
                         c.Damage(hit);
                     }
+
+                    int total = Mathf.FloorToInt((Duration * 3f) + 0.5f + 0.0001f);
+                    if (exhausted || (paid < total && age < Duration && !ArrowRecovery.HasAmmo(Owner, Ammo)))
+                    {
+                        StopEarly();
+                        return;
+                    }
                 }
 
                 if (age >= Duration)
                 {
+                    // Account for a final fractional part of the rain when frame timing skipped its strike.
+                    int expected = Mathf.FloorToInt((Duration * 3f) + 0.5f + 0.0001f);
+                    while (paid < expected && ArrowRecovery.TakeAmmo(Owner, Weapon, Ammo))
+                    {
+                        paid++;
+                    }
+
                     Destroy(gameObject);
                 }
             }
@@ -439,6 +555,11 @@ namespace ValheimClasses.Gameplay
         private float duration;
         private float age;
         private float next;
+        private string id;
+        private bool stopped;
+
+        /// <summary>The network peer that started this Volley.</summary>
+        internal long Sender;
 
         /// <summary>
         /// Starts the falling arrows over a point.
@@ -447,16 +568,52 @@ namespace ValheimClasses.Gameplay
         /// <param name="duration">Seconds the arrows keep falling.</param>
         internal static void Spawn(Vector3 point, float duration)
         {
+            Spawn(point, duration, null, 0L);
+        }
+
+        /// <summary>
+        /// Starts the falling arrows over a point and tracks them so the rain can stop early.
+        /// </summary>
+        /// <param name="point">The ground point at the center of the Volley.</param>
+        /// <param name="duration">Seconds the arrows keep falling.</param>
+        /// <param name="id">The identifier shared by the Volley and its visual.</param>
+        /// <param name="sender">The network peer that started the Volley.</param>
+        internal static void Spawn(Vector3 point, float duration, string id, long sender)
+        {
             GameObject go = new GameObject("vc-arrow-rain-visual");
             go.transform.position = point;
             ArrowRainVisual visual = go.AddComponent<ArrowRainVisual>();
             visual.duration = duration;
+            visual.id = id;
+            visual.Sender = sender;
+            if (id != null)
+            {
+                RangerShots.VolleyVisuals[id] = visual;
+            }
+        }
+
+        /// <summary>
+        /// Stops new falling arrows when the Volley runs out of ammo. Arrows already falling still land.
+        /// </summary>
+        internal void StopRain()
+        {
+            stopped = true;
+            duration = Mathf.Min(duration, age);
+        }
+
+        private void OnDestroy()
+        {
+            ArrowRainVisual visual;
+            if (id != null && RangerShots.VolleyVisuals.TryGetValue(id, out visual) && ReferenceEquals(visual, this))
+            {
+                RangerShots.VolleyVisuals.Remove(id);
+            }
         }
 
         private void Update()
         {
             age += Time.deltaTime;
-            if (age <= duration && Time.time >= next)
+            if (!stopped && age <= duration && Time.time >= next)
             {
                 next = Time.time + 0.06f;
                 Vector2 circle = Random.insideUnitCircle * 6f;

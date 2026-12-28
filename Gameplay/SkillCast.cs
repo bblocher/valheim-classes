@@ -11136,12 +11136,28 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
+                if (!ArrowRecovery.HasAmmo(Owner, Ammo))
+                {
+                    // Out of the fired arrow type: no more extra arrows.
+                    Remaining = 0;
+                    Destroy(gameObject);
+                    return;
+                }
+
                 Vector3 spawnAt = Owner.transform.position + OriginOffset;
                 PlayVolleyReleaseAnim(Owner, Weapon);
                 GameObject go = Object.Instantiate(Prefab, spawnAt, Rotation);
                 Projectile proj = go != null ? go.GetComponent<Projectile>() : null;
                 if (proj != null)
                 {
+                    if (!ArrowRecovery.TakeAmmo(Owner, Weapon, Ammo))
+                    {
+                        Remaining = 0;
+                        Destroy(gameObject);
+                        ZNetScene.instance.Destroy(go);
+                        return;
+                    }
+
                     HitData copy = Hit != null ? Hit.Clone() : new HitData();
                     if (copy.GetAttacker() == null)
                     {
