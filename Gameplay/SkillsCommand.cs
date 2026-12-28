@@ -4,6 +4,7 @@ using System.Globalization;
 using HarmonyLib;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
+using ValheimClasses.UI;
 
 namespace ValheimClasses.Gameplay
 {
@@ -66,8 +67,20 @@ namespace ValheimClasses.Gameplay
             if (arg == "reset")
             {
                 int cleared = LearnedSkills.Reset(player, classId);
-                args.Context.AddString("Cleared " + cleared.ToString(CultureInfo.InvariantCulture) + " learned skill(s) for " + className + ".");
-                player.Message(MessageHud.MessageType.TopLeft, "Cleared learned skills for " + className + ".");
+                // Also hand back every spent Attribute and Secondary point and make the next refund on each tab free again.
+                Progress.RefundAttributes(player);
+                Progress.RefundSecondaries(player);
+                Progress.ResetRefundCounts(player);
+                FoodScale.Apply(player);
+                if (ClassBook.Instance != null)
+                {
+                    ClassBook.Instance.ClearStagedPoints();
+                }
+
+                string message = "Cleared " + cleared.ToString(CultureInfo.InvariantCulture) + " learned skill(s) for " + className
+                    + ". Reset Attributes and Secondary Skills, and reset both refund counts so the next refund is free.";
+                args.Context.AddString(message);
+                player.Message(MessageHud.MessageType.TopLeft, "Reset learned skills, Attributes, and Secondary Skills for " + className + ".");
                 return;
             }
 

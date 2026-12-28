@@ -49,6 +49,7 @@ namespace ValheimClasses.Gameplay
         private static float traveled;
         private static Vector3 lastPos;
         private static Vector3 takeoff;
+        private static float peakY;
         private static readonly HashSet<Character> touched = new HashSet<Character>();
         private static ZRoutedRpc listening;
 
@@ -120,6 +121,7 @@ namespace ValheimClasses.Gameplay
             crouchUntil = 0f;
             traveled = 0f;
             takeoff = player.transform.position;
+            peakY = takeoff.y;
             lastPos = takeoff;
             touched.Clear();
             player.ForceJump((forward * ForwardSpeed) + (Vector3.up * UpSpeed), true);
@@ -160,6 +162,7 @@ namespace ValheimClasses.Gameplay
                 Vector3 pos = player.transform.position;
                 traveled += Vector3.Distance(lastPos, pos);
                 lastPos = pos;
+                peakY = Mathf.Max(peakY, pos.y);
                 float age = now - startedAt;
 
                 if (player.IsSwimming() || (player.InWater() && age > LeaveGroundGrace))
@@ -246,7 +249,10 @@ namespace ValheimClasses.Gameplay
             WritePose(player, PoseCrouch);
 
             int level = Progress.GetLevel(player);
-            float damage = level * traveled / 80f;
+            // Slam AoE: (Strength / 100) * (level / 80) * vertical meters fallen from the leap's peak * 20.
+            float fallen = Mathf.Max(0f, peakY - player.transform.position.y);
+            float strength = Progress.AttributePoints(player, "str");
+            float damage = (strength / 100f) * (level / 80f) * fallen * 20f;
             Vector3 center = player.transform.position;
             int hits = 0;
             if (damage > 0f)
@@ -270,7 +276,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            SkillAudit.Detail("crashing leap landed after " + traveled.ToString("0.0") + "m for " + damage.ToString("0.0") + " on " + hits);
+            SkillAudit.Detail("crashing leap landed after " + traveled.ToString("0.0") + "m, fell " + fallen.ToString("0.0") + "m from the peak, for " + damage.ToString("0.0") + " on " + hits);
             ShowSlam(center);
             if (ZRoutedRpc.instance != null)
             {

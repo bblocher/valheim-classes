@@ -232,6 +232,21 @@ namespace ValheimClasses.State
         }
 
         /// <summary>
+        /// Sets both refund counters (Attributes and Secondaries) back to zero, so the next refund on each tab is free again.
+        /// </summary>
+        /// <param name="player">The player whose refund counters are cleared.</param>
+        public static void ResetRefundCounts(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            WriteInt(player, AttrRefundsKey, 0);
+            WriteInt(player, SecondaryRefundsKey, 0);
+        }
+
+        /// <summary>
         /// Gold cost of the next refund on a tab. The first refund (count 0) is free; later ones cost 2^count Coins,
         /// capped at 999 Coins.
         /// </summary>

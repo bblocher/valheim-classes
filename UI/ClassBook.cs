@@ -547,6 +547,17 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
+        /// Clears staged Attribute and Secondary points and closes the refund popup, then refreshes the book if it is open.
+        /// Used when vcskills reset hands back every spent point.
+        /// </summary>
+        public void ClearStagedPoints()
+        {
+            DiscardPending();
+            CloseRefundPopup();
+            RefreshIfOpen();
+        }
+
+        /// <summary>
         /// Reads the staged (not yet accepted) points for one attribute or secondary.
         /// </summary>
         /// <param name="pending">Staged points for the tab, keyed by stat id.</param>
@@ -909,6 +920,9 @@ namespace ValheimClasses.UI
 
             refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -28f), 460f, 140f, 22);
             refundPopupText.alignment = TextAnchor.UpperCenter;
+            // CreateText leaves the pivot at the center, so anchor the text by its top edge; otherwise the first
+            // line sits half the text height (70) too high and draws above the wood panel.
+            refundPopupText.rectTransform.pivot = new Vector2(0.5f, 1f);
             refundPopupText.raycastTarget = false;
 
             GameObject cancel = GUIManager.Instance.CreateButton(
@@ -993,6 +1007,12 @@ namespace ValheimClasses.UI
             {
                 // Refund stays hidden while Accept is up and points or a class are still being chosen.
                 bool refundVisible = tab != 3 && !acceptVisible && !(classTab && (!hasClass || Meditation.Active));
+                // On Attributes and Secondaries, Refund is hidden while that tab has no accepted spent points.
+                if (refundVisible && (tab == 1 || tab == 2) && (player == null || SpentOnTab(player, tab) <= 0))
+                {
+                    refundVisible = false;
+                }
+
                 refundButton.SetActive(refundVisible);
             }
 
