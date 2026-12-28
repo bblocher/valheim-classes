@@ -8,11 +8,11 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Berserker Crashing Leap (level 14, replacing the Thick Skin passive).
-    /// The berserker jumps forward in a high arc with arms and legs spread, striking each hostile creature it touches in the air once,
+    /// The berserker jumps forward in a high arc with a random airborne pose, striking each hostile creature it touches in the air once,
     /// and is immune to fall damage until it lands. On landing it crouches and slams the ground, dealing
-    /// level * distance traveled during the jump / 80 blunt damage to hostile creatures within a medium circle,
+    /// blunt damage to hostile creatures within the computed AoE radius,
     /// with a burst of dust and smoke and a heavy thud. Costs 50 stamina; cooldown falls from 60s at level 0 to 25s at level 80.
-    /// The pose is written to the owner's ZDO so other players see it too.
+    /// The pose and animation variant are written to the owner's ZDO so other players see them too.
     /// </summary>
     public static class CrashingLeap
     {
@@ -27,17 +27,24 @@ namespace ValheimClasses.Gameplay
         private const float UpSpeed = 11f;
         private const float ForwardSpeed = 7.5f;
         private const float ContactRadius = 2.3f;
-        private const float SlamRadius = 6.5f;
         private const float LeaveGroundGrace = 0.25f;
         private const float MaxAirSeconds = 12f;
         private const float ImmunityCapSeconds = 20f;
         private const float CrouchSeconds = 0.55f;
         private const string PoseKey = "vc_crashleap_pose";
+        private const string AnimKey = "vc_crashleap_anim";
         private const string SlamRpc = "VC_CrashingLeapSlam";
 
         private const int PoseNone = 0;
         private const int PoseAir = 1;
         private const int PoseCrouch = 2;
+
+        private const int AnimSpread = 1;
+        private const int AnimFrontflip = 2;
+        private const int AnimTPose = 3;
+        private const int AnimMissile = 4;
+        private const int AnimSitting = 5;
+        private const int AnimElbowSlam = 6;
 
         private static readonly AccessTools.FieldRef<Character, float> altitudeRef = AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
 
@@ -131,6 +138,7 @@ namespace ValheimClasses.Gameplay
             float gravity = Mathf.Abs(Physics.gravity.y);
             float upSpeed = gravity > 0.01f ? Mathf.Sqrt(2f * gravity * leapHeight) : UpSpeed;
             player.ForceJump((forward * ForwardSpeed) + (Vector3.up * upSpeed), true);
+            WriteAnim(player, Random.Range(AnimSpread, AnimElbowSlam + 1));
             WritePose(player, PoseAir);
             SkillAudit.Detail("crashing leap");
             return true;
@@ -259,9 +267,12 @@ namespace ValheimClasses.Gameplay
             float fallen = Mathf.Max(0f, peakY - player.transform.position.y);
             float strength = Progress.AttributePoints(player, "str");
             float damage = (strength / 100f) * (level / 80f) * fallen * 20f;
+            // Slam AoE radius: (level / 80) * (jump height / 5) * (Jump skill / 100).
+            float jumpSkill = Mathf.Clamp01(player.GetSkillFactor(Skills.SkillType.Jump));
+            float slamRadius = Mathf.Max(0f, (level / 80f) * (leapHeight / 5f) * jumpSkill);
             Vector3 center = player.transform.position;
             int hits = 0;
-            if (damage > 0f)
+            if (damage > 0f && slamRadius > 0f)
             {
                 List<Character> all = Character.GetAllCharacters();
                 for (int i = 0; i < all.Count; i++)
@@ -274,7 +285,7 @@ namespace ValheimClasses.Gameplay
 
                     Vector3 d = foe.transform.position - center;
                     float flat = new Vector2(d.x, d.z).magnitude;
-                    if (flat <= SlamRadius && Mathf.Abs(d.y) <= 4f)
+                    if (flat <= slamRadius && Mathf.Abs(d.y) <= 4f)
                     {
                         Strike(player, foe, damage, 45f, 1.5f);
                         hits++;
@@ -282,11 +293,11 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            SkillAudit.Detail("crashing leap landed after " + traveled.ToString("0.0") + "m, fell " + fallen.ToString("0.0") + "m from the peak, for " + damage.ToString("0.0") + " on " + hits);
-            ShowSlam(center);
+            SkillAudit.Detail("crashing leap landed after " + traveled.ToString("0.0") + "m, fell " + fallen.ToString("0.0") + "m from the peak, radius " + slamRadius.ToString("0.00") + "m, for " + damage.ToString("0.0") + " on " + hits);
+            ShowSlam(center, slamRadius);
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, SlamRpc, center);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, SlamRpc, center, slamRadius);
             }
         }
 
@@ -383,6 +394,26 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private static void WriteAnim(Player player, int anim)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid() || !view.IsOwner())
+            {
+                return;
+            }
+
+            ZDO zdo = view.GetZDO();
+            if (zdo != null && zdo.GetInt(AnimKey, AnimSpread) != anim)
+            {
+                zdo.Set(AnimKey, anim);
+            }
+        }
+
         private static int ReadPose(Player player)
         {
             ZNetView view = player.GetComponent<ZNetView>();
@@ -395,6 +426,19 @@ namespace ValheimClasses.Gameplay
             return zdo == null ? PoseNone : zdo.GetInt(PoseKey, 0);
         }
 
+        private static int ReadAnim(Player player)
+        {
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid())
+            {
+                return AnimSpread;
+            }
+
+            ZDO zdo = view.GetZDO();
+            int anim = zdo == null ? AnimSpread : zdo.GetInt(AnimKey, AnimSpread);
+            return anim >= AnimSpread && anim <= AnimElbowSlam ? anim : AnimSpread;
+        }
+
         private static void Register()
         {
             if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
@@ -403,24 +447,25 @@ namespace ValheimClasses.Gameplay
             }
 
             listening = ZRoutedRpc.instance;
-            listening.Register<Vector3>(SlamRpc, OnSlamRpc);
+            listening.Register<Vector3, float>(SlamRpc, OnSlamRpc);
         }
 
-        private static void OnSlamRpc(long sender, Vector3 at)
+        private static void OnSlamRpc(long sender, Vector3 at, float radius)
         {
             if (ZNet.instance != null && sender == ZNet.GetUID())
             {
                 return;
             }
 
-            ShowSlam(at, false);
+            ShowSlam(at, radius, false);
         }
 
-        private static void ShowSlam(Vector3 at, bool isLocalPlayer = true)
+        private static void ShowSlam(Vector3 at, float radius, bool isLocalPlayer = true)
         {
             GameObject go = new GameObject("vc_crashing_leap_slam");
             go.transform.position = at;
-            go.AddComponent<SlamBurst>();
+            SlamBurst burst = go.AddComponent<SlamBurst>();
+            burst.Init(radius);
             PlayThud(at, isLocalPlayer);
         }
 
@@ -430,6 +475,9 @@ namespace ValheimClasses.Gameplay
         {
             HumanBodyBones.Hips,
             HumanBodyBones.Spine,
+            HumanBodyBones.Chest,
+            HumanBodyBones.Neck,
+            HumanBodyBones.Head,
             HumanBodyBones.RightUpperArm,
             HumanBodyBones.LeftUpperArm,
             HumanBodyBones.RightLowerArm,
@@ -457,13 +505,17 @@ namespace ValheimClasses.Gameplay
             public float Crouch;
             public float PoseSeenAt;
             public int LastPose;
+            public int AirAnim = AnimSpread;
+            public float AirTime;
+            public float AirPeakY;
+            public float FallBlend;
             public BoneState[] Bones;
         }
 
         private static readonly Dictionary<int, PoseState> poses = new Dictionary<int, PoseState>();
 
         /// <summary>
-        /// Poses every player whose synced Crashing Leap pose is set: limbs spread while airborne, crouched on landing.
+        /// Poses every player whose synced Crashing Leap pose is set: random airborne animation while leaping, crouched on landing.
         /// Call from LateUpdate, after the animator has posed the bones.
         /// </summary>
         public static void LateTick()
@@ -496,6 +548,13 @@ namespace ValheimClasses.Gameplay
                 {
                     state.LastPose = pose;
                     state.PoseSeenAt = Time.time;
+                    if (pose == PoseAir)
+                    {
+                        state.AirAnim = ReadAnim(player);
+                        state.AirTime = 0f;
+                        state.AirPeakY = player.transform.position.y;
+                        state.FallBlend = 0f;
+                    }
                 }
 
                 // A pose left on a ZDO (logout mid-leap, crash) expires on its own.
@@ -505,9 +564,23 @@ namespace ValheimClasses.Gameplay
                     pose = PoseNone;
                 }
 
+                if (pose == PoseAir)
+                {
+                    state.AirAnim = ReadAnim(player);
+                    state.AirTime += dt;
+                    float y = player.transform.position.y;
+                    if (y > state.AirPeakY)
+                    {
+                        state.AirPeakY = y;
+                    }
+
+                    bool falling = (player.IsOwner() && player.GetVelocity().y < -0.5f) || (y < state.AirPeakY - 0.18f);
+                    state.FallBlend = Mathf.MoveTowards(state.FallBlend, falling ? 1f : 0f, dt * 8f);
+                }
+
                 float airTarget = pose == PoseAir ? 1f : 0f;
                 float crouchTarget = pose == PoseCrouch ? 1f : 0f;
-                state.Air = Mathf.MoveTowards(state.Air, airTarget, dt * (airTarget > state.Air ? 8f : 6f));
+                state.Air = Mathf.MoveTowards(state.Air, airTarget, dt * (airTarget > state.Air ? 10f : 10f));
                 state.Crouch = Mathf.MoveTowards(state.Crouch, crouchTarget, dt * (crouchTarget > state.Crouch ? 10f : 4f));
 
                 Animator animator = GameRefs.AnimatorOf(player);
@@ -622,15 +695,7 @@ namespace ValheimClasses.Gameplay
 
             if (air > 0.001f)
             {
-                // Spread eagle: arms straight out to the sides and a little up, legs kicked wide apart.
-                Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (right * 1f) + (up * 0.25f) + (forward * 0.1f), air);
-                Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (-right * 1f) + (up * 0.25f) + (forward * 0.1f), air);
-                Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (right * 1f) + (up * 0.15f), air);
-                Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (-right * 1f) + (up * 0.15f), air);
-                Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, (right * 0.75f) - (up * 0.7f) + (forward * 0.15f), air);
-                Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, (-right * 0.75f) - (up * 0.7f) + (forward * 0.15f), air);
-                Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, (right * 0.6f) - (up * 0.8f), air);
-                Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, (-right * 0.6f) - (up * 0.8f), air);
+                ApplyAirPose(animator, forward, right, up, air, state);
             }
 
             if (crouch > 0.001f)
@@ -651,6 +716,141 @@ namespace ValheimClasses.Gameplay
                 Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (forward * 0.55f) - (up * 0.8f) - (right * 0.2f), crouch);
                 Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (forward * 0.7f) - (up * 0.7f), crouch);
                 Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (forward * 0.7f) - (up * 0.7f), crouch);
+            }
+        }
+
+        private static void ApplyAirPose(Animator animator, Vector3 forward, Vector3 right, Vector3 up, float air, PoseState state)
+        {
+            switch (state.AirAnim)
+            {
+                case AnimFrontflip:
+                {
+                    // Continuous forward somersault until landing, with legs and arms slightly tucked.
+                    Quaternion spin = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(state.AirTime * 600f, right), air);
+                    Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                    if (hips != null)
+                    {
+                        hips.rotation = spin * hips.rotation;
+                    }
+
+                    Vector3 bForward = spin * forward;
+                    Vector3 bRight = spin * right;
+                    Vector3 bUp = spin * up;
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, (bUp * 0.8f) + (bForward * 0.45f), air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, (bForward * 0.85f) + (bUp * 0.3f) + (bRight * 0.1f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, (bForward * 0.85f) + (bUp * 0.3f) - (bRight * 0.1f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, (-bForward * 0.35f) - (bUp * 0.9f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, (-bForward * 0.35f) - (bUp * 0.9f), air);
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (bForward * 0.75f) - (bUp * 0.55f) - (bRight * 0.15f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (bForward * 0.75f) - (bUp * 0.55f) + (bRight * 0.15f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (bForward * 0.55f) - (bUp * 0.75f) - (bRight * 0.3f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (bForward * 0.55f) - (bUp * 0.75f) + (bRight * 0.3f), air);
+                    break;
+                }
+
+                case AnimTPose:
+                {
+                    // T-pose with chin up and feet together.
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, up, air);
+                    Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+                    if (head != null)
+                    {
+                        head.rotation = Quaternion.AngleAxis(-28f * air, right) * head.rotation;
+                    }
+
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, right, air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, -right, air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, right, air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, -right, air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, -up - (right * 0.08f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, -up + (right * 0.08f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, -up, air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, -up, air);
+                    break;
+                }
+
+                case AnimMissile:
+                {
+                    // Jump straight up with arms straight at sides and feet together; pitch head-first downward once falling.
+                    float fall = Mathf.SmoothStep(0f, 1f, state.FallBlend);
+                    Quaternion spin = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(165f * fall, right), air);
+                    Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                    if (hips != null)
+                    {
+                        hips.rotation = spin * hips.rotation;
+                    }
+
+                    Vector3 bRight = spin * right;
+                    Vector3 bUp = spin * up;
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, bUp, air);
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, -bUp - (bRight * 0.06f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, -bUp + (bRight * 0.06f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, -bUp, air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, -bUp, air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, -bUp - (bRight * 0.08f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, -bUp + (bRight * 0.08f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, -bUp, air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, -bUp, air);
+                    break;
+                }
+
+                case AnimSitting:
+                {
+                    // Sitting in midair: legs straight out forward, back straight upright, arms crossed across the chest.
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, up, air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, forward - (right * 0.05f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, forward + (right * 0.05f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, forward, air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, forward, air);
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (-up * 0.65f) + (forward * 0.65f) - (right * 0.25f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (-up * 0.65f) + (forward * 0.65f) + (right * 0.25f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (-right * 0.92f) + (forward * 0.25f) + (up * 0.15f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (right * 0.92f) + (forward * 0.25f) - (up * 0.10f), air);
+                    break;
+                }
+
+                case AnimElbowSlam:
+                {
+                    // Wrestler's flying elbow slam: rolled onto right side, right elbow pointed straight down, legs bent in a falling pose.
+                    Quaternion spin = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(-82f, forward), air);
+                    Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                    if (hips != null)
+                    {
+                        hips.rotation = spin * hips.rotation;
+                    }
+
+                    Vector3 bUp = spin * up;
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, bUp, air);
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (-up * 0.95f) + (forward * 0.20f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (bUp * 0.75f) + (forward * 0.55f) + (up * 0.25f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (up * 0.75f) - (forward * 0.35f) + (bUp * 0.35f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (up * 0.65f) - (forward * 0.55f), air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, (-bUp * 0.75f) + (forward * 0.55f) - (up * 0.20f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, (-bUp * 0.85f) - (forward * 0.45f) + (up * 0.15f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, (-bUp * 0.65f) + (forward * 0.65f) + (up * 0.35f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, (-bUp * 0.85f) - (forward * 0.40f) + (up * 0.25f), air);
+                    Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+                    if (head != null)
+                    {
+                        head.rotation = Quaternion.AngleAxis(20f * air, forward) * head.rotation;
+                    }
+
+                    break;
+                }
+
+                default:
+                {
+                    // Animation 1 (original): spread eagle with arms and legs spread out.
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (right * 1f) + (up * 0.25f) + (forward * 0.1f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (-right * 1f) + (up * 0.25f) + (forward * 0.1f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (right * 1f) + (up * 0.15f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (-right * 1f) + (up * 0.15f), air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, (right * 0.75f) - (up * 0.7f) + (forward * 0.15f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, (-right * 0.75f) - (up * 0.7f) + (forward * 0.15f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, (right * 0.6f) - (up * 0.8f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, (-right * 0.6f) - (up * 0.8f), air);
+                    break;
+                }
             }
         }
 
@@ -683,7 +883,13 @@ namespace ValheimClasses.Gameplay
             private ParticleSystem debris;
             private LineRenderer ring;
             private Material ringMat;
+            private float maxRadius;
             private float age;
+
+            internal void Init(float radius)
+            {
+                maxRadius = Mathf.Max(0f, radius);
+            }
 
             private void Start()
             {
@@ -718,18 +924,21 @@ namespace ValheimClasses.Gameplay
                     StormArt.Emit(debris, transform.position + (Vector3.up * 0.1f), dir.normalized * Random.Range(3f, 7f), Random.Range(0.08f, 0.2f), Random.Range(0.6f, 1.0f), new Color(0.32f, 0.26f, 0.2f, 1f));
                 }
 
-                GameObject ringGo = new GameObject("shockwave");
-                ringGo.transform.SetParent(transform, false);
-                ring = ringGo.AddComponent<LineRenderer>();
-                ring.useWorldSpace = false;
-                ring.loop = true;
-                ring.positionCount = 48;
-                ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader != null)
+                if (maxRadius > 0.01f)
                 {
-                    ringMat = new Material(shader);
-                    ring.sharedMaterial = ringMat;
+                    GameObject ringGo = new GameObject("shockwave");
+                    ringGo.transform.SetParent(transform, false);
+                    ring = ringGo.AddComponent<LineRenderer>();
+                    ring.useWorldSpace = false;
+                    ring.loop = true;
+                    ring.positionCount = 48;
+                    ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    Shader shader = Shader.Find("Sprites/Default");
+                    if (shader != null)
+                    {
+                        ringMat = new Material(shader);
+                        ring.sharedMaterial = ringMat;
+                    }
                 }
             }
 
@@ -739,7 +948,8 @@ namespace ValheimClasses.Gameplay
                 float t = Mathf.Clamp01(age / 0.7f);
                 if (ring != null)
                 {
-                    float radius = Mathf.Lerp(0.4f, SlamRadius, 1f - ((1f - t) * (1f - t)));
+                    float startRadius = Mathf.Min(0.4f, maxRadius * 0.25f);
+                    float radius = Mathf.Lerp(startRadius, maxRadius, 1f - ((1f - t) * (1f - t)));
                     for (int i = 0; i < ring.positionCount; i++)
                     {
                         float a = (i / (float)ring.positionCount) * Mathf.PI * 2f;

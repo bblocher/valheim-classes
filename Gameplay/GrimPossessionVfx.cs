@@ -16,8 +16,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, float> nextMoanAt = new Dictionary<long, float>();
         private static ZRoutedRpc listening;
         private static Texture2D wispTexture;
-        private static Mesh ghostBodyMesh;
-        private static Mesh ghostHeadMesh;
+        private static Mesh soulSphereMesh;
 
         /// <summary>
         /// Registers the Grim Possession burst RPC on the current ZRoutedRpc instance.
@@ -199,81 +198,16 @@ namespace ValheimClasses.Gameplay
             return wispTexture;
         }
 
-        // Tapered translucent spectral robe/shroud mesh with a wispy trailing bottom.
-        internal static Mesh GhostBodyMesh()
+        internal static Mesh SoulSphereMesh()
         {
-            if (ghostBodyMesh != null)
+            if (soulSphereMesh != null)
             {
-                return ghostBodyMesh;
+                return soulSphereMesh;
             }
 
-            const int rings = 32;
-            const int segs = 36;
-            Vector3[] verts = new Vector3[(rings + 1) * segs];
-            Vector2[] uvs = new Vector2[verts.Length];
-            int[] tris = new int[rings * segs * 6];
-
-            for (int r = 0; r <= rings; r++)
-            {
-                float v = r / (float)rings; // 0 = bottom wisp tip, 1 = shoulders
-                float y = Mathf.Lerp(-0.75f, 0.35f, v);
-                // Smooth cosine profile, with only a faint organic swell so the silhouette stays rounded.
-                float rad = Mathf.Lerp(0.025f, 0.27f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(v / 0.74f)));
-                if (v > 0.74f)
-                {
-                    rad = Mathf.Lerp(0.27f, 0.15f, Mathf.SmoothStep(0f, 1f, (v - 0.74f) / 0.26f));
-                }
-
-                for (int s = 0; s < segs; s++)
-                {
-                    float ang = (s / (float)segs) * Mathf.PI * 2f;
-                    float ripple = 1f + (0.035f * Mathf.Sin((ang * 2f) + (v * 3f)) * (1f - v));
-                    int idx = (r * segs) + s;
-                    verts[idx] = new Vector3(Mathf.Cos(ang) * rad * ripple, y, Mathf.Sin(ang) * rad * ripple);
-                    uvs[idx] = new Vector2(s / (float)segs, v);
-                }
-            }
-
-            int t = 0;
-            for (int r = 0; r < rings; r++)
-            {
-                for (int s = 0; s < segs; s++)
-                {
-                    int next = (s + 1) % segs;
-                    int a = (r * segs) + s;
-                    int b = (r * segs) + next;
-                    int c = ((r + 1) * segs) + s;
-                    int d = ((r + 1) * segs) + next;
-                    tris[t++] = a;
-                    tris[t++] = c;
-                    tris[t++] = b;
-                    tris[t++] = b;
-                    tris[t++] = c;
-                    tris[t++] = d;
-                }
-            }
-
-            Mesh m = new Mesh();
-            m.name = "vc_grim_ghost_body";
-            m.vertices = verts;
-            m.uv = uvs;
-            m.triangles = tris;
-            m.RecalculateNormals();
-            ghostBodyMesh = m;
-            return ghostBodyMesh;
+            soulSphereMesh = SmoothSphere(28, 18);
+            return soulSphereMesh;
         }
-
-        internal static Mesh GhostHeadMesh()
-        {
-            if (ghostHeadMesh != null)
-            {
-                return ghostHeadMesh;
-            }
-
-            ghostHeadMesh = SmoothSphere(28, 18);
-            return ghostHeadMesh;
-        }
-
 
         private static Mesh SmoothSphere(int slices, int stacks)
         {
@@ -313,7 +247,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Mesh mesh = new Mesh();
-            mesh.name = "vc_grim_ghost_head";
+            mesh.name = "vc_grim_soul_sphere";
             mesh.SetVertices(verts);
             mesh.SetNormals(norms);
             mesh.SetTriangles(tris, 0);
@@ -370,25 +304,27 @@ namespace ValheimClasses.Gameplay
                 moteMat = MakeAdditiveMat(shader, new Color(headBaseColor.r, headBaseColor.g, headBaseColor.b, 0.75f));
                 moteMat.mainTexture = WispTexture();
 
-                // Spectral draped body
-                GameObject body = new GameObject("body");
-                body.transform.SetParent(transform, false);
-                body.AddComponent<MeshFilter>().sharedMesh = GhostBodyMesh();
-                MeshRenderer bodyRend = body.AddComponent<MeshRenderer>();
-                bodyRend.sharedMaterial = bodyMat;
-                bodyRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                bodyRend.receiveShadows = false;
+                // Translucent spectral outer sphere
+                GameObject outerSphere = new GameObject("sphere");
+                outerSphere.transform.SetParent(transform, false);
+                outerSphere.transform.localPosition = Vector3.zero;
+                outerSphere.transform.localScale = Vector3.one * 0.44f;
+                outerSphere.AddComponent<MeshFilter>().sharedMesh = SoulSphereMesh();
+                MeshRenderer outerRend = outerSphere.AddComponent<MeshRenderer>();
+                outerRend.sharedMaterial = bodyMat;
+                outerRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                outerRend.receiveShadows = false;
 
-                // Glowing spirit head / hood core
-                GameObject head = new GameObject("head");
-                head.transform.SetParent(transform, false);
-                head.transform.localPosition = new Vector3(0f, 0.46f, 0f);
-                head.transform.localScale = new Vector3(0.32f, 0.36f, 0.32f);
-                head.AddComponent<MeshFilter>().sharedMesh = GhostHeadMesh();
-                MeshRenderer headRend = head.AddComponent<MeshRenderer>();
-                headRend.sharedMaterial = headMat;
-                headRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                headRend.receiveShadows = false;
+                // Bright glowing inner core sphere
+                GameObject coreSphere = new GameObject("core");
+                coreSphere.transform.SetParent(transform, false);
+                coreSphere.transform.localPosition = Vector3.zero;
+                coreSphere.transform.localScale = Vector3.one * 0.26f;
+                coreSphere.AddComponent<MeshFilter>().sharedMesh = SoulSphereMesh();
+                MeshRenderer coreRend = coreSphere.AddComponent<MeshRenderer>();
+                coreRend.sharedMaterial = headMat;
+                coreRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                coreRend.receiveShadows = false;
 
                 // Wispy spectral ribbon tail
                 trail = gameObject.AddComponent<TrailRenderer>();
@@ -523,9 +459,8 @@ namespace ValheimClasses.Gameplay
                         Time.deltaTime * 4f);
                 }
 
-                // Gently elongate vertically as the soul ascends into the sky.
-                float stretch = 1f + (u * 0.35f);
-                transform.localScale = new Vector3(baseScale * (1f - (u * 0.18f)), baseScale * stretch, baseScale * (1f - (u * 0.18f)));
+                // Keep the soul spherical as it ascends and fades into the sky.
+                transform.localScale = Vector3.one * (baseScale * (1f - (u * 0.15f)));
 
                 // Smooth fade-in as it emerges from soil, hold, then smooth fade-out into the sky.
                 float alpha;
