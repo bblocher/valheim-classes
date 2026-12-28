@@ -686,6 +686,12 @@ namespace ValheimClasses.Gameplay
 
                     if (Possession.Place(player, chosen, skill))
                     {
+                        NecromancerSounds.Broadcast(NecromancerSounds.KindPossessionCast, player.GetEyePoint(), 0.78f, 30f);
+                        if (chosen != null)
+                        {
+                            NecromancerSounds.Broadcast(NecromancerSounds.KindPossessionHit, chosen.GetCenterPoint(), 0.84f, 32f);
+                        }
+
                         Accept();
                     }
 
@@ -1249,7 +1255,8 @@ namespace ValheimClasses.Gameplay
             src.minDistance = 2f;
             src.maxDistance = 18f;
             src.rolloffMode = AudioRolloffMode.Linear;
-            src.volume = 0.8f;
+            State.ClassAudio.Apply(src, 0.8f, true);
+            State.ClassAudio.RouteSfxMixer(src);
             src.Play();
             return go;
         }
@@ -3352,6 +3359,7 @@ namespace ValheimClasses.Gameplay
             if (necroTap)
             {
                 NecroVfx.Gesture(player, "staff_fireball0");
+                NecromancerSounds.Broadcast(NecromancerSounds.KindLifetapCast, player.GetEyePoint(), 0.78f, 30f);
             }
 
             Accept();
@@ -3366,6 +3374,7 @@ namespace ValheimClasses.Gameplay
                 if (necroTap)
                 {
                     BloodSiphon.Launch(target, player);
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindLifetapHit, target.GetCenterPoint(), 0.82f, 32f);
                 }
 
                 float healed = necroTap ? dealt * LifetapHealShare : damage * HarmHealShare * HealPower(player);
@@ -3732,7 +3741,7 @@ namespace ValheimClasses.Gameplay
                 StrikeStun(player, target, skill);
                 if (skill.ClassId == "paladin" && skill.Button == "bash")
                 {
-                    ShieldClang.Play(target.GetCenterPoint());
+                    ShieldClang.Play(target.GetCenterPoint(), State.ClassAudio.IsLocalPlayer(player));
                 }
 
                 Accept();
@@ -4391,6 +4400,8 @@ namespace ValheimClasses.Gameplay
             {
                 if (Curse.Cast(player, skill, target))
                 {
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindCurseCast, player.GetEyePoint(), 0.76f, 28f);
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindCurseHit, target.GetCenterPoint(), 0.82f, 32f);
                     Accept();
                 }
 
@@ -4403,7 +4414,7 @@ namespace ValheimClasses.Gameplay
             if (skill.ClassId == "wizard")
             {
                 EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.25f), target.transform.position + Vector3.up, "spirit", false);
-                WizardSounds.Play(WizardSounds.HexRelease(), player.GetEyePoint(), 0.8f);
+                WizardSounds.Play(WizardSounds.HexRelease(), player.GetEyePoint(), 0.8f, 35f, State.ClassAudio.IsLocalPlayer(player));
             }
 
             EffectVisuals.Flash(target.transform.position, "gold", 3f);
@@ -5012,7 +5023,7 @@ namespace ValheimClasses.Gameplay
             data.m_prefab = prefab;
             data.m_enabled = true;
             list.m_effectPrefabs = new EffectList.EffectData[] { data };
-            list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None);
+            State.ClassAudio.ScaleCreated(list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, true);
         }
 
         private static void Explode(Player player, SkillDef skill)
@@ -5688,7 +5699,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(to, "blue", 3f);
             if (skill.ClassId == "wizard")
             {
-                WizardSounds.Play(WizardSounds.BlinkRelease(), to, 0.85f);
+                WizardSounds.Play(WizardSounds.BlinkRelease(), to, 0.85f, 35f, State.ClassAudio.IsLocalPlayer(player));
             }
 
             Accept();
@@ -5853,7 +5864,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(departure + Vector3.up, "blue", 4.5f);
             player.TeleportTo(destination, player.transform.rotation, true);
             EffectVisuals.Flash(destination + Vector3.up, "blue", 4.5f);
-            WizardSounds.Play(WizardSounds.EvacuateRelease(), destination + Vector3.up, 0.9f);
+            WizardSounds.Play(WizardSounds.EvacuateRelease(), destination + Vector3.up, 0.9f, 35f, State.ClassAudio.IsLocalPlayer(player));
             SkillAudit.Detail("recall to spawn");
             Accept();
         }
@@ -5967,6 +5978,7 @@ namespace ValheimClasses.Gameplay
             {
                 NecroVfx.Gesture(player, "throw_bomb");
                 OozeShot.Launch(player, target);
+                NecromancerSounds.Broadcast(NecromancerSounds.KindInfectCast, player.GetEyePoint(), 0.78f, 30f);
             }
             else if (!ArrowSkill(skill) && (element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit"))
             {
@@ -11063,7 +11075,7 @@ namespace ValheimClasses.Gameplay
 
             if (skill.ClassId == "wizard" && (skill.Arg ?? string.Empty).IndexOf("blunt") >= 0)
             {
-                WizardSounds.Play(WizardSounds.EarthRelease(), player.GetEyePoint(), 0.85f);
+                WizardSounds.Play(WizardSounds.EarthRelease(), player.GetEyePoint(), 0.85f, 35f, State.ClassAudio.IsLocalPlayer(player));
                 return;
             }
 

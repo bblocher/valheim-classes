@@ -261,7 +261,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 6f;
             source.maxDistance = isAvatar ? 34f : 26f;
-            source.volume = isAvatar ? 0.62f : 0.52f;
+            State.ClassAudio.Apply(source, isAvatar ? 0.62f : 0.52f, State.ClassAudio.IsLocalPlayer(player));
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
@@ -308,7 +308,7 @@ namespace ValheimClasses.Gameplay
             if (show.Sound != null)
             {
                 float targetVol = (show.Kind == KindNaturesAvatar ? 0.62f : 0.52f) * swell;
-                show.Sound.volume = targetVol;
+                State.ClassAudio.Apply(show.Sound, targetVol, State.ClassAudio.IsLocalPlayer(player));
                 show.Sound.pitch = 0.96f + (0.10f * prog);
             }
 

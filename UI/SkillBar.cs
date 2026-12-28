@@ -36,7 +36,7 @@ namespace ValheimClasses.UI
         /// </summary>
         public static bool AcceptingKeys()
         {
-            if (Console.IsVisible() || InventoryGui.IsVisible() || Menu.IsVisible() || TextInput.IsVisible())
+            if (Console.IsVisible() || InventoryGui.IsVisible() || Menu.IsVisible() || TextInput.IsVisible() || ClassBook.AnyInputFocused)
             {
                 return false;
             }

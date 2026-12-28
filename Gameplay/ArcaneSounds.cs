@@ -68,8 +68,13 @@ namespace ValheimClasses.Gameplay
         /// <param name="clip">The sound.</param>
         /// <param name="at">Where it comes from.</param>
         /// <param name="volume">How loud, up to 1.</param>
-        internal static void Play(AudioClip clip, Vector3 at, float volume)
+        internal static void Play(AudioClip clip, Vector3 at, float volume, bool isLocalPlayer = true)
         {
+            if (clip == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
+            {
+                return;
+            }
+
             GameObject go = new GameObject("vc_arcane_sound");
             go.transform.position = at;
             AudioSource source = go.AddComponent<AudioSource>();
@@ -79,7 +84,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 4f;
             source.maxDistance = 30f;
-            source.volume = volume;
+            State.ClassAudio.Apply(source, volume, isLocalPlayer);
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");

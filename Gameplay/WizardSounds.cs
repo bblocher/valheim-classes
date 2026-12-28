@@ -400,9 +400,9 @@ namespace ValheimClasses.Gameplay
         /// <param name="at">World position.</param>
         /// <param name="volume">Volume up to 1.</param>
         /// <param name="maxDistance">Maximum audible distance in meters.</param>
-        internal static void Play(AudioClip clip, Vector3 at, float volume, float maxDistance = 35f)
+        internal static void Play(AudioClip clip, Vector3 at, float volume, float maxDistance = 35f, bool isLocalPlayer = true)
         {
-            if (clip == null)
+            if (clip == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
             {
                 return;
             }
@@ -416,7 +416,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 6f;
             source.maxDistance = maxDistance;
-            source.volume = Mathf.Clamp01(volume);
+            State.ClassAudio.Apply(source, volume, isLocalPlayer);
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");

@@ -281,7 +281,7 @@ namespace ValheimClasses.Gameplay
                 if (voice != null && sounds != null && sounds.Count > 0)
                 {
                     voice.pitch = Random.Range(0.75f, 1.05f);
-                    voice.PlayOneShot(sounds[Random.Range(0, sounds.Count)], Random.Range(0.6f, 0.9f));
+                    State.ClassAudio.PlayOneShot(voice, sounds[Random.Range(0, sounds.Count)], Random.Range(0.6f, 0.9f), State.ClassAudio.IsLocalPlayer(owner));
                 }
             }
 

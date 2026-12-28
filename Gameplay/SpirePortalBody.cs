@@ -256,7 +256,7 @@ namespace ValheimClasses.Gameplay
             glow.intensity = (1.8f + (0.5f * Mathf.Sin(time * 6f))) * size;
             if (sound != null)
             {
-                sound.volume = 0.45f * size;
+                State.ClassAudio.Apply(sound, 0.45f * size, true);
             }
         }
 

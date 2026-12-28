@@ -350,7 +350,7 @@ namespace ValheimClasses.Gameplay
             source.playOnAwake = false;
             source.clip = clip;
             source.pitch = pitch;
-            source.volume = volume;
+            State.ClassAudio.Apply(source, volume, true);
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = radius + 4f;

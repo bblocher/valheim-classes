@@ -377,7 +377,7 @@ namespace ValheimClasses.Gameplay
             glow.intensity = 1.1f * fade;
             if (voice != null)
             {
-                voice.volume = 0.95f * fade;
+                State.ClassAudio.Apply(voice, 0.95f * fade, true);
                 voice.pitch = 1f + (0.08f * Mathf.Sin(age * 3f));
             }
         }
@@ -476,7 +476,7 @@ namespace ValheimClasses.Gameplay
                 }
                 else
                 {
-                    voice.volume = beat % 3 == 1 ? 0.6f : 0.35f;
+                    State.ClassAudio.Apply(voice, beat % 3 == 1 ? 0.6f : 0.35f, true);
                     voice.pitch = beat % 3 == 0 ? 1.122f : 1f;
                     voice.Play();
                 }
@@ -558,7 +558,7 @@ namespace ValheimClasses.Gameplay
             if (voice != null)
             {
                 float soundFade = Mathf.Clamp01(age / 0.6f) * Mathf.Clamp01((seconds - age) / 1.2f);
-                voice.volume = 0.85f * soundFade;
+                State.ClassAudio.Apply(voice, 0.85f * soundFade, true);
                 voice.pitch = 0.97f + (0.04f * Mathf.Sin(age * 0.43f));
             }
 

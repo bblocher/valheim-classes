@@ -114,10 +114,10 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            SpawnOrbBurst(at);
+            SpawnOrbBurst(at, false);
         }
 
-        private static void SpawnOrbBurst(Vector3 at)
+        private static void SpawnOrbBurst(Vector3 at, bool isLocalPlayer = true)
         {
             OrbBurst burst = new OrbBurst();
             burst.Center = at;
@@ -183,7 +183,7 @@ namespace ValheimClasses.Gameplay
                 StormArt.Emit(burst.Sparks, at + (dir * 0.25f), vel, Random.Range(0.10f, 0.22f), Random.Range(0.55f, 1.05f), c);
             }
 
-            WizardSounds.Play(MagicianCastSounds.OrbOfMasteryRelease(), at, 0.85f, 36f);
+            WizardSounds.Play(MagicianCastSounds.OrbOfMasteryRelease(), at, 0.85f, 36f, isLocalPlayer);
             bursts.Add(burst);
         }
 
@@ -497,7 +497,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 6f;
             source.maxDistance = isOrb ? 34f : 26f;
-            source.volume = isOrb ? 0.60f : 0.50f;
+            State.ClassAudio.Apply(source, isOrb ? 0.60f : 0.50f, State.ClassAudio.IsLocalPlayer(player));
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
@@ -545,7 +545,7 @@ namespace ValheimClasses.Gameplay
 
             if (show.Sound != null)
             {
-                show.Sound.volume = (show.Kind == KindOrbOfMastery ? 0.60f : 0.50f) * swell;
+                State.ClassAudio.Apply(show.Sound, (show.Kind == KindOrbOfMastery ? 0.60f : 0.50f) * swell, State.ClassAudio.IsLocalPlayer(player));
                 show.Sound.pitch = show.Kind == KindSacrifice ? 0.94f + (0.18f * prog) : 0.96f + (0.10f * prog);
             }
 

@@ -26,7 +26,7 @@ namespace ValheimClasses.Gameplay
             GameObject go = new GameObject("vc-wolf-call");
             go.transform.position = caller.transform.position;
             go.AddComponent<WolfCall>().owner = caller;
-            Play(go, Whistle(), WhistleVolume);
+            Play(go, Whistle(), WhistleVolume, State.ClassAudio.IsLocalPlayer(caller));
             return go;
         }
 
@@ -41,7 +41,7 @@ namespace ValheimClasses.Gameplay
             if (!howled && age >= HowlAfter)
             {
                 howled = true;
-                howl = Play(gameObject, Howl(), HowlVolume);
+                howl = Play(gameObject, Howl(), HowlVolume, State.ClassAudio.IsLocalPlayer(owner));
             }
 
             if (howl != null && howl.isPlaying)
@@ -53,7 +53,7 @@ namespace ValheimClasses.Gameplay
                 }
                 else if (left < HowlFade)
                 {
-                    howl.volume = HowlVolume * (left / HowlFade);
+                    State.ClassAudio.Apply(howl, HowlVolume * (left / HowlFade), State.ClassAudio.IsLocalPlayer(owner));
                 }
             }
 
@@ -64,9 +64,9 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static AudioSource Play(GameObject go, AudioClip clip, float volume)
+        private static AudioSource Play(GameObject go, AudioClip clip, float volume, bool isLocalPlayer)
         {
-            if (clip == null)
+            if (clip == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
             {
                 return null;
             }
@@ -79,7 +79,8 @@ namespace ValheimClasses.Gameplay
             source.minDistance = 8f;
             source.maxDistance = 60f;
             source.rolloffMode = AudioRolloffMode.Linear;
-            source.volume = volume;
+            State.ClassAudio.Apply(source, volume, isLocalPlayer);
+            State.ClassAudio.RouteSfxMixer(source);
             source.Play();
             return source;
         }

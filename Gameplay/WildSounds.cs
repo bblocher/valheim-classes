@@ -413,12 +413,12 @@ namespace ValheimClasses.Gameplay
         /// <param name="volume">Loudness from 0 to 1.</param>
         /// <param name="loop">True to repeat until the object goes away.</param>
         /// <returns>The playing source.</returns>
-        internal static AudioSource Play(GameObject host, AudioClip clip, float volume, bool loop)
+        internal static AudioSource Play(GameObject host, AudioClip clip, float volume, bool loop, bool isLocalPlayer = true)
         {
             AudioSource source = host.AddComponent<AudioSource>();
             source.clip = clip;
             source.loop = loop;
-            source.volume = volume;
+            State.ClassAudio.Apply(source, volume, isLocalPlayer);
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 7f;
@@ -445,7 +445,12 @@ namespace ValheimClasses.Gameplay
         /// <param name="names">Prefab names to try in order.</param>
         internal static void Game(Vector3 point, float pitch, float volume, params string[] names)
         {
-            if (ZNetScene.instance == null)
+            GameFor(point, pitch, volume, true, names);
+        }
+
+        internal static void GameFor(Vector3 point, float pitch, float volume, bool isLocalPlayer, params string[] names)
+        {
+            if (ZNetScene.instance == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
             {
                 return;
             }
@@ -475,7 +480,7 @@ namespace ValheimClasses.Gameplay
                     for (int s = 0; s < sources.Length; s++)
                     {
                         sources[s].pitch *= pitch;
-                        sources[s].volume *= volume;
+                        State.ClassAudio.Apply(sources[s], sources[s].volume * volume, isLocalPlayer);
                     }
                 }
 

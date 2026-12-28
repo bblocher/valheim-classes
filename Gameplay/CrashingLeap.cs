@@ -398,15 +398,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            ShowSlam(at);
+            ShowSlam(at, false);
         }
 
-        private static void ShowSlam(Vector3 at)
+        private static void ShowSlam(Vector3 at, bool isLocalPlayer = true)
         {
             GameObject go = new GameObject("vc_crashing_leap_slam");
             go.transform.position = at;
             go.AddComponent<SlamBurst>();
-            PlayThud(at);
+            PlayThud(at, isLocalPlayer);
         }
 
         // ---------- Pose ----------
@@ -758,9 +758,13 @@ namespace ValheimClasses.Gameplay
 
         private static AudioClip thud;
 
-        private static void PlayThud(Vector3 at)
+        private static void PlayThud(Vector3 at, bool isLocalPlayer)
         {
             AudioClip clip = Thud();
+            if (clip == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
+            {
+                return;
+            }
             GameObject go = new GameObject("vc_crashing_leap_thud");
             go.transform.position = at;
             AudioSource source = go.AddComponent<AudioSource>();
@@ -770,7 +774,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 6f;
             source.maxDistance = 45f;
-            source.volume = 0.95f;
+            State.ClassAudio.Apply(source, 0.95f, isLocalPlayer);
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");

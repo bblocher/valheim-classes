@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.228";
+        public const string Version = "0.3.229";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -33,6 +33,7 @@ namespace ValheimClasses
             openBook = Config.Bind("Input", "OpenBook", new KeyboardShortcut(KeyCode.F8), "Open the class book.");
             swapKey = Config.Bind("Input", "SwapBar", new KeyboardShortcut(KeyCode.BackQuote), "Tilde swaps the item bar and the skill bar.");
             auditLog = Config.Bind("Debug", "AuditLog", true, "Write each skill's applied numbers to LogOutput.log. Filter on VC.");
+            State.ClassAudio.Bind(Config);
             SkillAudit.Enabled = auditLog.Value;
             SkillAudit.Bind(Logger);
             book = new ClassBook(Logger);
@@ -61,7 +62,7 @@ namespace ValheimClasses
                 Sense.Tick(Player.m_localPlayer);
             }
 
-            if (openBook.Value.IsDown())
+            if (openBook.Value.IsDown() && !book.HasFocusedInput)
             {
                 book.Toggle();
             }

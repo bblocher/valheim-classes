@@ -106,6 +106,9 @@ namespace ValheimClasses.Gameplay
 
             VampiricThrust.Play(caster, foe.GetCenterPoint());
             BloodSiphon.Launch(foe, caster, true);
+            bool isLocal = ClassAudio.IsLocalSender(sender);
+            NecromancerSounds.PlayLocal(NecromancerSounds.KindVampiricCast, caster.GetEyePoint(), 0.80f, 30f, isLocal);
+            NecromancerSounds.PlayLocal(NecromancerSounds.KindVampiricHit, foe.GetCenterPoint(), 0.88f, 34f, isLocal);
         }
 
         // Runs on the caster's client, which owns their health and Blood Magic.

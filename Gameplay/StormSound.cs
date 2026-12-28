@@ -23,16 +23,16 @@ namespace ValheimClasses.Gameplay
         /// Plays one boulder impact at a point. Impacts closer together than a short gap are skipped so a heavy slide does not pile up into clipping.
         /// </summary>
         /// <param name="point">Where the boulder hit the ground.</param>
-        internal static void RockSmash(Vector3 point)
+        internal static void RockSmash(Vector3 point, bool isLocalPlayer = true)
         {
-            if (Time.time < nextAt)
+            if (Time.time < nextAt || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
             {
                 return;
             }
 
             nextAt = Time.time + MinGap;
-            bool broke = Play(BreakPrefabs, point, Random.Range(0.78f, 0.92f), BreakVolume * Random.Range(0.85f, 1f));
-            bool hit = Play(HitPrefabs, point, Random.Range(0.62f, 0.76f), HitVolume * Random.Range(0.85f, 1f));
+            bool broke = Play(BreakPrefabs, point, Random.Range(0.78f, 0.92f), BreakVolume * Random.Range(0.85f, 1f), isLocalPlayer);
+            bool hit = Play(HitPrefabs, point, Random.Range(0.62f, 0.76f), HitVolume * Random.Range(0.85f, 1f), isLocalPlayer);
             if (broke || hit)
             {
                 return;
@@ -53,11 +53,11 @@ namespace ValheimClasses.Gameplay
             source.maxDistance = 45f;
             Route(source);
             source.pitch = Random.Range(0.85f, 1.05f);
-            source.PlayOneShot(clip, 0.85f);
+            State.ClassAudio.PlayOneShot(source, clip, 0.85f, isLocalPlayer);
             Object.Destroy(go, clip.length + 0.2f);
         }
 
-        private static bool Play(string[] names, Vector3 point, float pitch, float volume)
+        private static bool Play(string[] names, Vector3 point, float pitch, float volume, bool isLocalPlayer)
         {
             if (ZNetScene.instance == null)
             {
@@ -94,7 +94,7 @@ namespace ValheimClasses.Gameplay
                     for (int s = 0; s < sources.Length; s++)
                     {
                         sources[s].pitch *= pitch;
-                        sources[s].volume *= volume;
+                        State.ClassAudio.Apply(sources[s], sources[s].volume * volume, isLocalPlayer);
                     }
                 }
 

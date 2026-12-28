@@ -49,6 +49,7 @@ namespace ValheimClasses.Gameplay
         {
             public GameObject Root;
             public bool Fourfold;
+            public bool IsLocalPlayer = true;
             public string Element;
             public Vector3 From;
             public Vector3 To;
@@ -161,7 +162,7 @@ namespace ValheimClasses.Gameplay
             Vector3 from = pkg.ReadVector3();
             Vector3 to = pkg.ReadVector3();
             float radius = pkg.ReadSingle();
-            SpawnProjection(fourfold, element, from, to, radius, null);
+            SpawnProjection(fourfold, element, from, to, radius, null, false);
         }
 
         private static void SyncLocal()
@@ -393,7 +394,7 @@ namespace ValheimClasses.Gameplay
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 6f;
             source.maxDistance = isFourfold ? 42f : isTriad ? 36f : 26f;
-            source.volume = isFourfold || isTriad ? 0.45f : 0.5f;
+            State.ClassAudio.Apply(source, isFourfold || isTriad ? 0.45f : 0.5f, State.ClassAudio.IsLocalPlayer(player));
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
@@ -434,17 +435,17 @@ namespace ValheimClasses.Gameplay
                 if (isFourfold)
                 {
                     show.Sound.pitch = Mathf.Lerp(0.85f, 1.45f, prog);
-                    show.Sound.volume = Mathf.Lerp(0.45f, 1f, prog);
+                    State.ClassAudio.Apply(show.Sound, Mathf.Lerp(0.45f, 1f, prog), State.ClassAudio.IsLocalPlayer(player));
                 }
                 else if (isTriad)
                 {
                     show.Sound.pitch = Mathf.Lerp(0.95f, 1.45f, prog);
-                    show.Sound.volume = Mathf.Lerp(0.45f, 0.95f, prog);
+                    State.ClassAudio.Apply(show.Sound, Mathf.Lerp(0.45f, 0.95f, prog), State.ClassAudio.IsLocalPlayer(player));
                 }
                 else
                 {
                     show.Sound.pitch = Mathf.Lerp(0.95f, 1.18f, prog);
-                    show.Sound.volume = Mathf.Lerp(0.42f, 0.68f, prog);
+                    State.ClassAudio.Apply(show.Sound, Mathf.Lerp(0.42f, 0.68f, prog), State.ClassAudio.IsLocalPlayer(player));
                 }
             }
 
@@ -681,7 +682,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void SpawnProjection(bool fourfold, string element, Vector3 from, Vector3 to, float radius, System.Action onArrive)
+        private static void SpawnProjection(bool fourfold, string element, Vector3 from, Vector3 to, float radius, System.Action onArrive, bool isLocalPlayer = true)
         {
             GameObject root = new GameObject(fourfold ? "vc_wiz_proj_fourfold" : "vc_wiz_proj_" + element);
             root.transform.position = from;
@@ -738,6 +739,7 @@ namespace ValheimClasses.Gameplay
             Projection proj = new Projection();
             proj.Root = root;
             proj.Fourfold = fourfold;
+            proj.IsLocalPlayer = isLocalPlayer;
             proj.Element = element ?? "fire";
             proj.From = from;
             proj.To = to;
@@ -807,11 +809,11 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(from, fourfold ? "fire" : element, fourfold ? 7f : 5f);
             if (fourfold)
             {
-                WizardSounds.Play(WizardSounds.FourfoldRelease(), from, 1f, 48f);
+                WizardSounds.Play(WizardSounds.FourfoldRelease(), from, 1f, 48f, isLocalPlayer);
             }
             else
             {
-                WizardSounds.Play(WizardSounds.TriadRelease(element), from, 0.95f, 40f);
+                WizardSounds.Play(WizardSounds.TriadRelease(element), from, 0.95f, 40f, isLocalPlayer);
             }
         }
 
@@ -905,11 +907,11 @@ namespace ValheimClasses.Gameplay
 
             if (p.Fourfold)
             {
-                WizardSounds.Play(WizardSounds.FourfoldImpact(), at, 1f, 55f);
+                WizardSounds.Play(WizardSounds.FourfoldImpact(), at, 1f, 55f, p.IsLocalPlayer);
             }
             else
             {
-                WizardSounds.Play(WizardSounds.TriadImpact(p.Element), at, 0.95f, 45f);
+                WizardSounds.Play(WizardSounds.TriadImpact(p.Element), at, 0.95f, 45f, p.IsLocalPlayer);
             }
 
             // Let the trail fade briefly while hiding the core

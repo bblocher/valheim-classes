@@ -385,7 +385,7 @@ namespace ValheimClasses.Gameplay
             {
                 float ramp = Mathf.Clamp01(elapsed / 0.4f);
                 float intensity = Mathf.Lerp(1f, 1.65f, Mathf.Clamp01(rate - 1f));
-                loopAudio.volume = Mathf.Clamp01(0.32f * intensity * ramp);
+                State.ClassAudio.Apply(loopAudio, Mathf.Clamp01(0.32f * intensity * ramp), true);
                 loopAudio.pitch = 0.97f + (0.04f * Mathf.Sin(elapsed * 1.4f)) + (0.04f * Mathf.Clamp01(rate - 1f));
             }
 

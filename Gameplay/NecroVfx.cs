@@ -575,6 +575,7 @@ namespace ValheimClasses.Gameplay
         private void Splatter(Vector3 at, Vector3 way)
         {
             splattered = true;
+            NecromancerSounds.Broadcast(NecromancerSounds.KindInfectHit, at, 0.84f, 32f);
             slime.Begin(at);
             slime.End();
             heart.Begin(at);

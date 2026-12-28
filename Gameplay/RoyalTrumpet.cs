@@ -43,13 +43,14 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Play(dress.transform.position + (Vector3.up * 1.6f * Mathf.Abs(dress.transform.lossyScale.y)));
+            long ownerId = zdo.GetLong(PetService.OwnerKey, 0L);
+            Play(dress.transform.position + (Vector3.up * 1.6f * Mathf.Abs(dress.transform.lossyScale.y)), State.ClassAudio.IsLocalPlayerId(ownerId));
         }
 
-        private static void Play(Vector3 point)
+        private static void Play(Vector3 point, bool isLocalPlayer)
         {
             AudioClip clip = Fanfare();
-            if (clip == null)
+            if (clip == null || State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
             {
                 return;
             }
@@ -72,7 +73,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            source.PlayOneShot(clip, 0.85f);
+            State.ClassAudio.PlayOneShot(source, clip, 0.85f, isLocalPlayer);
             Object.Destroy(go, clip.length + 0.5f);
         }
 

@@ -1294,7 +1294,7 @@ namespace ValheimClasses.Gameplay
             sound.rolloffMode = AudioRolloffMode.Linear;
             sound.minDistance = 3f;
             sound.maxDistance = 22f;
-            sound.volume = 0.4f;
+            State.ClassAudio.Apply(sound, 0.4f, true);
             if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
             {
                 UnityEngine.Audio.AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");

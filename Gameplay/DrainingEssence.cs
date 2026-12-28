@@ -94,6 +94,7 @@ namespace ValheimClasses.Gameplay
 
                 SkillCast.StartDrainCooldown(drain.Caster, drain.Skill);
             };
+            NecromancerSounds.Broadcast(NecromancerSounds.KindDrainCast, player.GetEyePoint(), 0.78f, 30f);
             Strike(drain);
             Concentration.Remember(player, StatusName, drain.End, MeterAdd, true);
             if (!GameRefs.IsTrainingDummy(target))
@@ -223,6 +224,7 @@ namespace ValheimClasses.Gameplay
             float damage = TickDamage(drain.Caster);
             if (damage > 0f)
             {
+                NecromancerSounds.Broadcast(NecromancerSounds.KindDrainTick, drain.Target.GetCenterPoint(), 0.52f, 26f);
                 EffectVisuals.Hit(drain.Target, drain.Caster, "poison", damage, false, Skills.SkillType.BloodMagic);
                 DarkArts.BeginOwn();
                 try

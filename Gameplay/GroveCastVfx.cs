@@ -144,7 +144,7 @@ namespace ValheimClasses.Gameplay
 
             AudioSource source = show.Root.AddComponent<AudioSource>();
             source.loop = true;
-            source.volume = 0.55f;
+            State.ClassAudio.Apply(source, 0.55f, State.ClassAudio.IsLocalPlayer(player));
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 7f;
@@ -174,7 +174,7 @@ namespace ValheimClasses.Gameplay
                 show.Voice = voice;
                 show.Sound.Stop();
                 show.Sound.clip = voice > 0 ? WildSounds.Casting(voice) : Rustle();
-                show.Sound.volume = voice > 0 ? 0.85f : 0.55f;
+                State.ClassAudio.Apply(show.Sound, voice > 0 ? 0.85f : 0.55f, State.ClassAudio.IsLocalPlayer(player));
                 show.Sound.Play();
             }
 

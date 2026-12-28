@@ -66,6 +66,7 @@ namespace ValheimClasses.Gameplay
             };
             ends[id] = end;
             Concentration.Remember(player, "vc_grim", end, MeterAdd);
+            GrimPossessionVfx.BroadcastBurst(player);
             EffectVisuals.Say(player, "Grim Possesion.");
         }
 
@@ -197,6 +198,14 @@ namespace ValheimClasses.Gameplay
             {
                 view.GetZDO().Set(ActiveKey, on);
             }
+        }
+
+        /// <summary>True when this player's synced ZDO reports Grim Possession active.</summary>
+        /// <param name="player">The player to inspect.</param>
+        /// <returns>True when vc_grim_on is set on the player's ZDO.</returns>
+        internal static bool IsPublishedActive(Player player)
+        {
+            return Publishes(player);
         }
 
         private static bool Publishes(Player player)

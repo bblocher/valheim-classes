@@ -17,6 +17,21 @@ namespace ValheimClasses.Gameplay
         /// <param name="point">World position of the strike, usually the enemy that was hit.</param>
         public static void Play(Vector3 point)
         {
+            Play(point, true);
+        }
+
+        /// <summary>
+        /// Plays the clang at a point, scaled by Self or Others class SFX volume.
+        /// </summary>
+        /// <param name="point">World position of the strike, usually the enemy that was hit.</param>
+        /// <param name="isLocalPlayer">True when the strike belongs to the local player.</param>
+        public static void Play(Vector3 point, bool isLocalPlayer)
+        {
+            if (State.ClassAudio.ScaleFor(isLocalPlayer) <= 0.0001f)
+            {
+                return;
+            }
+
             if (ZNetScene.instance != null)
             {
                 for (int i = 0; i < Prefabs.Length; i++)
@@ -32,7 +47,7 @@ namespace ValheimClasses.Gameplay
                     data.m_prefab = prefab;
                     data.m_enabled = true;
                     list.m_effectPrefabs = new EffectList.EffectData[] { data };
-                    list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                    State.ClassAudio.ScaleCreated(list.Create(point, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, isLocalPlayer);
                     return;
                 }
             }
@@ -55,7 +70,7 @@ namespace ValheimClasses.Gameplay
             }
 
             source.pitch = Random.Range(0.95f, 1.05f);
-            source.PlayOneShot(clip, 0.9f);
+            State.ClassAudio.PlayOneShot(source, clip, 0.9f, isLocalPlayer);
             Object.Destroy(go, clip.length + 0.2f);
         }
 

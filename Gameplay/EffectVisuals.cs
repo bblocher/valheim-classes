@@ -386,6 +386,8 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Tick()
         {
+            NecromancerSounds.Register();
+            GrimPossessionVfx.Tick();
             for (int i = flying.Count - 1; i >= 0; i--)
             {
                 FlyingBolt bolt = flying[i];

@@ -335,7 +335,7 @@ namespace ValheimClasses.Gameplay
 
             lastFlapSound = Time.time;
             wings.pitch = Random.Range(0.92f, 1.08f);
-            wings.PlayOneShot(DrakeControls.Flap(), 0.25f);
+            State.ClassAudio.PlayOneShot(wings, DrakeControls.Flap(), 0.25f, State.ClassAudio.IsLocalPlayer(player));
         }
 
         /// <summary>

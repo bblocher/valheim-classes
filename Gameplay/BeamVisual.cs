@@ -157,7 +157,7 @@ namespace ValheimClasses.Gameplay
             {
                 loopAudio.transform.position = Vector3.Lerp(from, to, 0.5f);
                 loopAge += Time.deltaTime;
-                loopAudio.volume = Mathf.Clamp01(loopAge / 0.25f) * 0.38f;
+                State.ClassAudio.Apply(loopAudio, Mathf.Clamp01(loopAge / 0.25f) * 0.38f, true);
                 loopAudio.pitch = 1f + (0.025f * Mathf.Sin(time * 2.1f));
             }
             float dt = lastDraw < 0f ? 0f : Mathf.Clamp(time - lastDraw, 0f, 0.1f);

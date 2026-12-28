@@ -25,6 +25,8 @@ namespace ValheimClasses.UI
         private GameObject tip;
         private Text tipText;
         private GameObject chooseButton;
+        private GameObject refundButton;
+        private readonly List<InputField> settingsInputs = new List<InputField>();
         private string pendingId;
         private int tab;
         private int page;
@@ -44,6 +46,34 @@ namespace ValheimClasses.UI
         public bool IsOpen
         {
             get { return open; }
+        }
+
+        /// <summary>True while a text input field inside the class book currently has keyboard focus.</summary>
+        public bool HasFocusedInput
+        {
+            get
+            {
+                if (!open)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < settingsInputs.Count; i++)
+                {
+                    if (settingsInputs[i] != null && settingsInputs[i].isFocused)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>True when the open class book has a focused text input field.</summary>
+        public static bool AnyInputFocused
+        {
+            get { return Instance != null && Instance.HasFocusedInput; }
         }
 
         public void Toggle()
@@ -158,6 +188,8 @@ namespace ValheimClasses.UI
             description = null;
             portrait = null;
             chooseButton = null;
+            refundButton = null;
+            settingsInputs.Clear();
             tip = null;
             tipText = null;
             classButtons.Clear();
@@ -187,9 +219,10 @@ namespace ValheimClasses.UI
             detail = MakeText(panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), 1000f, 32f, 16);
             description = MakeText(panel.transform, new Vector2(0.5f, 0.5f), new Vector2(140f, 120f), 620f, 130f, 16);
 
-            MakeTab("Class", -250f, 0);
-            MakeTab("Attributes", 0f, 1);
-            MakeTab("Secondaries", 250f, 2);
+            MakeTab("Class", -315f, 0);
+            MakeTab("Attributes", -105f, 1);
+            MakeTab("Secondaries", 105f, 2);
+            MakeTab("Settings", 315f, 3);
 
             IReadOnlyList<GameClass> classes = ClassCatalog.All;
             for (int i = 0; i < classes.Count; i++)
@@ -198,7 +231,7 @@ namespace ValheimClasses.UI
             }
 
             chooseButton = MakeButton("Choose", -240f, 28f, Choose);
-            MakeButton("Refund", 0f, 28f, Refund);
+            refundButton = MakeButton("Refund", 0f, 28f, Refund);
             MakeButton("Close", 240f, 28f, Close);
             BarLayout.Changed = Refresh;
             built = true;
@@ -301,7 +334,7 @@ namespace ValheimClasses.UI
                 new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f),
                 new Vector2(x, -34f),
-                200f,
+                185f,
                 32f);
             Button tabButton = button.GetComponent<Button>();
             tabButton.onClick.AddListener(() =>
@@ -481,6 +514,11 @@ namespace ValheimClasses.UI
                 chooseButton.SetActive(classTab && !Meditation.Active);
             }
 
+            if (refundButton != null)
+            {
+                refundButton.SetActive(tab != 3);
+            }
+
             foreach (KeyValuePair<string, Image> pair in classButtons)
             {
                 if (pair.Value == null)
@@ -533,9 +571,13 @@ namespace ValheimClasses.UI
             {
                 ShowAttributes(player);
             }
-            else
+            else if (tab == 2)
             {
                 ShowSecondaries(player);
+            }
+            else
+            {
+                ShowSettings();
             }
         }
 
@@ -1633,9 +1675,318 @@ namespace ValheimClasses.UI
             return button;
         }
 
+
+        /// <summary>
+        /// Draws the 4th F8 panel (Settings) with 0%-200% sliders and direct numeric input boxes
+        /// for the local player's own class ability SFX volume and other players' class ability SFX volume.
+        /// </summary>
+        private void ShowSettings()
+        {
+            const float width = 940f;
+            const float height = 560f;
+            GameObject frame = GUIManager.Instance.CreateButton(
+                string.Empty,
+                panel.transform,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f),
+                width,
+                height);
+            frame.name = "vc-row";
+            rows.Add(frame);
+
+            Button frameButton = frame.GetComponent<Button>();
+            if (frameButton != null)
+            {
+                frameButton.transition = Selectable.Transition.None;
+                frameButton.interactable = false;
+            }
+
+            Image frameImage = frame.GetComponent<Image>();
+            if (frameImage != null)
+            {
+                frameImage.color = new Color(0.92f, 0.92f, 0.92f, 1f);
+            }
+
+            Text frameText = frame.GetComponentInChildren<Text>();
+            if (frameText != null)
+            {
+                frameText.text = string.Empty;
+            }
+
+            Transform t = frame.transform;
+            float inner = width - 64f;
+            float top = 26f;
+
+            AddPanelText(t, "Settings", 32f, top, inner, 34f, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft, true);
+            top += 36f;
+            AddPanelText(t, "Adjust sound effect volume for class abilities and spells (0% - 200%).", 32f, top, inner, 24f, 15, SplitLabel, TextAnchor.MiddleLeft, false);
+            top += 30f;
+            AddPanelRule(t, top, inner);
+            top += 28f;
+
+            AddVolumeSettingRow(
+                t,
+                32f,
+                top,
+                inner,
+                "Your Class Ability SFX Volume",
+                "Sound effects played by your own class abilities and spells.",
+                ClassAudio.SelfVolumePercent,
+                value => ClassAudio.SelfVolumePercent = value);
+
+            top += 148f;
+            AddPanelRule(t, top, inner);
+            top += 28f;
+
+            AddVolumeSettingRow(
+                t,
+                32f,
+                top,
+                inner,
+                "Other Players' Class Ability SFX Volume",
+                "Sound effects played by other players' class abilities and spells.",
+                ClassAudio.OthersVolumePercent,
+                value => ClassAudio.OthersVolumePercent = value);
+
+            top += 156f;
+            GameObject resetBtn = GUIManager.Instance.CreateButton(
+                "Reset to 100%",
+                t,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(32f, -top),
+                170f,
+                34f);
+            RectTransform resetRect = resetBtn.GetComponent<RectTransform>();
+            resetRect.pivot = new Vector2(0f, 1f);
+            resetBtn.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                ClassAudio.SelfVolumePercent = ClassAudio.DefaultPercent;
+                ClassAudio.OthersVolumePercent = ClassAudio.DefaultPercent;
+                Refresh();
+            });
+        }
+
+        private void AddVolumeSettingRow(
+            Transform parent,
+            float left,
+            float top,
+            float width,
+            string title,
+            string subtitle,
+            int initialValue,
+            Action<int> onChanged)
+        {
+            AddPanelText(parent, title, left, top, width, 28f, 19, new Color(1f, 0.94f, 0.80f, 1f), TextAnchor.MiddleLeft, true);
+            AddPanelText(parent, subtitle, left, top + 28f, width, 22f, 14, SplitLabel, TextAnchor.MiddleLeft, false);
+
+            float controlTop = top + 64f;
+            float sliderWidth = width - 160f;
+            Slider slider = MakeSettingsSlider(parent, left, controlTop, sliderWidth, 28f, ClassAudio.MinPercent, ClassAudio.MaxPercent, initialValue);
+            InputField input = MakeSettingsNumberInput(parent, left + sliderWidth + 24f, controlTop - 4f, 86f, 36f, initialValue.ToString());
+            AddPanelText(parent, "%", left + sliderWidth + 116f, controlTop - 2f, 30f, 32f, 18, SplitGold, TextAnchor.MiddleLeft, true);
+
+            // Range markers under the slider (0%, 100%, 200%).
+            AddPanelText(parent, "0%", left, controlTop + 32f, 60f, 20f, 13, SplitMuted, TextAnchor.MiddleLeft, false);
+            AddPanelText(parent, "100%", left + (sliderWidth * 0.5f) - 35f, controlTop + 32f, 70f, 20f, 13, SplitLabel, TextAnchor.MiddleCenter, false);
+            AddPanelText(parent, "200%", left + sliderWidth - 60f, controlTop + 32f, 60f, 20f, 13, SplitMuted, TextAnchor.MiddleRight, false);
+
+            settingsInputs.Add(input);
+
+            bool syncing = false;
+            slider.onValueChanged.AddListener(raw =>
+            {
+                if (syncing)
+                {
+                    return;
+                }
+
+                syncing = true;
+                int val = Mathf.Clamp(Mathf.RoundToInt(raw), ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                onChanged(val);
+                string text = val.ToString();
+                if (input.text != text)
+                {
+                    input.text = text;
+                }
+
+                syncing = false;
+            });
+
+            input.onValueChanged.AddListener(raw =>
+            {
+                if (syncing || string.IsNullOrEmpty(raw))
+                {
+                    return;
+                }
+
+                int parsed;
+                if (!int.TryParse(raw, out parsed))
+                {
+                    return;
+                }
+
+                syncing = true;
+                int val = Mathf.Clamp(parsed, ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                onChanged(val);
+                if (Mathf.RoundToInt(slider.value) != val)
+                {
+                    slider.value = val;
+                }
+
+                syncing = false;
+            });
+
+            input.onEndEdit.AddListener(raw =>
+            {
+                if (syncing)
+                {
+                    return;
+                }
+
+                syncing = true;
+                int parsed;
+                int val = int.TryParse(raw, out parsed)
+                    ? Mathf.Clamp(parsed, ClassAudio.MinPercent, ClassAudio.MaxPercent)
+                    : Mathf.Clamp(Mathf.RoundToInt(slider.value), ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                onChanged(val);
+                slider.value = val;
+                input.text = val.ToString();
+                syncing = false;
+            });
+        }
+
+        private static Slider MakeSettingsSlider(Transform parent, float left, float top, float width, float height, int min, int max, int current)
+        {
+            GameObject root = new GameObject("vc-slider", typeof(RectTransform), typeof(Slider));
+            root.transform.SetParent(parent, false);
+            RectTransform rt = root.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(left, -top);
+            rt.sizeDelta = new Vector2(width, height);
+
+            // Track background
+            GameObject bg = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            bg.transform.SetParent(root.transform, false);
+            RectTransform bgRt = bg.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0f, 0.32f);
+            bgRt.anchorMax = new Vector2(1f, 0.68f);
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            bg.GetComponent<Image>().color = new Color(0.14f, 0.12f, 0.10f, 0.95f);
+
+            // 100% center tick mark
+            GameObject tick = new GameObject("CenterTick", typeof(RectTransform), typeof(Image));
+            tick.transform.SetParent(root.transform, false);
+            RectTransform tickRt = tick.GetComponent<RectTransform>();
+            tickRt.anchorMin = new Vector2(0.5f, 0.18f);
+            tickRt.anchorMax = new Vector2(0.5f, 0.82f);
+            tickRt.sizeDelta = new Vector2(2f, 0f);
+            tickRt.anchoredPosition = Vector2.zero;
+            Image tickImg = tick.GetComponent<Image>();
+            tickImg.color = new Color(0.85f, 0.76f, 0.63f, 0.65f);
+            tickImg.raycastTarget = false;
+
+            // Fill area
+            GameObject fillArea = new GameObject("Fill Area", typeof(RectTransform));
+            fillArea.transform.SetParent(root.transform, false);
+            RectTransform fillAreaRt = fillArea.GetComponent<RectTransform>();
+            fillAreaRt.anchorMin = new Vector2(0f, 0.32f);
+            fillAreaRt.anchorMax = new Vector2(1f, 0.68f);
+            fillAreaRt.offsetMin = Vector2.zero;
+            fillAreaRt.offsetMax = Vector2.zero;
+
+            GameObject fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fill.transform.SetParent(fillArea.transform, false);
+            RectTransform fillRt = fill.GetComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            fill.GetComponent<Image>().color = GUIManager.Instance.ValheimOrange;
+
+            // Handle slide area
+            GameObject handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+            handleArea.transform.SetParent(root.transform, false);
+            RectTransform handleAreaRt = handleArea.GetComponent<RectTransform>();
+            handleAreaRt.anchorMin = Vector2.zero;
+            handleAreaRt.anchorMax = Vector2.one;
+            handleAreaRt.offsetMin = new Vector2(9f, 0f);
+            handleAreaRt.offsetMax = new Vector2(-9f, 0f);
+
+            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handle.transform.SetParent(handleArea.transform, false);
+            RectTransform handleRt = handle.GetComponent<RectTransform>();
+            handleRt.sizeDelta = new Vector2(18f, 26f);
+            Image handleImg = handle.GetComponent<Image>();
+            handleImg.color = new Color(1f, 0.90f, 0.70f, 1f);
+
+            Slider slider = root.GetComponent<Slider>();
+            slider.fillRect = fillRt;
+            slider.handleRect = handleRt;
+            slider.targetGraphic = handleImg;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.value = Mathf.Clamp(current, min, max);
+            return slider;
+        }
+
+        private static InputField MakeSettingsNumberInput(Transform parent, float left, float top, float width, float height, string initialText)
+        {
+            GameObject border = new GameObject("vc-input-border", typeof(RectTransform), typeof(Image));
+            border.transform.SetParent(parent, false);
+            RectTransform borderRt = border.GetComponent<RectTransform>();
+            borderRt.anchorMin = new Vector2(0f, 1f);
+            borderRt.anchorMax = new Vector2(0f, 1f);
+            borderRt.pivot = new Vector2(0f, 1f);
+            borderRt.anchoredPosition = new Vector2(left, -top);
+            borderRt.sizeDelta = new Vector2(width, height);
+            border.GetComponent<Image>().color = new Color(0.55f, 0.44f, 0.30f, 0.95f);
+
+            GameObject box = new GameObject("vc-input", typeof(RectTransform), typeof(Image), typeof(InputField));
+            box.transform.SetParent(border.transform, false);
+            RectTransform boxRt = box.GetComponent<RectTransform>();
+            boxRt.anchorMin = Vector2.zero;
+            boxRt.anchorMax = Vector2.one;
+            boxRt.offsetMin = new Vector2(2f, 2f);
+            boxRt.offsetMax = new Vector2(-2f, -2f);
+            Image boxImg = box.GetComponent<Image>();
+            boxImg.color = new Color(0.11f, 0.10f, 0.09f, 0.98f);
+
+            GameObject textGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            textGo.transform.SetParent(box.transform, false);
+            RectTransform textRt = textGo.GetComponent<RectTransform>();
+            textRt.anchorMin = Vector2.zero;
+            textRt.anchorMax = Vector2.one;
+            textRt.offsetMin = new Vector2(6f, 2f);
+            textRt.offsetMax = new Vector2(-6f, -2f);
+            Text text = textGo.GetComponent<Text>();
+            text.font = GUIManager.Instance.AveriaSerifBold;
+            text.fontSize = 18;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = new Color(1f, 0.96f, 0.86f, 1f);
+            text.supportRichText = false;
+
+            InputField input = box.GetComponent<InputField>();
+            input.targetGraphic = boxImg;
+            input.textComponent = text;
+            input.contentType = InputField.ContentType.IntegerNumber;
+            input.characterLimit = 3;
+            input.selectionColor = new Color(0.95f, 0.55f, 0.15f, 0.45f);
+            input.caretColor = new Color(1f, 0.86f, 0.55f, 1f);
+            input.text = initialText;
+            return input;
+        }
+
         private void ClearRows()
         {
             RememberScroll();
+            settingsInputs.Clear();
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i] != null)

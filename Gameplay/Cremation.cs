@@ -172,6 +172,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Register();
+            NecromancerSounds.Broadcast(NecromancerSounds.KindCremationCast, player.GetEyePoint(), 0.80f, 30f);
             float leftover = Mathf.Max(0f, tame.GetHealth());
             float damage = leftover * Share(player);
             float radius = Radius(player);
@@ -332,7 +333,7 @@ namespace ValheimClasses.Gameplay
             Quaternion worn = pkg.ReadQuaternion();
             float propScale = pkg.ReadSingle();
 
-            CremationFire.Show(feet, size.x, size.y);
+            CremationFire.Show(feet, size.x, size.y, State.ClassAudio.IsLocalSender(sender));
             CremationAsh ash = CremationAsh.Show(feet, size.x, size.y, yaw);
             if (prop == HelmetProp)
             {
@@ -384,12 +385,12 @@ namespace ValheimClasses.Gameplay
         private float scale;
         private float age;
 
-        internal static void Show(Vector3 feet, float width, float height)
+        internal static void Show(Vector3 feet, float width, float height, bool isLocalPlayer = true)
         {
             GameObject go = new GameObject("vc-cremation-fire");
             go.transform.position = feet;
             go.AddComponent<CremationFire>().Build(width, height);
-            ArcaneSounds.Play(Boom(), feet + Vector3.up, 1f);
+            ArcaneSounds.Play(Boom(), feet + Vector3.up, 1f, isLocalPlayer);
         }
 
         private void Build(float width, float height)
