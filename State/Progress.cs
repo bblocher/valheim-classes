@@ -134,6 +134,42 @@ namespace ValheimClasses.State
         }
 
         /// <summary>
+        /// Clears spent attribute points only. Secondary ranks, the class, and level stay.
+        /// </summary>
+        /// <param name="player">The player whose attribute points are refunded.</param>
+        public static void RefundAttributes(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            foreach (string id in Catalog.AttributeCatalog.Ids)
+            {
+                WriteInt(player, "ValheimClasses.Attr." + id, 0);
+            }
+        }
+
+        /// <summary>
+        /// Clears spent secondary ranks only. Attribute points, the class, and level stay.
+        /// </summary>
+        /// <param name="player">The player whose secondary ranks are refunded.</param>
+        public static void RefundSecondaries(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            foreach (string id in Catalog.SecondaryCatalog.Ids)
+            {
+                WriteInt(player, "ValheimClasses.Sec." + id, 0);
+            }
+
+            FoodScale.Apply(player);
+        }
+
+        /// <summary>
         /// Sets the class level and clears leftover experience toward the next level.
         /// </summary>
         /// <param name="player">The player whose level changes.</param>

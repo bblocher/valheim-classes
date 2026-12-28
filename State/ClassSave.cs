@@ -35,6 +35,31 @@ namespace ValheimClasses.State
         }
 
         /// <summary>
+        /// Clears the saved class so the player can pick again. Level, points, and each class's
+        /// learned skills and bar layout stay saved. Class effects and pets of the old class are dropped.
+        /// </summary>
+        public static void ClearClass()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null)
+            {
+                return;
+            }
+
+            string previous = SaveSync.Read(player, Key);
+            if (string.IsNullOrEmpty(previous))
+            {
+                return;
+            }
+
+            // SaveSync treats an empty value as unset, on the player and on the ZDO.
+            SaveSync.Write(player, Key, string.Empty);
+            ValheimClasses.Gameplay.SkillMath.Invalidate();
+            ValheimClasses.Gameplay.SkillCast.DropClassEffects(player);
+            ValheimClasses.Gameplay.PetService.Dismiss(player);
+        }
+
+        /// <summary>
         /// Writes the class id, replacing one already saved. Level and points stay.
         /// </summary>
         /// <param name="id">Class id from the catalog.</param>

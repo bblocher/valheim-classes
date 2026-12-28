@@ -28,6 +28,12 @@ namespace ValheimClasses.UI
         private GameObject refundButton;
         private readonly List<InputField> settingsInputs = new List<InputField>();
         private string pendingId;
+        private GameObject closeButton;
+        private GameObject cancelClassButton;
+        private GameObject acceptPendingButton;
+        private GameObject cancelPendingButton;
+        private readonly Dictionary<string, int> pendingAttributes = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> pendingSecondaries = new Dictionary<string, int>();
         private int tab;
         private int page;
         private bool open;
@@ -95,6 +101,7 @@ namespace ValheimClasses.UI
             }
 
             open = false;
+            DiscardPending();
             if (panel != null)
             {
                 panel.SetActive(false);
@@ -114,6 +121,7 @@ namespace ValheimClasses.UI
         /// </summary>
         public void OpenForMeditation()
         {
+            DiscardPending();
             tab = 0;
             page = 0;
             pendingId = ClassSave.GetClassId();
@@ -189,6 +197,10 @@ namespace ValheimClasses.UI
             portrait = null;
             chooseButton = null;
             refundButton = null;
+            cancelClassButton = null;
+            closeButton = null;
+            acceptPendingButton = null;
+            cancelPendingButton = null;
             settingsInputs.Clear();
             tip = null;
             tipText = null;
@@ -230,9 +242,12 @@ namespace ValheimClasses.UI
                 CreateClassTab(classes[i], i);
             }
 
-            chooseButton = MakeButton("Choose", -240f, 28f, Choose);
+            chooseButton = MakeButton("Accept", -360f, 28f, Choose);
+            cancelClassButton = MakeButton("Cancel", -120f, 28f, CancelClassPreview);
             refundButton = MakeButton("Refund", 0f, 28f, Refund);
-            MakeButton("Close", 240f, 28f, Close);
+            closeButton = MakeButton("Close", 240f, 28f, Close);
+            acceptPendingButton = MakeButton("Accept", -360f, 28f, AcceptPending);
+            cancelPendingButton = MakeButton("Cancel", -120f, 28f, CancelPending);
             BarLayout.Changed = Refresh;
             built = true;
         }
@@ -339,6 +354,8 @@ namespace ValheimClasses.UI
             Button tabButton = button.GetComponent<Button>();
             tabButton.onClick.AddListener(() =>
             {
+                // Uncommitted attribute or secondary points never carry over to another tab.
+                DiscardPending();
                 tab = index;
                 page = 0;
                 Refresh();
@@ -455,7 +472,13 @@ namespace ValheimClasses.UI
 
         private void Choose()
         {
-            if (string.IsNullOrEmpty(pendingId) || Player.m_localPlayer == null)
+            if (string.IsNullOrEmpty(pendingId) || Player.m_localPlayer == null || Meditation.Active)
+            {
+                return;
+            }
+
+            // A class is locked in once accepted; only Refund on the Class tab clears it.
+            if (!string.IsNullOrEmpty(ClassSave.GetClassId()))
             {
                 return;
             }
@@ -468,6 +491,165 @@ namespace ValheimClasses.UI
             Refresh();
         }
 
+        /// <summary>
+        /// Clears the previewed class on the Class tab so no class is highlighted until another is picked.
+        /// </summary>
+        private void CancelClassPreview()
+        {
+            if (!string.IsNullOrEmpty(ClassSave.GetClassId()))
+            {
+                return;
+            }
+
+            pendingId = null;
+            page = 0;
+            Refresh();
+        }
+
+        /// <summary>
+        /// Commits every staged attribute or secondary point on the open tab to the save.
+        /// </summary>
+        private void AcceptPending()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null)
+            {
+                return;
+            }
+
+            if (tab == 1)
+            {
+                foreach (KeyValuePair<string, int> pair in pendingAttributes)
+                {
+                    if (pair.Value > 0 && Progress.TrySpendAttribute(player, pair.Key, pair.Value))
+                    {
+                        AttributeSpend.Apply(player, pair.Key, pair.Value);
+                    }
+                }
+
+                pendingAttributes.Clear();
+            }
+            else if (tab == 2)
+            {
+                foreach (KeyValuePair<string, int> pair in pendingSecondaries)
+                {
+                    if (pair.Value > 0)
+                    {
+                        Progress.TrySpendSecondary(player, pair.Key, pair.Value);
+                    }
+                }
+
+                pendingSecondaries.Clear();
+            }
+
+            Refresh();
+        }
+
+        /// <summary>
+        /// Throws away every staged attribute or secondary point on the open tab.
+        /// </summary>
+        private void CancelPending()
+        {
+            if (tab == 1)
+            {
+                pendingAttributes.Clear();
+            }
+            else if (tab == 2)
+            {
+                pendingSecondaries.Clear();
+            }
+
+            Refresh();
+        }
+
+        /// <summary>
+        /// Drops all staged attribute and secondary points without touching saved points.
+        /// </summary>
+        private void DiscardPending()
+        {
+            pendingAttributes.Clear();
+            pendingSecondaries.Clear();
+        }
+
+        /// <summary>
+        /// Reads the staged (not yet accepted) points for one attribute or secondary.
+        /// </summary>
+        /// <param name="pending">Staged points for the tab, keyed by stat id.</param>
+        /// <param name="id">Attribute or secondary id.</param>
+        /// <returns>Staged points, or 0 when nothing is staged.</returns>
+        private static int PendingOf(Dictionary<string, int> pending, string id)
+        {
+            int value;
+            return pending.TryGetValue(id, out value) ? value : 0;
+        }
+
+        /// <summary>
+        /// Adds up every staged point on one tab.
+        /// </summary>
+        /// <param name="pending">Staged points for the tab, keyed by stat id.</param>
+        /// <returns>Total staged points.</returns>
+        private static int PendingTotal(Dictionary<string, int> pending)
+        {
+            int total = 0;
+            foreach (KeyValuePair<string, int> pair in pending)
+            {
+                total += pair.Value;
+            }
+
+            return total;
+        }
+
+        /// <summary>
+        /// Stages more points on one attribute or secondary, limited by the points still free and the stat maximum.
+        /// </summary>
+        /// <param name="pending">Staged points for the tab, keyed by stat id.</param>
+        /// <param name="id">Attribute or secondary id.</param>
+        /// <param name="free">Unspent points not yet staged anywhere on this tab.</param>
+        /// <param name="room">Points this stat can still take before its maximum.</param>
+        private static void StageAdd(Dictionary<string, int> pending, string id, int free, int room)
+        {
+            int add = AttributeStep(room < free ? room : free);
+            if (add > 0)
+            {
+                pending[id] = PendingOf(pending, id) + add;
+            }
+        }
+
+        /// <summary>
+        /// Removes staged points from one attribute or secondary. Saved points are never removed this way.
+        /// </summary>
+        /// <param name="pending">Staged points for the tab, keyed by stat id.</param>
+        /// <param name="id">Attribute or secondary id.</param>
+        private static void StageRemove(Dictionary<string, int> pending, string id)
+        {
+            int staged = PendingOf(pending, id);
+            int remove = AttributeStep(staged);
+            if (remove <= 0)
+            {
+                return;
+            }
+
+            if (staged - remove <= 0)
+            {
+                pending.Remove(id);
+            }
+            else
+            {
+                pending[id] = staged - remove;
+            }
+        }
+
+        private static bool NearSpawnBed(Player player)
+        {
+            if (player == null || Game.instance == null)
+            {
+                return false;
+            }
+
+            PlayerProfile profile = Game.instance.GetPlayerProfile();
+            return profile != null && profile.HaveCustomSpawnPoint() && Vector3.Distance(player.transform.position, profile.GetCustomSpawnPoint()) <= 6f;
+        }
+
         private void Refund()
         {
             Player player = Player.m_localPlayer;
@@ -476,15 +658,51 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            PlayerProfile profile = Game.instance.GetPlayerProfile();
-            if (profile == null || !profile.HaveCustomSpawnPoint() || Vector3.Distance(player.transform.position, profile.GetCustomSpawnPoint()) > 6f)
+            if (tab == 0)
+            {
+                RefundClass(player);
+                return;
+            }
+
+            if (!NearSpawnBed(player))
             {
                 player.Message(MessageHud.MessageType.Center, "Rest at your spawn bed to refund points.");
                 return;
             }
 
-            Progress.Refund(player);
-            player.Message(MessageHud.MessageType.Center, "Attribute and secondary points refunded.");
+            if (tab == 1)
+            {
+                pendingAttributes.Clear();
+                Progress.RefundAttributes(player);
+                player.Message(MessageHud.MessageType.Center, "Attribute points refunded.");
+            }
+            else if (tab == 2)
+            {
+                pendingSecondaries.Clear();
+                Progress.RefundSecondaries(player);
+                player.Message(MessageHud.MessageType.Center, "Secondary points refunded.");
+            }
+
+            Refresh();
+        }
+
+        /// <summary>
+        /// Clears the accepted class so the Class tab shows the class list again. Level, experience,
+        /// attribute and secondary points, and each class's learned skills and bar layout stay saved.
+        /// </summary>
+        /// <param name="player">The local player whose class is cleared.</param>
+        private void RefundClass(Player player)
+        {
+            if (Meditation.Active || string.IsNullOrEmpty(ClassSave.GetClassId()))
+            {
+                return;
+            }
+
+            ClassSave.ClearClass();
+            pendingId = null;
+            page = 0;
+            log.LogInfo("Class refunded.");
+            player.Message(MessageHud.MessageType.Center, "Class refunded. Pick a class.");
             Refresh();
         }
 
@@ -508,15 +726,40 @@ namespace ValheimClasses.UI
             GameClass shown = ClassCatalog.Find(pendingId);
             bool classTab = tab == 0;
             UpdatePageTabs();
+            bool hasClass = !string.IsNullOrEmpty(saved);
+            bool locked = classTab && hasClass;
             if (chooseButton != null)
             {
                 // No class change in the middle of a meditation.
-                chooseButton.SetActive(classTab && !Meditation.Active);
+                chooseButton.SetActive(classTab && !hasClass && !Meditation.Active);
+                SetButtonLook(chooseButton, !string.IsNullOrEmpty(pendingId));
+            }
+
+            if (cancelClassButton != null)
+            {
+                cancelClassButton.SetActive(classTab && !hasClass && !Meditation.Active);
+            }
+
+            bool pendingHere = (tab == 1 && PendingTotal(pendingAttributes) > 0) || (tab == 2 && PendingTotal(pendingSecondaries) > 0);
+            if (acceptPendingButton != null)
+            {
+                acceptPendingButton.SetActive(pendingHere);
+            }
+
+            if (cancelPendingButton != null)
+            {
+                cancelPendingButton.SetActive(pendingHere);
             }
 
             if (refundButton != null)
             {
-                refundButton.SetActive(tab != 3);
+                refundButton.SetActive(tab != 3 && !(classTab && (!hasClass || Meditation.Active)));
+                refundButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(!classTab && pendingHere ? 120f : 0f, 28f);
+            }
+
+            if (closeButton != null)
+            {
+                closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(!classTab && pendingHere ? 360f : 240f, 28f);
             }
 
             foreach (KeyValuePair<string, Image> pair in classButtons)
@@ -526,7 +769,7 @@ namespace ValheimClasses.UI
                     continue;
                 }
 
-                pair.Value.gameObject.SetActive(classTab);
+                pair.Value.gameObject.SetActive(classTab && !hasClass);
                 if (pair.Key == pendingId)
                 {
                     pair.Value.color = GUIManager.Instance.ValheimOrange;
@@ -557,12 +800,13 @@ namespace ValheimClasses.UI
             detail.text = who + "  " + level + "    " + xp + " / " + need + " xp" + penalty + song;
             string artId = classTab && shown != null ? shown.Id : saved;
             ApplyArt(artId, classTab, player.GetPlayerModel() == 1);
+            LayoutClassHeader(locked);
 
             if (classTab)
             {
                 description.gameObject.SetActive(true);
                 description.text = shown == null ? "Pick a class." : shown.Summary;
-                ShowSkills(player, string.IsNullOrEmpty(pendingId) ? saved : pendingId);
+                ShowSkills(player, string.IsNullOrEmpty(pendingId) ? saved : pendingId, locked);
                 return;
             }
 
@@ -611,7 +855,14 @@ namespace ValheimClasses.UI
             return skill.Level + "   " + name;
         }
 
-        private void ShowSkills(Player player, string classId)
+        /// <summary>
+        /// Draws the class skill grid, its page buttons, and the skill bar. The locked view (class accepted,
+        /// class list hidden) fits 5 skill rows per column, 10 per page; the class-selection view keeps 4 rows, 8 per page.
+        /// </summary>
+        /// <param name="player">The local player.</param>
+        /// <param name="classId">Class whose skills are shown.</param>
+        /// <param name="locked">True when a class is accepted and the class list is hidden.</param>
+        private void ShowSkills(Player player, string classId, bool locked)
         {
             if (string.IsNullOrEmpty(classId))
             {
@@ -629,27 +880,33 @@ namespace ValheimClasses.UI
 
                 return string.CompareOrdinal(a.Name, b.Name);
             });
-            int pages = Mathf.Max(1, Mathf.CeilToInt(skills.Count / 8f));
+            int perColumn = locked ? 5 : 4;
+            int perPage = perColumn * 2;
+            float rowStep = locked ? 58f : 68f;
+            float rowHeight = locked ? 54f : 60f;
+            float firstY = locked ? 42f : 16f;
+            float navY = locked ? -256f : -252f;
+            int pages = Mathf.Max(1, Mathf.CeilToInt(skills.Count / (float)perPage));
             if (page >= pages)
             {
                 page = 0;
             }
 
-            AddRow("Back", -360f, -252f, 160f, () =>
+            AddRow("Back", -360f, navY, 160f, () =>
             {
                 page = (page + pages - 1) % pages;
                 Refresh();
             });
-            AddLabel("Page " + (page + 1) + " / " + pages, 0f, -252f);
-            AddRow("Next", 360f, -252f, 160f, () =>
+            AddLabel("Page " + (page + 1) + " / " + pages, 0f, navY);
+            AddRow("Next", 360f, navY, 160f, () =>
             {
                 page = (page + 1) % pages;
                 Refresh();
             });
 
-            int start = page * 8;
+            int start = page * perPage;
             int level = Progress.GetLevel(player);
-            for (int i = 0; i < 8 && start + i < skills.Count; i++)
+            for (int i = 0; i < perPage && start + i < skills.Count; i++)
             {
                 SkillDef skill = skills[start + i];
                 bool hasLevel = level >= skill.Level;
@@ -658,11 +915,11 @@ namespace ValheimClasses.UI
                 int volume = LearnedSkills.VolumeForLevel(skill.Level);
                 string roman = LearnedSkills.VolumeRoman(volume);
                 SkillDef pick = skill;
-                int column = i / 4;
-                int row = i % 4;
+                int column = i / perColumn;
+                int row = i % perColumn;
                 float x = column == 0 ? -240f : 240f;
-                float y = 16f - (row * 68f);
-                GameObject button = AddRow(SkillRowLabel(skill), x, y, 450f, 60f, null);
+                float y = firstY - (row * rowStep);
+                GameObject button = AddRow(SkillRowLabel(skill), x, y, 450f, rowHeight, null);
                 AddMark(button, SkillIcons.For(skill), 48f, true);
                 if (!known)
                 {
@@ -990,6 +1247,7 @@ namespace ValheimClasses.UI
         private static readonly Color SplitMuted = new Color(0.56f, 0.52f, 0.47f, 1f);
         private static readonly Color SplitBody = new Color(0.95f, 0.89f, 0.78f, 1f);
         private static readonly Color SplitLabel = new Color(0.85f, 0.76f, 0.63f, 1f);
+        private static readonly Color PendingGreen = new Color(0.55f, 1f, 0.45f, 1f);
 
         private string selectedAttribute;
         private string selectedSecondary;
@@ -1001,7 +1259,7 @@ namespace ValheimClasses.UI
 
         private void ShowAttributes(Player player)
         {
-            int unspent = Progress.UnspentAttributes(player);
+            int unspent = Progress.UnspentAttributes(player) - PendingTotal(pendingAttributes);
             AddLabel("Unspent " + unspent, 0f, 250f);
             string[] ids = AttributeCatalog.Ids;
             if (string.IsNullOrEmpty(selectedAttribute) || Array.IndexOf(ids, selectedAttribute) < 0)
@@ -1013,7 +1271,9 @@ namespace ValheimClasses.UI
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i];
-                int points = Progress.AttributePoints(player, id);
+                int committed = Progress.AttributePoints(player, id);
+                int staged = PendingOf(pendingAttributes, id);
+                int points = committed + staged;
                 float y = SplitTop - (AttrRowHeight * 0.5f) - (i * (AttrRowHeight + AttrRowGap));
                 GameObject row = MakeSplitRow(panel.transform, id == selectedAttribute, leftCenter, y, SplitLeftWidth - 8f, AttrRowHeight, () =>
                 {
@@ -1023,47 +1283,29 @@ namespace ValheimClasses.UI
                 AddSplitIcon(row.transform, SkillIcons.Attribute(id), 50f, 12f);
                 Text name = AddSplitText(row.transform, AttributeCatalog.Name(id), 74f, 0f, 280f, AttrRowHeight, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft);
                 name.fontStyle = FontStyle.Bold;
-                AddStepper(row.transform, points.ToString(), AttrRowHeight, points > 0, unspent > 0 && points < 100, () =>
+                AddPendingMark(row.transform, staged, 250f, AttrRowHeight);
+                AddStepper(row.transform, points.ToString(), AttrRowHeight, staged > 0, unspent > 0 && points < 100, () =>
                 {
                     selectedAttribute = id;
-                    try
-                    {
-                        int remove = AttributeStep(Progress.AttributePoints(player, id));
-                        if (remove > 0 && Progress.TrySpendAttribute(player, id, -remove))
-                        {
-                            AttributeSpend.Apply(player, id, -remove);
-                        }
-                    }
-                    finally
-                    {
-                        Refresh();
-                    }
+                    StageRemove(pendingAttributes, id);
+                    Refresh();
                 }, () =>
                 {
                     selectedAttribute = id;
-                    try
-                    {
-                        int room = 100 - Progress.AttributePoints(player, id);
-                        int have = Progress.UnspentAttributes(player);
-                        int add = AttributeStep(room < have ? room : have);
-                        if (add > 0 && Progress.TrySpendAttribute(player, id, add))
-                        {
-                            AttributeSpend.Apply(player, id, add);
-                        }
-                    }
-                    finally
-                    {
-                        Refresh();
-                    }
-                });
+                    int room = 100 - (Progress.AttributePoints(player, id) + PendingOf(pendingAttributes, id));
+                    int have = Progress.UnspentAttributes(player) - PendingTotal(pendingAttributes);
+                    StageAdd(pendingAttributes, id, have, room);
+                    Refresh();
+                }, staged > 0);
             }
 
             string sel = selectedAttribute;
-            int selPoints = Progress.AttributePoints(player, sel);
+            int selStaged = PendingOf(pendingAttributes, sel);
+            int selPoints = Progress.AttributePoints(player, sel) + selStaged;
             List<string[]> bonuses = new List<string[]>();
             for (int i = 0; i < ids.Length; i++)
             {
-                int points = Progress.AttributePoints(player, ids[i]);
+                int points = Progress.AttributePoints(player, ids[i]) + PendingOf(pendingAttributes, ids[i]);
                 if (points > 0)
                 {
                     bonuses.Add(new string[] { AttributeCatalog.Name(ids[i]), AttributeCatalog.Bonus(ids[i], points) });
@@ -1073,7 +1315,7 @@ namespace ValheimClasses.UI
             BuildDetailsPanel(
                 SkillIcons.Attribute(sel),
                 AttributeCatalog.Name(sel),
-                "Points " + selPoints + " / 100",
+                "Points " + selPoints + " / 100" + (selStaged > 0 ? "   (+" + selStaged + " pending)" : string.Empty),
                 AttributeCatalog.Tip(sel),
                 selPoints > 0 ? AttributeCatalog.Bonus(sel, selPoints) : null,
                 "Each point: " + AttributeCatalog.Bonus(sel, 1),
@@ -1082,7 +1324,7 @@ namespace ValheimClasses.UI
 
         private void ShowSecondaries(Player player)
         {
-            int unspent = Progress.UnspentSecondaries(player);
+            int unspent = Progress.UnspentSecondaries(player) - PendingTotal(pendingSecondaries);
             AddLabel("Unspent " + unspent, 0f, 250f);
             string[] ids = SecondaryCatalog.Ids;
             if (string.IsNullOrEmpty(selectedSecondary) || Array.IndexOf(ids, selectedSecondary) < 0)
@@ -1104,7 +1346,8 @@ namespace ValheimClasses.UI
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i];
-                int rank = Progress.SecondaryRank(player, id);
+                int staged = PendingOf(pendingSecondaries, id);
+                int rank = Progress.SecondaryRank(player, id) + staged;
                 GameObject row = MakeSplitRow(content, id == selectedSecondary, 0f, 0f, SplitLeftWidth - 22f, SecRowHeight, () =>
                 {
                     selectedSecondary = id;
@@ -1118,37 +1361,29 @@ namespace ValheimClasses.UI
                 AddSplitIcon(row.transform, SkillIcons.Secondary(id), 44f, 10f);
                 Text name = AddSplitText(row.transform, SecondaryCatalog.Name(id), 64f, 0f, 260f, SecRowHeight, 22, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft);
                 name.fontStyle = FontStyle.Bold;
-                AddStepper(row.transform, rank.ToString(), SecRowHeight, rank > 0, unspent > 0 && rank < 10, () =>
+                AddPendingMark(row.transform, staged, 236f, SecRowHeight);
+                AddStepper(row.transform, rank.ToString(), SecRowHeight, staged > 0, unspent > 0 && rank < 10, () =>
                 {
                     selectedSecondary = id;
-                    int remove = AttributeStep(Progress.SecondaryRank(player, id));
-                    if (remove > 0)
-                    {
-                        Progress.TrySpendSecondary(player, id, -remove);
-                    }
-
+                    StageRemove(pendingSecondaries, id);
                     Refresh();
                 }, () =>
                 {
                     selectedSecondary = id;
-                    int room = 10 - Progress.SecondaryRank(player, id);
-                    int have = Progress.UnspentSecondaries(player);
-                    int add = AttributeStep(room < have ? room : have);
-                    if (add > 0)
-                    {
-                        Progress.TrySpendSecondary(player, id, add);
-                    }
-
+                    int room = 10 - (Progress.SecondaryRank(player, id) + PendingOf(pendingSecondaries, id));
+                    int have = Progress.UnspentSecondaries(player) - PendingTotal(pendingSecondaries);
+                    StageAdd(pendingSecondaries, id, have, room);
                     Refresh();
-                });
+                }, staged > 0);
             }
 
             string sel = selectedSecondary;
-            int selRank = Progress.SecondaryRank(player, sel);
+            int selStaged = PendingOf(pendingSecondaries, sel);
+            int selRank = Progress.SecondaryRank(player, sel) + selStaged;
             List<string[]> bonuses = new List<string[]>();
             for (int i = 0; i < ids.Length; i++)
             {
-                int rank = Progress.SecondaryRank(player, ids[i]);
+                int rank = Progress.SecondaryRank(player, ids[i]) + PendingOf(pendingSecondaries, ids[i]);
                 if (rank > 0)
                 {
                     bonuses.Add(new string[] { SecondaryCatalog.Name(ids[i]), SecondaryCatalog.Bonus(ids[i], rank) });
@@ -1164,7 +1399,7 @@ namespace ValheimClasses.UI
             BuildDetailsPanel(
                 SkillIcons.Secondary(sel),
                 SecondaryCatalog.Name(sel),
-                "Rank " + selRank + " / 10",
+                "Rank " + selRank + " / 10" + (selStaged > 0 ? "   (+" + selStaged + " pending)" : string.Empty),
                 SecondaryCatalog.Effect(sel),
                 selRank > 0 ? SecondaryCatalog.Bonus(sel, selRank) : null,
                 "Each rank: " + each,
@@ -1366,11 +1601,12 @@ namespace ValheimClasses.UI
         /// <param name="canAdd">False when the plus button should look dimmed.</param>
         /// <param name="minus">Called when minus is clicked.</param>
         /// <param name="plus">Called when plus is clicked.</param>
-        private void AddStepper(Transform row, string value, float rowHeight, bool canRemove, bool canAdd, UnityEngine.Events.UnityAction minus, UnityEngine.Events.UnityAction plus)
+        /// <param name="pendingLook">True when the shown value includes staged points, which paints it bright green.</param>
+        private void AddStepper(Transform row, string value, float rowHeight, bool canRemove, bool canAdd, UnityEngine.Events.UnityAction minus, UnityEngine.Events.UnityAction plus, bool pendingLook)
         {
             float size = Mathf.Min(42f, rowHeight - 16f);
             AddStepButton(row, "-", -(10f + (size * 0.5f) + 58f + size), size, canRemove, minus);
-            Text val = AddSplitText(row, value, 0f, 0f, 54f, rowHeight, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleCenter);
+            Text val = AddSplitText(row, value, 0f, 0f, 54f, rowHeight, 24, pendingLook ? PendingGreen : GUIManager.Instance.ValheimOrange, TextAnchor.MiddleCenter);
             RectTransform vr = val.rectTransform;
             vr.anchorMin = new Vector2(1f, 0.5f);
             vr.anchorMax = new Vector2(1f, 0.5f);
@@ -1378,6 +1614,60 @@ namespace ValheimClasses.UI
             vr.anchoredPosition = new Vector2(-(10f + size + 2f), 0f);
             val.fontStyle = FontStyle.Bold;
             AddStepButton(row, "+", -(10f + (size * 0.5f)), size, canAdd, plus);
+        }
+
+        /// <summary>
+        /// Shows a small "+N" beside a stat name while N points are staged on it and not yet accepted.
+        /// </summary>
+        /// <param name="row">Row the mark belongs to.</param>
+        /// <param name="staged">Staged points on this stat.</param>
+        /// <param name="left">Distance from the row's left edge.</param>
+        /// <param name="rowHeight">Height of the row.</param>
+        private void AddPendingMark(Transform row, int staged, float left, float rowHeight)
+        {
+            if (staged <= 0)
+            {
+                return;
+            }
+
+            Text mark = AddSplitText(row, "+" + staged, left, 0f, 70f, rowHeight, 18, PendingGreen, TextAnchor.MiddleLeft);
+            mark.fontStyle = FontStyle.Bold;
+        }
+
+        /// <summary>
+        /// Dims a footer button's label when it cannot do anything right now.
+        /// </summary>
+        /// <param name="button">Button to restyle.</param>
+        /// <param name="enabledLook">False for the muted look.</param>
+        private static void SetButtonLook(GameObject button, bool enabledLook)
+        {
+            Text text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.color = enabledLook ? GUIManager.Instance.ValheimOrange : SplitMuted;
+            }
+        }
+
+        /// <summary>
+        /// Sizes and places the class portrait and description. Once a class is accepted the class list is
+        /// hidden, so both move up into that space and the portrait grows, keeping its 2:1 aspect ratio.
+        /// </summary>
+        /// <param name="locked">True when the Class tab shows an accepted class without the class list.</param>
+        private void LayoutClassHeader(bool locked)
+        {
+            if (portrait != null)
+            {
+                RectTransform rect = portrait.rectTransform;
+                rect.anchoredPosition = locked ? new Vector2(-330f, 176f) : new Vector2(-340f, 120f);
+                rect.sizeDelta = locked ? new Vector2(400f, 200f) : new Vector2(280f, 140f);
+            }
+
+            if (description != null)
+            {
+                RectTransform rect = description.rectTransform;
+                rect.anchoredPosition = locked ? new Vector2(190f, 176f) : new Vector2(140f, 120f);
+                rect.sizeDelta = locked ? new Vector2(600f, 190f) : new Vector2(620f, 130f);
+            }
         }
 
         private void AddStepButton(Transform row, string label, float rightOffset, float size, bool enabledLook, UnityEngine.Events.UnityAction action)
