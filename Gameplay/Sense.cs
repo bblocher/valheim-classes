@@ -279,7 +279,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < near.Count; i++)
             {
                 Character creature = near[i];
-                if (creature == null || creature.IsDead() || creature is Player || creature.GetComponent<PetMark>() != null)
+                if (!IsWildAnimal(creature))
                 {
                     continue;
                 }
@@ -292,7 +292,7 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < near.Count; i++)
             {
                 Character creature = near[i];
-                if (creature == null || creature.IsDead() || creature is Player || creature.GetComponent<PetMark>() != null)
+                if (!IsWildAnimal(creature))
                 {
                     continue;
                 }
@@ -320,6 +320,60 @@ namespace ValheimClasses.Gameplay
             }
 
             trackedTypes.Sort(System.StringComparer.OrdinalIgnoreCase);
+        }
+
+        // Wild animals whose faction is not AnimalsVeg. Valheim puts most animals in monster factions
+        // (Boar, Neck, and Deer are ForestMonsters, Wolf is MountainMonsters, Lox is PlainsMonsters, and so on),
+        // so the faction alone cannot tell animals apart from monsters.
+        private static readonly HashSet<string> WildAnimalPrefabs = new HashSet<string>(System.StringComparer.Ordinal)
+        {
+            "Deer", "Deer_White",
+            "Boar", "Boar_piggy",
+            "Neck",
+            "Hen", "Chicken",
+            "Bjorn", "Bjorn_sleeping",
+            "Leech", "Leech_cave",
+            "Bat", "Bat_Swamp",
+            "Wolf", "Wolf_cub",
+            "Serpent",
+            "Lox", "Lox_Calf",
+            "Hare",
+            "Asksvin", "Asksvin_hatchling",
+            "Moose", "Moose_calf",
+            "Seal", "Seal_Pup"
+        };
+
+        /// <summary>
+        /// True when Track should show this creature: a living wild animal that is not a player, boss, tamed creature, or summoned pet.
+        /// </summary>
+        /// <param name="creature">The creature found in tracking range. Null is not a wild animal.</param>
+        /// <returns>True when the creature is a wild animal Track should mark on the map.</returns>
+        private static bool IsWildAnimal(Character creature)
+        {
+            if (creature == null || creature.IsDead() || creature is Player || creature.IsPlayer()
+                || creature.IsBoss() || creature.IsTamed())
+            {
+                return false;
+            }
+
+            if (creature.GetComponent<PetMark>() != null || creature.GetComponentInParent<PetMark>() != null)
+            {
+                return false;
+            }
+
+            Character.Faction faction = creature.GetFaction();
+            if (faction == Character.Faction.Players || faction == Character.Faction.PlayerSpawned)
+            {
+                return false;
+            }
+
+            if (faction == Character.Faction.AnimalsVeg)
+            {
+                return true;
+            }
+
+            string prefab = Utils.GetPrefabName(creature.gameObject);
+            return WildAnimalPrefabs.Contains(prefab);
         }
 
         private static string CreatureType(Character creature)
