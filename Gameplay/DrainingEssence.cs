@@ -58,6 +58,7 @@ namespace ValheimClasses.Gameplay
 
             if (target == null || target == player || target.IsDead() || SkillCast.FriendlyTo(player, target))
             {
+                ShowMissPreview(player, skill);
                 EffectVisuals.Say(player, "Look at a foe.");
                 return false;
             }
@@ -77,6 +78,7 @@ namespace ValheimClasses.Gameplay
             drain.Visual = DrillVisual.Create();
             drains.Add(drain);
             Bind(drain);
+            ColorForAim(drain);
             Statuses.FromSkill(player, StatusName, "poison", 99999f, 1f, skill, false);
             drain.End = delegate
             {
@@ -155,12 +157,52 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Bind(drain);
+                ColorForAim(drain);
                 while (Time.time >= drain.NextTick)
                 {
                     Strike(drain);
                     drain.NextTick += TickSeconds;
                 }
             }
+        }
+
+
+        private static GameObject missPreview;
+
+        // A failed cast still shows the beam, in red, along the direction the necromancer is looking.
+        private static void ShowMissPreview(Player player, SkillDef skill)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            if (missPreview != null)
+            {
+                Object.Destroy(missPreview);
+            }
+
+            missPreview = DrillVisual.Create();
+            DrillVisual visual = missPreview.GetComponent<DrillVisual>();
+            float reach = Mathf.Clamp(SkillCast.DrainReach(player, skill), 4f, 18f);
+            Vector3 end = player.GetEyePoint() + (player.GetLookDir().normalized * reach);
+            visual.BindPreview(player, end, 0.9f);
+            visual.SetRed(true);
+        }
+
+        // While siphoning, the beam is a darker dirty green only while the caster is aiming at an enemy.
+        private static void ColorForAim(Drain drain)
+        {
+            DrillVisual visual = drain.Visual != null ? drain.Visual.GetComponent<DrillVisual>() : null;
+            if (visual == null || drain.Caster == null)
+            {
+                return;
+            }
+
+            float reach = SkillCast.DrainReach(drain.Caster, drain.Skill) + 4f;
+            Character looked = SkillCast.LookedCharacter(drain.Caster, reach);
+            bool aimingAtEnemy = looked != null && looked != drain.Caster && !looked.IsDead() && !SkillCast.FriendlyTo(drain.Caster, looked);
+            visual.SetRed(!aimingAtEnemy);
         }
 
         private static Drain Find(Player player)

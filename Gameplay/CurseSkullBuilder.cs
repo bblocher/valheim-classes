@@ -254,44 +254,24 @@ namespace ValheimClasses.Gameplay
             part.localRotation = Quaternion.Euler(turn);
         }
 
-        // Runs side to side through the skull: shaft, head, and fletching.
+        // Runs side to side through the skull: a round shaft, barbed broadhead, nock, and three curved fletchings.
         private static void AddArrow(Transform pivot)
         {
-            Color wood = new Color(0.45f, 0.28f, 0.14f, 1f);
-            Color steel = new Color(0.82f, 0.85f, 0.9f, 1f);
-            Color feather = new Color(0.93f, 0.9f, 0.82f, 1f);
-            Shape(pivot, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.07f, 0.9f, 0.07f), new Vector3(0f, 0f, 90f), wood);
-            Solid(pivot, Spike(), new Vector3(0.88f, 0f, 0f), new Vector3(0.24f, 0.32f, 0.24f), Quaternion.Euler(0f, 0f, -90f), steel);
-            for (int i = 0; i < 2; i++)
-            {
-                float x = -0.72f - (i * 0.14f);
-                Shape(pivot, PrimitiveType.Cube, new Vector3(x, 0f, 0f), new Vector3(0.1f, 0.34f, 0.02f), new Vector3(0f, 0f, -25f), feather);
-                Shape(pivot, PrimitiveType.Cube, new Vector3(x, 0f, 0f), new Vector3(0.1f, 0.02f, 0.34f), new Vector3(0f, 25f, 0f), feather);
-            }
+            Solid(pivot, CurseWeaponMeshes.Arrow(), Vector3.zero, Vector3.one, Quaternion.identity, Color.white);
         }
 
-        // Stands on the crown: handle and head.
+        // Stands on the crown: a wrapped haft, bronze collar, and a beveled warhammer head.
         private static void AddHammer(Transform pivot)
         {
-            Shape(pivot, PrimitiveType.Cylinder, new Vector3(0f, 0.68f, 0f), new Vector3(0.11f, 0.26f, 0.11f), Vector3.zero, new Color(0.42f, 0.26f, 0.13f, 1f));
-            Shape(pivot, PrimitiveType.Cube, new Vector3(0f, 1.02f, 0f), new Vector3(0.68f, 0.32f, 0.32f), Vector3.zero, new Color(0.42f, 0.42f, 0.45f, 1f));
-            Color bronze = new Color(0.72f, 0.5f, 0.22f, 1f);
-            Shape(pivot, PrimitiveType.Cube, new Vector3(-0.27f, 1.02f, 0f), new Vector3(0.07f, 0.36f, 0.36f), Vector3.zero, bronze);
-            Shape(pivot, PrimitiveType.Cube, new Vector3(0.27f, 1.02f, 0f), new Vector3(0.07f, 0.36f, 0.36f), Vector3.zero, bronze);
+            Solid(pivot, CurseWeaponMeshes.Hammer(), Vector3.zero, Vector3.one, Quaternion.identity, Color.white);
         }
 
-        // Runs through the skull at a slant: blade and point on one side, crossguard and hilt on the other.
+        // Runs through the skull at a slant: a tapered fullered blade, curved crossguard, wrapped grip, and pommel.
         private static void AddSword(Transform pivot)
         {
             Transform sword = new GameObject("sword").transform;
             Place(sword, pivot, Vector3.zero, Vector3.one, new Vector3(0f, 0f, 32f));
-            Color steel = new Color(0.84f, 0.87f, 0.92f, 1f);
-            Color iron = new Color(0.3f, 0.3f, 0.34f, 1f);
-            Shape(sword, PrimitiveType.Cube, new Vector3(0.14f, 0f, 0f), new Vector3(1.4f, 0.15f, 0.04f), Vector3.zero, steel);
-            Solid(sword, Spike(), new Vector3(0.93f, 0f, 0f), new Vector3(0.15f, 0.2f, 0.04f), Quaternion.Euler(0f, 0f, -90f), steel);
-            Shape(sword, PrimitiveType.Cube, new Vector3(-0.6f, 0f, 0f), new Vector3(0.09f, 0.52f, 0.11f), Vector3.zero, iron);
-            Shape(sword, PrimitiveType.Cylinder, new Vector3(-0.78f, 0f, 0f), new Vector3(0.09f, 0.14f, 0.09f), new Vector3(0f, 0f, 90f), new Color(0.35f, 0.18f, 0.1f, 1f));
-            Shape(sword, PrimitiveType.Sphere, new Vector3(-0.96f, 0f, 0f), new Vector3(0.15f, 0.15f, 0.15f), Vector3.zero, iron);
+            Solid(sword, CurseWeaponMeshes.Sword(), Vector3.zero, Vector3.one, Quaternion.identity, Color.white);
         }
 
         private static void AddFlame(Transform pivot)

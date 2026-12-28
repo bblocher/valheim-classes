@@ -92,6 +92,7 @@ namespace ValheimClasses.Gameplay
                 }
             };
             Concentration.Remember(player, StatusName, stack.End, MeterAdd, true);
+            NecromancerSounds.Broadcast(NecromancerSounds.KindBloodTetherCreate, player.transform.position + Vector3.up, 0.90f, 34f);
             EffectVisuals.Flash(target.transform.position, "heal", 3f);
             EffectVisuals.Say(player, "Blood Tether.");
             return true;

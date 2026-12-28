@@ -24,6 +24,12 @@ namespace ValheimClasses.Gameplay
         private Light glow;
         private Character from;
         private Player to;
+        private bool preview;
+        private Vector3 previewEnd;
+        private float previewUntil;
+        private bool red;
+        private Material darkMote;
+        private Material brightMote;
 
         internal static GameObject Create()
         {
@@ -36,6 +42,40 @@ namespace ValheimClasses.Gameplay
         {
             from = source;
             to = caster;
+            preview = false;
+        }
+
+        /// <summary>
+        /// Draws a short Draining Essence beam from the caster toward where they are looking, used when the cast finds no enemy.
+        /// </summary>
+        /// <param name="caster">The necromancer who tried to cast.</param>
+        /// <param name="end">World point the preview reaches toward.</param>
+        /// <param name="seconds">How long the preview stays visible.</param>
+        internal void BindPreview(Player caster, Vector3 end, float seconds)
+        {
+            from = null;
+            to = caster;
+            preview = true;
+            previewEnd = end;
+            previewUntil = Time.time + seconds;
+            red = true;
+        }
+
+        /// <summary>
+        /// True while a failed-cast preview is still being shown.
+        /// </summary>
+        internal bool PreviewAlive
+        {
+            get { return preview && to != null && Time.time < previewUntil; }
+        }
+
+        /// <summary>
+        /// Turns the beam red when the caster is not aiming at an enemy, otherwise uses the darker dirty green.
+        /// </summary>
+        /// <param name="showRed">True to show the red no-target color.</param>
+        internal void SetRed(bool showRed)
+        {
+            red = showRed;
         }
 
         private void Awake()
@@ -56,8 +96,10 @@ namespace ValheimClasses.Gameplay
                 edges[s] = edge;
             }
 
-            Material dark = Keep(NecroVfx.Dot(new Color(0.08f, 0.5f, 0.1f, 0.9f), 3003));
-            Material bright = Keep(NecroVfx.Dot(new Color(0.55f, 1f, 0.25f, 0.95f), 3004));
+            darkMote = Keep(NecroVfx.Dot(new Color(0.07f, 0.16f, 0.05f, 0.9f), 3003));
+            brightMote = Keep(NecroVfx.Dot(new Color(0.16f, 0.28f, 0.09f, 0.95f), 3004));
+            Material dark = darkMote;
+            Material bright = brightMote;
             for (int i = 0; i < Motes; i++)
             {
                 motes.Add(SoftSprite.Shared(transform, i % 3 == 0 ? bright : dark, 0.05f));
@@ -66,9 +108,9 @@ namespace ValheimClasses.Gameplay
             GameObject light = new GameObject("vc-drain-light");
             light.transform.SetParent(transform, false);
             glow = light.AddComponent<Light>();
-            glow.color = new Color(0.3f, 1f, 0.25f);
+            glow.color = new Color(0.16f, 0.28f, 0.08f);
             glow.range = 4f;
-            glow.intensity = 1.2f;
+            glow.intensity = 0.7f;
         }
 
         private Material Keep(Material material)
@@ -96,12 +138,19 @@ namespace ValheimClasses.Gameplay
 
         private void LateUpdate()
         {
-            if (from == null || to == null)
+            if (to == null || (!preview && from == null))
             {
                 return;
             }
 
-            Vector3 start = from.GetCenterPoint();
+            if (preview && Time.time >= previewUntil)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            ApplyPalette();
+            Vector3 start = preview ? previewEnd : from.GetCenterPoint();
             Vector3 end = to.transform.position + (Vector3.up * 1.2f) + (to.transform.forward * 0.22f);
             Vector3 axis = end - start;
             float length = axis.magnitude;
@@ -121,8 +170,8 @@ namespace ValheimClasses.Gameplay
             Vector3 up = Vector3.Cross(side, axis).normalized;
             float time = Time.time;
             int rings = Mathf.Clamp(Mathf.CeilToInt(length * 12f), 48, 240);
-            Liquid(core, start, end, side, up, length, rings, time, 0.028f, new Color(0.72f, 1f, 0.36f, 0.95f), 1.7f);
-            Liquid(liquid, start, end, side, up, length, rings, time, LiquidRadius, new Color(0.1f, 0.72f, 0.14f, 0.62f), 1f);
+            Liquid(core, start, end, side, up, length, rings, time, 0.028f, red ? new Color(0.22f, 0.02f, 0.02f, 0.95f) : new Color(0.05f, 0.11f, 0.03f, 0.95f), 1.7f);
+            Liquid(liquid, start, end, side, up, length, rings, time, LiquidRadius, red ? new Color(0.48f, 0.05f, 0.04f, 0.66f) : new Color(0.14f, 0.24f, 0.07f, 0.66f), 1f);
             Drill(start, end, side, up, length, time);
             Droplets(start, end, side, up, length, time);
             glow.transform.position = Vector3.Lerp(start, end, Mathf.Repeat(time * 2.5f / length, 1f));
@@ -143,6 +192,38 @@ namespace ValheimClasses.Gameplay
             return Mathf.Lerp(0.3f, 1f, Mathf.Clamp01(Mathf.Min(t * length / 0.5f, (1f - t) * length / 0.35f)));
         }
 
+
+        private void ApplyPalette()
+        {
+            Color edgeA = red ? new Color(0.55f, 0.06f, 0.04f, 0.9f) : new Color(0.16f, 0.26f, 0.07f, 0.9f);
+            Color edgeB = red ? new Color(0.70f, 0.10f, 0.06f, 0.9f) : new Color(0.22f, 0.32f, 0.09f, 0.9f);
+            for (int s = 0; s < edges.Length; s++)
+            {
+                if (edges[s] == null)
+                {
+                    continue;
+                }
+
+                edges[s].startColor = edgeA;
+                edges[s].endColor = edgeB;
+            }
+
+            if (darkMote != null)
+            {
+                darkMote.color = red ? new Color(0.28f, 0.03f, 0.02f, 0.9f) : new Color(0.07f, 0.14f, 0.04f, 0.9f);
+            }
+
+            if (brightMote != null)
+            {
+                brightMote.color = red ? new Color(0.55f, 0.08f, 0.05f, 0.95f) : new Color(0.15f, 0.25f, 0.07f, 0.95f);
+            }
+
+            if (glow != null)
+            {
+                glow.color = red ? new Color(0.55f, 0.06f, 0.04f) : new Color(0.14f, 0.24f, 0.07f);
+            }
+        }
+
         private void Liquid(NecroRibbonMesh mesh, Vector3 start, Vector3 end, Vector3 side, Vector3 up, float length, int rings, float time, float radius, Color color, float speed)
         {
             mesh.Begin(start);
@@ -154,7 +235,7 @@ namespace ValheimClasses.Gameplay
                 float swell = Mathf.Sin((along * 8f) - (time * 12f * speed));
                 float pulse = 1f + (0.25f * swell) + (0.12f * Mathf.Sin((along * 21f) - (time * 19f)));
                 float wide = radius * pulse * Taper(t, length);
-                Color shade = Color.Lerp(color, new Color(0.65f, 1f, 0.3f, color.a), Mathf.Pow(Mathf.Clamp01(swell), 3f) * 0.65f);
+                Color shade = Color.Lerp(color, red ? new Color(0.42f, 0.06f, 0.04f, color.a) : new Color(0.18f, 0.26f, 0.08f, color.a), Mathf.Pow(Mathf.Clamp01(swell), 3f) * 0.45f);
                 float u = (along * 0.8f) - (time * 2.6f * speed);
                 for (int j = 0; j <= Sides; j++)
                 {
@@ -196,9 +277,18 @@ namespace ValheimClasses.Gameplay
                     Vector3 rootAt = Center(start, end, side, up, length, back, time) + (((side * Mathf.Cos(angle - 0.75f)) + (up * Mathf.Sin(angle - 0.75f))) * inner);
                     float shine = 0.5f + (0.5f * Mathf.Sin(angle * 2f));
                     Vector3 ridge = Vector3.Lerp(rootAt, rim, 0.55f) + (axis * 0.015f);
-                    drill.Add(rootAt, new Color(0.03f, 0.26f, 0.07f, 0.85f), Vector2.zero);
-                    drill.Add(ridge, Color.Lerp(new Color(0.02f, 0.22f, 0.06f, 0.7f), new Color(0.1f, 0.5f, 0.14f, 0.8f), shine), Vector2.zero);
-                    drill.Add(rim, Color.Lerp(new Color(0.08f, 0.42f, 0.1f, 0.85f), new Color(0.3f, 0.85f, 0.24f, 0.95f), shine), Vector2.zero);
+                    if (red)
+                    {
+                        drill.Add(rootAt, new Color(0.16f, 0.015f, 0.012f, 0.85f), Vector2.zero);
+                        drill.Add(ridge, Color.Lerp(new Color(0.20f, 0.02f, 0.015f, 0.7f), new Color(0.38f, 0.04f, 0.03f, 0.8f), shine), Vector2.zero);
+                        drill.Add(rim, Color.Lerp(new Color(0.32f, 0.03f, 0.025f, 0.85f), new Color(0.55f, 0.07f, 0.05f, 0.95f), shine), Vector2.zero);
+                    }
+                    else
+                    {
+                        drill.Add(rootAt, new Color(0.035f, 0.07f, 0.02f, 0.85f), Vector2.zero);
+                        drill.Add(ridge, Color.Lerp(new Color(0.04f, 0.08f, 0.025f, 0.7f), new Color(0.09f, 0.16f, 0.045f, 0.8f), shine), Vector2.zero);
+                        drill.Add(rim, Color.Lerp(new Color(0.08f, 0.15f, 0.04f, 0.85f), new Color(0.16f, 0.26f, 0.07f, 0.95f), shine), Vector2.zero);
+                    }
                     edge.SetPosition(p, rim);
                     if (p > 0)
                     {

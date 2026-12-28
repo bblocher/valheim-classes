@@ -9870,6 +9870,17 @@ namespace ValheimClasses.Gameplay
             return name != null && name.ToLowerInvariant().Contains("water");
         }
 
+        /// <summary>
+        /// The creature under this player's crosshair within range, or null when none is.
+        /// </summary>
+        /// <param name="player">The player looking.</param>
+        /// <param name="range">How far the look reaches, in meters.</param>
+        /// <returns>The looked-at creature, or null.</returns>
+        internal static Character LookedCharacter(Player player, float range)
+        {
+            return player == null ? null : Look(player, range);
+        }
+
         private static Character Look(Player player, float range)
         {
             if (lookFrame != Time.frameCount)

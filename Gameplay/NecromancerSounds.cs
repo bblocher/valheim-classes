@@ -25,6 +25,8 @@ namespace ValheimClasses.Gameplay
         public const int KindVampiricCast = 12;
         public const int KindVampiricHit = 13;
         public const int KindCremationCast = 14;
+        public const int KindPainChain = 15;
+        public const int KindBloodTetherCreate = 16;
 
         private const int Rate = 22050;
         private const string RpcName = "VC_NecroSfx";
@@ -171,7 +173,7 @@ namespace ValheimClasses.Gameplay
             switch (kind)
             {
                 case KindGrimMoan:
-                    return BuildGrimMoan();
+                    return BuildGrimWail();
                 case KindLifetapCast:
                     return BuildLifetapCast();
                 case KindLifetapHit:
@@ -198,6 +200,10 @@ namespace ValheimClasses.Gameplay
                     return BuildVampiricHit();
                 case KindCremationCast:
                     return BuildCremationCast();
+                case KindPainChain:
+                    return BuildPainChain();
+                case KindBloodTetherCreate:
+                    return BuildBloodTetherCreate();
                 default:
                     return null;
             }
@@ -594,6 +600,225 @@ namespace ValheimClasses.Gameplay
             }
 
             return Normalize("vc_necro_cremate_cast", raw, 0.84f);
+        }
+
+
+        // Pain Distribution cast: metallic chain links rattling, clinking, and tightening.
+        private static AudioClip BuildPainChain()
+        {
+            float seconds = 1.15f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] raw = new float[n];
+            System.Random rng = new System.Random(7315);
+            Pink pink = new Pink();
+            Svf metal = new Svf();
+            Svf scrape = new Svf();
+
+            // Irregular link impacts, closer together as the chain pulls taut.
+            float[] hits = { 0.02f, 0.09f, 0.15f, 0.23f, 0.30f, 0.36f, 0.43f, 0.49f, 0.56f, 0.62f, 0.69f, 0.76f, 0.84f, 0.93f };
+            float[] hitAge = new float[hits.Length];
+            float[] hitFreq = new float[hits.Length];
+            float[] hitAmp = new float[hits.Length];
+            for (int h = 0; h < hits.Length; h++)
+            {
+                hitAge[h] = -1f;
+                hitFreq[h] = 1450f + ((float)rng.NextDouble() * 1700f) + (h * 35f);
+                hitAmp[h] = 0.55f + ((float)rng.NextDouble() * 0.45f);
+            }
+
+            float phaseA = 0f;
+            float phaseB = 0f;
+            float phaseC = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float u = i / (float)n;
+                float noise = pink.Next(rng);
+                float sample = 0f;
+                for (int h = 0; h < hits.Length; h++)
+                {
+                    if (hitAge[h] < 0f && t >= hits[h])
+                    {
+                        hitAge[h] = 0f;
+                    }
+
+                    if (hitAge[h] < 0f)
+                    {
+                        continue;
+                    }
+
+                    float age = hitAge[h];
+                    float env = Mathf.Exp(-age * 28f);
+                    float f = hitFreq[h];
+                    // Inharmonic metal partials.
+                    float ring = (Mathf.Sin(age * f * Mathf.PI * 2f) * 0.55f)
+                        + (Mathf.Sin(age * f * 1.47f * Mathf.PI * 2f) * 0.28f)
+                        + (Mathf.Sin(age * f * 2.09f * Mathf.PI * 2f) * 0.16f)
+                        + (Mathf.Sin(age * f * 2.76f * Mathf.PI * 2f) * 0.08f);
+                    float click = age < 0.004f ? noise * (1f - (age / 0.004f)) * 0.8f : 0f;
+                    sample += (ring + click) * env * hitAmp[h];
+                    hitAge[h] += 1f / Rate;
+                }
+
+                // Tightening scrape and low chain tension toward the end.
+                float lp, bp, hp;
+                scrape.Step(noise, Mathf.Lerp(700f, 1800f, u), 2.2f, out lp, out bp, out hp);
+                float tighten = bp * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((u - 0.35f) / 0.25f)) * Mathf.SmoothStep(1f, 0.15f, u) * 0.35f;
+                float tension = Mathf.Sin(t * Mathf.Lerp(90f, 140f, u) * Mathf.PI * 2f) * 0.12f * Mathf.SmoothStep(0f, 1f, u);
+                metal.Step(noise, 2400f, 3.5f, out lp, out bp, out hp);
+                float rattle = bp * 0.08f * (0.6f + (0.4f * Mathf.Sin(t * 38f)));
+                float body = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.02f)) * Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((u - 0.78f) / 0.22f));
+                raw[i] = (sample + tighten + tension + rattle) * body;
+                phaseA += 0f;
+                phaseB += 0f;
+                phaseC += 0f;
+            }
+
+            return Normalize("vc_necro_pain_chain", raw, 0.88f);
+        }
+
+        // Blood Tether creation: sharp wet tear, visceral snap and squelch, then a heavy latching pulse.
+        private static AudioClip BuildBloodTetherCreate()
+        {
+            float seconds = 1.05f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] raw = new float[n];
+            System.Random rng = new System.Random(8841);
+            Pink pink = new Pink();
+            Svf tear = new Svf();
+            Svf wet = new Svf();
+            Svf body = new Svf();
+            float brown = 0f;
+            float ripPhase = 0f;
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float u = i / (float)n;
+                float noise = pink.Next(rng);
+                brown = Mathf.Clamp((brown * 0.94f) + (noise * 0.35f), -1f, 1f);
+
+                // Sharp tearing rip: bright noisy burst with a fast downward rip.
+                float tearEnv = t < 0.16f ? Mathf.Exp(-t * 14f) * Mathf.SmoothStep(0f, 1f, t / 0.006f) : Mathf.Exp(-(t - 0.16f) * 9f) * 0.35f;
+                float lp, bp, hp;
+                tear.Step(noise, Mathf.Lerp(3200f, 900f, Mathf.Clamp01(t / 0.18f)), 1.6f, out lp, out bp, out hp);
+                ripPhase += (Mathf.Lerp(420f, 140f, Mathf.Clamp01(t / 0.2f)) / Rate) * Mathf.PI * 2f;
+                float rip = (hp * 0.7f + bp * 0.45f + (Mathf.Sin(ripPhase) * noise * 0.35f)) * tearEnv;
+
+                // Visceral snap around 0.18s.
+                float snapAge = t - 0.17f;
+                float snap = 0f;
+                if (snapAge >= 0f)
+                {
+                    snap = ((noise * 0.9f) + (Mathf.Sin(snapAge * 180f * Mathf.PI * 2f) * 0.7f)) * Mathf.Exp(-snapAge * 36f);
+                }
+
+                // Wet squelch: low resonant gurgle after the snap.
+                wet.Step(brown + (noise * 0.4f), Mathf.Lerp(280f, 150f, u), 4.2f, out lp, out bp, out hp);
+                float squelchEnv = 0f;
+                if (t > 0.16f)
+                {
+                    squelchEnv = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.16f) / 0.05f)) * Mathf.Exp(-(t - 0.16f) * 3.4f);
+                }
+
+                float squelch = ((bp * 0.85f) + (lp * 0.45f) + (brown * 0.25f)) * squelchEnv;
+
+                // Heavy pulse / latch.
+                float latchAge = t - 0.34f;
+                float latch = 0f;
+                if (latchAge >= 0f)
+                {
+                    float pulse = Mathf.Sin(latchAge * Mathf.Lerp(78f, 46f, Mathf.Clamp01(latchAge / 0.4f)) * Mathf.PI * 2f);
+                    latch = (pulse * 0.85f + (brown * 0.35f)) * Mathf.Exp(-latchAge * 5.5f) * Mathf.SmoothStep(0f, 1f, latchAge / 0.012f);
+                }
+
+                body.Step(noise, 120f, 1.4f, out lp, out bp, out hp);
+                raw[i] = (rip * 1.15f) + (snap * 1.05f) + (squelch * 0.95f) + (latch * 0.9f) + (lp * 0.05f);
+            }
+
+            return Normalize("vc_necro_blood_tether", raw, 0.92f);
+        }
+
+        // Distant mournful wail: airy vocal formants, gentle vibrato and pitch glide, with a soft reverb-like tail.
+        private static AudioClip BuildGrimWail()
+        {
+            float seconds = 3.1f;
+            int n = Mathf.RoundToInt(Rate * seconds);
+            float[] raw = new float[n];
+            System.Random rng = new System.Random(4419);
+            Pink pink = new Pink();
+            Svf f1 = new Svf();
+            Svf f2 = new Svf();
+            Svf f3 = new Svf();
+            Svf air = new Svf();
+            float phase = 0f;
+            float drift = 0f;
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float u = i / (float)n;
+                float noise = pink.Next(rng);
+                drift += ((((float)rng.NextDouble() * 2f) - 1f) - drift) * 0.0004f;
+
+                // Weeping glide: rises slightly, then falls, with slow vibrato.
+                float vibrato = Mathf.Sin(t * 5.1f * Mathf.PI * 2f) * Mathf.Lerp(2.5f, 7f, u);
+                float glide;
+                if (u < 0.28f)
+                {
+                    glide = Mathf.Lerp(246f, 292f, Mathf.SmoothStep(0f, 1f, u / 0.28f));
+                }
+                else
+                {
+                    glide = Mathf.Lerp(292f, 176f, Mathf.SmoothStep(0f, 1f, (u - 0.28f) / 0.72f));
+                }
+
+                float freq = glide + vibrato + (drift * 6f);
+                phase += (freq / Rate) * Mathf.PI * 2f;
+                // Soft glottal-like source: a few harmonics plus breath.
+                float voice = (Mathf.Sin(phase) * 0.62f)
+                    + (Mathf.Sin(phase * 2f) * 0.22f)
+                    + (Mathf.Sin(phase * 3f) * 0.10f)
+                    + (Mathf.Sin(phase * 4f) * 0.04f)
+                    + (noise * 0.28f);
+
+                // "ah" / "oh" weeping formants, slightly unstable.
+                float cry = 0.5f + (0.5f * Mathf.Sin((t * 1.7f) + 0.6f));
+                float form1 = Mathf.Lerp(620f, 480f, u) + (cry * 40f);
+                float form2 = Mathf.Lerp(1180f, 860f, u) - (cry * 70f);
+                float form3 = Mathf.Lerp(2500f, 2100f, u);
+                float l1, b1, h1, l2, b2, h2, l3, b3, h3, la, ba, ha;
+                f1.Step(voice, form1, 6.5f, out l1, out b1, out h1);
+                f2.Step(voice, form2, 5.4f, out l2, out b2, out h2);
+                f3.Step(voice, form3, 3.2f, out l3, out b3, out h3);
+                air.Step(noise, 1800f, 1.3f, out la, out ba, out ha);
+
+                float attack = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.55f));
+                float release = Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((u - 0.48f) / 0.52f));
+                float sob = 0.78f + (0.22f * Mathf.Sin(t * 3.3f));
+                float voiced = ((b1 * 0.85f) + (b2 * 0.48f) + (b3 * 0.12f) + (l1 * 0.22f) + (ba * 0.08f)) * attack * release * sob;
+                raw[i] = voiced;
+            }
+
+            // Soft distant tail: a few decaying echoes.
+            int[] delays = { Mathf.RoundToInt(Rate * 0.18f), Mathf.RoundToInt(Rate * 0.37f), Mathf.RoundToInt(Rate * 0.61f) };
+            float[] gains = { 0.28f, 0.16f, 0.08f };
+            float[] wet = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float v = raw[i];
+                for (int d = 0; d < delays.Length; d++)
+                {
+                    if (i >= delays[d])
+                    {
+                        v += raw[i - delays[d]] * gains[d];
+                    }
+                }
+
+                wet[i] = v;
+            }
+
+            return Normalize("vc_necro_grim_wail", wet, 0.72f);
         }
 
         private static AudioClip Normalize(string name, float[] raw, float peakTarget)

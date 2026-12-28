@@ -54,7 +54,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            SpawnWave(center, 11, true, 0.88f);
+            SpawnWave(center, 4, true, 0.42f);
         }
 
         /// <summary>
@@ -89,8 +89,8 @@ namespace ValheimClasses.Gameplay
                 float due;
                 if (!nextSpawnAt.TryGetValue(pid, out due) || now >= due)
                 {
-                    nextSpawnAt[pid] = now + Random.Range(0.32f, 0.55f);
-                    int count = Random.value < 0.35f ? 2 : 1;
+                    nextSpawnAt[pid] = now + Random.Range(1.15f, 1.75f);
+                    int count = 1;
                     for (int k = 0; k < count; k++)
                     {
                         SpawnSoul(RandomGroundPoint(p.transform.position, GrimPossession.Range));
@@ -105,9 +105,9 @@ namespace ValheimClasses.Gameplay
                 }
                 else if (now >= moanDue)
                 {
-                    nextMoanAt[pid] = now + Random.Range(4.8f, 7.0f);
+                    nextMoanAt[pid] = now + Random.Range(6.4f, 9.2f);
                     Vector3 at = RandomGroundPoint(p.transform.position, GrimPossession.Range * 0.85f);
-                    NecromancerSounds.PlayLocal(NecromancerSounds.KindGrimMoan, at + Vector3.up, 0.52f, 28f, isLocal);
+                    NecromancerSounds.PlayLocal(NecromancerSounds.KindGrimMoan, at + Vector3.up, 0.28f, 36f, isLocal);
                 }
             }
         }
@@ -120,7 +120,7 @@ namespace ValheimClasses.Gameplay
             }
 
             bool isLocal = ClassAudio.IsLocalSender(sender);
-            SpawnWave(center, 11, isLocal, 0.88f);
+            SpawnWave(center, 4, isLocal, 0.42f);
         }
 
         private static void SpawnWave(Vector3 center, int count, bool isLocalPlayer, float moanVolume)
@@ -207,8 +207,8 @@ namespace ValheimClasses.Gameplay
                 return ghostBodyMesh;
             }
 
-            const int rings = 7;
-            const int segs = 12;
+            const int rings = 32;
+            const int segs = 36;
             Vector3[] verts = new Vector3[(rings + 1) * segs];
             Vector2[] uvs = new Vector2[verts.Length];
             int[] tris = new int[rings * segs * 6];
@@ -217,13 +217,17 @@ namespace ValheimClasses.Gameplay
             {
                 float v = r / (float)rings; // 0 = bottom wisp tip, 1 = shoulders
                 float y = Mathf.Lerp(-0.75f, 0.35f, v);
-                float rad = v < 0.72f
-                    ? Mathf.Lerp(0.03f, 0.28f, Mathf.Pow(v / 0.72f, 0.7f))
-                    : Mathf.Lerp(0.28f, 0.14f, (v - 0.72f) / 0.28f);
+                // Smooth cosine profile, with only a faint organic swell so the silhouette stays rounded.
+                float rad = Mathf.Lerp(0.025f, 0.27f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(v / 0.74f)));
+                if (v > 0.74f)
+                {
+                    rad = Mathf.Lerp(0.27f, 0.15f, Mathf.SmoothStep(0f, 1f, (v - 0.74f) / 0.26f));
+                }
+
                 for (int s = 0; s < segs; s++)
                 {
                     float ang = (s / (float)segs) * Mathf.PI * 2f;
-                    float ripple = 1f + (0.14f * Mathf.Sin(ang * 3f + (v * 4f)) * (1f - v));
+                    float ripple = 1f + (0.035f * Mathf.Sin((ang * 2f) + (v * 3f)) * (1f - v));
                     int idx = (r * segs) + s;
                     verts[idx] = new Vector3(Mathf.Cos(ang) * rad * ripple, y, Mathf.Sin(ang) * rad * ripple);
                     uvs[idx] = new Vector2(s / (float)segs, v);
@@ -266,11 +270,55 @@ namespace ValheimClasses.Gameplay
                 return ghostHeadMesh;
             }
 
-            GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Mesh shared = tmp.GetComponent<MeshFilter>().sharedMesh;
-            Object.Destroy(tmp);
-            ghostHeadMesh = shared;
+            ghostHeadMesh = SmoothSphere(28, 18);
             return ghostHeadMesh;
+        }
+
+
+        private static Mesh SmoothSphere(int slices, int stacks)
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<Vector3> norms = new List<Vector3>();
+            List<int> tris = new List<int>();
+            for (int y = 0; y <= stacks; y++)
+            {
+                float v = y / (float)stacks;
+                float phi = v * Mathf.PI;
+                float sy = Mathf.Cos(phi);
+                float rr = Mathf.Sin(phi);
+                for (int x = 0; x <= slices; x++)
+                {
+                    float u = x / (float)slices;
+                    float ang = u * Mathf.PI * 2f;
+                    Vector3 n = new Vector3(Mathf.Cos(ang) * rr, sy, Mathf.Sin(ang) * rr);
+                    verts.Add(n * 0.5f);
+                    norms.Add(n);
+                }
+            }
+
+            int stride = slices + 1;
+            for (int y = 0; y < stacks; y++)
+            {
+                for (int x = 0; x < slices; x++)
+                {
+                    int a = (y * stride) + x;
+                    int b = a + stride;
+                    tris.Add(a);
+                    tris.Add(b);
+                    tris.Add(a + 1);
+                    tris.Add(a + 1);
+                    tris.Add(b);
+                    tris.Add(b + 1);
+                }
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "vc_grim_ghost_head";
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private sealed class GrimSoulWisp : MonoBehaviour
@@ -344,10 +392,12 @@ namespace ValheimClasses.Gameplay
 
                 // Wispy spectral ribbon tail
                 trail = gameObject.AddComponent<TrailRenderer>();
-                trail.time = 0.65f;
+                trail.time = 0.85f;
                 trail.startWidth = 0.28f * baseScale;
                 trail.endWidth = 0.02f;
-                trail.minVertexDistance = 0.08f;
+                trail.minVertexDistance = 0.035f;
+                trail.numCornerVertices = 8;
+                trail.numCapVertices = 8;
                 trail.sharedMaterial = trailMat;
                 trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 trail.receiveShadows = false;

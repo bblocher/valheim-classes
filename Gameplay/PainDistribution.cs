@@ -117,6 +117,7 @@ namespace ValheimClasses.Gameplay
             Draw(link);
             Statuses.FromSkill(player, StatusName, "violet", 99999f, 1f, skill, false);
             Concentration.Remember(player, StatusName, link.End, MeterAdd);
+            NecromancerSounds.Broadcast(NecromancerSounds.KindPainChain, player.transform.position + Vector3.up, 0.82f, 32f);
             EffectVisuals.Flash(target.transform.position, "violet", 3f);
             EffectVisuals.Say(player, skill.Name + ".");
             return true;
