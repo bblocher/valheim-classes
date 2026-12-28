@@ -146,13 +146,13 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillDef shot = SkillMath.Best(player, "shot");
-            if (shot != null && nock.m_name == shot.Name && FlatSpeed(player) <= StillSpeed)
+            if (shot != null && (nock.m_name == shot.Name || SkillCast.NockHas(player, shot.Button)) && FlatSpeed(player) <= StillSpeed)
             {
                 stillDraw = true;
             }
 
             SkillDef line = SkillMath.Best(player, "true");
-            if (line == null || line.Arg == null || line.Arg.IndexOf("line") < 0 || nock.m_name != line.Name)
+            if (line == null || line.Arg == null || line.Arg.IndexOf("line") < 0 || (nock.m_name != line.Name && !SkillCast.NockHas(player, line.Button)))
             {
                 return;
             }

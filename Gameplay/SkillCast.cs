@@ -24,7 +24,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<int, Character> lookCache = new Dictionary<int, Character>();
         private static readonly Dictionary<int, Aim> foeCache = new Dictionary<int, Aim>();
         private static readonly Dictionary<int, HeldAim> barAim = new Dictionary<int, HeldAim>();
-        private static readonly Dictionary<long, Nock> nocks = new Dictionary<long, Nock>();
+        private static readonly Dictionary<long, List<Nock>> nocks = new Dictionary<long, List<Nock>>();
         private static bool deliveringDelay;
 
         private struct PendingCast
@@ -10779,6 +10779,7 @@ namespace ValheimClasses.Gameplay
         {
             public long PlayerId;
             public float Pierce;
+            public float VolleyPierce;
             public float Poison;
             public float SnareFactor;
             public float SnareSeconds;
@@ -10793,6 +10794,117 @@ namespace ValheimClasses.Gameplay
             public int SeekCount;
             public bool Special;
             public SkillDef Skill;
+            public string Button;
+            public string Label;
+        }
+
+        /// <summary>
+        /// Combines every primed shot stacked on a player's next arrow into one nock.
+        /// Pierce bonuses add, crit multipliers multiply, and poison, snare, root, stun, mark, splash, Volley, and Shared Quarry seeking are all kept.
+        /// </summary>
+        /// <param name="parts">The primed shots stacked on the next arrow, one entry per skill button.</param>
+        /// <returns>One nock carrying every stacked effect.</returns>
+        private static Nock MergeNocks(List<Nock> parts)
+        {
+            Nock merged = parts[0];
+            if (parts.Count == 1)
+            {
+                if (merged.Volley)
+                {
+                    merged.VolleyPierce = merged.Pierce;
+                    merged.Pierce = 0f;
+                }
+
+                return merged;
+            }
+
+            merged.Pierce = 0f;
+            merged.VolleyPierce = 0f;
+            merged.Poison = 0f;
+            merged.SnareSeconds = 0f;
+            merged.SnareFactor = 0f;
+            merged.RootSeconds = 0f;
+            merged.RootFactor = 0f;
+            merged.StunSeconds = 0f;
+            merged.Crit = 0f;
+            merged.Mark = 0f;
+            merged.Splash = false;
+            merged.Volley = false;
+            merged.MarkLine = false;
+            merged.SeekCount = 0;
+            List<string> labels = new List<string>();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Nock part = parts[i];
+                if (part.Volley)
+                {
+                    merged.Volley = true;
+                    merged.VolleyPierce += part.Pierce;
+                }
+                else
+                {
+                    merged.Pierce += part.Pierce;
+                }
+
+                merged.Poison += part.Poison;
+                if (part.SnareSeconds > 0f)
+                {
+                    merged.SnareFactor = merged.SnareSeconds > 0f ? Mathf.Min(merged.SnareFactor, part.SnareFactor) : part.SnareFactor;
+                    merged.SnareSeconds = Mathf.Max(merged.SnareSeconds, part.SnareSeconds);
+                }
+
+                if (part.RootSeconds > 0f)
+                {
+                    merged.RootFactor = merged.RootSeconds > 0f ? Mathf.Min(merged.RootFactor, part.RootFactor) : part.RootFactor;
+                    merged.RootSeconds = Mathf.Max(merged.RootSeconds, part.RootSeconds);
+                }
+
+                merged.StunSeconds = Mathf.Max(merged.StunSeconds, part.StunSeconds);
+                if (part.Crit > 1f)
+                {
+                    merged.Crit = merged.Crit > 1f ? merged.Crit * part.Crit : part.Crit;
+                }
+
+                if (part.Mark > 0f)
+                {
+                    merged.Mark += part.Mark;
+                    merged.Skill = part.Skill;
+                }
+
+                merged.Splash = merged.Splash || part.Splash;
+                merged.MarkLine = merged.MarkLine || part.MarkLine;
+                merged.SeekCount = Mathf.Max(merged.SeekCount, part.SeekCount);
+                labels.Add(part.Label);
+            }
+
+            merged.Label = string.Join(" + ", labels.ToArray());
+            merged.Special = merged.Splash || merged.Volley || merged.SeekCount > 0 || merged.RootSeconds > 0f || merged.StunSeconds > 0f || merged.Mark > 0f || merged.Poison > 0f || merged.SnareSeconds > 0f;
+            return merged;
+        }
+
+        /// <summary>
+        /// Tells whether a Ranger shot with the given button id is stacked on this player's next arrow.
+        /// </summary>
+        /// <param name="player">The player whose primed arrow is checked. Null has nothing primed.</param>
+        /// <param name="button">The skill button id, such as shot for Aimed Shot.</param>
+        /// <returns>True when that shot is one of the primed shots on the next arrow.</returns>
+        public static bool NockHas(Player player, string button)
+        {
+            List<Nock> parts;
+            if (player == null || string.IsNullOrEmpty(button) || !nocks.TryGetValue(player.GetPlayerID(), out parts))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (parts[i].Button == button)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -10809,16 +10921,17 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Nock nock;
-            if (!nocks.TryGetValue(player.GetPlayerID(), out nock))
+            List<Nock> parts;
+            if (!nocks.TryGetValue(player.GetPlayerID(), out parts) || parts.Count == 0)
             {
                 return;
             }
 
+            Nock nock = MergeNocks(parts);
             nocks.Remove(player.GetPlayerID());
             Statuses.Clear(player, "vc_nock");
             HitData.DamageTypes types = hitData.m_damage;
-            types.m_pierce += nock.Volley ? nock.Pierce / 3f : nock.Pierce;
+            types.m_pierce += nock.Pierce + (nock.Volley ? nock.VolleyPierce / 3f : nock.VolleyPierce);
             hitData.m_damage = types;
             if (nock.Crit > 1f)
             {
@@ -10856,9 +10969,16 @@ namespace ValheimClasses.Gameplay
             {
                 Nock perArrow = nock;
                 perArrow.Volley = false;
-                perArrow.Pierce = nock.Pierce / 3f;
+                perArrow.Pierce = nock.VolleyPierce / 3f;
                 flyingNocks[projectile.GetInstanceID()] = perArrow;
                 StartVolleyBurst(projectile, owner, velocity, hitNoise, hitData, item, ammo, perArrow);
+                if (nock.SeekCount > 1)
+                {
+                    // Shared Quarry stacked with Volley: the first arrow also seeks, and the extra seeking arrows carry the same stacked payload.
+                    Nock seekArrow = perArrow;
+                    seekArrow.SeekCount = nock.SeekCount;
+                    StartSharedQuarry(projectile, owner, velocity, hitNoise, hitData, item, ammo, seekArrow);
+                }
             }
             else if (nock.SeekCount > 1)
             {
@@ -11409,10 +11529,42 @@ namespace ValheimClasses.Gameplay
                 nock.Volley = skill.ClassId == "ranger" && skill.Button == "volley";
             }
 
+            nock.Button = skill.Button;
+            nock.Label = skill.Name;
             nock.Special = nock.Splash || nock.Volley || nock.SeekCount > 0 || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
-            nocks[player.GetPlayerID()] = nock;
-            Statuses.FromSkill(player, "vc_nock", "bow", 180f, 1f, skill, false);
-            EffectVisuals.Say(player, "The next shot is ready.");
+            long nockId = player.GetPlayerID();
+            List<Nock> stack;
+            if (skill.ClassId == "ranger" && nocks.TryGetValue(nockId, out stack) && stack.Count > 0 && stack[0].Skill != null && stack[0].Skill.ClassId == "ranger")
+            {
+                int same = -1;
+                for (int i = 0; i < stack.Count; i++)
+                {
+                    if (stack[i].Button == nock.Button)
+                    {
+                        same = i;
+                        break;
+                    }
+                }
+
+                if (same >= 0)
+                {
+                    stack[same] = nock;
+                }
+                else
+                {
+                    stack.Add(nock);
+                }
+            }
+            else
+            {
+                stack = new List<Nock>();
+                stack.Add(nock);
+                nocks[nockId] = stack;
+            }
+
+            string label = MergeNocks(stack).Label;
+            Statuses.Apply(player, "vc_nock", "bow", 180f, 1f, ValheimClasses.UI.SkillIcons.StatusSprite(skill), label, false);
+            EffectVisuals.Say(player, stack.Count > 1 ? label + " ready." : "The next shot is ready.");
             Accept();
         }
 
