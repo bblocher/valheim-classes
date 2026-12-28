@@ -50,6 +50,7 @@ namespace ValheimClasses.Gameplay
         private static Vector3 lastPos;
         private static Vector3 takeoff;
         private static float peakY;
+        private static float leapHeight;
         private static readonly HashSet<Character> touched = new HashSet<Character>();
         private static ZRoutedRpc listening;
 
@@ -124,7 +125,12 @@ namespace ValheimClasses.Gameplay
             peakY = takeoff.y;
             lastPos = takeoff;
             touched.Clear();
-            player.ForceJump((forward * ForwardSpeed) + (Vector3.up * UpSpeed), true);
+            // Jump height: (Jump skill / 100) * (Strength / 100) * (level / 80) * 10 meters above takeoff.
+            float jumpSkill = Mathf.Clamp01(player.GetSkillFactor(Skills.SkillType.Jump));
+            leapHeight = Mathf.Max(0f, jumpSkill * (Progress.AttributePoints(player, "str") / 100f) * (Progress.GetLevel(player) / 80f) * 10f);
+            float gravity = Mathf.Abs(Physics.gravity.y);
+            float upSpeed = gravity > 0.01f ? Mathf.Sqrt(2f * gravity * leapHeight) : UpSpeed;
+            player.ForceJump((forward * ForwardSpeed) + (Vector3.up * upSpeed), true);
             WritePose(player, PoseAir);
             SkillAudit.Detail("crashing leap");
             return true;
@@ -287,8 +293,11 @@ namespace ValheimClasses.Gameplay
         private static void Contact(Player player)
         {
             Vector3 body = player.transform.position + (Vector3.up * 0.9f);
-            int level = Progress.GetLevel(player);
-            float damage = Mathf.Max(1f, level * traveled / 80f);
+            // Aerial contact: (Strength / 100) * (leap jump height - height jumped so far) * 10.
+            // Height jumped is clamped to [0, leap jump height], so damage stays between 0 and the takeoff value,
+            // including when the berserker drops below the takeoff height or slightly overshoots the apex.
+            float heightJumped = Mathf.Clamp(player.transform.position.y - takeoff.y, 0f, leapHeight);
+            float damage = (Progress.AttributePoints(player, "str") / 100f) * Mathf.Max(0f, leapHeight - heightJumped) * 10f;
             List<Character> all = Character.GetAllCharacters();
             for (int i = 0; i < all.Count; i++)
             {

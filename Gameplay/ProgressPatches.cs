@@ -539,7 +539,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float eased = Mathf.Min(0f, penalty + (strength * ReliefPerStrength));
+            float eased = Eased(player, penalty);
             float before = 1f + (penalty * weight);
             float after = 1f + (eased * weight);
             if (before <= 0.01f)
@@ -548,6 +548,50 @@ namespace ValheimClasses.Gameplay
             }
 
             result *= after / before;
+        }
+
+        /// <summary>
+        /// Returns the equipment movement modifier left after Strength eases a negative penalty toward zero.
+        /// </summary>
+        /// <param name="player">The player whose Strength is counted.</param>
+        /// <param name="modifier">The equipment movement modifier, where a negative value is a speed penalty.</param>
+        /// <returns>The modifier after Strength, never above zero when it started negative.</returns>
+        public static float Eased(Player player, float modifier)
+        {
+            if (player == null || modifier >= 0f)
+            {
+                return modifier;
+            }
+
+            int strength = Progress.AttributePoints(player, "str");
+            if (strength <= 0)
+            {
+                return modifier;
+            }
+
+            return Mathf.Min(0f, modifier + (strength * ReliefPerStrength));
+        }
+    }
+
+    /// <summary>
+    /// The item tooltip's "(Total: ...%)" for movement speed reads the summed equipment modifier directly,
+    /// not GetEquipmentMovementModifier, so it shows the total left after Strength eases the penalty.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "GetEquipmentModifierPlusSE")]
+    public static class StrengthTooltipPatch
+    {
+        /// <summary>
+        /// Eases the movement speed total (modifier index 0) shown in item tooltips by the player's Strength.
+        /// </summary>
+        /// <param name="__instance">The player viewing the tooltip.</param>
+        /// <param name="index">The equipment modifier index; 0 is the movement speed modifier.</param>
+        /// <param name="__result">The total modifier shown as the tooltip total.</param>
+        public static void Postfix(Player __instance, int index, ref float __result)
+        {
+            if (index == 0)
+            {
+                __result = StrengthArmor.Eased(__instance, __result);
+            }
         }
     }
 
