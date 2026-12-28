@@ -407,11 +407,13 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Listed whether or not the character has met the materials yet, so the prototypes can be compared.
+        // Keeps the pieces on the hammer, but lets vanilla discovery decide when they are known:
+        // a piece only shows once every one of its materials has been discovered. Earlier builds forced
+        // these names into the known set, so a saved entry is dropped again while a material is still unknown.
         [HarmonyPatch(typeof(PieceTable), nameof(PieceTable.UpdateAvailable))]
         private static class TableUpdate
         {
-            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies)
+            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies, Player player)
             {
                 try
                 {
@@ -421,11 +423,19 @@ namespace ValheimClasses.Gameplay
                     }
 
                     AddToHammer();
+                    if (player == null)
+                    {
+                        return;
+                    }
+
                     foreach (GameObject prefab in prefabs)
                     {
-                        if (Listed(prefab.name))
+                        Piece piece = Listed(prefab.name) ? prefab.GetComponent<Piece>() : null;
+                        if (piece != null && piece.m_resources != null && piece.m_resources.Length > 0
+                            && knownRecipies.Contains(piece.m_name)
+                            && !player.HaveRequirements(piece, Player.RequirementMode.IsKnown))
                         {
-                            knownRecipies.Add(prefab.GetComponent<Piece>().m_name);
+                            knownRecipies.Remove(piece.m_name);
                         }
                     }
                 }

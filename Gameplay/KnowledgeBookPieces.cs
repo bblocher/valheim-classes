@@ -906,7 +906,10 @@ namespace ValheimClasses.Gameplay
         [HarmonyPatch(typeof(PieceTable), nameof(PieceTable.UpdateAvailable))]
         private static class TableUpdate
         {
-            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies)
+            // Vanilla discovery decides when a volume is known: it only shows once every one of its
+            // materials has been discovered. Earlier builds forced these names into the known set, so a
+            // saved entry is dropped again while any material is still unknown.
+            private static void Prefix(PieceTable __instance, HashSet<string> knownRecipies, Player player)
             {
                 try
                 {
@@ -916,12 +919,19 @@ namespace ValheimClasses.Gameplay
                     }
 
                     AddToHammer();
+                    if (player == null)
+                    {
+                        return;
+                    }
+
                     foreach (GameObject prefab in prefabs)
                     {
                         Piece piece = prefab != null ? prefab.GetComponent<Piece>() : null;
-                        if (piece != null)
+                        if (piece != null && piece.m_resources != null && piece.m_resources.Length > 0
+                            && knownRecipies.Contains(piece.m_name)
+                            && !player.HaveRequirements(piece, Player.RequirementMode.IsKnown))
                         {
-                            knownRecipies.Add(piece.m_name);
+                            knownRecipies.Remove(piece.m_name);
                         }
                     }
                 }
