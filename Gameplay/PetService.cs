@@ -1336,6 +1336,42 @@ namespace ValheimClasses.Gameplay
             Name(go, name, NamedKey);
         }
 
+        // Gives a freshly summoned Ranger Companion or Druid Nature Spirit a random name from the Beastlord wolves' pool.
+        private static void NameNatureCompanion(GameObject go, long ownerId)
+        {
+            HashSet<string> taken = new HashSet<string>();
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character other = all[i];
+                if (other == null || other.IsDead() || other.gameObject == go || !StampedBy(other, ownerId))
+                {
+                    continue;
+                }
+
+                ZNetView view = other.GetComponent<ZNetView>();
+                taken.Add(view.GetZDO().GetString(ZDOVars.s_overrideHoverName, string.Empty));
+            }
+
+            List<string> free = new List<string>();
+            for (int i = 0; i < WolfNames.Length; i++)
+            {
+                if (!taken.Contains(WolfNames[i]))
+                {
+                    free.Add(WolfNames[i]);
+                }
+            }
+
+            string name = free.Count > 0 ? free[UnityEngine.Random.Range(0, free.Count)] : WolfNames[0];
+            Character character = go.GetComponent<Character>();
+            if (character != null)
+            {
+                character.m_name = name;
+            }
+
+            Name(go, name, NamedKey);
+        }
+
         /// <summary>
         /// Living unfused pack wolves stamped with this owner. Works on any client.
         /// </summary>
@@ -1806,6 +1842,10 @@ namespace ValheimClasses.Gameplay
                 MarkCharisma(go);
                 mark.AppliedCha = CharismaFactor(owner);
                 NameWolf(go, ownerId);
+            }
+            else if (look == "nature" || (slot == 0 && string.IsNullOrEmpty(look) && ClassSave.GetClassId(owner) == "ranger"))
+            {
+                NameNatureCompanion(go, ownerId);
             }
 
             if (look == BonesLook)
