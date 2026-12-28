@@ -45,6 +45,12 @@ namespace ValheimClasses.Gameplay
         private const int AnimMissile = 4;
         private const int AnimSitting = 5;
         private const int AnimElbowSlam = 6;
+        private const int AnimWindmill = 7;
+        private const float WindmillDegreesPerSecond = 570f;
+
+        // Shuffle bag of airborne animations for the local berserker: each of 1..7 plays once before any repeats.
+        private static readonly List<int> animBag = new List<int>();
+        private static int lastAnim;
 
         private static readonly AccessTools.FieldRef<Character, float> altitudeRef = AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
 
@@ -138,7 +144,7 @@ namespace ValheimClasses.Gameplay
             float gravity = Mathf.Abs(Physics.gravity.y);
             float upSpeed = gravity > 0.01f ? Mathf.Sqrt(2f * gravity * leapHeight) : UpSpeed;
             player.ForceJump((forward * ForwardSpeed) + (Vector3.up * upSpeed), true);
-            WriteAnim(player, Random.Range(AnimSpread, AnimElbowSlam + 1));
+            WriteAnim(player, NextAnim());
             WritePose(player, PoseAir);
             SkillAudit.Detail("crashing leap");
             return true;
@@ -394,6 +400,45 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Draws the next airborne animation from the local shuffle bag. The bag holds animations 1 to 7 in random order and is
+        /// refilled and reshuffled when empty; across a refill, the first draw is swapped away if it would repeat the last animation played.
+        /// </summary>
+        /// <returns>An animation id from 1 to 7.</returns>
+        public static int NextAnim()
+        {
+            if (animBag.Count == 0)
+            {
+                for (int anim = AnimSpread; anim <= AnimWindmill; anim++)
+                {
+                    animBag.Add(anim);
+                }
+
+                for (int i = animBag.Count - 1; i > 0; i--)
+                {
+                    int j = Random.Range(0, i + 1);
+                    int swap = animBag[i];
+                    animBag[i] = animBag[j];
+                    animBag[j] = swap;
+                }
+
+                // The bag is drawn from the end, so keep the last animation played from coming straight back.
+                int end = animBag.Count - 1;
+                if (animBag[end] == lastAnim && end > 0)
+                {
+                    int other = Random.Range(0, end);
+                    int swap = animBag[end];
+                    animBag[end] = animBag[other];
+                    animBag[other] = swap;
+                }
+            }
+
+            int chosen = animBag[animBag.Count - 1];
+            animBag.RemoveAt(animBag.Count - 1);
+            lastAnim = chosen;
+            return chosen;
+        }
+
         private static void WriteAnim(Player player, int anim)
         {
             if (player == null)
@@ -436,7 +481,7 @@ namespace ValheimClasses.Gameplay
 
             ZDO zdo = view.GetZDO();
             int anim = zdo == null ? AnimSpread : zdo.GetInt(AnimKey, AnimSpread);
-            return anim >= AnimSpread && anim <= AnimElbowSlam ? anim : AnimSpread;
+            return anim >= AnimSpread && anim <= AnimWindmill ? anim : AnimSpread;
         }
 
         private static void Register()
@@ -791,6 +836,31 @@ namespace ValheimClasses.Gameplay
                     Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, -bUp + (bRight * 0.08f), air);
                     Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, -bUp, air);
                     Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, -bUp, air);
+                    break;
+                }
+
+                case AnimWindmill:
+                {
+                    // Animation 7: arms out and up, legs out and down in an X, while the whole body spins like a windmill
+                    // around the forward axis until landing.
+                    Quaternion spin = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(state.AirTime * WindmillDegreesPerSecond, forward), air);
+                    Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                    if (hips != null)
+                    {
+                        hips.rotation = spin * hips.rotation;
+                    }
+
+                    Vector3 bRight = spin * right;
+                    Vector3 bUp = spin * up;
+                    Aim(animator, HumanBodyBones.Spine, HumanBodyBones.Neck, bUp, air);
+                    Aim(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, (bRight * 0.72f) + (bUp * 0.7f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, (-bRight * 0.72f) + (bUp * 0.7f), air);
+                    Aim(animator, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, (bRight * 0.72f) + (bUp * 0.7f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, (-bRight * 0.72f) + (bUp * 0.7f), air);
+                    Aim(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, (bRight * 0.56f) - (bUp * 0.83f), air);
+                    Aim(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, (-bRight * 0.56f) - (bUp * 0.83f), air);
+                    Aim(animator, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, (bRight * 0.56f) - (bUp * 0.83f), air);
+                    Aim(animator, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, (-bRight * 0.56f) - (bUp * 0.83f), air);
                     break;
                 }
 
