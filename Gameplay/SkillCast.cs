@@ -458,6 +458,12 @@ namespace ValheimClasses.Gameplay
                     LifeTap(player, skill);
                     break;
                 case "slow":
+                    if (ArrowSkill(skill))
+                    {
+                        ArmArrow(player, skill);
+                        break;
+                    }
+
                     Slow(player, skill);
                     break;
                 case "stun":
@@ -10700,6 +10706,8 @@ namespace ValheimClasses.Gameplay
             public long PlayerId;
             public float Pierce;
             public float Poison;
+            public float SnareFactor;
+            public float SnareSeconds;
             public float RootFactor;
             public float RootSeconds;
             public float StunSeconds;
@@ -10735,7 +10743,6 @@ namespace ValheimClasses.Gameplay
             Statuses.Clear(player, "vc_nock");
             HitData.DamageTypes types = hitData.m_damage;
             types.m_pierce += nock.Pierce;
-            types.m_poison += nock.Poison;
             hitData.m_damage = types;
             if (nock.Crit > 1f)
             {
@@ -10814,9 +10821,20 @@ namespace ValheimClasses.Gameplay
                 });
             }
 
+            if (nock.Poison > 0f)
+            {
+                ApplyArrowPoison(target, player, nock.Poison);
+            }
+
             if (nock.RootSeconds > 0f)
             {
                 ApplySlow(target, nock.RootFactor, nock.RootSeconds, 0f, nock.Skill);
+            }
+
+            if (nock.SnareSeconds > 0f)
+            {
+                ApplySlow(target, nock.SnareFactor, nock.SnareSeconds, 0f, nock.Skill);
+                EffectVisuals.Flash(target.transform.position, "slow", 3f);
             }
 
             if (nock.StunSeconds > 0f && player != null)
@@ -10832,6 +10850,37 @@ namespace ValheimClasses.Gameplay
                     MarkAlong(player, hitPoint, nock.Mark, target, nock.Skill);
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Applies a Poison Arrow's poison when that arrow hits, as vanilla poison damage on the struck foe.
+        /// The poison is delivered on the hit instead of being written onto the bow projectile, so the struck foe receives the poison status.
+        /// </summary>
+        /// <param name="target">The foe the arrow hit.</param>
+        /// <param name="player">The ranger who fired. Null still applies the poison.</param>
+        /// <param name="amount">Total poison damage to apply.</param>
+        private static void ApplyArrowPoison(Character target, Player player, float amount)
+        {
+            if (target == null || amount <= 0f || target.IsDead())
+            {
+                return;
+            }
+
+            HitData hit = new HitData();
+            HitData.DamageTypes types = hit.m_damage;
+            types.m_poison = amount;
+            hit.m_damage = types;
+            hit.m_point = target.GetCenterPoint();
+            hit.m_dir = Vector3.up;
+            hit.m_skill = Skills.SkillType.Bows;
+            if (player != null)
+            {
+                hit.SetAttacker(player);
+            }
+
+            target.Damage(hit);
+            EffectVisuals.Flash(target.transform.position, "poison", 3f);
         }
 
         private static void ArmArrow(Player player, SkillDef skill)
@@ -10851,6 +10900,11 @@ namespace ValheimClasses.Gameplay
             {
                 nock.Poison = HitAmount(player, skill, skill.A) * Mathf.Max(1f, skill.B);
             }
+            else if (skill.Op == "slow" && skill.ClassId == "ranger" && skill.Button == "snare")
+            {
+                nock.SnareFactor = skill.A;
+                nock.SnareSeconds = skill.B;
+            }
             else if (skill.Op == "root")
             {
                 nock.RootFactor = skill.A;
@@ -10866,7 +10920,7 @@ namespace ValheimClasses.Gameplay
                 nock.Splash = arg.IndexOf("splash") >= 0;
             }
 
-            nock.Special = nock.Splash || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f;
+            nock.Special = nock.Splash || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
             nocks[player.GetPlayerID()] = nock;
             Statuses.FromSkill(player, "vc_nock", "bow", 180f, 1f, skill, false);
             EffectVisuals.Say(player, "The next shot is ready.");

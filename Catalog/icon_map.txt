@@ -284,7 +284,7 @@ ranger|shot|pierce
 ranger|poison|poison
 ranger|snare|snare
 ranger|bind|roots
-ranger|volley|knives
+ranger|volley|volley_arrows
 ranger|mark|eye
 ranger|field|heart
 ranger|draw|feather
