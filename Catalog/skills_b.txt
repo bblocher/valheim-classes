@@ -149,10 +149,15 @@ shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes every foe around you
 ranger|1|Trail Sense|Passive|Bows hit harder, and creatures within a short range ping on your map.|hunt|stats|0|0|0|health=8;bow=0.12;ping=40|0
 ranger|2|Aimed Shot|Active|The next arrow from your bow hits your target for extra pierce.|shot|bolt|18|0|6|pierce:sta:shot|1
 ranger|3|Track|Active|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|track|0|10|12|mist|1
+ranger|5|Double Shot|Active|The next arrow from your bow fires twice.|doubleshot|bolt|0|0|8|sta:shot|1
+ranger|24|Arrow Recovery|Passive|Fired arrows sometimes return to your inventory, more often as your bow skill rises.|arrowrecovery|stats|0|0|0|-|0
+ranger|60|Ricochet|Active|The next arrow bounces to a second foe within 8 m for 60% damage. At bow skill 50 and level 70 it bounces on to a third foe.|ricochet|bolt|0|0|12|sta:shot|1
+ranger|72|Volley|Active|Arrows rain down on the ground you aim at, hitting foes within 6 m. The rain lasts longer as bow skill and level rise.|arrowrain|arrowrain|12|0|24|sta:bow|1
 ranger|11|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
 ranger|9|Snare Shot|Active|Your target slows to a walk for a few seconds. You need to be close.|snare|slow|0.45|5|10|sta:shot|1
 ranger|14|Bind Shot|Active|The next arrow roots your target in place. A boss only slows.|bind|root|0.12|3|12|sta:shot|1
-ranger|18|Volley|Active|The next arrow hits your target harder than Aimed Shot, and pierce also hits foes standing beside it.|volley|bolt|30|0|12|pierce:sta:shot:splash|1
+ranger|15|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
+ranger|18|Multi Shot|Active|The next arrow hits your target harder than Aimed Shot, and pierce also hits foes standing beside it.|volley|bolt|30|0|12|pierce:sta:shot:splash|1
 ranger|22|Quick Step|Active|You move faster for a few seconds.|evasion|buff|0.22|5|14|speed:sta|1
 ranger|26|Companion|Pet|A boar stays with you. It runs at a nearby foe, and it leaves that foe when you mark a quarry.|animal|pet|110|8|16|Boar:pierce:sta|1
 ranger|30|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1

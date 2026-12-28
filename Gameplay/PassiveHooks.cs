@@ -351,7 +351,10 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                damage *= SkillMath.FallTaken(player);
+                if (SkillMath.HasSafeFall(player))
+                {
+                    damage = Mathf.Max(0f, damage - SafeFallSkill.FlatReduction(player));
+                }
                 float fall = SkillMath.Aura(player, "fall");
                 if (fall > 0f)
                 {

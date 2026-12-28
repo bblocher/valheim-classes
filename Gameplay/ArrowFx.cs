@@ -8,7 +8,7 @@ namespace ValheimClasses.Gameplay
     /// Shows which primed Ranger shots are on an arrow while it flies.
     /// The firing client writes the stacked shot buttons onto the arrow's ZDO, and every client attaches a colored glow,
     /// sparks, and trail to the arrow: Aimed Shot white, Poison Arrow green, Fire Arrow orange flame, Snare Shot yellow,
-    /// Bind Shot blue, Volley cyan, Concuss purple, Trueshot red, and Shared Quarry magenta. Stacked shots show side by side.
+    /// Bind Shot blue, Multi Shot cyan, Double Shot pale gold, Ricochet teal, Concuss purple, Trueshot red, and Shared Quarry magenta. Stacked shots show side by side.
     /// The effect is a child of the arrow, so it is removed when the arrow is.
     /// </summary>
     internal static class ArrowFx
@@ -85,6 +85,8 @@ namespace ValheimClasses.Gameplay
                 case "snare": return new Color(1f, 0.92f, 0.2f, 1f);
                 case "bind": return new Color(0.25f, 0.45f, 1f, 1f);
                 case "volley": return new Color(0.2f, 0.95f, 1f, 1f);
+                case "doubleshot": return new Color(1f, 0.8f, 0.45f, 1f);
+                case "ricochet": return new Color(0.1f, 0.85f, 0.6f, 1f);
                 case "jolt": return new Color(0.7f, 0.3f, 1f, 1f);
                 case "true": return new Color(1f, 0.15f, 0.15f, 1f);
                 case "quarry": return new Color(1f, 0.3f, 0.85f, 1f);

@@ -293,7 +293,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (ArrowSkill(skill) && !HoldingBow(player))
+            if ((ArrowSkill(skill) || (skill.ClassId == "ranger" && skill.Button == "arrowrain")) && !HoldingBow(player))
             {
                 SkillAudit.Fail(player, skill, "need a bow");
                 EffectVisuals.Say(player, "You need a bow in hand.");
@@ -318,6 +318,13 @@ namespace ValheimClasses.Gameplay
             {
                 SkillAudit.Fail(player, skill, "not blocking");
                 EffectVisuals.Say(player, "Shield Bash can only be used while blocking.");
+                return;
+            }
+
+            if (DivineSmite(skill) && !DivineSmiteStrike.IsMeleeWeapon(player.GetCurrentWeapon()))
+            {
+                SkillAudit.Fail(player, skill, "need a melee weapon");
+                EffectVisuals.Say(player, "You need a melee weapon in hand.");
                 return;
             }
 
@@ -756,6 +763,13 @@ namespace ValheimClasses.Gameplay
                     Statuses.FromSkill(player, "vc_aria", "song", skill.A, 2f, skill, true);
                     EffectVisuals.Say(player, "Aria.");
                     Accept();
+                    break;
+                case "arrowrain":
+                    if (RangerShots.StartVolley(player, skill))
+                    {
+                        Accept();
+                    }
+
                     break;
                 case "trueshot":
                     ArmArrow(player, skill);
@@ -3148,6 +3162,7 @@ namespace ValheimClasses.Gameplay
             if (!petOnly && ally != null && ally != player)
             {
                 ally.Heal(amount, true);
+                DivinitySkill.NoteHeal(player, amount);
                 EffectVisuals.Flash(ally.transform.position, "heal", 3f);
                 if (skill.Arg.IndexOf("pulse") >= 0)
                 {
@@ -3157,6 +3172,7 @@ namespace ValheimClasses.Gameplay
             else if (!petOnly && skill.Arg.IndexOf("self") < 0)
             {
                 player.Heal(amount, true);
+                DivinitySkill.NoteHeal(player, amount);
                 EffectVisuals.Flash(player.transform.position, "heal", 3f);
             }
 
@@ -3221,6 +3237,7 @@ namespace ValheimClasses.Gameplay
             Character who = friendlyTarget ? target : player;
             float total = HealAmount(player, skill.A);
             ApplyHot(who, skill, total);
+            DivinitySkill.NoteHeal(player, total);
 
             if (skill.Arg.IndexOf("two") >= 0)
             {
@@ -3368,14 +3385,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float burst = HitAmount(player, skill, skill.A);
+            // Sacred Flame damage is 120 x Divinity/100 x Paladin level/80 + 5, replacing the spell scaling.
+            float burst = SacredFlame.Damage(player);
             if (IsUndead(target))
             {
                 burst *= SacredFlame.UndeadMultiplier;
             }
 
             SacredFlame.Show(target);
-            EffectVisuals.Hit(target, player, "fire", burst * 0.6f, false);
+            EffectVisuals.Hit(target, player, "fire", burst * 0.6f, false, Skills.SkillType.None, true);
             EffectVisuals.Hit(target, player, "spirit", burst * 0.4f, false);
             if (!target.IsDead())
             {
@@ -7845,7 +7863,7 @@ namespace ValheimClasses.Gameplay
 
                 if (key == "safeFall")
                 {
-                    AddPair(lines, "Fall damage", value, player == null ? value : SkillMath.FallTaken(player));
+                    lines.Add("Fall damage -" + (player == null ? 0 : Mathf.RoundToInt(SafeFallSkill.FlatReduction(player))).ToString(System.Globalization.CultureInfo.InvariantCulture));
                     continue;
                 }
 
@@ -10820,6 +10838,8 @@ namespace ValheimClasses.Gameplay
             public float Mark;
             public bool Splash;
             public bool Volley;
+            public bool Double;
+            public bool Ricochet;
             public bool MarkLine;
             public int SeekCount;
             public bool Special;
@@ -10863,6 +10883,8 @@ namespace ValheimClasses.Gameplay
             merged.Mark = 0f;
             merged.Splash = false;
             merged.Volley = false;
+            merged.Double = false;
+            merged.Ricochet = false;
             merged.MarkLine = false;
             merged.SeekCount = 0;
             List<string> labels = new List<string>();
@@ -10908,6 +10930,8 @@ namespace ValheimClasses.Gameplay
                 }
 
                 merged.Splash = merged.Splash || part.Splash;
+                merged.Double = merged.Double || part.Double;
+                merged.Ricochet = merged.Ricochet || part.Ricochet;
                 merged.MarkLine = merged.MarkLine || part.MarkLine;
                 merged.SeekCount = Mathf.Max(merged.SeekCount, part.SeekCount);
                 labels.Add(part.Label);
@@ -11009,16 +11033,22 @@ namespace ValheimClasses.Gameplay
             }
 
             ArrowFx.Mark(projectile, nock.Fx);
-            if (nock.Volley)
+            int extra = (nock.Volley ? 2 : 0) + (nock.Double ? 1 : 0);
+            if (extra > 0)
             {
                 Nock perArrow = nock;
                 perArrow.Volley = false;
-                perArrow.Pierce = nock.VolleyPierce / 3f;
+                perArrow.Double = false;
+                if (nock.Volley)
+                {
+                    perArrow.Pierce = nock.VolleyPierce / 3f;
+                }
+
                 flyingNocks[projectile.GetInstanceID()] = perArrow;
-                StartVolleyBurst(projectile, owner, velocity, hitNoise, hitData, item, ammo, perArrow);
+                StartVolleyBurst(projectile, owner, velocity, hitNoise, hitData, item, ammo, perArrow, extra);
                 if (nock.SeekCount > 1)
                 {
-                    // Shared Quarry stacked with Volley: the first arrow also seeks, and the extra seeking arrows carry the same stacked payload.
+                    // Shared Quarry stacked with Multi Shot or Double Shot: the first arrow also seeks, and the extra seeking arrows carry the same stacked payload.
                     Nock seekArrow = perArrow;
                     seekArrow.SeekCount = nock.SeekCount;
                     StartSharedQuarry(projectile, owner, velocity, hitNoise, hitData, item, ammo, seekArrow);
@@ -11034,7 +11064,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void StartVolleyBurst(Projectile first, Player owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo, Nock perArrow)
+        private static void StartVolleyBurst(Projectile first, Player owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo, Nock perArrow, int extra)
         {
             if (first == null || owner == null || ZNetScene.instance == null)
             {
@@ -11073,7 +11103,7 @@ namespace ValheimClasses.Gameplay
             burst.Weapon = item;
             burst.Ammo = ammo;
             burst.ArrowNock = perArrow;
-            burst.Remaining = 2;
+            burst.Remaining = extra;
             burst.Timer = 0.16f;
         }
 
@@ -11498,6 +11528,11 @@ namespace ValheimClasses.Gameplay
                 Stagger(player, target, nock.StunSeconds, nock.Skill);
             }
 
+            if (nock.Ricochet && player != null)
+            {
+                RangerShots.Ricochet(projectile, player, target);
+            }
+
             if (nock.Mark > 0f)
             {
                 MarkBow(target, nock.Mark, nock.Skill);
@@ -11664,6 +11699,11 @@ namespace ValheimClasses.Gameplay
                 nock.StunSeconds = skill.A;
                 nock.Blunt = skill.ClassId == "ranger" && skill.Button == "jolt";
             }
+            else if (skill.ClassId == "ranger" && (skill.Button == "doubleshot" || skill.Button == "ricochet"))
+            {
+                nock.Double = skill.Button == "doubleshot";
+                nock.Ricochet = skill.Button == "ricochet";
+            }
             else
             {
                 nock.Pierce = HitAmount(player, skill, skill.A);
@@ -11774,10 +11814,52 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target = aim.Target;
-            Burst(player, target.transform.position, skill);
-            if (accepted)
+            float delay = DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon());
+            Accept();
+            SmiteStrike pending = new GameObject("vc-smite-strike").AddComponent<SmiteStrike>();
+            pending.OwnerId = player.GetPlayerID();
+            pending.SkillId = skill.Id;
+            pending.Target = target;
+            pending.LastPoint = target.transform.position;
+            pending.Delay = delay;
+        }
+
+        /// <summary>
+        /// Waits for Divine Smite's overhead swing to land, then lands the holy burst on the target and crashes the golden beam down on it.
+        /// </summary>
+        private sealed class SmiteStrike : MonoBehaviour
+        {
+            public long OwnerId;
+            public string SkillId;
+            public Character Target;
+            public Vector3 LastPoint;
+            public float Delay;
+            private float age;
+
+            private void Update()
             {
-                EffectVisuals.Flash(target.transform.position + Vector3.up, "gold", 5f);
+                if (Target != null)
+                {
+                    LastPoint = Target.transform.position;
+                }
+
+                age += Time.deltaTime;
+                if (age < Delay)
+                {
+                    return;
+                }
+
+                Player owner = PlayerById(OwnerId);
+                SkillDef skill = SkillCatalog.Find(SkillId);
+                DivineSmiteStrike.ShowBeam(LastPoint);
+                if (owner != null && skill != null && !owner.IsDead())
+                {
+                    deliveringDelay = true;
+                    Burst(owner, LastPoint, skill);
+                    deliveringDelay = false;
+                }
+
+                Destroy(gameObject);
             }
         }
 

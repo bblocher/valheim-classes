@@ -37,6 +37,7 @@ namespace ValheimClasses.Gameplay
             Player target = Friend(player);
             float amount = Amount(player, skill.A);
             target.Heal(amount, true);
+            DivinitySkill.NoteHeal(player, amount);
             EffectVisuals.Flash(target.transform.position, "heal", 3f);
             Wash(player, target, amount * Share(player));
             return true;
@@ -60,6 +61,7 @@ namespace ValheimClasses.Gameplay
             float seconds = skill.B > 0f ? skill.B : 12f;
             float amount = Amount(player, skill.A);
             ApplyHot(target, skill, amount, seconds);
+            DivinitySkill.NoteHeal(player, amount);
             EffectVisuals.Flash(target.transform.position, "heal", 3f);
             float share = amount * Share(player);
             EachNear(target.transform.position, WashRadius, target, delegate (Player ally)
@@ -142,11 +144,13 @@ namespace ValheimClasses.Gameplay
             SkillDef skill = SkillMath.Best(player, "intervention");
             float hot = max * 0.28f;
             ApplyHot(player, skill, hot, SaveSeconds);
-            EffectVisuals.Flash(player.transform.position, "heal", 4f);
             float instant = max * 0.22f;
+            DivinitySkill.NoteHeal(player, hot + instant);
+            EffectVisuals.Flash(player.transform.position, "heal", 4f);
             EachNear(player.transform.position, SaveRadius, player, delegate (Player ally)
             {
                 ally.Heal(instant, true);
+                DivinitySkill.NoteHeal(player, instant + hot);
                 ApplyHot(ally, skill, hot, SaveSeconds);
                 EffectVisuals.Flash(ally.transform.position, "heal", 3f);
             });
@@ -202,6 +206,7 @@ namespace ValheimClasses.Gameplay
             EachNear(target.transform.position, WashRadius, target, delegate (Player ally)
             {
                 ally.Heal(amount, true);
+                DivinitySkill.NoteHeal(caster, amount);
                 EffectVisuals.Flash(ally.transform.position, "heal", 2.5f);
             });
         }
@@ -272,6 +277,7 @@ namespace ValheimClasses.Gameplay
             }
 
             holder.Heal(rate, false);
+            DivinitySkill.NoteHeal(caster, rate);
         }
 
         private static Player PlayerById(long id)

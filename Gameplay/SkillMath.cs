@@ -482,19 +482,13 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Fall damage still taken. With Safe Fall learned, the Safe Fall skill removes 10% at skill 0, rising to 100% at skill 100.
+        /// Whether the character knows a Safe Fall passive. With it, the Safe Fall skill removes a flat 1 fall damage per skill level.
         /// </summary>
-        /// <param name="player">The character who fell. Null, or a character without the passive, takes the full fall.</param>
-        /// <returns>The fraction of fall damage that still lands.</returns>
-        public static float FallTaken(Player player)
+        /// <param name="player">The character who fell. Null does not know it.</param>
+        /// <returns>True when a Safe Fall passive is learned.</returns>
+        public static bool HasSafeFall(Player player)
         {
-            SkillDef skill = Best(player, "safefall");
-            if (skill == null)
-            {
-                return 1f;
-            }
-
-            return 1f - SafeFallSkill.Reduction(player);
+            return player != null && Best(player, "safefall") != null;
         }
 
         /// <summary>

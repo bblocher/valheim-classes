@@ -11,8 +11,10 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// The Safe Fall skill in the vanilla Skills panel. It is saved with the character's other skills.
     /// It is not tied to one class: any class that later learns a Safe Fall passive can train and use it.
-    /// Right now only the Rogue's Safe Fall passive knows it.
-    /// A landing that would deal fall damage trains it, once the passive is known.
+    /// The Rogue, Monk, and Ranger Safe Fall passives know it.
+    /// It removes a flat 1 fall damage per skill level, up to 100 at skill 100.
+    /// A landing trains it only when the fall still deals damage after that reduction and any fall aura,
+    /// and the experience is the damage taken divided by 10.
     /// </summary>
     public static class SafeFallSkill
     {
@@ -84,34 +86,29 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Whether this player knows a Safe Fall passive, and so can train the Safe Fall skill.
-        /// Only the Rogue's Safe Fall passive counts today. Add another class here when it gets one.
+        /// The Rogue, Monk, and Ranger Safe Fall passives count.
         /// </summary>
         /// <param name="player">The player to check. Null does not know it.</param>
         /// <returns>True when the player currently knows a Safe Fall passive.</returns>
         public static bool KnowsSafeFall(Player player)
         {
-            if (player == null)
-            {
-                return false;
-            }
-
-            return ClassSave.GetClassId(player) == "rogue" && SkillMath.Best(player, "safefall") != null;
+            return SkillMath.HasSafeFall(player);
         }
 
         /// <summary>
-        /// The share of fall damage a Safe Fall passive removes: 10% at skill 0, rising in a straight line to 100% at skill 100.
+        /// The flat fall damage Safe Fall removes: 1 per Safe Fall skill level, so 0 at skill 0 and 100 at skill 100.
         /// </summary>
         /// <param name="player">The player who fell.</param>
-        /// <returns>A reduction from 0.10 to 1.</returns>
-        public static float Reduction(Player player)
+        /// <returns>Fall damage removed, from 0 to 100.</returns>
+        public static float FlatReduction(Player player)
         {
-            float skill = Level(player);
-            return Mathf.Clamp01(0.10f + (0.90f * (skill / 100f)));
+            return Mathf.Clamp(Level(player), 0f, 100f);
         }
 
         /// <summary>
-        /// Called just before the game measures a landing. Trains Safe Fall when this landing is a drop
-        /// that would deal fall damage before any reduction, and the player knows a Safe Fall passive.
+        /// Called just before the game measures a landing. Trains Safe Fall when this landing still deals fall damage
+        /// after the flat Safe Fall reduction and any fall aura, and the player knows a Safe Fall passive.
+        /// Experience is the fall damage taken divided by 10. A fall that deals no damage gives none.
         /// </summary>
         /// <param name="character">The character checking for ground.</param>
         public static void NoteLanding(Character character)
@@ -139,7 +136,22 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            player.RaiseSkill(type, FallExperience);
+            float taken = raw;
+            if (player.GetSEMan() != null)
+            {
+                player.GetSEMan().ModifyFallDamage(raw, ref taken);
+            }
+            else
+            {
+                taken = Mathf.Max(0f, raw - FlatReduction(player));
+            }
+
+            if (taken <= 0.01f)
+            {
+                return;
+            }
+
+            player.RaiseSkill(type, taken / 10f);
         }
     }
 
@@ -151,7 +163,7 @@ namespace ValheimClasses.Gameplay
     public static class SafeFallXpPatch
     {
         /// <summary>
-        /// Trains Safe Fall for a landing from a height that would deal fall damage.
+        /// Trains Safe Fall for a landing that still deals fall damage after Safe Fall.
         /// </summary>
         /// <param name="__instance">The character checking for ground.</param>
         [HarmonyPriority(Priority.Last)]

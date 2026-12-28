@@ -322,15 +322,52 @@ namespace ValheimClasses.Gameplay
             }
 
             go.transform.localPosition = new Vector3(0f, top, 0f);
-            Ring(go, 0.32f, 0.05f, new Color(1f, 0.84f, 0.35f, 0.8f));
+
+            // Wide faint outer glow, soft middle glow, and a bright thin golden core.
+            GameObject outer = new GameObject("vc-halo-outer");
+            outer.transform.SetParent(go.transform, false);
+            Ring(outer, 0.33f, 0.26f, new Color(1f, 0.78f, 0.28f, 0.10f), 96);
             GameObject soft = new GameObject("vc-halo-soft");
             soft.transform.SetParent(go.transform, false);
-            Ring(soft, 0.32f, 0.18f, new Color(1f, 0.88f, 0.45f, 0.22f));
+            Ring(soft, 0.325f, 0.13f, new Color(1f, 0.86f, 0.42f, 0.28f), 96);
+            GameObject core = new GameObject("vc-halo-core");
+            core.transform.SetParent(go.transform, false);
+            Ring(core, 0.32f, 0.035f, new Color(1f, 0.95f, 0.72f, 0.95f), 96);
+
+            // Small golden sparkles drifting along the ring.
+            GameObject sparks = new GameObject("vc-halo-sparks");
+            sparks.transform.SetParent(go.transform, false);
+            ParticleSystem ps = sparks.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.08f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.06f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.55f, 0.9f), new Color(1f, 0.98f, 0.8f, 0.9f));
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 40;
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.rateOverTime = 14f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.32f;
+            shape.radiusThickness = 0.1f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            ParticleSystemRenderer renderer = sparks.GetComponent<ParticleSystemRenderer>();
+            Material sparkMaterial = ArrowFx.TrailMaterial();
+            if (renderer != null && sparkMaterial != null)
+            {
+                renderer.sharedMaterial = sparkMaterial;
+            }
+
+            ps.Play(true);
+
             Light light = go.AddComponent<Light>();
-            light.color = new Color(1f, 0.84f, 0.35f, 1f);
+            light.color = new Color(1f, 0.86f, 0.4f, 1f);
             // Short range and low strength keep the halo light above the head instead of washing over the body and shield.
-            light.range = 1.2f;
-            light.intensity = 0.6f;
+            light.range = 1.4f;
+            light.intensity = 0.7f;
+            go.AddComponent<HaloMotion>();
             go.AddComponent<SoftGlow>().Begin();
             return go;
         }
@@ -385,10 +422,14 @@ namespace ValheimClasses.Gameplay
 
         private static void Ring(GameObject go, float radius, float width, Color color)
         {
+            Ring(go, radius, width, color, 32);
+        }
+
+        private static void Ring(GameObject go, float radius, float width, Color color, int points)
+        {
             LineRenderer line = go.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
             line.loop = true;
-            const int points = 32;
             line.positionCount = points;
             for (int i = 0; i < points; i++)
             {
@@ -488,6 +529,21 @@ namespace ValheimClasses.Gameplay
         /// <param name="source">Skill type stored on the hit.</param>
         public static void Hit(Character target, Character attacker, string element, float amount, bool flash, Skills.SkillType source)
         {
+            Hit(target, attacker, element, amount, flash, source, false);
+        }
+
+        /// <summary>
+        /// Lands a spell hit that carries a skill type, and says whether it is part of Paladin Sacred Flame so Divinity trains from its fire half.
+        /// </summary>
+        /// <param name="target">The character who takes the hit.</param>
+        /// <param name="attacker">The character who cast it. Null for a hit with no owner.</param>
+        /// <param name="element">Damage element name.</param>
+        /// <param name="amount">Hit amount before resists.</param>
+        /// <param name="flash">True when an impact flash should play.</param>
+        /// <param name="source">Skill type stored on the hit.</param>
+        /// <param name="sacredFlame">True when the hit is part of Paladin Sacred Flame.</param>
+        public static void Hit(Character target, Character attacker, string element, float amount, bool flash, Skills.SkillType source, bool sacredFlame)
+        {
             if (target == null || amount <= 0f || target == attacker)
             {
                 return;
@@ -517,6 +573,7 @@ namespace ValheimClasses.Gameplay
             }
 
             hit.m_skill = source;
+            DivinitySkill.NoteHit(attacker, element, amount, sacredFlame);
             hit.m_toolTier = 99;
             hit.m_statusEffectHash = 4242;
             hit.m_radius = 0f;

@@ -17,6 +17,24 @@ namespace ValheimClasses.Gameplay
         /// <summary>Share of the burst dealt again as the game's 5 second burn.</summary>
         public const float BurnShare = 0.5f;
 
+        /// <summary>Sacred Flame damage at Divinity 0 or Paladin level 0.</summary>
+        public const float BaseDamage = 5f;
+
+        /// <summary>Sacred Flame damage added at Divinity 100 and Paladin level 80.</summary>
+        public const float ScaledDamage = 120f;
+
+        /// <summary>
+        /// Sacred Flame's burst damage: 120 x Divinity skill level / 100 x Paladin class level / 80 + 5.
+        /// </summary>
+        /// <param name="player">The paladin casting Sacred Flame. Null reads as Divinity 0 and level 0.</param>
+        /// <returns>The burst damage before the undead bonus.</returns>
+        public static float Damage(Player player)
+        {
+            float divinity = DivinitySkill.Level(player) / 100f;
+            float level = player != null ? Mathf.Clamp(State.Progress.GetLevel(player), 0, 80) / 80f : 0f;
+            return (ScaledDamage * divinity * level) + BaseDamage;
+        }
+
         /// <summary>Undead take this much more of both the burst and the burn.</summary>
         public const float UndeadMultiplier = 1.5f;
 
