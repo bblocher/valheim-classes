@@ -725,6 +725,7 @@ namespace ValheimClasses.UI
             UpdateRefundPopup(player);
             refundPopup.transform.SetAsLastSibling();
             refundPopup.SetActive(true);
+            HideTip();
         }
 
         /// <summary>Closes the refund confirmation popup without refunding anything.</summary>
@@ -851,6 +852,13 @@ namespace ValheimClasses.UI
             shadeImage.color = new Color(0f, 0f, 0f, 0.55f);
             shadeImage.raycastTarget = true;
 
+            // Draw and raycast the popup above every row, scroll view, and tooltip in the book,
+            // even if something is added to the panel after the popup opens.
+            Canvas popupCanvas = refundPopup.AddComponent<Canvas>();
+            popupCanvas.overrideSorting = true;
+            popupCanvas.sortingOrder = 30000;
+            refundPopup.AddComponent<GraphicRaycaster>();
+
             GameObject box = GUIManager.Instance.CreateWoodpanel(
                 refundPopup.transform,
                 new Vector2(0.5f, 0.5f),
@@ -862,6 +870,7 @@ namespace ValheimClasses.UI
 
             refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), 460f, 130f, 22);
             refundPopupText.alignment = TextAnchor.UpperCenter;
+            refundPopupText.raycastTarget = false;
 
             GameObject cancel = GUIManager.Instance.CreateButton(
                 "Cancel",
@@ -949,6 +958,10 @@ namespace ValheimClasses.UI
             }
 
             LayoutFooterButtons();
+            if (refundPopup != null && refundPopup.activeSelf)
+            {
+                refundPopup.transform.SetAsLastSibling();
+            }
 
             foreach (KeyValuePair<string, Image> pair in classButtons)
             {
@@ -1846,15 +1859,18 @@ namespace ValheimClasses.UI
             if (portrait != null)
             {
                 RectTransform rect = portrait.rectTransform;
-                rect.anchoredPosition = locked ? new Vector2(-330f, 176f) : new Vector2(-340f, 120f);
+                // Locked view: the 400-wide portrait starts on the left edge of the left skill column (-240 - 450/2 = -465).
+                rect.anchoredPosition = locked ? new Vector2(-265f, 176f) : new Vector2(-340f, 120f);
                 rect.sizeDelta = locked ? new Vector2(400f, 200f) : new Vector2(280f, 140f);
             }
 
             if (description != null)
             {
                 RectTransform rect = description.rectTransform;
-                rect.anchoredPosition = locked ? new Vector2(190f, 176f) : new Vector2(140f, 120f);
-                rect.sizeDelta = locked ? new Vector2(600f, 190f) : new Vector2(620f, 130f);
+                // Locked view: description sits right of the portrait (portrait right edge -65, 18 padding)
+                // and ends on the right edge of the right skill column (240 + 450/2 = 465). Top matches the portrait top.
+                rect.anchoredPosition = locked ? new Vector2(209f, 176f) : new Vector2(140f, 120f);
+                rect.sizeDelta = locked ? new Vector2(512f, 200f) : new Vector2(620f, 130f);
             }
         }
 
