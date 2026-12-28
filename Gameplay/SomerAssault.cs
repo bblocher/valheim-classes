@@ -101,7 +101,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Blunt impact damage on creature contact: speed * (level / 80) * (strength / 100).
+        /// Blunt impact damage on creature contact: speed * (level / 80) * (strength / 100) * 15.
         /// </summary>
         /// <param name="player">The rolling berserker.</param>
         /// <param name="speed">Current roll speed in meters per second at impact.</param>
@@ -115,7 +115,7 @@ namespace ValheimClasses.Gameplay
 
             float lvl = Progress.GetLevel(player) / 80f;
             float str100 = Progress.AttributePoints(player, "str") / 100f;
-            return Mathf.Max(0f, speed * lvl * str100);
+            return Mathf.Max(0f, speed * lvl * str100 * 15f);
         }
 
         /// <summary>
