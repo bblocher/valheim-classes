@@ -157,7 +157,7 @@ ranger|22|Quick Step|Active|You move faster for a few seconds.|evasion|buff|0.22
 ranger|26|Companion|Pet|A boar stays with you. It runs at a nearby foe, and it leaves that foe when you mark a quarry.|animal|pet|110|8|16|Boar:pierce:sta|1
 ranger|30|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1
 ranger|34|Field Dress|Active|A heal over time on you, or on the ally you look at. It also pulls poison off them.|field|hot|28|8|60|sta:poison|1
-ranger|38|Dead Draw|Passive|Aimed Shot adds more pierce when you loose it while standing still, so that still arrow hits harder than Volley.|draw|stats|0|0|0|rngDraw=20|0
+ranger|38|Solid Form|Passive|Aimed Shot deals more damage when you shoot while standing still.|draw|stats|0|0|0|rngDraw=20|0
 ranger|50|Concuss|Active|The next arrow staggers your target. A boss only slows.|jolt|stun|1.5|0|12|sta:shot|1
 ranger|56|Trueshot|Active|The next arrow is a heavy crit and marks your target so later arrows and your boar hit harder.|true|trueshot|1.5|0|14|sta:shot|1
 ranger|64|Camouflage|Active|Stand still and nearby foes lose sight of you. A step breaks it.|camo|stealth|0|8|14|sta:still|1

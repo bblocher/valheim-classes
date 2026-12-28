@@ -728,7 +728,7 @@ namespace ValheimClasses.Gameplay
 
         internal static bool IsClassHit(int hash)
         {
-            return hash == 4242 || hash == ConcentrationHitHash || hash == VampiricTouch.HitMark || Cremation.IsHit(hash);
+            return hash == 4242 || hash == ConcentrationHitHash || hash == VampiricTouch.HitMark || Cremation.IsHit(hash) || SacredBurn.IsHit(hash);
         }
 
         /// <summary>

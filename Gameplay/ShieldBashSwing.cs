@@ -3,8 +3,9 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Pushes the shield hand forward and back for paladin Shield Bash, in place of the weapon swing.
-    /// The left hand moves straight forward from the blocking stance, and the shield keeps its blocking angle.
+    /// Pushes the shield arm forward and back for paladin Shield Bash, in place of the weapon swing.
+    /// The left upper arm and forearm are turned so the left hand, and the shield held in it, move straight forward
+    /// from the blocking stance, and the arm and shield move together. The shield keeps its blocking angle.
     /// </summary>
     public class ShieldBashSwing : MonoBehaviour
     {
@@ -12,10 +13,15 @@ namespace ValheimClasses.Gameplay
         private const float PushDistance = 0.55f;
 
         private Player player;
-        private Transform hand;
         private float elapsed;
-        private Vector3 handBefore;
-        private bool handMoved;
+
+        private Transform upper;
+        private Transform lower;
+        private Quaternion upperBase;
+        private Quaternion lowerBase;
+        private Quaternion upperWritten;
+        private Quaternion lowerWritten;
+        private bool posed;
 
         /// <summary>
         /// Starts a shield push on the player, restarting one that is already running.
@@ -56,26 +62,77 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            VisEquipment vis = player.GetComponent<VisEquipment>();
-            Transform next = vis != null ? vis.m_leftHand : null;
-            if (next == null)
-            {
-                Animator animator = player.GetComponentInChildren<Animator>();
-                next = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
-            }
-
-            if (next == null)
+            Animator animator = player.GetComponentInChildren<Animator>();
+            if (animator == null || !animator.isHuman)
             {
                 return;
             }
 
-            hand = next;
-            handBefore = hand.localPosition;
-            handMoved = true;
+            upper = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            lower = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            Transform hand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            if (upper == null || lower == null || hand == null)
+            {
+                return;
+            }
+
+            upperBase = upper.localRotation;
+            lowerBase = lower.localRotation;
 
             float t = elapsed / Seconds;
             float push = Mathf.Sin(t * Mathf.PI);
-            hand.position += player.transform.forward * (PushDistance * push);
+            Vector3 target = hand.position + (player.transform.forward * (PushDistance * push));
+            SolveArm(upper, lower, hand, target, player.transform.position);
+
+            upperWritten = upper.localRotation;
+            lowerWritten = lower.localRotation;
+            posed = true;
+        }
+
+        // Two-bone IK: puts the hand at the target by turning the upper arm and forearm, keeping the elbow on the side it already bends toward.
+        private static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 bodyCenter)
+        {
+            Vector3 a = upper.position;
+            Vector3 b = lower.position;
+            Vector3 c = hand.position;
+            float lab = Vector3.Distance(a, b);
+            float lbc = Vector3.Distance(b, c);
+            if (lab < 0.001f || lbc < 0.001f)
+            {
+                return;
+            }
+
+            Vector3 toTarget = target - a;
+            float lat = Mathf.Clamp(toTarget.magnitude, 0.01f, (lab + lbc) * 0.999f);
+            if (toTarget.sqrMagnitude < 0.000001f)
+            {
+                return;
+            }
+
+            Vector3 dir = toTarget.normalized;
+
+            // Bend direction: the current elbow offset from the shoulder-hand line, or outward from the body if the arm is straight.
+            Vector3 line = c - a;
+            Vector3 bend = (b - a) - Vector3.Project(b - a, line.sqrMagnitude > 0.000001f ? line.normalized : dir);
+            if (bend.sqrMagnitude < 0.00001f)
+            {
+                bend = (b - bodyCenter) - Vector3.Project(b - bodyCenter, dir);
+            }
+
+            if (bend.sqrMagnitude < 0.00001f)
+            {
+                bend = Vector3.Cross(dir, Vector3.up);
+            }
+
+            bend.Normalize();
+            bend = (bend - Vector3.Project(bend, dir)).normalized;
+
+            float along = ((lab * lab) - (lbc * lbc) + (lat * lat)) / (2f * lat);
+            float height = Mathf.Sqrt(Mathf.Max(0f, (lab * lab) - (along * along)));
+            Vector3 elbow = a + (dir * along) + (bend * height);
+
+            upper.rotation = Quaternion.FromToRotation(b - a, elbow - a) * upper.rotation;
+            lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, target - lower.position) * lower.rotation;
         }
 
         private void OnDisable()
@@ -83,14 +140,30 @@ namespace ValheimClasses.Gameplay
             Restore();
         }
 
+        // If a posed bone still has the rotation this code wrote, the animator has not replaced it, so put back the rotation captured before that write.
         private void Restore()
         {
-            if (handMoved && hand != null)
+            if (!posed)
             {
-                hand.localPosition = handBefore;
+                return;
             }
 
-            handMoved = false;
+            if (upper != null && SameRotation(upper.localRotation, upperWritten))
+            {
+                upper.localRotation = upperBase;
+            }
+
+            if (lower != null && SameRotation(lower.localRotation, lowerWritten))
+            {
+                lower.localRotation = lowerBase;
+            }
+
+            posed = false;
+        }
+
+        private static bool SameRotation(Quaternion x, Quaternion y)
+        {
+            return Mathf.Abs(Quaternion.Dot(x, y)) > 0.99999f;
         }
     }
 }

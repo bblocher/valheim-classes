@@ -3379,7 +3379,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Hit(target, player, "spirit", burst * 0.4f, false);
             if (!target.IsDead())
             {
-                ApplyBurn(target, player, Mathf.Max(burst * SacredFlame.BurnShare, 1.5f));
+                ApplyBurn(target, player, Mathf.Max(burst * SacredFlame.BurnShare, 1.5f), false, true);
             }
 
             Accept();
@@ -5063,7 +5063,7 @@ namespace ValheimClasses.Gameplay
         }
 
         // The game's burn lasts 5 seconds and spends this total across those ticks.
-        private static void ApplyBurn(Character target, Character attacker, float amount, bool concentration = false)
+        private static void ApplyBurn(Character target, Character attacker, float amount, bool concentration = false, bool sacredFlame = false)
         {
             if (target == null || amount <= 0f)
             {
@@ -5078,6 +5078,12 @@ namespace ValheimClasses.Gameplay
             hit.m_dir = Vector3.forward;
             hit.m_toolTier = 99;
             hit.m_statusEffectHash = concentration ? EffectVisuals.ConcentrationHitHash : 4242;
+            if (sacredFlame)
+            {
+                // Marks the burn as Paladin Sacred Flame's so its flames are tinted gold.
+                hit.m_statusEffectHash = SacredBurn.HitMark;
+            }
+
             if (concentration)
             {
                 hit.m_skill = Skills.SkillType.ElementalMagic;
@@ -11438,7 +11444,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (nock.Splash && nock.Pierce > 0f)
+            if (nock.Splash && nock.Pierce > 0f && !(nock.Skill != null && nock.Skill.ClassId == "ranger" && nock.Button == "volley"))
             {
                 EachEnemy(target.transform.position, 3.5f, player, delegate (Character foe)
                 {
@@ -11546,8 +11552,9 @@ namespace ValheimClasses.Gameplay
             else
             {
                 nock.Pierce = HitAmount(player, skill, skill.A);
-                nock.Splash = arg.IndexOf("splash") >= 0;
                 nock.Volley = skill.ClassId == "ranger" && skill.Button == "volley";
+                // Volley fires three arrows and has no area damage, so its old splash flag is ignored.
+                nock.Splash = arg.IndexOf("splash") >= 0 && !nock.Volley;
             }
 
             nock.Button = skill.Button;

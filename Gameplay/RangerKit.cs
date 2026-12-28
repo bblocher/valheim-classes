@@ -161,7 +161,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Adds Dead Draw's extra pierce onto an Aimed Shot that was loosed while standing still.
+        /// Adds Solid Form's damage bonus onto an Aimed Shot that was loosed while standing still.
         /// </summary>
         /// <param name="player">The ranger who fired. Other classes are ignored.</param>
         /// <param name="hitData">The hit copied onto the arrow. Null does nothing.</param>
@@ -173,15 +173,27 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float extra = SkillMath.Stat(player, "rngDraw");
-            if (extra <= 0f)
+            if (SkillMath.Stat(player, "rngDraw") <= 0f)
             {
                 return;
             }
 
-            HitData.DamageTypes types = hitData.m_damage;
-            types.m_pierce += extra;
-            hitData.m_damage = types;
+            hitData.ApplyModifier(1f + StillDrawBonus(player));
+        }
+
+        /// <summary>Ranger level where Solid Form is learned and its bonus is 5%.</summary>
+        private const int StillDrawStartLevel = 38;
+
+        /// <summary>
+        /// Solid Form's damage bonus for an Aimed Shot loosed while standing still: 5% at level 38, rising linearly to 20% at level 80.
+        /// </summary>
+        /// <param name="player">The ranger whose level sets the bonus.</param>
+        /// <returns>The bonus as a fraction, from 0.05 to 0.20.</returns>
+        public static float StillDrawBonus(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : StillDrawStartLevel;
+            float t = Mathf.Clamp01((level - StillDrawStartLevel) / (float)(80 - StillDrawStartLevel));
+            return 0.05f + (0.15f * t);
         }
 
         /// <summary>
@@ -627,7 +639,7 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Puts Dead Draw and a Shared Quarry prime on the arrow as it is baked.
+    /// Puts Solid Form and a Shared Quarry prime on the arrow as it is baked.
     /// </summary>
     [HarmonyPatch(typeof(SkillCast), nameof(SkillCast.BakeArrow))]
     public static class RangerDrawPatch
@@ -637,7 +649,7 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         /// <param name="player">The character firing. Null primes nothing.</param>
         /// <param name="weapon">The weapon that is firing. Only a bow is noted.</param>
-        /// <param name="__state">True when Dead Draw should add pierce after the bake.</param>
+        /// <param name="__state">True when Solid Form should add its damage bonus after the bake.</param>
         public static void Prefix(Player player, ItemDrop.ItemData weapon, out bool __state)
         {
             RangerKit.NoteLine(player, weapon, out __state);
