@@ -1,22 +1,24 @@
 # Shaman
-shaman|1|Heavy Air|Aura|Foes near you hit softer. That weakening grows as you level.|watch|stats|0|0|0|burden=0.2;eitr=10|0
+shaman|1|Heavy Air|Aura|Foes near you hit softer. That weakening grows as you level.|watch|stats|0|0|0|burden=0.2|0
 shaman|2|Spirit Bolt|Active|A spirit bolt at your target.|shock|bolt|16|0|8|spirit:eitr|1|8
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you. Use it again to put the flame out.|light|light|7|0|0|orange|1
-shaman|8|Malaise|Active|Your target moves slower, and its hits land lighter. A boss only slows a little.|malaise|slow|0.62|8|10|eitr:cut|1|10
+shaman|8|Malaise|Active|Your target moves slower. A boss only slows a little.|malaise|slow|0.62|8|10|eitr|1|10
 shaman|10|Meditate|Active|You sit and the world goes quiet while eitr returns faster the longer you stay. Use it again to stand up.|meditate|meditate|30|3|0|eitr|1
 shaman|14|Mend|Active|You close wounds on the ally you are looking at. Look at no ally and it lands on you.|heal|heal|36|0|8|eitr|1|16
 shaman|18|Quick Hands|Aura|You and allies near you swing faster.|haste|stats|0|0|0|attackSpeed=0.12;hasteAura=0.12|0
 shaman|24|Sickness|Active|Poison on your target that stacks when you cast it again, each extra stack weaker than the last. Every few seconds it jumps to a nearby foe and leaves a short trace on the body it left.|disease|shasick|2|12|12|poison:eitr|1|22
 shaman|29|Cannibalize|Active|You burn 20 health and gain 32 eitr. This does not spend eitr.|canni|cannibalize|20|32|0|sta|1
+shaman|32|Cure|Active|Clears poison from you and nearby allies.|cure|cleanse|0|0|12|eitr:poison:group|1|16
 shaman|34|Fleet Spirit|Active|You and nearby allies move faster for a short time.|fleet|buff|0.15|12|12|speed:eitr:ally|1|18
 shaman|38|Poison Ward|Aura|You and allies near you take less poison.|ward|stats|0|0|0|poisonAura=0.22|0
 shaman|42|Heavy Hands|Passive|Malaise also makes that foe swing slower. A boss loses less of its attack speed.|hands|stats|0|0|0|attackCut=0.2|0
-shaman|48|Pulse Rite|Passive|The totem you plant later slows and heals on every pulse, instead of trading one for the other.|rite|stats|0|0|0|pulseHeal=2|0
-shaman|54|Totem|Active|You plant a totem in front of you. It keeps pulsing after you cast, slowing foes and healing allies until it fades.|totem|totem|10|18|18|eitr|1|30
-shaman|58|Chill|Active|Frost on your target. A foe that is already slowed takes the full hit and stays slowed longer. Anyone else takes a nick and a short slow. A boss takes the nick and only a light slow.|chill|shafrost|24|0|10|frost:eitr|1|26
-shaman|63|Cure|Active|Clears poison from you and nearby allies, then leaves a short poison ward.|cure|cleanse|0.35|8|12|eitr:poison:group|1|16
+shaman|54|Totem|Active|You plant a totem in front of you. It keeps pulsing, trading a slow and a heal.|totem|totem|10|18|18|eitr|1|30
+shaman|58|Chill|Active|Frost on your target, heavier than Spirit Bolt. A foe that is already slowed takes a harder hit and stays slowed longer. Anyone else is slowed for a short time. A boss takes the same frost and only a light slow.|chill|shafrost|32|0|10|frost:eitr|1|34
+shaman|60|Pulse Rite|Passive|Your totem slows and heals on every pulse, instead of trading one for the other.|rite|stats|0|0|0|pulseHeal=2|0
+shaman|66|Restore|Upgrade|A larger mend on the ally you are looking at, or on you.|heal|heal|62|0|12|eitr|0|30
 shaman|70|Drawn Steel|Aura|Swings from you and nearby allies add frost while the foe is slowed.|weapon|stats|0|0|0|slowFrost=6|0
-shaman|80|Torpor|Upgrade|Malaise hits every foe near you, lasts longer, and cuts their attack speed harder. A boss only slows a little and does not stop swinging.|malaise|slow|0.4|16|20|eitr:area:cut|0|34
+shaman|74|Spirit Lance|Upgrade|A heavier spirit bolt. It hits harder than Chill.|shock|bolt|50|0|10|spirit:eitr|0|46
+shaman|80|Torpor|Upgrade|Malaise hits every foe near you, lasts longer, and cuts their attack speed harder. A boss only slows a little and does not stop swinging.|malaise|slow|0.4|16|20|eitr:area|0|34
 # Wizard
 wizard|1|Evocation|Passive|Channel your mind to bend the elements to your will, empowering every elemental spell you cast.|evocation|stats|0|0|0|eitr=45;spell=0.15|0
 wizard|2|Stone Strike|Active|Use your mind to throw a rock at your foe.|earthbolt|bolt|22|0|1|blunt:eitr|1
@@ -73,19 +75,20 @@ enchanter|2|Spike|Active|A violet spike hits your target.|spike|bolt|12|0|8|spir
 enchanter|5|Glimmer|Toggle|A violet glimmer circles you. Use it again and the light goes out.|light|light|6|0|0|violet|1
 enchanter|8|Mesmerize|Active|Your target falls asleep and does not move until something hurts it. A boss only slows for a moment.|mes|sleep|6|0|16|eitr|1|14
 enchanter|10|Meditate|Active|You sit, the world drops away except your health, eitr, and the bar, and eitr fills faster the longer you stay. Move or press it again and you stand up.|meditate|meditate|30|3|0|eitr|1
+enchanter|16|Weight|Active|Foes around you move slower and swing slower, as if their arms were heavy. A boss only slows.|weight|encweight|0.55|8|18|eitr|1|22
 enchanter|18|Clarity|Aura|You and a friend within 20 meters recover stamina faster.|clarity|stats|0|0|0|staminaRegen=0.15|0
 enchanter|22|Rune|Active|The next four hits from your weapon deal extra blunt damage. A friend near you gets the same on their weapon.|rune|buff|8|20|16|rune:ally:eitr|1|28
 enchanter|28|Haste|Aura|You and a friend within 20 meters swing faster.|haste|stats|0|0|0|hasteAura=0.12|0
 enchanter|34|Gloss|Passive|Your Rune holds two more charges, and each of your Rune hits also deals spirit.|gloss|stats|0|0|0|encRune=1|0
-enchanter|40|Weight|Active|Foes around you move slower and swing slower, as if their arms were heavy. A boss only slows.|weight|encweight|0.55|8|18|eitr|1|40
-enchanter|46|Boon|Active|Green light mends you over eight seconds. Look at a friend and it mends them instead.|boon|hot|22|8|14|eitr|1|30
+enchanter|40|Decoy|Active|A skeleton steps in beside you, foes turn on it, and then it pops.|decoy|decoy|40|8|22|eitr|1|36
+enchanter|46|Boon|Active|Green light mends you over eight seconds. Look at a friend and it mends them instead.|boon|hot|40|8|14|eitr|1|36
 enchanter|48|Linger|Passive|Mesmerize keeps your target asleep for four seconds longer. A boss is unchanged.|linger|stats|0|0|0|encSleep=1|0
-enchanter|52|Echo|Active|A spirit hit on your target. A foe that is asleep or slowed takes a heavier hit.|echo|encecho|24|0|12|eitr|1|36
+enchanter|52|Echo|Active|A spirit hit on your target. A foe that is asleep or slowed takes a heavier hit.|echo|encecho|30|0|12|eitr|1|42
+enchanter|56|Entrance|Active|Your target is held in place and a copy of it fights for you for eight seconds. A wolf is only held still. A boss only slows, for four seconds.|entrance|enccharm|8|4|26|eitr|1|48
 enchanter|58|Unclouded|Passive|Poison hurts you less.|uncloud|stats|0|0|0|poison=0.25|0
 enchanter|62|Brilliance|Aura|You and a friend within 20 meters have a larger stamina pool.|brilliance|stats|0|0|0|staminaAuraPool=18|0
-enchanter|68|Decoy|Active|A skeleton steps in beside you, foes turn on it, and then it pops.|decoy|decoy|40|8|22|eitr|1|48
-enchanter|74|Entrance|Active|Your target is held in place and a copy of it fights for you for eight seconds. A wolf is only held still. A boss only slows, for four seconds.|entrance|enccharm|8|4|26|eitr|1|60
-enchanter|80|Grand Entrance|Upgrade|Entrance lasts longer. The hold and the copy last fourteen seconds, and a boss stays slowed for eight seconds.|entrance|enccharm|14|8|26|eitr|0|70
+enchanter|68|Lance|Upgrade|The same spike, driven harder.|spike|bolt|38|0|10|spirit:eitr|0|56
+enchanter|80|Grand Entrance|Upgrade|Entrance lasts longer. The hold and the copy last fourteen seconds, and a boss stays slowed for eight seconds.|entrance|enccharm|14|8|26|eitr|0|64
 # Necromancer
 necromancer|1|Dark Arts|Passive|You heal less from most sources of lifegain, but in turn your spells heal you for more.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
@@ -126,44 +129,43 @@ paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a 
 # Shadow Knight
 shadowknight|1|Hate|Passive|Your health pool is larger, and every weapon hit you land puts a little life back.|hate|stats|0|0|0|health=18;hitLeech=4|0
 shadowknight|2|Strike|Active|You step in and slash your target. The cut is light, and it spends stamina.|strike|bolt|12|0|8|slash:sta|1
-shadowknight|3|Harm Touch|Active|You drive a heavy blunt hit into your target and steal back part of the life it took.|harm|lifetap|16|0|8|blunt:sta|1
-shadowknight|8|Siphon|Active|A quicker blunt tap on your target. You heal, but for less than Harm Touch.|siphon|lifetap|9|0|6|blunt:sta|1
-shadowknight|12|Shackle|Active|Your target is pinned and can barely move. A boss is only slowed.|snare|root|0.15|4|12|sta|1
+shadowknight|8|Shackle|Active|Your target is pinned and can barely move. A boss is only slowed.|snare|root|0.15|4|12|sta|1
+shadowknight|14|Harm Touch|Active|You drive a heavy blunt hit into your target and steal back part of the life it took.|harm|lifetap|24|0|10|blunt:sta|1
 shadowknight|16|Blood Pact|Passive|When a weapon hit or Harm Touch heals you, the nearest ally within 12 meters receives a smaller share of that life.|pact|stats|0|0|0|skPact=0.4|0
 shadowknight|20|Challenge|Active|Foes around you turn from whatever they were hitting and come for you.|challenge|taunt|8|12|14|sta|1
 shadowknight|24|Terror|Active|Foes around you drag their feet, and the hits they land on you are lighter.|terror|slow|0.55|6|12|sta:area:attack|1
 shadowknight|28|Blood Price|Active|You pay in blood. Your next Harm Touch hits harder, and the life you steal is heavier too.|empower|skblood|0.4|16|12|sta|1
-shadowknight|34|Blood Link|Active|Look at an ally. While the link holds and they stay near, part of each wound they take lands on you instead.|link|sklink|0.25|18|10|sta|1
-shadowknight|38|Unholy Strike|Active|A heavy slash that cuts deep into your target.|unholy|bolt|22|0|10|slash:sta|1
-shadowknight|42|Disease|Active|Poison clings to your target. Your next Harm Touch on that foe hits harder, then the extra bite is spent.|disease|skblight|0.5|10|12|poison:sta|1
-shadowknight|48|Dread|Passive|Your armor is thicker, and freezing hits you for less.|dread|stats|0|0|0|armor=8;frost=0.15|0
-shadowknight|54|Hungry Edge|Passive|Harm Touch gives you a larger share of the life it steals.|hunger|stats|0|0|0|skTapHeal=0.12|0
-shadowknight|58|Thirst|Passive|Weapon hits feed you more life, and Blood Pact still spills a share of that to the nearest ally.|thirst|stats|0|0|0|hitLeech=3|0
-shadowknight|64|Execute|Passive|Harm Touch hits harder when your target is already close to death.|execute|stats|0|0|0|skExecute=0.35|0
-shadowknight|68|Martyr|Passive|Blood Link pulls a larger share of an ally's wound onto you.|martyr|stats|0|0|0|skLink=0.12|0
-shadowknight|72|Death Peace|Active|You drop into a still rest and nearby foes lose you. A hit, or using it again, gets you up.|peace|feign|0|0|18|sta|1
-shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes every foe around you, yanks them onto you, and spills the stolen life to nearby allies.|harm|skcurse|20|6|14|blunt:sta|0
+shadowknight|32|Death Peace|Active|You drop into a still rest and nearby foes lose you. A hit, or using it again, gets you up.|peace|feign|0|0|18|sta|1
+shadowknight|36|Blood Link|Active|Look at an ally. While the link holds and they stay near, part of each wound they take lands on you instead.|link|sklink|0.25|18|10|sta|1
+shadowknight|42|Unholy Strike|Upgrade|The same slash, driven deeper than Strike.|strike|bolt|36|0|12|slash:sta|0
+shadowknight|48|Disease|Active|Poison clings to your target. Your next Harm Touch on that foe hits harder, then the extra bite is spent.|disease|skblight|0.5|10|12|poison:sta|1
+shadowknight|52|Dread|Passive|Your armor is thicker, and freezing hits you for less.|dread|stats|0|0|0|armor=8;frost=0.15|0
+shadowknight|56|Hungry Edge|Passive|Harm Touch gives you a larger share of the life it steals.|hunger|stats|0|0|0|skTapHeal=0.12|0
+shadowknight|60|Thirst|Passive|Weapon hits feed you more life, and Blood Pact still spills a share of that to the nearest ally.|thirst|stats|0|0|0|hitLeech=3|0
+shadowknight|66|Execute|Passive|Harm Touch hits harder when your target is already close to death.|execute|stats|0|0|0|skExecute=0.35|0
+shadowknight|72|Martyr|Passive|Blood Link pulls a larger share of an ally's wound onto you.|martyr|stats|0|0|0|skLink=0.12|0
+shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes every foe around you, harder than the single blow, yanks them onto you, and spills the stolen life to nearby allies.|harm|skcurse|40|6|16|blunt:sta|0
 # Ranger
 ranger|1|Trail Sense|Passive|Bows hit harder, and creatures within a short range ping on your map.|hunt|stats|0|0|0|health=8;bow=0.12;ping=14|0
 ranger|2|Aimed Shot|Active|The next arrow from your bow hits your target for extra pierce.|shot|bolt|18|0|6|pierce:sta:shot|1
 ranger|5|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
 ranger|9|Snare|Active|Your target slows to a walk for a few seconds. You need to be close.|snare|slow|0.45|5|10|sta|1
 ranger|14|Bind Shot|Active|The next arrow roots your target in place. A boss only slows.|bind|root|0.12|3|12|sta:shot|1
-ranger|18|Volley|Active|The next arrow hits your target, and pierce also hits foes standing beside it.|volley|bolt|20|0|12|pierce:sta:shot:splash|1
-ranger|24|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1
-ranger|28|Field Dress|Active|A heal over time on you, or on the ally you look at. It also pulls poison off them.|field|hot|28|8|12|sta:poison|1
-ranger|32|Dead Draw|Passive|Aimed Shot adds more pierce when you loose it while standing still.|draw|stats|0|0|0|rngDraw=8|0
-ranger|38|Boar Companion|Pet|A boar stays with you. It runs at a nearby foe, and it leaves that foe when you mark a quarry.|animal|pet|110|8|16|Boar:pierce:sta|1
+ranger|18|Volley|Active|The next arrow hits your target harder than Aimed Shot, and pierce also hits foes standing beside it.|volley|bolt|30|0|12|pierce:sta:shot:splash|1
+ranger|22|Quick Step|Active|You move faster for a few seconds.|evasion|buff|0.22|5|14|speed:sta|1
+ranger|26|Boar Companion|Pet|A boar stays with you. It runs at a nearby foe, and it leaves that foe when you mark a quarry.|animal|pet|110|8|16|Boar:pierce:sta|1
+ranger|30|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1
+ranger|34|Field Dress|Active|A heal over time on you, or on the ally you look at. It also pulls poison off them.|field|hot|28|8|12|sta:poison|1
+ranger|38|Dead Draw|Passive|Aimed Shot adds more pierce when you loose it while standing still, so that still arrow hits harder than Volley.|draw|stats|0|0|0|rngDraw=20|0
 ranger|42|Mend Companion|Active|Heal your boar. Nothing happens if the boar is dead.|mend|healpet|36|0|10|sta|1
 ranger|46|Winter Hide|Passive|Freezing hurts you less.|winter|stats|0|0|0|frost=0.3|0
 ranger|50|Concuss|Active|The next arrow staggers your target. A boss only slows.|jolt|stun|1.5|0|12|sta:shot|1
 ranger|56|Trueshot|Active|The next arrow is a heavy crit and marks your target so later arrows and your boar hit harder.|true|trueshot|0.5|0|14|sta:shot|1
 ranger|64|Camouflage|Active|Stand still and nearby foes lose sight of you. A step breaks it.|camo|stealth|0|8|14|sta:still|1
 ranger|72|Track|Aura|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|stats|0|0|0|mist=1;ping=28|0
-ranger|76|Quick Step|Active|You move faster for a few seconds.|evasion|buff|0.22|5|14|speed:sta|1
 ranger|80|Shared Quarry|Upgrade|The next arrow marks every foe along its path, including foes past the one it sticks in, and your boar hunts that same quarry.|true|trueshot|0.85|0|16|sta:shot:line|0
 # Bard
-bard|1|Voice|Passive|You move a little faster. The song is already in your step, before any tune is playing.|voice|stats|0|0|0|speed=0.1|0
+bard|1|Voice|Passive|You have more health.|voice|stats|0|0|0|health=16|0
 bard|2|Stab|Active|A pierce into your target. It spends stamina. While a battle song is playing, the stab hits harder.|stab|brdstab|16|0|8|sta|1
 bard|6|Road Song|Song|A bright running tune. The group moves faster while it plays, and the tune grows as you level.|selo|song|0.09|0|0|speed|1
 bard|10|Verse|Song|A low steady hum. The group regains stamina while it plays.|verse|song|3|0|0|stamina|1
@@ -174,13 +176,14 @@ bard|26|War March|Song|Drums under the group's feet. Everyone swings faster whil
 bard|30|Elemental Rhyme|Song|A quick warding rhyme. The group takes less frost, fire, poison, and lightning while it plays.|rhyme|song|0.12|0|0|resist|1
 bard|34|Largo|Song|A long low note. Foes in earshot move slower while it plays.|largo|song|0.75|0|0|slow|1
 bard|38|Ease|Song|A light chorus under the work. You and the group spend less stamina while it plays.|ease|song|0.25|0|0|ease|1
-bard|42|Accent|Passive|Your stab hits harder, and Coda does too once you know it. A battle song pushes those hits further.|accent|stats|0|0|0|accent=0.2|0
-bard|46|Dissonance|Active|A cracked note on your target. It stops short. A boss only slows. The songs you are playing keep going.|dissonance|stun|1.6|0|10|song|1
+bard|40|Press|Upgrade|The same pierce, driven harder. It still spends stamina, and a battle song still makes it hit harder.|stab|brdstab|22|0|8|sta|0
+bard|42|Accent|Passive|Your pierce hits harder. A battle song pushes that hit further.|accent|stats|0|0|0|accent=0.2|0
+bard|46|Dissonance|Upgrade|The same bark, and the foes in front of you stop for longer. A boss only slows. The songs you are playing keep going.|shout|stun|2|4|10|song:arc|0
 bard|52|Reprise|Passive|The next song comes sooner, and it starts at full strength instead of swelling in.|reprise|stats|0|0|0|reprise=1|0
 bard|58|Resilience|Song|A heavy chorus. The group has more armor while it plays, and blows stagger them less.|resilience|song|14|0|0|armor:stagger|1
 bard|64|Plains Rhyme|Upgrade|The same rhyme, pulled tighter. The group still takes less frost, fire, poison, and lightning, and pierce bites less too.|rhyme|song|0.18|0|0|resist:pierce|1
-bard|70|Drive|Upgrade|The same pierce, driven harder into your target. It still spends stamina, and a battle song still makes it hit harder.|stab|brdstab|30|0|8|sta|1
-bard|74|Coda|Active|A finishing chord around you. Nearby foes take pierce. It spends stamina, and it hits harder while a battle song is playing.|coda|brdcoda|22|4.5|16|sta|1
+bard|70|Drive|Upgrade|The same pierce, driven harder than Press. It still spends stamina, and a battle song still makes it hit harder.|stab|brdstab|34|0|10|sta|1
+bard|74|Coda|Active|A finishing chord around you. Nearby foes take pierce. It spends stamina. Accent and a battle song make it hit harder.|coda|brdcoda|28|4.5|16|sta|1
 bard|80|Aria|Active|For a short time, every song you are already playing is twice as strong.|aria|aria|12|0|0|song|1
 # Beastlord
 beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|84|7|8|Wolf:sta|1

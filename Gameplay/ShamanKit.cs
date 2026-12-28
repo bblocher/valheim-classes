@@ -8,12 +8,15 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Shaman casts that the shared skill switch does not already perform.
-    /// Sickness stacks and jumps. Chill is frost that wants a slow already on the target.
+    /// Sickness stacks and jumps. Chill always hits harder than Spirit Bolt, and a slowed foe takes more.
     /// Heavy Hands and Torpor cut attack speed on Malaise. Pulse Rite makes the totem slow and heal together.
     /// </summary>
     public static class ShamanKit
     {
         private const float LookReach = 28f;
+
+        // A slowed foe takes this much of Chill's hit. The unslowed hit is already above Spirit Bolt.
+        private const float SlowedChill = 1.25f;
 
         /// <summary>
         /// Poisons the foe you are looking at. Casting again stacks it, and the poison hops to a nearby foe.
@@ -61,7 +64,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Hits your target with frost. The full hit needs a slow already on that foe. A boss only gets a nick and a light slow.
+        /// Hits your target with frost. The hit is always the full amount, which is above Spirit Bolt.
+        /// A foe that is already slowed takes more and stays slowed longer. A boss takes the full hit and only a light slow.
         /// </summary>
         /// <param name="player">The shaman casting Chill. Null fails the cast.</param>
         /// <param name="skill">The Chill row. Null fails the cast.</param>
@@ -86,11 +90,9 @@ namespace ValheimClasses.Gameplay
             bool boss = SkillCast.Boss(target);
             ClassStatus slow = Statuses.Find(target, "vc_slow");
             bool slowed = slow != null && slow.GetRemaningTime() > 0.2f;
-            float full = Spell(player, skill, skill.A);
-            float damage = full;
+            float damage = Spell(player, skill, skill.A);
             if (boss)
             {
-                damage = full * 0.35f;
                 if (!slowed)
                 {
                     SkillCast.ApplySlow(target, 0.8f, 4f, 0.06f, skill);
@@ -98,11 +100,11 @@ namespace ValheimClasses.Gameplay
             }
             else if (slowed)
             {
+                damage *= SlowedChill;
                 slow.m_ttl += 4f;
             }
             else
             {
-                damage = full * 0.35f;
                 SkillCast.ApplySlow(target, 0.75f, 4f, 0.08f, skill);
             }
 

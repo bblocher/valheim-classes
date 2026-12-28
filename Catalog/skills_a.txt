@@ -3,11 +3,11 @@
 warrior|1|Bulwark|Passive|You have more health, and a raised shield covers more of each blow.|bulwark|stats|0|0|0|health=20;block=0.10|0
 warrior|2|Bash|Active|You slam your shield into your target.|bash|warbash|10|0|8|blunt:sta|1
 warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0|0|0|brace=8|0
-warrior|9|Shield Wall|Passive|Your shield covers still more of a blocked hit. Riposte hits harder once you learn it.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|13|War Cry|Aura|After you block, you and nearby allies hit harder for a short time.|warcry|stats|0|0|0|warcry=0.12|0
 warrior|17|Challenge|Active|Nearby foes turn on you and keep turning until the call ends.|challenge|taunt|12|16|12|sta|1
 warrior|21|Intercept|Active|You cross to a nearby ally and your armor rises. With no ally in reach you step forward.|intercept|intercept|18|8|14|sta|1
 warrior|25|Riposte|Active|Right after a block, you slam the foes around you. A boss only slows.|riposte|warriposte|16|4.5|12|blunt:sta|1
+warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Riposte hits harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|29|Shield Oath|Aura|While you hold block, you and nearby allies gain armor.|shieldoath|stats|0|0|0|blockArmor=10|0
 warrior|33|Living Shield|Passive|While Challenge is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0
 warrior|37|Slam|Active|You hit the ground. Foes around you take a blunt hit and move slower. A boss only slows.|slam|warslam|22|5|16|blunt:sta|1
@@ -21,23 +21,24 @@ warrior|72|Anchor|Passive|While you are blocking, a hit that gets through hurts 
 warrior|76|To the Front|Active|You cross to a downed ally and stand in front of them. Foes turn on you.|front|warfront|18|8|18|sta|1
 warrior|80|Unyielding|Passive|While you are blocking, challenged, or holding the line, hits barely stagger you and your swing hits the foes beside your target.|unyielding|stats|0|0|0|warunyield=1|0
 # Monk
-monk|1|Martial Discipline|Passive|Your fists and clubs hit harder, and you move a little faster. Jab, Palm, and your kicks use that same strength.|discipline|stats|0|0|0|unarmed=0.2;clubs=0.15;speed=0.06|0
+monk|1|Martial Discipline|Passive|Your fists and clubs hit harder, and you move a little faster.|discipline|stats|0|0|0|unarmed=0.2;clubs=0.15;speed=0.06|0
 monk|2|Jab|Active|Your fist cracks your target in the chest.|jab|bolt|14|0|8|blunt:sta|1
 monk|8|Feign Death|Active|You drop as if dead and nearby foes lose you. When you stand, your fists are already swinging.|feign|feign|0|4|8|sta|1
 monk|14|Mend|Active|You close the cuts on your body, or on the friend you are looking at.|mend|heal|28|0|12|sta|1
 monk|18|Stone Stance|Active|You plant your feet. Your armor rises and stays up.|stone|buff|16|18|12|armor:sta|1
 monk|21|Flurry|Active|Your fists speed up for a few seconds, and another punch lands before a normal swing would finish.|flurry|buff|0.4|8|14|attackSpeed:sta|1
-monk|27|Open Hand|Passive|Jab, Palm, and your kicks hit harder than Martial Discipline alone.|flow|stats|0|0|0|mnkFlow=0.12|0
+monk|27|Kick|Active|Your foot slams your target and stuns them. A boss only slows.|kick|stun|1.2|0|12|sta|1
 monk|30|Cadence|Aura|You and nearby allies catch your breath faster.|cadence|stats|0|0|0|staminaRegen=0.2|0
-monk|34|Kick|Active|Your foot slams your target and stuns them. A boss only slows.|kick|stun|1.2|0|12|sta|1
-monk|40|Light Feet|Aura|You and nearby allies take less damage from a fall.|lightfeet|stats|0|0|0|fall=0.4|0
-monk|44|Flying Kick|Active|You dash into your target and stun them with a kick. A boss only slows.|flykick|stun|1.4|5|14|sta:dash|1
+monk|32|Rising Spirit|Passive|Standing up from Feign Death keeps your fists fast for longer, and the first fist or Jab after you rise hits harder.|rise|stats|0|0|0|mnkRise=1.5;mnkRiseHit=8|0
+monk|34|Flying Kick|Active|You dash into your target and stun them with a kick. A boss only slows.|flykick|stun|1.4|5|14|sta:dash|1
+monk|40|Open Hand|Passive|Jab and your kicks hit harder than Martial Discipline alone.|flow|stats|0|0|0|mnkFlow=0.12|0
+monk|46|Light Feet|Aura|You and nearby allies take less damage from a fall.|lightfeet|stats|0|0|0|fall=0.4|0
 monk|48|Inner Focus|Active|For a while your stamina skills cost less, and hits do not stagger you.|focus|buff|0.3|20|16|stamina:stagger:sta|1
+monk|52|Cross|Upgrade|The same fist, driven through your target.|jab|bolt|26|0|8|blunt:sta|0
 monk|54|Evade|Active|You break into a sprint for a few seconds.|evade|buff|0.2|5|10|speed:sta|1
-monk|60|Rising Spirit|Passive|Standing up from Feign Death keeps your fists fast for longer, and the first fist or Jab after you rise hits harder.|rise|stats|0|0|0|mnkRise=1.5;mnkRiseHit=8|0
-monk|64|Wholeness|Active|Your bruises close over the next few seconds.|whole|hot|24|8|12|sta|1
+monk|60|Wholeness|Active|Your bruises close over the next few seconds, for more than Mend returns at once.|whole|hot|56|10|14|sta|1
 monk|67|Still Mind|Passive|Some hits aimed at you miss.|still|stats|0|0|0|dodge=0.08|0
-monk|73|Palm|Active|You slam both palms down. Every foe around you takes a heavy blunt hit.|palm|burst|34|4.5|16|blunt:sta|1
+monk|73|Palm|Active|You slam both palms down. Every foe around you takes a heavier blunt hit than Cross.|palm|burst|42|4.5|16|blunt:sta|1
 monk|80|Celestial Fists|Upgrade|While your fists are fast, each unarmed swing ignores a chunk of your target's armor and hits a second foe beside them.|flurry|buff|0.4|12|12|attackSpeed:sta|0
 # Rogue
 rogue|1|Cunning|Passive|What kind of opportunities await?|cunning|stats|0|0|0|health=5|0
@@ -81,15 +82,16 @@ berserker|67|Bloodlust|Passive|Kills heal you a little and restore stamina.|bloo
 berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap|stats|0|0|0|execute=0.25|0
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
-cleric|1|Congregation|Passive|Your heals are stronger, and a heal on one friend washes over everyone beside them.|favor|stats|0|0|0|health=12;cleMend=0.25;cleWash=0.4|0
+cleric|1|Congregation|Passive|You have more health.|favor|stats|0|0|0|health=12|0
 cleric|2|Wrath|Active|A spirit bolt strikes your target.|wrath|bolt|10|0|8|spirit:eitr|1|8
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
+cleric|8|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you mend.|mercy|stats|0|0|0|cleMend=0.25;cleWash=0.4|0
 cleric|8|Mend|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 cleric|15|Halt|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
 cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|0|0|0|armorAura=8|0
 cleric|26|Turn|Active|Spirit damage hits the foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
-cleric|30|Mercy|Passive|A larger share of each heal reaches everyone beside your target.|mercy|stats|0|0|0|cleWash=0.15|0
+cleric|30|Mercy|Upgrade|Your heals are stronger still, and a larger share reaches everyone beside your target.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
 cleric|32|Renewal|Active|Health returns over time on your target, or on you. A smaller share ticks on everyone beside them.|renewal|clehot|40|12|14|eitr|1|16
 cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons, wraiths, and other undead more.|bane|stats|0|0|0|undead=0.25|0
 cleric|44|Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22

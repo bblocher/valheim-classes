@@ -4071,11 +4071,15 @@ namespace ValheimClasses.Gameplay
                     Statuses.FromSkill(ally, "vc_hot", "heal", 8f, 1f, skill, true);
                 }
 
-                Statuses.FromSkill(ally, "vc_ward", "shield", skill.B, skill.A, skill, true, delegate (ClassStatus resist)
+                // Poison Ward is the shaman's poison resist. Cure only clears the poison.
+                if (skill.ClassId != "shaman")
                 {
-                    resist.Token = "poison";
-                    resist.PoisonCut = skill.A;
-                });
+                    Statuses.FromSkill(ally, "vc_ward", "shield", skill.B, skill.A, skill, true, delegate (ClassStatus resist)
+                    {
+                        resist.Token = "poison";
+                        resist.PoisonCut = skill.A;
+                    });
+                }
             });
             EffectVisuals.Flash(player.transform.position, "heal", 4f);
             Accept();

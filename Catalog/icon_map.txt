@@ -276,10 +276,8 @@ shadowknight|execute|splitskull
 shadowknight|martyr|heartshield
 shadowknight|peace|ghost
 shadowknight|challenge|eye
-shadowknight|siphon|drop
 shadowknight|terror|howl
 shadowknight|disease|disease
-shadowknight|unholy|redaxe
 shadowknight|strike|cleaver
 ranger|hunt|bow
 ranger|shot|pierce
@@ -302,7 +300,6 @@ bard|selo|boot
 bard|hymn|heart
 bard|chant|sword
 bard|rhyme|shield
-bard|dissonance|crack
 bard|ease|feather
 bard|largo|chain
 bard|accent|pierce
