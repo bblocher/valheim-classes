@@ -61,7 +61,6 @@ namespace ValheimClasses.Gameplay
         private const string NextSkillKey = "ValheimClasses.NextSkill";
         private const float TouchReach = 4.2f;
         private const float ShortReach = 7.5f;
-        private const float ThrowReach = 16f;
         private const float BowReach = 42f;
         private const float SpellReach = 28f;
         private const float AidReach = 16f;
@@ -242,6 +241,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // Pressing Somer-Assault again cancels the roll, stands the berserker back up, and starts the cooldown.
+            if (!delivering && SomerAssault.Is(skill) && SomerAssault.Cancel(player))
+            {
+                return;
+            }
+
             // Casting a held Cyclone or Tranquility again ends it, with no eitr, cast time, or ready check.
             if (!delivering && WildSpells.Cancel(player, skill))
             {
@@ -289,13 +294,6 @@ namespace ValheimClasses.Gameplay
             {
                 SkillAudit.Fail(player, skill, "need a bow");
                 EffectVisuals.Say(player, "You need a bow in hand.");
-                return;
-            }
-
-            if (skill.Button == "thrown" && !HoldingAxe(player))
-            {
-                SkillAudit.Fail(player, skill, "need an axe");
-                EffectVisuals.Say(player, "You need an axe in hand.");
                 return;
             }
 
@@ -766,6 +764,13 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "crashleap":
                     if (CrashingLeap.Begin(player, skill))
+                    {
+                        Accept();
+                    }
+
+                    break;
+                case "somerassault":
+                    if (SomerAssault.Begin(player, skill))
                     {
                         Accept();
                     }
@@ -6694,7 +6699,7 @@ namespace ValheimClasses.Gameplay
                 float staminaBefore = player.GetStamina();
                 float eitrBefore = player.GetEitr();
                 Spend(player, skill);
-                if (skill.Op != "shape" && skill.Op != "grim" && skill.Op != "drain" && !NatureSpiritSkill(skill))
+                if (skill.Op != "shape" && skill.Op != "grim" && skill.Op != "drain" && skill.Op != SomerAssault.Op && !NatureSpiritSkill(skill))
                 {
                     Arm(player, skill);
                 }
@@ -8529,6 +8534,31 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Starts the Somer-Assault cooldown once the roll ends by impact, cancel, or running out of stamina.
+        /// </summary>
+        /// <param name="player">The berserker whose roll ended.</param>
+        /// <param name="skill">The Somer-Assault skill row.</param>
+        public static void StartSomerAssaultCooldown(Player player, SkillDef skill)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            if (skill == null)
+            {
+                skill = SkillMath.Best(player, SomerAssault.Op);
+            }
+
+            if (skill == null)
+            {
+                return;
+            }
+
+            Arm(player, skill);
+        }
+
+        /// <summary>
         /// The reach of Draining Essence, past which the siphon breaks.
         /// </summary>
         /// <param name="player">The necromancer.</param>
@@ -9085,6 +9115,11 @@ namespace ValheimClasses.Gameplay
                 return CrashingLeap.StaminaCost;
             }
 
+            if (SomerAssault.Is(skill))
+            {
+                return SomerAssault.StaminaCost(player);
+            }
+
             // Summoning the Beastlord's wolf.
             if (WarderSummon(skill))
             {
@@ -9252,6 +9287,11 @@ namespace ValheimClasses.Gameplay
                 return CrashingLeap.Cooldown(player);
             }
 
+            if (SomerAssault.Is(skill))
+            {
+                return SomerAssault.Cooldown(player);
+            }
+
             if (op == "meditate")
             {
                 return 0f;
@@ -9358,12 +9398,7 @@ namespace ValheimClasses.Gameplay
 
             string prefab = null;
             bool spin = false;
-            if (skill.Button == "thrown")
-            {
-                prefab = AxeBody(player);
-                spin = true;
-            }
-            else if (UsesEitr(skill) && element == "pierce")
+            if (UsesEitr(skill) && element == "pierce")
             {
                 prefab = "ancientbarkspear_projectile";
             }
@@ -9385,17 +9420,6 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, prefab, spin);
         }
 
-        private static string AxeBody(Player player)
-        {
-            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
-            if (weapon != null && weapon.m_dropPrefab != null && !string.IsNullOrEmpty(weapon.m_dropPrefab.name))
-            {
-                return weapon.m_dropPrefab.name;
-            }
-
-            return "AxeIron";
-        }
-
         private static float Reach(Player player, SkillDef skill)
         {
             string arg = skill.Arg ?? string.Empty;
@@ -9407,11 +9431,6 @@ namespace ValheimClasses.Gameplay
             if (arg.IndexOf("shot") >= 0 || arg.IndexOf("bow") >= 0)
             {
                 return BowReach;
-            }
-
-            if (skill.Button == "thrown")
-            {
-                return ThrowReach;
             }
 
             if (skill.Op == "command")
@@ -10801,11 +10820,6 @@ namespace ValheimClasses.Gameplay
             return WeaponKind(player) == "bow";
         }
 
-        private static bool HoldingAxe(Player player)
-        {
-            return WeaponKind(player) == "axe";
-        }
-
         private static bool MeleeWeaponSkill(SkillDef skill)
         {
             return skill != null && skill.ClassId == "paladin" && (skill.Button == "swing" || skill.Button == "bash");
@@ -11109,12 +11123,6 @@ namespace ValheimClasses.Gameplay
                 return null;
             }
 
-            Attack thrown = weapon.m_shared.m_secondaryAttack;
-            if (skill.Button == "thrown" && thrown != null && !string.IsNullOrEmpty(thrown.m_attackAnimation))
-            {
-                return thrown;
-            }
-
             return weapon.m_shared.m_attack;
         }
 
@@ -11195,11 +11203,6 @@ namespace ValheimClasses.Gameplay
                 return "sfx_bow_draw";
             }
 
-            if (skill.Button == "thrown")
-            {
-                return "sfx_axe_swing";
-            }
-
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
             if (op == "heal" || op == "hot" || op == "healpet" || op == "healsplit" || op == "cleanse")
@@ -11241,6 +11244,11 @@ namespace ValheimClasses.Gameplay
             if (op == "crashleap")
             {
                 return "sfx_jump";
+            }
+
+            if (op == "somerassault")
+            {
+                return "sfx_dodge";
             }
 
             if (op == "leap" || op == "blink" || op == "stealth" || op == "feign")

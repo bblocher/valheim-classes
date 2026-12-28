@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.254";
+        public const string Version = "0.3.255";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -88,6 +88,7 @@ namespace ValheimClasses
             Gameplay.SphereShrink.Tick();
             Gameplay.ChannelPose.Tick();
             Gameplay.CrashingLeap.LateTick();
+            Gameplay.SomerAssault.LateTick();
             Gameplay.ElementalBeam.DrawAll();
         }
 
@@ -103,6 +104,7 @@ namespace ValheimClasses
             Gameplay.CycloneCamera.Restore();
             Gameplay.SphereShrink.Clear();
             Gameplay.DownedBody.Clear();
+            Gameplay.SomerAssault.Clear();
             if (book != null)
             {
                 book.Close();
