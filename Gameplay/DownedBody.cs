@@ -76,7 +76,6 @@ namespace ValheimClasses.Gameplay
         {
             public TombStone Stone;
             public float FirstSeen;
-            public float MissingOwnerSince;
             public readonly HashSet<Renderer> Renderers = new HashSet<Renderer>();
         }
 
@@ -850,7 +849,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            trackedBags.Add(new TrackedBag { Stone = stone, FirstSeen = Time.time, MissingOwnerSince = -1f });
+            trackedBags.Add(new TrackedBag { Stone = stone, FirstSeen = Time.time });
         }
 
         private static void TickBags(List<Player> players)
@@ -881,74 +880,186 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                long ownerId = zdo.GetLong(BagOwnerIdKey, 0L);
                 ZDOID bodyId = new ZDOID(zdo.GetLong(BagRagdollUserKey, 0L), (uint)zdo.GetLong(BagRagdollIdKey, 0L));
-                Vector3? targetPos = null;
-
-                if (bodyId != ZDOID.None && ZNetScene.instance != null)
+                Vector3 point;
+                if (LiveBodyPoint(stone, bodyId, out point))
                 {
-                    GameObject ragdollGo = ZNetScene.instance.FindInstance(bodyId);
-                    if (ragdollGo != null)
-                    {
-                        Ragdoll ragdoll = ragdollGo.GetComponent<Ragdoll>();
-                        Vector3 point;
-                        if (BodyPoint(ragdoll, out point))
-                        {
-                            targetPos = point + (Vector3.up * 0.25f);
-                        }
-                    }
-                }
-
-                Player owner = FindPlayer(players, ownerId);
-                if (!targetPos.HasValue && owner != null)
-                {
-                    targetPos = owner.transform.position + (Vector3.up * 0.25f);
-                }
-
-                if (targetPos.HasValue)
-                {
-                    stone.transform.position = targetPos.Value;
+                    Vector3 targetPos = point + (Vector3.up * 0.25f);
+                    stone.transform.position = targetPos;
                     Rigidbody rb = stone.GetComponent<Rigidbody>();
                     if (rb != null)
                     {
-                        rb.position = targetPos.Value;
+                        rb.position = targetPos;
                     }
 
                     if (view.IsOwner())
                     {
-                        zdo.SetPosition(targetPos.Value);
+                        zdo.SetPosition(targetPos);
                     }
+
+                    continue;
                 }
 
-                // Crash/orphan recovery: if the owner disconnected without clean logout (or is no longer downed),
-                // convert any non-empty bag into a normal visible TombStone so zero items are ever lost.
-                bool ownerActive = owner != null && IsDowned(owner);
-                if (ownerActive)
+                // No ragdoll means the downed session is over. Do not chase the player: Valheim
+                // snaps a tombstone back to its spawn point, and that fight is what makes it jump.
+                if (!view.IsOwner())
                 {
-                    entry.MissingOwnerSince = -1f;
+                    continue;
                 }
-                else if (Time.time - entry.FirstSeen >= OrphanGraceSeconds)
-                {
-                    if (entry.MissingOwnerSince < 0f)
-                    {
-                        entry.MissingOwnerSince = Time.time;
-                    }
-                    else if (Time.time - entry.MissingOwnerSince >= OrphanGraceSeconds && view.IsOwner())
-                    {
-                        Container container = stone.GetComponent<Container>();
-                        if (container != null && container.GetInventory() != null && container.GetInventory().NrOfItems() > 0)
-                        {
-                            zdo.Set(BagFlagKey, false);
-                            RestoreBagVisuals(entry);
-                        }
-                        else
-                        {
-                            DestroyNetObject(stone.gameObject);
-                        }
 
-                        trackedBags.RemoveAt(i);
-                    }
+                long ownerId = zdo.GetLong(BagOwnerIdKey, 0L);
+                Player owner = FindPlayer(players, ownerId);
+                if (owner != null && owner == Player.m_localPlayer && local == null && IsDowned(owner))
+                {
+                    Publish(owner, false, ZDOID.None, ZDOID.None);
                 }
+
+                int items = BagItemCount(stone);
+                if (items < 0)
+                {
+                    continue;
+                }
+
+                bool loaded = items > 0 || Time.time - entry.FirstSeen >= OrphanGraceSeconds;
+                if (!loaded)
+                {
+                    continue;
+                }
+
+                if (items > 0)
+                {
+                    zdo.Set(BagFlagKey, false);
+                    RestoreBagVisuals(entry);
+                }
+                else
+                {
+                    DestroyNetObject(stone.gameObject);
+                }
+
+                trackedBags.RemoveAt(i);
+            }
+        }
+
+        /// <summary>
+        /// World position of the ragdoll this bag is following, when that body still exists.
+        /// </summary>
+        /// <param name="stone">The downed inventory bag.</param>
+        /// <param name="bodyId">The ragdoll network id stored on the bag.</param>
+        /// <param name="point">The ragdoll's resting position when one is found.</param>
+        /// <returns>True when a live ragdoll should keep the bag hidden and moving with it.</returns>
+        private static bool LiveBodyPoint(TombStone stone, ZDOID bodyId, out Vector3 point)
+        {
+            if (local != null && local.Bag == stone && BodyPoint(local.Body, out point))
+            {
+                return true;
+            }
+
+            point = Vector3.zero;
+            if (bodyId == ZDOID.None || ZNetScene.instance == null)
+            {
+                return false;
+            }
+
+            GameObject ragdollGo = ZNetScene.instance.FindInstance(bodyId);
+            if (ragdollGo == null)
+            {
+                return false;
+            }
+
+            Ragdoll ragdoll = ragdollGo.GetComponent<Ragdoll>();
+            return BodyPoint(ragdoll, out point);
+        }
+
+        /// <summary>
+        /// How many items are stored in a downed bag. Loads the container from its ZDO first.
+        /// </summary>
+        /// <param name="stone">The downed inventory bag.</param>
+        /// <returns>The number of items currently in the bag, or -1 when the container could not be read.</returns>
+        private static int BagItemCount(TombStone stone)
+        {
+            Container container = stone != null ? stone.GetComponent<Container>() : null;
+            if (container == null)
+            {
+                return 0;
+            }
+
+            if (ContainerLoadMethod != null)
+            {
+                try
+                {
+                    ContainerLoadMethod.Invoke(container, null);
+                }
+                catch (Exception)
+                {
+                    return -1;
+                }
+            }
+
+            Inventory inventory = container.GetInventory();
+            if (inventory == null)
+            {
+                return 0;
+            }
+
+            return inventory.NrOfItems();
+        }
+
+        /// <summary>
+        /// Clears the downed-bag flag and leaves the tombstone where it is, so a quit that fails to
+        /// destroy it still saves an ordinary lootable tombstone.
+        /// </summary>
+        /// <param name="bag">The downed inventory bag.</param>
+        private static void ReleaseBag(TombStone bag)
+        {
+            if (bag == null)
+            {
+                return;
+            }
+
+            ZNetView view = bag.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid() || view.GetZDO() == null)
+            {
+                return;
+            }
+
+            if (!view.IsOwner())
+            {
+                view.ClaimOwnership();
+            }
+
+            view.GetZDO().Set(BagFlagKey, false);
+        }
+
+        /// <summary>
+        /// Ends the local downed session on quit. Gear goes back to the player. The bag is unmarked
+        /// before it is destroyed, so a copy that still gets saved is a normal tombstone.
+        /// </summary>
+        public static void Leave()
+        {
+            if (loggingOut || !IsLocalDowned())
+            {
+                return;
+            }
+
+            loggingOut = true;
+            try
+            {
+                LocalState state = local;
+                local = null;
+                follow = null;
+                Player player = state.Player;
+                CloseRemoteBag(state.Bag);
+                Step("restore inventory on logout", delegate { RestoreInventory(player, state.Bag, state.BagContainer, state.Equipped, true); });
+                Step("release downed bag on logout", delegate { ReleaseBag(state.Bag); });
+                Step("destroy downed bag on logout", delegate { DestroyNetObject(state.Bag != null ? state.Bag.gameObject : null); });
+                Step("destroy downed ragdoll on logout", delegate { DestroyNetObject(state.Body != null ? state.Body.gameObject : null); });
+                Step("clear downed status on logout", delegate { Statuses.Clear(player, "vc_down"); });
+                Step("clear downed ZDO flags on logout", delegate { Publish(player, false, ZDOID.None, ZDOID.None); });
+                Step("show player model on logout", delegate { ShowPlayer(player); });
+            }
+            finally
+            {
+                loggingOut = false;
             }
         }
 
@@ -1542,30 +1653,7 @@ namespace ValheimClasses.Gameplay
         {
             private static void Prefix()
             {
-                if (loggingOut || !IsLocalDowned())
-                {
-                    return;
-                }
-
-                loggingOut = true;
-                try
-                {
-                    LocalState state = local;
-                    local = null;
-                    follow = null;
-                    Player player = state.Player;
-                    CloseRemoteBag(state.Bag);
-                    Step("restore inventory on logout", delegate { RestoreInventory(player, state.Bag, state.BagContainer, state.Equipped, true); });
-                    Step("destroy downed bag on logout", delegate { DestroyNetObject(state.Bag != null ? state.Bag.gameObject : null); });
-                    Step("destroy downed ragdoll on logout", delegate { DestroyNetObject(state.Body != null ? state.Body.gameObject : null); });
-                    Step("clear downed status on logout", delegate { Statuses.Clear(player, "vc_down"); });
-                    Step("clear downed ZDO flags on logout", delegate { Publish(player, false, ZDOID.None, ZDOID.None); });
-                    Step("show player model on logout", delegate { ShowPlayer(player); });
-                }
-                finally
-                {
-                    loggingOut = false;
-                }
+                Leave();
             }
         }
 
