@@ -58,7 +58,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            float cost = player.GetMaxHealth() * CostShare(player);
+            float cost = player.GetMaxHealth() * CostShare(player, target);
             if (player.GetHealth() <= cost)
             {
                 EffectVisuals.Say(player, "Not enough health.");
@@ -285,7 +285,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            float cost = stack.Caster.GetMaxHealth() * CostShare(stack.Caster);
+            float cost = stack.Caster.GetMaxHealth() * CostShare(stack.Caster, stack.Target);
             if (stack.Caster.GetHealth() <= cost)
             {
                 return false;
@@ -378,6 +378,34 @@ namespace ValheimClasses.Gameplay
 
             level = Mathf.Clamp(level, 0f, 100f);
             return StartCost + ((MaxSkillCost - StartCost) * (level / 100f));
+        }
+
+        /// <summary>Share of the caster's max health one Blood Tether payment costs for one tethered creature.</summary>
+        /// <param name="player">The caster.</param>
+        /// <param name="target">The tethered creature whose max health is compared with Blood Magic times 10.</param>
+        /// <returns>0.01 when the creature's max health equals Blood Magic times 10, plus 0.001 for every 10 max health above that, or minus 0.0005 for every 10 max health below it, floored at 0.</returns>
+        internal static float CostShare(Player player, Character target)
+        {
+            float bloodMagic = 0f;
+            if (player != null && player.GetSkills() != null)
+            {
+                bloodMagic = player.GetSkills().GetSkillLevel(Skills.SkillType.BloodMagic);
+            }
+
+            bloodMagic = Mathf.Clamp(bloodMagic, 0f, 100f);
+            float cap = bloodMagic * 10f;
+            float targetMaxHp = target != null ? target.GetMaxHealth() : cap;
+            if (targetMaxHp > cap)
+            {
+                return 0.01f + ((targetMaxHp - cap) / 10f) * 0.001f;
+            }
+
+            if (targetMaxHp < cap)
+            {
+                return Mathf.Max(0f, 0.01f - ((cap - targetMaxHp) / 10f) * 0.0005f);
+            }
+
+            return 0.01f;
         }
 
         private static bool AnyStack(long casterId)
