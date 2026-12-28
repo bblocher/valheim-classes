@@ -152,9 +152,27 @@ namespace ValheimClasses.Gameplay
         [HarmonyPatch(typeof(Pickable), nameof(Pickable.Interact))]
         public static class GatherYieldPatch
         {
-            public static void Postfix(Pickable __instance, Humanoid character, bool __result)
+            /// <summary>
+            /// Remembers whether this pickable was still available. Interact returns the interact-animation flag, not whether the pick succeeded.
+            /// </summary>
+            /// <param name="__instance">The pickable being used.</param>
+            /// <param name="__state">True when the pickable had not been picked yet.</param>
+            public static void Prefix(Pickable __instance, out bool __state)
             {
-                if (!__result || __instance == null || __instance.m_itemPrefab == null)
+                __state = __instance != null && !__instance.GetPicked() && __instance.GetEnabled != 0;
+                if (__state && __instance.m_tarPreventsPicking)
+                {
+                    Floating floating = __instance.GetComponent<Floating>();
+                    if (floating != null && floating.IsInTar())
+                    {
+                        __state = false;
+                    }
+                }
+            }
+
+            public static void Postfix(Pickable __instance, Humanoid character, bool __state)
+            {
+                if (!__state || __instance == null || __instance.m_itemPrefab == null)
                 {
                     return;
                 }
@@ -195,26 +213,21 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        [HarmonyPatch(typeof(Player), nameof(Player.UseStamina))]
-        public static class MasonPatch
+        /// <summary>
+        /// Mason lowers hammer, hoe, and cultivator stamina. Build actions spend stamina through GetBuildStamina, and hoe and cultivator swings spend it through Attack.GetAttackStamina.
+        /// </summary>
+        public static class MasonTools
         {
-            public static void Prefix(Player __instance, ref float v)
+            /// <summary>
+            /// True when the item is a hammer, hoe, or cultivator.
+            /// </summary>
+            /// <param name="weapon">The equipped item.</param>
+            /// <returns>True when Mason applies to this item.</returns>
+            public static bool IsMasonTool(ItemDrop.ItemData weapon)
             {
-                if (__instance == null)
-                {
-                    return;
-                }
-
-                int rank = Progress.SecondaryRank(__instance, "mason");
-                if (rank <= 0)
-                {
-                    return;
-                }
-
-                ItemDrop.ItemData weapon = __instance.GetCurrentWeapon();
                 if (weapon == null)
                 {
-                    return;
+                    return false;
                 }
 
                 string name = string.Empty;
@@ -229,10 +242,70 @@ namespace ValheimClasses.Gameplay
                 }
 
                 string lower = name.ToLowerInvariant();
-                if (lower.Contains("hammer") || lower.Contains("hoe") || lower.Contains("cultivator"))
+                return lower.Contains("hammer") || lower.Contains("hoe") || lower.Contains("cultivator");
+            }
+
+            /// <summary>
+            /// Scales a tool stamina cost by the player's Mason rank.
+            /// </summary>
+            /// <param name="player">The player spending stamina.</param>
+            /// <param name="weapon">The tool being used.</param>
+            /// <param name="cost">The stamina cost to scale.</param>
+            public static void Scale(Player player, ItemDrop.ItemData weapon, ref float cost)
+            {
+                if (player == null || !IsMasonTool(weapon))
                 {
-                    v *= Mathf.Clamp(1f - (rank * 0.04f), 0.2f, 1f);
+                    return;
                 }
+
+                int rank = Progress.SecondaryRank(player, "mason");
+                if (rank > 0)
+                {
+                    cost *= Mathf.Clamp(1f - (rank * 0.04f), 0.2f, 1f);
+                }
+            }
+        }
+
+        /// <summary>Mason discount for placing, repairing, and removing pieces.</summary>
+        [HarmonyPatch(typeof(Player), "GetBuildStamina")]
+        public static class MasonBuildPatch
+        {
+            /// <summary>Reduces the build stamina cost.</summary>
+            /// <param name="__instance">The building player.</param>
+            /// <param name="__result">The build stamina cost.</param>
+            public static void Postfix(Player __instance, ref float __result)
+            {
+                if (__instance == null)
+                {
+                    return;
+                }
+
+                MasonTools.Scale(__instance, __instance.GetCurrentWeapon(), ref __result);
+            }
+        }
+
+        /// <summary>Mason discount for hoe and cultivator swings.</summary>
+        [HarmonyPatch(typeof(Attack), "GetAttackStamina")]
+        public static class MasonAttackPatch
+        {
+            /// <summary>Reduces the attack stamina cost when the weapon is a Mason tool.</summary>
+            /// <param name="__instance">The attack being started.</param>
+            /// <param name="__result">The attack stamina cost.</param>
+            public static void Postfix(Attack __instance, ref float __result)
+            {
+                if (__instance == null)
+                {
+                    return;
+                }
+
+                Player player = Player.m_localPlayer;
+                ItemDrop.ItemData weapon = __instance.GetWeapon();
+                if (player == null || weapon == null || player.GetCurrentWeapon() != weapon)
+                {
+                    return;
+                }
+
+                MasonTools.Scale(player, weapon, ref __result);
             }
         }
 
@@ -263,7 +336,12 @@ namespace ValheimClasses.Gameplay
                     }
 
                     int each = (req.m_amount + (req.m_amountPerLevel * (qualityLevel - 1))) * copies;
-                    int refund = Mathf.FloorToInt(each * back);
+                    float exact = each * back;
+                    int refund = Mathf.FloorToInt(exact);
+                    if (Random.value < exact - refund)
+                    {
+                        refund++;
+                    }
                     if (refund > 0)
                     {
                         __instance.GetInventory().AddItem(req.m_resItem.gameObject, refund);
@@ -470,6 +548,30 @@ namespace ValheimClasses.Gameplay
                 {
                     born.m_pregnancyDuration = preg;
                     born.m_requiredLovePoints = love;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Taming counts down a stored remaining time and ignores m_tamingTime, so Handler speeds the countdown itself.
+        /// </summary>
+        [HarmonyPatch(typeof(Tameable), "DecreaseRemainingTime")]
+        public static class HandlerTamePatch
+        {
+            /// <summary>Speeds taming while a Handler is nearby.</summary>
+            /// <param name="__instance">The creature being tamed.</param>
+            /// <param name="time">Seconds removed from the remaining taming time.</param>
+            public static void Prefix(Tameable __instance, ref float time)
+            {
+                if (__instance == null)
+                {
+                    return;
+                }
+
+                int rank = NearbyRank(__instance.transform.position, "handler", 16f);
+                if (rank > 0)
+                {
+                    time *= 1f + (rank * 0.05f);
                 }
             }
         }

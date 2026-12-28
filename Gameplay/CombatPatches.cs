@@ -1352,10 +1352,16 @@ namespace ValheimClasses.Gameplay
         }
     }
 
-    [HarmonyPatch(typeof(Destructible), nameof(Destructible.Damage))]
-    public static class GatherPatch
+    /// <summary>
+    /// Woodsman and Prospector bonuses. Trees and logs use TreeBase and TreeLog, and ore deposits use MineRock and MineRock5, so each Damage entry point is patched.
+    /// </summary>
+    public static class GatherBonus
     {
-        public static void Prefix(HitData hit)
+        /// <summary>
+        /// Scales chop and pickaxe damage and returns stamina for the attacking player.
+        /// </summary>
+        /// <param name="hit">The hit about to be applied.</param>
+        public static void Apply(HitData hit)
         {
             if (hit == null)
             {
@@ -1371,16 +1377,79 @@ namespace ValheimClasses.Gameplay
             if (hit.m_damage.m_chop > 0f)
             {
                 int rank = Progress.SecondaryRank(player, "woodsman");
-                hit.m_damage.m_chop *= 1f + (rank * 0.03f);
-                player.AddStamina(rank * 0.4f);
+                if (rank > 0)
+                {
+                    hit.m_damage.m_chop *= 1f + (rank * 0.03f);
+                    player.AddStamina(rank * 0.4f);
+                }
             }
 
             if (hit.m_damage.m_pickaxe > 0f)
             {
                 int rank = Progress.SecondaryRank(player, "prospector");
-                hit.m_damage.m_pickaxe *= 1f + (rank * 0.03f);
-                player.AddStamina(rank * 0.4f);
+                if (rank > 0)
+                {
+                    hit.m_damage.m_pickaxe *= 1f + (rank * 0.03f);
+                    player.AddStamina(rank * 0.4f);
+                }
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(Destructible), nameof(Destructible.Damage))]
+    public static class GatherPatch
+    {
+        public static void Prefix(HitData hit)
+        {
+            GatherBonus.Apply(hit);
+        }
+    }
+
+    /// <summary>Woodsman bonus on standing trees.</summary>
+    [HarmonyPatch(typeof(TreeBase), nameof(TreeBase.Damage))]
+    public static class TreeBaseGatherPatch
+    {
+        /// <summary>Applies the chop bonus before the tree receives the hit.</summary>
+        /// <param name="hit">The hit about to be applied.</param>
+        public static void Prefix(HitData hit)
+        {
+            GatherBonus.Apply(hit);
+        }
+    }
+
+    /// <summary>Woodsman bonus on logs and stumps.</summary>
+    [HarmonyPatch(typeof(TreeLog), nameof(TreeLog.Damage))]
+    public static class TreeLogGatherPatch
+    {
+        /// <summary>Applies the chop bonus before the log receives the hit.</summary>
+        /// <param name="hit">The hit about to be applied.</param>
+        public static void Prefix(HitData hit)
+        {
+            GatherBonus.Apply(hit);
+        }
+    }
+
+    /// <summary>Prospector bonus on mine rocks.</summary>
+    [HarmonyPatch(typeof(MineRock), nameof(MineRock.Damage))]
+    public static class MineRockGatherPatch
+    {
+        /// <summary>Applies the mining bonus before the rock receives the hit.</summary>
+        /// <param name="hit">The hit about to be applied.</param>
+        public static void Prefix(HitData hit)
+        {
+            GatherBonus.Apply(hit);
+        }
+    }
+
+    /// <summary>Prospector bonus on large mine rocks.</summary>
+    [HarmonyPatch(typeof(MineRock5), nameof(MineRock5.Damage))]
+    public static class MineRock5GatherPatch
+    {
+        /// <summary>Applies the mining bonus before the rock receives the hit.</summary>
+        /// <param name="hit">The hit about to be applied.</param>
+        public static void Prefix(HitData hit)
+        {
+            GatherBonus.Apply(hit);
         }
     }
 

@@ -401,6 +401,76 @@ namespace ValheimClasses.Gameplay
         }
     }
 
+    /// <summary>
+    /// Mounts move with the creature's run speed, not the rider's, so Handler scales the ridden creature.
+    /// </summary>
+    [HarmonyPatch(typeof(Character), "GetRunSpeedFactor")]
+    public static class MountSpeedPatch
+    {
+        /// <summary>Speeds a mount ridden by a Handler.</summary>
+        /// <param name="__instance">The creature whose run speed is being calculated.</param>
+        /// <param name="__result">The run speed factor.</param>
+        public static void Postfix(Character __instance, ref float __result)
+        {
+            if (__instance == null || __instance is Player || !__instance.HaveRider() || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player player = GameRefs.Players[i];
+                if (player == null || !player.IsRiding())
+                {
+                    continue;
+                }
+
+                IDoodadController doodad = player.GetDoodadController();
+                if (doodad == null || doodad.GetControlledComponent() != __instance)
+                {
+                    continue;
+                }
+
+                int rank = Progress.SecondaryRank(player, "handler");
+                if (rank > 0)
+                {
+                    __result *= 1f + (rank * 0.03f);
+                }
+
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Encumbered movement replaces the jog speed with crouch speed, so Packer scales movement after that replacement.
+    /// </summary>
+    [HarmonyPatch(typeof(Humanoid), "GetAttackSpeedFactorMovement")]
+    public static class PackerEncumberedPatch
+    {
+        /// <summary>Moves overweight speed toward normal speed.</summary>
+        /// <param name="__instance">The character whose movement speed is being calculated.</param>
+        /// <param name="__result">The movement speed factor.</param>
+        public static void Postfix(Character __instance, ref float __result)
+        {
+            Player player = __instance as Player;
+            if (player == null || !player.IsEncumbered() || !player.IsOnGround() || player.m_crouchSpeed <= 0f)
+            {
+                return;
+            }
+
+            int rank = Progress.SecondaryRank(player, "packer");
+            if (rank <= 0)
+            {
+                return;
+            }
+
+            float normal = player.m_speed * (1f + player.GetEquipmentMovementModifier());
+            float desired = Mathf.Lerp(player.m_crouchSpeed, normal, Mathf.Clamp01(rank * 0.04f));
+            __result *= desired / player.m_crouchSpeed;
+        }
+    }
+
     [HarmonyPatch(typeof(Player), nameof(Player.GetEquipmentSwimStaminaModifier))]
     public static class SwimStaminaPatch
     {
@@ -431,17 +501,28 @@ namespace ValheimClasses.Gameplay
     [HarmonyPatch(typeof(Player), nameof(Player.EatFood))]
     public static class EatFoodPatch
     {
-        public static void Postfix(Player __instance, bool __result)
+        public static void Postfix(Player __instance, ItemDrop.ItemData item, bool __result)
         {
             List<Player.Food> foods = __instance.GetFoods();
-            if (!__result || foods == null || foods.Count == 0)
+            if (!__result || foods == null || foods.Count == 0 || item == null || item.m_shared == null)
             {
                 return;
             }
 
+            CookBonus.RememberEaten(__instance, item);
             FoodScale.Apply(__instance);
-            Player.Food food = foods[foods.Count - 1];
-            if (food.m_item == null || food.m_item.m_shared == null)
+            Player.Food food = null;
+            for (int i = 0; i < foods.Count; i++)
+            {
+                Player.Food candidate = foods[i];
+                if (candidate != null && candidate.m_item != null && candidate.m_item.m_shared != null && candidate.m_item.m_shared.m_name == item.m_shared.m_name)
+                {
+                    food = candidate;
+                    break;
+                }
+            }
+
+            if (food == null || food.m_item == null || food.m_item.m_shared == null)
             {
                 return;
             }
@@ -451,11 +532,45 @@ namespace ValheimClasses.Gameplay
         }
     }
 
-    [HarmonyPatch(typeof(SE_Rested), nameof(SE_Rested.ResetTime))]
+    /// <summary>
+    /// UpdateFood rewrites each food's health, stamina, and eitr from the item every second, so the stamped Cook bonus is reapplied afterwards.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "UpdateFood")]
+    public static class CookFoodTickPatch
+    {
+        /// <summary>Reapplies the Cook bonus stamped on each eaten food.</summary>
+        /// <param name="__instance">The player whose food was updated.</param>
+        public static void Postfix(Player __instance)
+        {
+            FoodScale.Apply(__instance);
+            FoodScale.RefreshMax(__instance);
+        }
+    }
+
+    /// <summary>
+    /// Camp extends Rested. The first Rested application goes through Setup, which calls UpdateTTL and never calls ResetTime.
+    /// </summary>
+    [HarmonyPatch(typeof(SE_Rested), "UpdateTTL")]
     public static class RestedPatch
     {
-        public static void Postfix(SE_Rested __instance)
+        /// <summary>Records the remaining rested time before the comfort duration is refreshed.</summary>
+        /// <param name="__instance">The rested effect.</param>
+        /// <param name="__state">The time to live before the refresh.</param>
+        public static void Prefix(SE_Rested __instance, out float __state)
         {
+            __state = __instance != null ? __instance.m_ttl : 0f;
+        }
+
+        /// <summary>Extends rested time only when the refresh actually set a new duration, so the bonus does not compound.</summary>
+        /// <param name="__instance">The rested effect.</param>
+        /// <param name="__state">The time to live before the refresh.</param>
+        public static void Postfix(SE_Rested __instance, float __state)
+        {
+            if (__instance == null || __instance.m_ttl == __state)
+            {
+                return;
+            }
+
             Player player = Player.m_localPlayer;
             if (player == null || __instance.m_character != player)
             {
@@ -469,6 +584,48 @@ namespace ValheimClasses.Gameplay
 
     public static class FoodScale
     {
+        private static readonly System.Reflection.MethodInfo setMaxEitr = HarmonyLib.AccessTools.Method(typeof(Player), "SetMaxEitr", new[] { typeof(float), typeof(bool) });
+
+        /// <summary>
+        /// Writes max health, stamina, and eitr from the scaled food values.
+        /// </summary>
+        /// <param name="player">The player whose food was scaled.</param>
+        public static void RefreshMax(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            List<Player.Food> foods = player.GetFoods();
+            if (foods == null)
+            {
+                return;
+            }
+
+            float hp = player.GetBaseFoodHP();
+            float stamina = player.m_baseStamina;
+            float eitr = 0f;
+            foreach (Player.Food food in foods)
+            {
+                if (food == null)
+                {
+                    continue;
+                }
+
+                hp += food.m_health;
+                stamina += food.m_stamina;
+                eitr += food.m_eitr;
+            }
+
+            player.SetMaxHealth(hp, false);
+            player.SetMaxStamina(stamina, false);
+            if (setMaxEitr != null)
+            {
+                setMaxEitr.Invoke(player, new object[] { eitr, false });
+            }
+        }
+
         public static void Apply(Player player)
         {
             if (player == null)
@@ -482,7 +639,6 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float cook = 1f + (Progress.SecondaryRank(player, "cook") * 0.02f);
             foreach (Player.Food food in foods)
             {
                 if (food.m_item == null || food.m_item.m_shared == null)
@@ -490,6 +646,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                float cook = 1f + (CookBonus.EatenRank(player, food) * 0.02f);
                 ItemDrop.ItemData.SharedData shared = food.m_item.m_shared;
                 food.m_health = shared.m_food * cook;
                 food.m_stamina = shared.m_foodStamina * cook;
