@@ -146,7 +146,7 @@ shadowknight|66|Execute|Passive|Harm Touch hits harder when your target is alrea
 shadowknight|72|Martyr|Passive|Blood Link pulls a larger share of an ally's wound onto you.|martyr|stats|0|0|0|skLink=0.12|0
 shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes every foe around you, harder than the single blow, yanks them onto you, and spills the stolen life to nearby allies.|harm|skcurse|40|6|16|blunt:sta|0
 # Ranger
-ranger|1|Trail Sense|Passive|Bows hit harder, and creatures within a short range ping on your map.|hunt|stats|0|0|0|health=8;bow=0.12;ping=14|0
+ranger|1|Trail Sense|Passive|Bows hit harder, and creatures within a short range ping on your map.|hunt|stats|0|0|0|health=8;bow=0.12;ping=40|0
 ranger|2|Aimed Shot|Active|The next arrow from your bow hits your target for extra pierce.|shot|bolt|18|0|6|pierce:sta:shot|1
 ranger|5|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
 ranger|9|Snare Shot|Active|Your target slows to a walk for a few seconds. You need to be close.|snare|slow|0.45|5|10|sta:shot|1
@@ -157,13 +157,11 @@ ranger|26|Companion|Pet|A boar stays with you. It runs at a nearby foe, and it l
 ranger|30|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1
 ranger|34|Field Dress|Active|A heal over time on you, or on the ally you look at. It also pulls poison off them.|field|hot|28|8|60|sta:poison|1
 ranger|38|Dead Draw|Passive|Aimed Shot adds more pierce when you loose it while standing still, so that still arrow hits harder than Volley.|draw|stats|0|0|0|rngDraw=20|0
-ranger|42|Mend Companion|Active|Heal your boar. Nothing happens if the boar is dead.|mend|healpet|36|0|10|sta|1
-ranger|46|Winter Hide|Passive|Freezing hurts you less.|winter|stats|0|0|0|frost=0.3|0
 ranger|50|Concuss|Active|The next arrow staggers your target. A boss only slows.|jolt|stun|1.5|0|12|sta:shot|1
 ranger|56|Trueshot|Active|The next arrow is a heavy crit and marks your target so later arrows and your boar hit harder.|true|trueshot|0.5|0|14|sta:shot|1
 ranger|64|Camouflage|Active|Stand still and nearby foes lose sight of you. A step breaks it.|camo|stealth|0|8|14|sta:still|1
-ranger|72|Track|Aura|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|stats|0|0|0|mist=1;ping=28|0
-ranger|80|Shared Quarry|Upgrade|The next arrow marks every foe along its path, including foes past the one it sticks in, and your boar hunts that same quarry.|true|trueshot|0.85|0|16|sta:shot:line|0
+ranger|72|Track|Passive|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|stats|0|0|0|mist=1;ping=35|0
+ranger|80|Shared Quarry|Active|The next arrow marks every foe along its path, including foes past the one it sticks in, and your boar hunts that same quarry.|quarry|trueshot|0.85|0|16|sta:shot:seek|1
 # Bard
 bard|1|Voice|Passive|You have more health.|voice|stats|0|0|0|health=16|0
 bard|2|Stab|Active|A pierce into your target. It spends stamina. While a battle song is playing, the stab hits harder.|stab|brdstab|16|0|8|sta|1

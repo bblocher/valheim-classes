@@ -3214,7 +3214,8 @@ namespace ValheimClasses.Gameplay
         private static void Hot(Player player, SkillDef skill)
         {
             Character target = Look(player, Reach(player, skill));
-            Character who = target is Player ? target : player;
+            bool friendlyTarget = target != null && (target is Player || (FieldDress(skill) && IsFriendly(player, target)));
+            Character who = friendlyTarget ? target : player;
             float total = HealAmount(player, skill.A);
             ApplyHot(who, skill, total);
 
@@ -10789,6 +10790,7 @@ namespace ValheimClasses.Gameplay
             public bool Splash;
             public bool Volley;
             public bool MarkLine;
+            public int SeekCount;
             public bool Special;
             public SkillDef Skill;
         }
@@ -10857,6 +10859,10 @@ namespace ValheimClasses.Gameplay
                 perArrow.Pierce = nock.Pierce / 3f;
                 flyingNocks[projectile.GetInstanceID()] = perArrow;
                 StartVolleyBurst(projectile, owner, velocity, hitNoise, hitData, item, ammo, perArrow);
+            }
+            else if (nock.SeekCount > 1)
+            {
+                StartSharedQuarry(projectile, owner, velocity, hitNoise, hitData, item, ammo, nock);
             }
             else
             {
@@ -10974,6 +10980,243 @@ namespace ValheimClasses.Gameplay
             if (effects != null && effects.HasEffects())
             {
                 State.ClassAudio.ScaleCreated(effects.Create(origin, rotation, null, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(owner));
+            }
+        }
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<Projectile, Vector3> projectileVelRef =
+            HarmonyLib.AccessTools.FieldRefAccess<Projectile, Vector3>("m_vel");
+        private static readonly HarmonyLib.AccessTools.FieldRef<Projectile, bool> projectileDidHitRef =
+            HarmonyLib.AccessTools.FieldRefAccess<Projectile, bool>("m_didHit");
+
+        private static void StartSharedQuarry(Projectile first, Player owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo, Nock nock)
+        {
+            Nock perArrow = nock;
+            perArrow.SeekCount = 0;
+            flyingNocks[first.GetInstanceID()] = perArrow;
+            if (first == null || owner == null)
+            {
+                return;
+            }
+
+            List<Character> targets = FindSeekTargets(owner, first.transform.position, velocity, nock.SeekCount);
+            if (targets.Count == 0)
+            {
+                return;
+            }
+
+            float speed = Mathf.Max(velocity.magnitude, 35f);
+            AttachSeeker(first, targets[0], speed);
+            if (targets.Count <= 1 || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            GameObject prefab = null;
+            if (ammo != null && ammo.m_shared != null && ammo.m_shared.m_attack != null)
+            {
+                prefab = ammo.m_shared.m_attack.m_attackProjectile;
+            }
+
+            if (prefab == null && item != null && item.m_shared != null && item.m_shared.m_attack != null)
+            {
+                prefab = item.m_shared.m_attack.m_attackProjectile;
+            }
+
+            if (prefab == null)
+            {
+                prefab = ZNetScene.instance.GetPrefab(Utils.GetPrefabName(first.gameObject));
+            }
+
+            if (prefab == null || prefab.GetComponent<Projectile>() == null)
+            {
+                return;
+            }
+
+            SharedQuarryBurst burst = new GameObject("vc-shared-quarry-burst").AddComponent<SharedQuarryBurst>();
+            burst.Owner = owner;
+            burst.Prefab = prefab;
+            burst.Origin = first.transform.position;
+            burst.AimDir = velocity.sqrMagnitude > 0.001f ? velocity.normalized : owner.GetLookDir().normalized;
+            burst.Speed = speed;
+            burst.HitNoise = hitNoise;
+            burst.Hit = hitData != null ? hitData.Clone() : null;
+            burst.Weapon = item;
+            burst.Ammo = ammo;
+            burst.ArrowNock = perArrow;
+            burst.Targets = targets;
+            burst.NextIndex = 1;
+            burst.Timer = 0.05f;
+        }
+
+        private static List<Character> FindSeekTargets(Player owner, Vector3 origin, Vector3 velocity, int maxTargets)
+        {
+            List<Character> results = new List<Character>();
+            if (owner == null || maxTargets <= 0)
+            {
+                return results;
+            }
+
+            Vector3 aim = velocity.sqrMagnitude > 0.001f ? velocity.normalized : owner.GetLookDir().normalized;
+            List<Character> near = new List<Character>();
+            Character.GetCharactersInRange(origin, 60f, near);
+            List<KeyValuePair<float, Character>> scored = new List<KeyValuePair<float, Character>>();
+            for (int i = 0; i < near.Count; i++)
+            {
+                Character c = near[i];
+                if (c == null || c == owner || c.IsDead() || IsFriendly(owner, c))
+                {
+                    continue;
+                }
+
+                Vector3 delta = c.GetCenterPoint() - origin;
+                float dist = delta.magnitude;
+                if (dist < 0.5f || dist > 60f)
+                {
+                    continue;
+                }
+
+                float dot = Vector3.Dot(delta / dist, aim);
+                if (dot < 0.5f)
+                {
+                    continue;
+                }
+
+                float score = ((1f - dot) * 45f) + (dist * 0.35f);
+                scored.Add(new KeyValuePair<float, Character>(score, c));
+            }
+
+            scored.Sort(delegate (KeyValuePair<float, Character> a, KeyValuePair<float, Character> b)
+            {
+                return a.Key.CompareTo(b.Key);
+            });
+
+            int take = Mathf.Min(maxTargets, scored.Count);
+            for (int i = 0; i < take; i++)
+            {
+                results.Add(scored[i].Value);
+            }
+
+            return results;
+        }
+
+        private static void AttachSeeker(Projectile projectile, Character target, float speed)
+        {
+            if (projectile == null || target == null)
+            {
+                return;
+            }
+
+            SeekingArrow seeker = projectile.gameObject.AddComponent<SeekingArrow>();
+            seeker.Projectile = projectile;
+            seeker.Target = target;
+            seeker.Speed = speed;
+            seeker.SavedGravity = projectile.m_gravity;
+            projectile.m_gravity = 0f;
+        }
+
+        private sealed class SharedQuarryBurst : MonoBehaviour
+        {
+            public Player Owner;
+            public GameObject Prefab;
+            public Vector3 Origin;
+            public Vector3 AimDir;
+            public float Speed;
+            public float HitNoise;
+            public HitData Hit;
+            public ItemDrop.ItemData Weapon;
+            public ItemDrop.ItemData Ammo;
+            public Nock ArrowNock;
+            public List<Character> Targets;
+            public int NextIndex;
+            public float Timer;
+
+            private void Update()
+            {
+                if (Owner == null || Owner.IsDead() || Prefab == null || Targets == null || NextIndex >= Targets.Count)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+
+                Timer -= Time.deltaTime;
+                if (Timer > 0f)
+                {
+                    return;
+                }
+
+                Character target = Targets[NextIndex];
+                if (target != null && !target.IsDead())
+                {
+                    float spreadYaw = (NextIndex % 2 == 1 ? 1f : -1f) * (6f + (NextIndex * 2.5f));
+                    Vector3 toTarget = (target.GetCenterPoint() - Origin).normalized;
+                    Vector3 launchDir = Vector3.Slerp(AimDir, toTarget, 0.5f);
+                    launchDir = Quaternion.AngleAxis(spreadYaw, Vector3.up) * launchDir;
+                    launchDir = (launchDir + (Vector3.up * 0.08f)).normalized;
+                    Quaternion rot = Quaternion.LookRotation(launchDir);
+                    GameObject go = Object.Instantiate(Prefab, Origin, rot);
+                    Projectile proj = go != null ? go.GetComponent<Projectile>() : null;
+                    if (proj != null)
+                    {
+                        HitData copy = Hit != null ? Hit.Clone() : new HitData();
+                        proj.Setup(Owner, launchDir * Speed, HitNoise, copy, Weapon, Ammo);
+                        flyingNocks[proj.GetInstanceID()] = ArrowNock;
+                        AttachSeeker(proj, target, Speed);
+                    }
+
+                    PlayVolleyReleaseSfx(Owner, Weapon, Origin, rot);
+                }
+
+                NextIndex++;
+                if (NextIndex >= Targets.Count)
+                {
+                    Destroy(gameObject);
+                }
+                else
+                {
+                    Timer = 0.05f;
+                }
+            }
+        }
+
+        private sealed class SeekingArrow : MonoBehaviour
+        {
+            private const float TurnRate = 7.5f;
+            public Projectile Projectile;
+            public Character Target;
+            public float Speed;
+            public float SavedGravity;
+
+            private void FixedUpdate()
+            {
+                if (Projectile == null || projectileDidHitRef(Projectile))
+                {
+                    Destroy(this);
+                    return;
+                }
+
+                if (Target == null || Target.IsDead())
+                {
+                    Projectile.m_gravity = SavedGravity;
+                    Destroy(this);
+                    return;
+                }
+
+                Vector3 delta = Target.GetCenterPoint() - Projectile.transform.position;
+                if (delta.sqrMagnitude < 0.001f)
+                {
+                    return;
+                }
+
+                Vector3 vel = projectileVelRef(Projectile);
+                Vector3 currentDir = vel.sqrMagnitude > 0.001f ? vel.normalized : Projectile.transform.forward;
+                Vector3 desiredDir = delta.normalized;
+                Vector3 nextDir = Vector3.RotateTowards(currentDir, desiredDir, TurnRate * Time.fixedDeltaTime, 0f);
+                float spd = Mathf.Max(vel.magnitude, Speed);
+                projectileVelRef(Projectile) = nextDir * spd;
+                if (nextDir.sqrMagnitude > 0.001f)
+                {
+                    Projectile.transform.rotation = Quaternion.LookRotation(nextDir);
+                }
             }
         }
 
@@ -11099,7 +11342,8 @@ namespace ValheimClasses.Gameplay
                 nock.Crit = 1f + skill.A;
                 nock.Mark = 0.25f * SkillMath.Power(player) * SkillMath.GrowthMild(player);
                 nock.MarkLine = arg.IndexOf("line") >= 0;
-                SkillAudit.Detail("next shot crit " + nock.Crit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " mark " + nock.Mark.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                nock.SeekCount = arg.IndexOf("seek") >= 0 ? 5 : 0;
+                SkillAudit.Detail("next shot crit " + nock.Crit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " mark " + nock.Mark.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (nock.SeekCount > 1 ? " seek " + nock.SeekCount : string.Empty));
             }
             else if (arg.IndexOf("poison") >= 0 || skill.Op == "dot")
             {
@@ -11126,7 +11370,7 @@ namespace ValheimClasses.Gameplay
                 nock.Volley = skill.ClassId == "ranger" && skill.Button == "volley";
             }
 
-            nock.Special = nock.Splash || nock.Volley || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
+            nock.Special = nock.Splash || nock.Volley || nock.SeekCount > 0 || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
             nocks[player.GetPlayerID()] = nock;
             Statuses.FromSkill(player, "vc_nock", "bow", 180f, 1f, skill, false);
             EffectVisuals.Say(player, "The next shot is ready.");

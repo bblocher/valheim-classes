@@ -289,10 +289,9 @@ ranger|mark|eye
 ranger|field|heart
 ranger|draw|feather
 ranger|animal|fang
-ranger|mend|sprout
-ranger|winter|snow
 ranger|jolt|strike
 ranger|true|bullseye
+ranger|quarry|shared_quarry
 ranger|camo|hood
 ranger|track|wisp
 ranger|evasion|dash

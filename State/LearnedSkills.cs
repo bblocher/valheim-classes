@@ -297,6 +297,11 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "ranger" && ids.Contains("ranger.80.true"))
+            {
+                ids.Add("ranger.80.quarry");
+            }
+
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
         }
