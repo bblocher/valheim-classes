@@ -293,7 +293,7 @@ ranger|jolt|strike
 ranger|true|bullseye
 ranger|quarry|shared_quarry
 ranger|camo|hood
-ranger|track|wisp
+ranger|track|track
 ranger|evasion|dash
 bard|selo|boot
 bard|hymn|heart

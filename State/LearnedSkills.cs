@@ -302,6 +302,12 @@ namespace ValheimClasses.State
                 ids.Add("ranger.80.quarry");
             }
 
+            // Track moved from level 72 to level 3, so a Ranger who learned it at 72 keeps it.
+            if (classId == "ranger" && ids.Contains("ranger.72.track"))
+            {
+                ids.Add("ranger.3.track");
+            }
+
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
         }
