@@ -16,7 +16,6 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<int, int> loveNeed = new Dictionary<int, int>();
         private static readonly Dictionary<int, float> cartMass = new Dictionary<int, float>();
         private static readonly Dictionary<int, float> hookChance = new Dictionary<int, float>();
-        private static readonly Dictionary<int, float> pickedAt = new Dictionary<int, float>();
         private static float ranksUntil;
         private static int handlerRank;
         private static int anglerRank;
@@ -119,98 +118,6 @@ namespace ValheimClasses.Gameplay
             }
 
             return best;
-        }
-
-        private static int ExtraYield(int rank)
-        {
-            if (rank <= 0)
-            {
-                return 0;
-            }
-
-            int extra = rank / 5;
-            int rest = rank % 5;
-            if (rest > 0 && Random.value < rest * 0.2f)
-            {
-                extra += 1;
-            }
-
-            return extra;
-        }
-
-        private static bool ForageName(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return false;
-            }
-
-            string lower = name.ToLowerInvariant();
-            return lower.Contains("berry") || lower.Contains("mushroom") || lower.Contains("magecap") || lower.Contains("jotunpuffs");
-        }
-
-        [HarmonyPatch(typeof(Pickable), nameof(Pickable.Interact))]
-        public static class GatherYieldPatch
-        {
-            /// <summary>
-            /// Remembers whether this pickable was still available. Interact returns the interact-animation flag, not whether the pick succeeded.
-            /// </summary>
-            /// <param name="__instance">The pickable being used.</param>
-            /// <param name="__state">True when the pickable had not been picked yet.</param>
-            public static void Prefix(Pickable __instance, out bool __state)
-            {
-                __state = __instance != null && !__instance.GetPicked() && __instance.GetEnabled != 0;
-                if (__state && __instance.m_tarPreventsPicking)
-                {
-                    Floating floating = __instance.GetComponent<Floating>();
-                    if (floating != null && floating.IsInTar())
-                    {
-                        __state = false;
-                    }
-                }
-            }
-
-            public static void Postfix(Pickable __instance, Humanoid character, bool __state)
-            {
-                if (!__state || __instance == null || __instance.m_itemPrefab == null)
-                {
-                    return;
-                }
-
-                Player player = character as Player;
-                if (player == null)
-                {
-                    return;
-                }
-
-                int id = __instance.GetInstanceID();
-                float when;
-                if (pickedAt.TryGetValue(id, out when) && Time.time - when < 0.75f)
-                {
-                    return;
-                }
-
-                pickedAt[id] = Time.time;
-
-                int extra;
-                if (!__instance.m_harvestable && ForageName(__instance.m_itemPrefab.name))
-                {
-                    extra = ExtraYield(Progress.SecondaryRank(player, "forager"));
-                }
-                else if (__instance.m_harvestable)
-                {
-                    extra = ExtraYield(Progress.SecondaryRank(player, "farmer"));
-                }
-                else
-                {
-                    return;
-                }
-
-                if (extra > 0)
-                {
-                    player.PickupPrefab(__instance.m_itemPrefab, extra, true);
-                }
-            }
         }
 
         /// <summary>

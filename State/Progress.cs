@@ -65,6 +65,7 @@ namespace ValheimClasses.State
 
         public static int UnspentSecondaries(Player player)
         {
+            ClearRetiredSecondaries(player);
             int spent = 0;
             foreach (string id in Catalog.SecondaryCatalog.Ids)
             {
@@ -131,6 +132,8 @@ namespace ValheimClasses.State
                 WriteInt(player, "ValheimClasses.Sec." + id, 0);
             }
 
+            ClearRetiredSecondaries(player);
+
             FoodScale.Apply(player);
         }
 
@@ -167,8 +170,34 @@ namespace ValheimClasses.State
                 WriteInt(player, "ValheimClasses.Sec." + id, 0);
             }
 
+            ClearRetiredSecondaries(player);
+
             FoodScale.Apply(player);
         }
+
+        /// <summary>
+        /// Zeroes saved ranks of secondaries that were removed from the catalog (Forager and Farmer), so no stale
+        /// rank stays in the save. Their points are already unspent again, because spent points only count catalog ids.
+        /// </summary>
+        /// <param name="player">The player whose retired secondary ranks are cleared.</param>
+        private static void ClearRetiredSecondaries(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            foreach (string id in RetiredSecondaries)
+            {
+                string key = "ValheimClasses.Sec." + id;
+                if (SaveSync.Read(player, key) != null && SecondaryRank(player, id) != 0)
+                {
+                    WriteInt(player, key, 0);
+                }
+            }
+        }
+
+        private static readonly string[] RetiredSecondaries = { "forager", "farmer" };
 
         private const string AttrRefundsKey = "ValheimClasses.AttrRefunds";
         private const string SecondaryRefundsKey = "ValheimClasses.SecondaryRefunds";
