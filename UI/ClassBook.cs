@@ -1598,6 +1598,8 @@ namespace ValheimClasses.UI
             RectTransform content;
             secondaryScroll = MakeSplitScroll(panel.transform, new Vector2(leftCenter, (SplitTop + SplitBottom) * 0.5f), new Vector2(SplitLeftWidth, viewHeight), contentHeight, secondaryScrollPos, out content);
             rows.Add(secondaryScroll.gameObject);
+            // One wheel notch moves about one 60px row plus its 6px gap.
+            secondaryScroll.scrollSensitivity = 60f;
             if (contentHeight > viewHeight)
             {
                 AddSplitScrollbar(secondaryScroll, viewHeight);
