@@ -314,7 +314,7 @@ namespace ValheimClasses.Gameplay
             }
 
             int room = MaxCalled - CountCalled(ownerId);
-            int want = Mathf.Min(Random.Range(1, 6), room);
+            int want = Mathf.Min(5, room);
             for (int i = 0; i < want; i++)
             {
                 Vector2 circle = Random.insideUnitCircle.normalized * Random.Range(1.5f, 3f);

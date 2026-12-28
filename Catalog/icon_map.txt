@@ -126,14 +126,14 @@ necromancer|tap|blood
 necromancer|plague|poison
 necromancer|curse|splitskull
 necromancer|possess|possession
-necromancer|feign|ghost
+necromancer|feign|feign_death
 necromancer|summon|bones
 necromancer|Bones|bonehelm
 necromancer|Possession|possession
 necromancer|tinybones|bones
 necromancer|grim|ghost
 necromancer|bond|bond
-necromancer|cold|blood
+necromancer|cold|blood_tether
 necromancer|essence|disease
 necromancer|convert|convert_undead
 necromancer|harm|hand

@@ -5100,6 +5100,8 @@ namespace ValheimClasses.Gameplay
                     status.ForgetId = id;
                 });
             });
+            // Remember the speed before the stop, so the Feign Death ragdoll keeps moving instead of braking.
+            Vector3 feignMomentum = player.GetVelocity();
             player.StopMovement();
             player.SetVelocity(Vector3.zero);
             if (!player.StartEmote("rest", false))
@@ -5116,7 +5118,7 @@ namespace ValheimClasses.Gameplay
             // Feign Death falls limp. Death Peace keeps the rest pose.
             if (skill.Button == "feign")
             {
-                FeignBody.Begin(player, 0f);
+                FeignBody.Begin(player, 0f, feignMomentum);
             }
 
             EffectVisuals.Say(player, skill.Name + ".");

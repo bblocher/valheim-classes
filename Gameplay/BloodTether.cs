@@ -302,7 +302,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare(stack.Caster), false);
+            // Show the green heal number, the same way other heals do through Character.Heal.
+            stack.Target.Heal(stack.Target.GetMaxHealth() * HealShare(stack.Caster), true);
         }
 
         private static void DrawChain(Stack stack)

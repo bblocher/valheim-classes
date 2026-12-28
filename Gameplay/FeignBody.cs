@@ -88,6 +88,18 @@ namespace ValheimClasses.Gameplay
         /// <param name="seconds">How long the lie lasts.</param>
         public static void Begin(Player player, float seconds)
         {
+            Begin(player, seconds, Vector3.zero);
+        }
+
+        /// <summary>
+        /// Drops the local player's ragdoll and hides their model. Without a ragdoll prefab the rest pose stays.
+        /// The ragdoll keeps the velocity the player had before Feign Death stopped them.
+        /// </summary>
+        /// <param name="player">The local player who is feigning death.</param>
+        /// <param name="seconds">How long the lie lasts.</param>
+        /// <param name="momentum">The player's world velocity from just before Feign Death stopped them.</param>
+        public static void Begin(Player player, float seconds, Vector3 momentum)
+        {
             if (player == null || player != Player.m_localPlayer || player.IsDead())
             {
                 return;
@@ -118,7 +130,10 @@ namespace ValheimClasses.Gameplay
             }
             ragdoll.m_dropItems = false;
             view.GetZDO().Persistent = false;
-            ragdoll.Setup(player.transform.forward * -ToppleSpeed, 0f, 0f, 0f, null);
+            Vector3 carried = Carry(momentum, player.transform.forward);
+            ragdoll.Setup(carried, 0f, 0f, 0f, null);
+            FeignMomentum carry = body.AddComponent<FeignMomentum>();
+            carry.Velocity = carried;
 
             // The same call death uses to put this player's body, hair, colors, and armor on the ragdoll.
             AccessTools.Method(typeof(Humanoid), "OnRagdollCreated").Invoke(player, new object[] { ragdoll });
@@ -607,6 +622,46 @@ namespace ValheimClasses.Gameplay
             private static void Prefix()
             {
                 End(Player.m_localPlayer);
+            }
+        }
+
+        // Keeps the player's own speed. A player who was standing still still topples backward, as before.
+        private static Vector3 Carry(Vector3 momentum, Vector3 forward)
+        {
+            Vector3 flat = new Vector3(momentum.x, 0f, momentum.z);
+            if (flat.magnitude < 0.35f && Mathf.Abs(momentum.y) < 0.35f)
+            {
+                return forward * -ToppleSpeed;
+            }
+
+            return momentum;
+        }
+
+        // Puts the carried velocity on every ragdoll limb after the vanilla ragdoll start has scattered its own initial speed.
+        private sealed class FeignMomentum : MonoBehaviour
+        {
+            public Vector3 Velocity;
+            private int lateFrames;
+
+            private void LateUpdate()
+            {
+                lateFrames++;
+                // Start on the ragdoll runs before the next Update, and can run after the first LateUpdate when it is spawned mid-frame.
+                if (lateFrames < 2)
+                {
+                    return;
+                }
+
+                Rigidbody[] bodies = GetComponentsInChildren<Rigidbody>();
+                for (int i = 0; i < bodies.Length; i++)
+                {
+                    if (bodies[i] != null && !bodies[i].isKinematic)
+                    {
+                        bodies[i].linearVelocity = Velocity;
+                    }
+                }
+
+                Destroy(this);
             }
         }
     }
