@@ -110,7 +110,7 @@ necromancer|75|Big Bones|Upgrade|Summons Big Bones, a giant crowned skeleton in 
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether or linked with Pain Distribution, the one with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
 paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
-paladin|2|Swing|Active|A blunt hit at melee reach.|swing|bolt|18|0|8|blunt:sta|1
+paladin|2|Sacred Flame|Active|A holy flame erupts on the foe you aim at, burning it. Undead take extra damage.|swing|bolt|16|0|8|fire:eitr:undead|1|10
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
 paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
 paladin|13|Shield Bash|Active|A short stun at melee reach. You need a shield.|bash|stun|1.4|0|10|sta|1

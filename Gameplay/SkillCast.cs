@@ -446,6 +446,12 @@ namespace ValheimClasses.Gameplay
                         break;
                     }
 
+                    if (SacredFlame.Is(skill))
+                    {
+                        CastSacredFlame(player, skill);
+                        break;
+                    }
+
                     Bolt(player, skill);
                     break;
                 case "lifetap":
@@ -3318,6 +3324,40 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Hit(second, player, element, damage * 0.7f, true);
                 }
             }
+        }
+
+        /// <summary>
+        /// Sacred Flame: erupts a golden holy flame on the hostile foe under the crosshair within spell reach.
+        /// The burst is split between immediate holy fire and holy spirit damage, then the foe burns for 5 seconds.
+        /// Undead take half again as much of both the burst and the burn.
+        /// Damage grows with level, the spell bonus, and intelligence, like other Paladin and Cleric spells.
+        /// A miss spends no eitr and starts no cooldown.
+        /// </summary>
+        /// <param name="player">The paladin casting Sacred Flame.</param>
+        /// <param name="skill">The Sacred Flame skill.</param>
+        private static void CastSacredFlame(Player player, SkillDef skill)
+        {
+            Character target;
+            if (!Acquire(player, skill, out target))
+            {
+                return;
+            }
+
+            float burst = HitAmount(player, skill, skill.A);
+            if (IsUndead(target))
+            {
+                burst *= SacredFlame.UndeadMultiplier;
+            }
+
+            SacredFlame.Show(target);
+            EffectVisuals.Hit(target, player, "fire", burst * 0.6f, false);
+            EffectVisuals.Hit(target, player, "spirit", burst * 0.4f, false);
+            if (!target.IsDead())
+            {
+                ApplyBurn(target, player, Mathf.Max(burst * SacredFlame.BurnShare, 1.5f));
+            }
+
+            Accept();
         }
 
         private static void LifeTap(Player player, SkillDef skill)
@@ -10836,7 +10876,8 @@ namespace ValheimClasses.Gameplay
 
         private static bool MeleeWeaponSkill(SkillDef skill)
         {
-            return skill != null && skill.ClassId == "paladin" && (skill.Button == "swing" || skill.Button == "bash");
+            // Swing was replaced by Sacred Flame, an aimed spell with spell reach, so only Shield Bash uses melee reach.
+            return skill != null && skill.ClassId == "paladin" && skill.Button == "bash";
         }
 
         private static bool DivineSmite(SkillDef skill)

@@ -319,6 +319,13 @@ namespace ValheimClasses.Gameplay
             float fromClass = SkillCast.CastsWithEitr(classId)
                 ? SkillCast.InnateClassEitr(classId)
                 : SkillMath.Stat(player, "eitr") + SkillMath.Aura(player, "eitrAuraPool");
+            // Sacred Flame costs 10 eitr at level 2, so Paladin base eitr is at least 10 through level 18.
+            // From level 19 the innate class eitr curve applies unchanged.
+            if (classId == "paladin" && Progress.GetLevel(player) <= 18)
+            {
+                fromClass = Mathf.Max(SkillCast.MinorInnateEitr, fromClass);
+            }
+
             return Progress.AttributePoints(player, "wis") + fromClass;
         }
     }

@@ -172,7 +172,7 @@ beastlord|roar|banner
 rogue|shiv|dagger
 berserker|chop|cleaver
 druid|spike|swarm
-paladin|swing|fist
+paladin|swing|sacred_flame
 druid|tree|tree_form
 wizard|arcaneshield|arcane_shield
 warrior|bulwark|shield
