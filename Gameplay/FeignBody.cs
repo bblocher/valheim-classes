@@ -20,6 +20,9 @@ namespace ValheimClasses.Gameplay
         private const float CancelGraceSeconds = 1.5f;
         private const float OverdueSeconds = 1f;
         private static float restSince = -1f;
+        private static bool loggingOut;
+        private static Vector3? follow;
+        private static Vector3 followVel;
 
         private sealed class Lie
         {
@@ -158,6 +161,13 @@ namespace ValheimClasses.Gameplay
 
             Ragdoll body = lie.Body;
             lie = null;
+            follow = null;
+            // Get up where the ragdoll landed, before it is removed. A dead or logged-out player stays where they are.
+            if (player == Player.m_localPlayer && !player.IsDead() && !loggingOut)
+            {
+                Step("move the player to where the ragdoll landed", delegate { Rise(player, body); });
+            }
+
             Step("clear the feign ragdoll flag", delegate { Publish(player, ZDOID.None); });
             Step("draw the player model again", delegate { Show(player); });
             Step("remove the feign ragdoll", delegate
@@ -252,7 +262,22 @@ namespace ValheimClasses.Gameplay
                 Player player = lie.Player;
                 if (player == null)
                 {
+                    // The local player is gone without a logout, so drop the leftover ragdoll and stop following it.
+                    Ragdoll orphan = lie.Body;
                     lie = null;
+                    follow = null;
+                    Step("remove the feign ragdoll", delegate
+                    {
+                        if (orphan != null && ZNetScene.instance != null)
+                        {
+                            ZNetView view = orphan.GetComponent<ZNetView>();
+                            if (view != null && view.IsValid())
+                            {
+                                view.ClaimOwnership();
+                                ZNetScene.instance.Destroy(orphan.gameObject);
+                            }
+                        }
+                    });
                 }
                 else
                 {
@@ -621,8 +646,142 @@ namespace ValheimClasses.Gameplay
         {
             private static void Prefix()
             {
-                End(Player.m_localPlayer);
+                loggingOut = true;
+                try
+                {
+                    End(Player.m_localPlayer);
+                }
+                finally
+                {
+                    loggingOut = false;
+                }
             }
+        }
+
+        /// <summary>
+        /// Moves the camera with the local player's Feign Death ragdoll after the game has placed the camera.
+        /// </summary>
+        [HarmonyPatch(typeof(GameCamera), "UpdateCamera")]
+        private static class CameraPatch
+        {
+            /// <summary>
+            /// Follows the feign ragdoll while the local player is lying as one.
+            /// </summary>
+            /// <param name="__instance">The active game camera.</param>
+            /// <param name="dt">The unscaled frame time.</param>
+            private static void Postfix(GameCamera __instance, float dt)
+            {
+                FollowCamera(__instance, dt);
+            }
+        }
+
+        // Where the feign ragdoll is: the average of its limbs, or its root when it has none.
+        private static bool BodyPoint(Ragdoll body, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (body == null)
+            {
+                return false;
+            }
+
+            point = body.GetAverageBodyPosition();
+            if (float.IsNaN(point.x) || float.IsNaN(point.y) || float.IsNaN(point.z))
+            {
+                point = body.transform.position;
+            }
+
+            return true;
+        }
+
+        // Moves the hidden player to where the ragdoll landed, standing on the ground or floor under it,
+        // or swimming at the surface when it floated in deep water. Velocity is cleared so no old momentum carries over.
+        private static void Rise(Player player, Ragdoll body)
+        {
+            Vector3 point;
+            if (player == null || !BodyPoint(body, out point))
+            {
+                return;
+            }
+
+            Vector3 landing = point;
+            int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle");
+            RaycastHit ground;
+            bool found = Physics.Raycast(point + (Vector3.up * 1.0f), Vector3.down, out ground, 60f, mask, QueryTriggerInteraction.Ignore);
+            if (found)
+            {
+                landing.y = ground.point.y + 0.1f;
+            }
+            else if (ZoneSystem.instance != null)
+            {
+                float terrain;
+                if (ZoneSystem.instance.GetGroundHeight(point, out terrain))
+                {
+                    landing.y = terrain + 0.1f;
+                }
+            }
+
+            // A floating body can sit just above the water volume, so also sample a little below it.
+            float liquid = Mathf.Max(Floating.GetLiquidLevel(point), Floating.GetLiquidLevel(point + (Vector3.down * 1.5f)));
+            if (liquid > -9000f && landing.y < liquid - 1.2f && point.y > landing.y + 0.5f)
+            {
+                // Deep water: the ragdoll floated, so the player gets up swimming at the surface.
+                landing.y = liquid - 1.2f;
+            }
+
+            if (ZoneSystem.instance != null)
+            {
+                float terrain;
+                if (ZoneSystem.instance.GetGroundHeight(landing, out terrain) && landing.y < terrain + 0.05f && liquid < terrain)
+                {
+                    landing.y = terrain + 0.1f;
+                }
+            }
+
+            // Too far to be the same fall, such as a ragdoll that fell out of the world: stay put.
+            if ((landing - player.transform.position).sqrMagnitude > 500f * 500f || landing.y < -2000f)
+            {
+                return;
+            }
+
+            Rigidbody rigid = player.GetComponent<Rigidbody>();
+            player.transform.position = landing;
+            if (rigid != null)
+            {
+                rigid.position = landing;
+                rigid.linearVelocity = Vector3.zero;
+                rigid.angularVelocity = Vector3.zero;
+            }
+
+            player.SetVelocity(Vector3.zero);
+            Physics.SyncTransforms();
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && view.GetZDO() != null)
+            {
+                view.GetZDO().SetPosition(landing);
+            }
+        }
+
+        // Shifts the camera by the smoothed gap between the hidden player and the feign ragdoll,
+        // so it keeps the player's view direction and zoom while moving with the body.
+        private static void FollowCamera(GameCamera cam, float dt)
+        {
+            Player player = Player.m_localPlayer;
+            Vector3 point;
+            if (cam == null || lie == null || player == null || lie.Player != player || GameCamera.InFreeFly()
+                || !BodyPoint(lie.Body, out point))
+            {
+                follow = null;
+                return;
+            }
+
+            if (!follow.HasValue)
+            {
+                follow = player.transform.position;
+                followVel = Vector3.zero;
+            }
+
+            follow = Vector3.SmoothDamp(follow.Value, point, ref followVel, 0.12f, 999f, Mathf.Max(dt, 0f));
+            cam.transform.position += follow.Value - player.transform.position;
         }
 
         // Keeps the player's own speed. A player who was standing still still topples backward, as before.

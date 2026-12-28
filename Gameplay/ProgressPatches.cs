@@ -471,6 +471,86 @@ namespace ValheimClasses.Gameplay
         }
     }
 
+    /// <summary>
+    /// Strength eases the movement speed lost to heavy armor and weapons while jogging.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "GetJogSpeedFactor")]
+    public static class StrengthJogPenaltyPatch
+    {
+        /// <summary>
+        /// Replaces the jog speed's equipment penalty with the penalty Strength leaves.
+        /// </summary>
+        /// <param name="__instance">The player whose jog speed is being calculated.</param>
+        /// <param name="__result">The jog speed factor.</param>
+        public static void Postfix(Player __instance, ref float __result)
+        {
+            StrengthArmor.Ease(__instance, ref __result, 1f);
+        }
+    }
+
+    /// <summary>
+    /// Strength eases the movement speed lost to heavy armor and weapons while running.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "GetRunSpeedFactor")]
+    public static class StrengthRunPenaltyPatch
+    {
+        /// <summary>
+        /// Replaces the run speed's equipment penalty with the penalty Strength leaves. Running applies the penalty 1.5 times.
+        /// </summary>
+        /// <param name="__instance">The player whose run speed is being calculated.</param>
+        /// <param name="__result">The run speed factor.</param>
+        public static void Postfix(Player __instance, ref float __result)
+        {
+            StrengthArmor.Ease(__instance, ref __result, 1.5f);
+        }
+    }
+
+    /// <summary>
+    /// Each point of Strength removes 0.15 percentage points of the movement speed penalty from equipped armor and weapons.
+    /// The penalty only shrinks toward zero: it never becomes a speed bonus, and a positive equipment modifier is left alone.
+    /// Only jog and run speed change, so the stamina costs that also read the equipment movement modifier stay as they are.
+    /// </summary>
+    internal static class StrengthArmor
+    {
+        private const float ReliefPerStrength = 0.0015f;
+
+        /// <summary>
+        /// Scales a speed factor from the vanilla equipment penalty to the penalty left after Strength.
+        /// </summary>
+        /// <param name="player">The player whose speed is being calculated.</param>
+        /// <param name="result">The speed factor to adjust.</param>
+        /// <param name="weight">How many times the speed formula applies the equipment penalty: 1 for jogging, 1.5 for running.</param>
+        public static void Ease(Player player, ref float result, float weight)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            float penalty = player.GetEquipmentMovementModifier();
+            if (penalty >= 0f)
+            {
+                return;
+            }
+
+            int strength = Progress.AttributePoints(player, "str");
+            if (strength <= 0)
+            {
+                return;
+            }
+
+            float eased = Mathf.Min(0f, penalty + (strength * ReliefPerStrength));
+            float before = 1f + (penalty * weight);
+            float after = 1f + (eased * weight);
+            if (before <= 0.01f)
+            {
+                return;
+            }
+
+            result *= after / before;
+        }
+    }
+
     [HarmonyPatch(typeof(Player), nameof(Player.GetEquipmentSwimStaminaModifier))]
     public static class SwimStaminaPatch
     {
