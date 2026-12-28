@@ -10901,7 +10901,7 @@ namespace ValheimClasses.Gameplay
             VolleyBurst burst = new GameObject("vc-volley-burst").AddComponent<VolleyBurst>();
             burst.Owner = owner;
             burst.Prefab = prefab;
-            burst.Origin = first.transform.position;
+            burst.OriginOffset = first.transform.position - owner.transform.position;
             burst.Rotation = first.transform.rotation;
             burst.Velocity = velocity;
             burst.HitNoise = hitNoise;
@@ -10910,14 +10910,14 @@ namespace ValheimClasses.Gameplay
             burst.Ammo = ammo;
             burst.ArrowNock = perArrow;
             burst.Remaining = 2;
-            burst.Timer = 0.12f;
+            burst.Timer = 0.16f;
         }
 
         private sealed class VolleyBurst : MonoBehaviour
         {
             public Player Owner;
             public GameObject Prefab;
-            public Vector3 Origin;
+            public Vector3 OriginOffset;
             public Quaternion Rotation;
             public Vector3 Velocity;
             public float HitNoise;
@@ -10942,16 +10942,23 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                GameObject go = Object.Instantiate(Prefab, Origin, Rotation);
+                Vector3 spawnAt = Owner.transform.position + OriginOffset;
+                PlayVolleyReleaseAnim(Owner, Weapon);
+                GameObject go = Object.Instantiate(Prefab, spawnAt, Rotation);
                 Projectile proj = go != null ? go.GetComponent<Projectile>() : null;
                 if (proj != null)
                 {
                     HitData copy = Hit != null ? Hit.Clone() : new HitData();
+                    if (copy.GetAttacker() == null)
+                    {
+                        copy.SetAttacker(Owner);
+                    }
+
                     proj.Setup(Owner, Velocity, HitNoise, copy, Weapon, Ammo);
                     flyingNocks[proj.GetInstanceID()] = ArrowNock;
                 }
 
-                PlayVolleyReleaseSfx(Owner, Weapon, Origin, Rotation);
+                PlayVolleyReleaseSfx(Owner, Weapon, spawnAt, Rotation);
                 Remaining--;
                 if (Remaining <= 0)
                 {
@@ -10959,27 +10966,59 @@ namespace ValheimClasses.Gameplay
                 }
                 else
                 {
-                    Timer = 0.12f;
+                    Timer = 0.16f;
                 }
             }
         }
 
-        private static void PlayVolleyReleaseSfx(Player owner, ItemDrop.ItemData weapon, Vector3 origin, Quaternion rotation)
+        private static void PlayVolleyReleaseAnim(Player owner, ItemDrop.ItemData weapon)
         {
-            if (weapon == null || weapon.m_shared == null || weapon.m_shared.m_attack == null)
+            ZSyncAnimation anim = owner.GetZAnim();
+            if (anim == null)
             {
                 return;
             }
 
-            EffectList effects = weapon.m_shared.m_attack.m_triggerEffect;
-            if (effects == null || !effects.HasEffects())
+            string trigger = weapon != null && weapon.m_shared != null && weapon.m_shared.m_attack != null && !string.IsNullOrEmpty(weapon.m_shared.m_attack.m_attackAnimation)
+                ? weapon.m_shared.m_attack.m_attackAnimation
+                : "bow_fire";
+            anim.SetTrigger(trigger);
+        }
+
+        private static void PlayVolleyReleaseSfx(Player owner, ItemDrop.ItemData weapon, Vector3 origin, Quaternion rotation)
+        {
+            EffectList effects = null;
+            if (weapon != null && weapon.m_shared != null && weapon.m_shared.m_attack != null)
             {
-                effects = weapon.m_shared.m_attack.m_startEffect;
+                Attack atk = weapon.m_shared.m_attack;
+                if (atk.m_triggerEffect != null && atk.m_triggerEffect.HasEffects())
+                {
+                    effects = atk.m_triggerEffect;
+                }
+                else if (atk.m_burstEffect != null && atk.m_burstEffect.HasEffects())
+                {
+                    effects = atk.m_burstEffect;
+                }
+                else if (atk.m_startEffect != null && atk.m_startEffect.HasEffects())
+                {
+                    effects = atk.m_startEffect;
+                }
             }
 
-            if (effects != null && effects.HasEffects())
+            if (effects != null)
             {
                 State.ClassAudio.ScaleCreated(effects.Create(origin, rotation, null, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(owner));
+                return;
+            }
+
+            if (ZNetScene.instance != null)
+            {
+                GameObject sfx = ZNetScene.instance.GetPrefab("sfx_bow_fire");
+                if (sfx != null)
+                {
+                    GameObject created = Object.Instantiate(sfx, origin, rotation);
+                    State.ClassAudio.ScaleCreated(new GameObject[] { created }, 1f, State.ClassAudio.IsLocalPlayer(owner));
+                }
             }
         }
 
