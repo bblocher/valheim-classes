@@ -2204,13 +2204,13 @@ namespace ValheimClasses.UI
             RectTransform handleAreaRt = handleArea.GetComponent<RectTransform>();
             handleAreaRt.anchorMin = Vector2.zero;
             handleAreaRt.anchorMax = Vector2.one;
-            handleAreaRt.offsetMin = new Vector2(9f, 0f);
-            handleAreaRt.offsetMax = new Vector2(-9f, 0f);
+            handleAreaRt.offsetMin = new Vector2(5f, 0f);
+            handleAreaRt.offsetMax = new Vector2(-5f, 0f);
 
             GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
             handle.transform.SetParent(handleArea.transform, false);
             RectTransform handleRt = handle.GetComponent<RectTransform>();
-            handleRt.sizeDelta = new Vector2(18f, 26f);
+            handleRt.sizeDelta = new Vector2(10f, 16f);
             Image handleImg = handle.GetComponent<Image>();
             handleImg.color = new Color(1f, 0.90f, 0.70f, 1f);
 
