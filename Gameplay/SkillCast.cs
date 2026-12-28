@@ -11739,6 +11739,13 @@ namespace ValheimClasses.Gameplay
             List<Nock> stack;
             if (skill.ClassId == "ranger" && nocks.TryGetValue(nockId, out stack) && stack.Count > 0 && stack[0].Skill != null && stack[0].Skill.ClassId == "ranger")
             {
+                // Double Shot and Multi Shot never share an arrow; the newly primed one takes the other's place first.
+                if (nock.Button == "doubleshot" || nock.Button == "volley")
+                {
+                    string other = nock.Button == "doubleshot" ? "volley" : "doubleshot";
+                    stack.RemoveAll(delegate (Nock primed) { return primed.Button == other; });
+                }
+
                 int same = -1;
                 for (int i = 0; i < stack.Count; i++)
                 {
@@ -11755,6 +11762,13 @@ namespace ValheimClasses.Gameplay
                 }
                 else
                 {
+                    // The list runs oldest to newest, and refreshing a primed shot keeps its place.
+                    int limit = NockLimit(player);
+                    while (stack.Count >= limit)
+                    {
+                        stack.RemoveAt(0);
+                    }
+
                     stack.Add(nock);
                 }
             }
@@ -11769,6 +11783,22 @@ namespace ValheimClasses.Gameplay
             Statuses.Apply(player, "vc_nock", "bow", 180f, 1f, ValheimClasses.UI.SkillIcons.StatusSprite(skill), label, false);
             EffectVisuals.Say(player, stack.Count > 1 ? label + " ready." : "The next shot is ready.");
             Accept();
+        }
+
+        /// <summary>
+        /// How many different Ranger shots can be primed on the next arrow: 1 below bow skill 50, 2 from 50, and 3 from 80.
+        /// </summary>
+        /// <param name="player">The ranger priming the arrow.</param>
+        /// <returns>The maximum number of primed shots for the player's vanilla bow skill.</returns>
+        private static int NockLimit(Player player)
+        {
+            float bow = RangerShots.BowLevel(player);
+            if (bow >= 80f)
+            {
+                return 3;
+            }
+
+            return bow >= 50f ? 2 : 1;
         }
 
         private static bool ArrowSkill(SkillDef skill)
