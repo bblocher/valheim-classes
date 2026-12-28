@@ -57,9 +57,9 @@ namespace ValheimClasses.Gameplay
             }
 
             GameObject prefab = ammo.m_dropPrefab;
-            if (prefab != null && inventory.AddItem(prefab.name, 1, ammo.m_quality, ammo.m_variant, 0L, string.Empty, false, false) != null)
+            if (prefab != null)
             {
-                EffectVisuals.Say(player, "Arrow recovered.");
+                inventory.AddItem(prefab.name, 1, ammo.m_quality, ammo.m_variant, 0L, string.Empty, false, false);
             }
         }
     }
