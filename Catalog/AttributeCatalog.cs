@@ -36,7 +36,8 @@ namespace ValheimClasses.Catalog
                 case "con":
                     return "+" + Num(points * 1.2f) + " health";
                 case "dex":
-                    return "+" + Num(points * 0.25f) + "% speed, +" + Num(points * 0.3f) + "% bows";
+                    // Each point also shortens bow draw time by 0.25 percent.
+                    return "+" + Num(points * 0.25f) + "% speed, +" + Num(points * 0.3f) + "% bows, -" + Num2(points * 0.25f) + "% bow draw time";
                 case "agi":
                     return "+" + Num(points * 0.2f) + "% move, +" + Num(points * 0.6f) + " stamina";
                 case "int":
