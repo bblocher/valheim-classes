@@ -75,8 +75,11 @@ namespace ValheimClasses.Gameplay
                 BeastArrival.Register();
                 CrocCatch.Register();
                 Infect.Register();
+                DownedBody.Register();
                 xpRegistered = true;
             }
+
+            Rescue.Tick();
 
             ElementalSkill.Publish(Player.m_localPlayer);
             NatureSkill.Publish(Player.m_localPlayer);
@@ -121,7 +124,6 @@ namespace ValheimClasses.Gameplay
                 RemoveDummyClones();
             }
 
-            Rescue.Tick();
             SkillCast.TickGolemTaunts();
             SkillCast.TickPetOrders();
             PetService.SweepLegacy();

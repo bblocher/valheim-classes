@@ -1,5 +1,5 @@
-using System.Collections.Generic;
-using System.Globalization;
+using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -7,11 +7,12 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Holds a lethal hit when a cleric or paladin is close enough to raise, and the cleric's once-per-rest save.
+    /// Intercepts lethal player damage to run death-save passives or enter the downed ragdoll state,
+    /// and drives Cleric and Paladin Resurrection channels.
     /// </summary>
     public static class Rescue
     {
-        private static readonly Dictionary<long, float> downedUntil = new Dictionary<long, float>();
+        private static readonly MethodInfo CheckDeathMethod = AccessTools.Method(typeof(Character), "CheckDeath");
         private static long channelCaster;
         private static long channelTarget;
         private static string channelName = string.Empty;
@@ -20,25 +21,29 @@ namespace ValheimClasses.Gameplay
         private static float channelHeal;
         private static bool allowDeath;
 
+        /// <summary>
+        /// True while an intentional Give In death is bypassing interception.
+        /// </summary>
         public static bool AllowDeath
         {
             get { return allowDeath; }
         }
 
+        /// <summary>
+        /// True when this player is currently downed and awaiting revival.
+        /// </summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True while the player is downed.</returns>
         public static bool IsDowned(Player player)
         {
-            if (player == null)
-            {
-                return false;
-            }
-
-            float until;
-            return downedUntil.TryGetValue(player.GetPlayerID(), out until) && until > Time.time;
+            return DownedBody.IsDowned(player);
         }
 
         /// <summary>
-        /// Returns true when this death should be skipped.
+        /// Returns true when this death should be skipped (saved by a passive or held in the downed ragdoll state).
         /// </summary>
+        /// <param name="player">The player who took lethal damage.</param>
+        /// <returns>True when vanilla death should not run.</returns>
         public static bool TryIntercept(Player player)
         {
             if (player == null || allowDeath)
@@ -46,41 +51,72 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (IsDowned(player))
+            if (DownedBody.IsDowned(player))
             {
-                return false;
+                DownedBody.ClearDeadFlag(player);
+                player.SetHealth(1f);
+                return true;
             }
 
             if (TrySacrifice(player))
             {
+                DownedBody.ClearDeadFlag(player);
                 Concentration.FinishRitesBreak(player);
                 return true;
             }
 
             if (TryCheat(player))
             {
+                DownedBody.ClearDeadFlag(player);
                 Concentration.FinishRitesBreak(player);
                 return true;
             }
 
-            if (!AllyCanRaise(player))
+            if (player == Player.m_localPlayer && DownedBody.Begin(player))
             {
-                return false;
+                return true;
             }
 
-            Concentration.FinishRitesBreak(player);
-            player.SetHealth(Mathf.Max(1f, player.GetMaxHealth() * 0.15f));
-            downedUntil[player.GetPlayerID()] = Time.time + 60f;
-            ClassStatus status = Statuses.Apply(player, "vc_down", "slow", 60f, 1f);
-            if (status != null)
-            {
-                status.SpeedMul = 0.05f;
-            }
-
-            EffectVisuals.Say(player, "Downed. An ally can raise you.");
-            return true;
+            return false;
         }
 
+        /// <summary>
+        /// Forces a real vanilla Valheim death and respawn for a player who chose to Give In.
+        /// </summary>
+        /// <param name="player">The local player who is giving in.</param>
+        public static void TriggerRealDeath(Player player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            DownedBody.ClearDeadFlag(player);
+            allowDeath = true;
+            try
+            {
+                player.SetHealth(0f);
+                if (CheckDeathMethod != null)
+                {
+                    CheckDeathMethod.Invoke(player, null);
+                }
+                else
+                {
+                    player.OnDeath();
+                }
+            }
+            finally
+            {
+                allowDeath = false;
+            }
+        }
+
+        /// <summary>
+        /// Starts a Cleric or Paladin Resurrection channel on the nearest downed ally within 5 meters.
+        /// </summary>
+        /// <param name="caster">The player casting Resurrection.</param>
+        /// <param name="skill">The Resurrection skill definition.</param>
+        /// <returns>True when a downed ally was found and the channel started.</returns>
         public static bool BeginRaise(Player caster, SkillDef skill)
         {
             Player target = NearestDowned(caster, 5f);
@@ -125,50 +161,21 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
+        /// <summary>
+        /// Completes an active Resurrection channel when its timer finishes.
+        /// </summary>
         public static void Tick()
         {
             if (channelEnd > 0f && Time.time >= channelEnd)
             {
                 FinishChannel();
             }
-
-            if (GameRefs.Players == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player player = GameRefs.Players[i];
-                if (player == null)
-                {
-                    continue;
-                }
-
-                float until;
-                if (!downedUntil.TryGetValue(player.GetPlayerID(), out until))
-                {
-                    continue;
-                }
-
-                if (until > Time.time)
-                {
-                    if (player.GetHealth() < 1f)
-                    {
-                        player.SetHealth(1f);
-                    }
-
-                    continue;
-                }
-
-                downedUntil.Remove(player.GetPlayerID());
-                Statuses.Clear(player, "vc_down");
-                allowDeath = true;
-                player.SetHealth(0f);
-                allowDeath = false;
-            }
         }
 
+        /// <summary>
+        /// Clears the once-per-rest Divine Intervention save marker on the player.
+        /// </summary>
+        /// <param name="player">The player resting.</param>
         public static void ClearCheat(Player player)
         {
             if (player == null || player.m_customData == null)
@@ -182,22 +189,20 @@ namespace ValheimClasses.Gameplay
 
         private static void FinishChannel()
         {
+            long casterId = channelCaster;
             channelEnd = 0f;
             channelCaster = 0L;
             Player target = Find(channelTarget);
-            if (target == null)
+            if (target == null || !DownedBody.IsDowned(target))
             {
                 return;
             }
 
-            downedUntil.Remove(target.GetPlayerID());
-            Statuses.Clear(target, "vc_down");
-            float health = Mathf.Max(10f, target.GetMaxHealth() * channelHeal);
-            target.Heal(health, true);
-            EffectVisuals.Flash(target.transform.position, "gold", 6f);
-            EffectVisuals.Say(target, "You are raised.");
+            Player caster = Find(casterId);
+            string casterName = caster != null ? caster.GetPlayerName() : "an ally";
+            DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal);
+            EffectVisuals.Flash(DownedBody.BodyPosition(target), "gold", 6f);
         }
-
 
         private static bool TrySacrifice(Player player)
         {
@@ -239,42 +244,11 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
-        private static bool AllyCanRaise(Player fallen)
-        {
-            if (GameRefs.Players == null)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player other = GameRefs.Players[i];
-                if (other == null || other == fallen || other.IsDead())
-                {
-                    continue;
-                }
-
-                if (Vector3.Distance(other.transform.position, fallen.transform.position) > 40f)
-                {
-                    continue;
-                }
-
-                string classId = ClassSave.GetClassId(other);
-                int level = Progress.GetLevel(other);
-                if ((classId == "cleric" && level >= 60) || (classId == "paladin" && level >= 70))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private static Player NearestDowned(Player caster, float range)
         {
             Player best = null;
             float bestDist = range;
-            if (GameRefs.Players == null)
+            if (caster == null || GameRefs.Players == null)
             {
                 return null;
             }
@@ -282,12 +256,12 @@ namespace ValheimClasses.Gameplay
             for (int i = 0; i < GameRefs.Players.Count; i++)
             {
                 Player other = GameRefs.Players[i];
-                if (other == null || !IsDowned(other))
+                if (other == null || other == caster || !IsDowned(other))
                 {
                     continue;
                 }
 
-                float dist = Vector3.Distance(caster.transform.position, other.transform.position);
+                float dist = Vector3.Distance(caster.transform.position, DownedBody.BodyPosition(other));
                 if (dist < bestDist)
                 {
                     best = other;

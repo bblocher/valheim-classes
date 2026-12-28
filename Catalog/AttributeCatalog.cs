@@ -31,7 +31,8 @@ namespace ValheimClasses.Catalog
             switch (id)
             {
                 case "str":
-                    return "+" + Num(points * 0.3f) + "% melee, +" + points + " carry";
+                    // Each bought point removes 0.15 percentage points of heavy gear movement speed penalty.
+                    return "+" + Num(points * 0.3f) + "% melee, +" + points + " carry, +" + Num2(points * 0.15f) + "% heavy gear speed bonus";
                 case "con":
                     return "+" + Num(points * 1.2f) + " health";
                 case "dex":
@@ -72,6 +73,11 @@ namespace ValheimClasses.Catalog
         private static string Num(float value)
         {
             return value.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        private static string Num2(float value)
+        {
+            return value.ToString("0.##", CultureInfo.InvariantCulture);
         }
     }
 }

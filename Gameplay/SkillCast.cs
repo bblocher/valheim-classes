@@ -163,6 +163,12 @@ namespace ValheimClasses.Gameplay
                 Meditation.End();
             }
 
+            // A downed player cannot cast any skill.
+            if (!delivering && DownedBody.Active(player))
+            {
+                return;
+            }
+
             // A feigning player casts nothing, as a ragdoll or in the Death Peace rest pose. After the 1.5 second grace,
             // using Feign Death or Death Peace again only stands them up early, for free, and casts nothing.
             if (!delivering && FeignBody.Active(player))
@@ -5175,8 +5181,8 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            // A feigning player is hidden from every creature, at any distance, for as long as the status lasts.
-            if (Statuses.Has(player, "vc_feign"))
+            // A downed or feigning player is hidden from every creature, at any distance.
+            if (DownedBody.IsDowned(player) || Statuses.Has(player, "vc_feign"))
             {
                 return true;
             }

@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.248";
+        public const string Version = "0.3.249";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -26,6 +26,7 @@ namespace ValheimClasses
         private XpBar xpBar;
         private CastBar castBar;
         private ConcentrationBar concentrationBar;
+        private DownedPrompt downedPrompt;
         private Harmony harmony;
 
         private void Awake()
@@ -41,6 +42,7 @@ namespace ValheimClasses
             xpBar = new XpBar();
             castBar = new CastBar();
             concentrationBar = new ConcentrationBar();
+            downedPrompt = new DownedPrompt();
             harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(ValheimClassesPlugin).Assembly);
             PickPocketSkill.Register();
@@ -76,11 +78,13 @@ namespace ValheimClasses
             xpBar.Tick();
             castBar.Tick();
             concentrationBar.Tick();
+            downedPrompt.Tick();
         }
 
         private void LateUpdate()
         {
             Gameplay.FeignBody.Tick();
+            Gameplay.DownedBody.Tick();
             Gameplay.SphereShrink.Tick();
             Gameplay.ChannelPose.Tick();
             Gameplay.CrashingLeap.LateTick();
@@ -98,6 +102,7 @@ namespace ValheimClasses
             Meditation.End();
             Gameplay.CycloneCamera.Restore();
             Gameplay.SphereShrink.Clear();
+            Gameplay.DownedBody.Clear();
             if (book != null)
             {
                 book.Close();
