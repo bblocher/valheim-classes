@@ -1755,6 +1755,15 @@ namespace ValheimClasses.Gameplay
                 shownHp = Mathf.Max(1f, baseHp * skillScale);
             }
 
+            if (look == "nature")
+            {
+                // Base is the normal animal's own health. Bonus damage stays off so the hit is the animal's own damage.
+                baseHp = character != null && character.m_health > 0f ? character.m_health : hp;
+                baseBonus = 0f;
+                skillScale = NatureSpiritScale(owner);
+                shownHp = Mathf.Max(1f, baseHp * skillScale);
+            }
+
             if (beastlordWarder)
             {
                 shownHp *= CharismaFactor(owner);
@@ -2609,6 +2618,30 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+
+        /// <summary>
+        /// Nature Spirit health and damage as a multiple of the normal animal.
+        /// The multiplier is 1 at Druid level 0 and Nature skill 0, and 10 at Druid level 80 and Nature skill 100.
+        /// </summary>
+        /// <param name="owner">The Druid who summoned Nature Spirit. Null is treated as level 0 and Nature skill 0.</param>
+        /// <returns>A multiplier from 1 to 10.</returns>
+        public static float NatureSpiritScale(Player owner)
+        {
+            int level = owner == null ? 0 : Progress.GetLevel(owner);
+            if (level < 0)
+            {
+                level = 0;
+            }
+
+            if (level > 80)
+            {
+                level = 80;
+            }
+
+            float nature = owner == null ? 0f : NatureSkill.Level(owner);
+            return (1f + (4f * (level / 80f))) * (1f + (nature / 100f));
+        }
+
         public static float DamageScale(int level)
         {
             if (level < 1)
@@ -2667,7 +2700,7 @@ namespace ValheimClasses.Gameplay
             if (mark.BaseHealth <= 0f)
             {
                 float existing = character.GetMaxHealth();
-                float scale = HealthScale(level) * SkillScale(owner);
+                float scale = mark.Look == "nature" ? NatureSpiritScale(owner) : HealthScale(level) * SkillScale(owner);
                 mark.BaseHealth = scale > 0.05f ? existing / scale : existing;
                 if (mark.BaseBonus <= 0f)
                 {
@@ -2677,7 +2710,7 @@ namespace ValheimClasses.Gameplay
                 mark.AppliedLevel = 0;
             }
 
-            float skillScale = SkillScale(owner);
+            float skillScale = mark.Look == "nature" ? NatureSpiritScale(owner) : SkillScale(owner);
             UnifyWolfCharisma(mark, owner);
             bool companion = IsBeastlordCompanion(mark);
             float cha = companion ? CharismaFactor(owner) : 1f;
@@ -2690,7 +2723,9 @@ namespace ValheimClasses.Gameplay
 
             float target = BeastCompanions.IsBeast(mark)
                 ? BeastCompanions.Health(mark.Slot, level) * cha
-                : Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f) * cha;
+                : mark.Look == "nature"
+                    ? Mathf.Max(1f, mark.BaseHealth * skillScale)
+                    : Mathf.Max(20f, mark.BaseHealth * HealthScale(level) * skillScale) * (weak ? PackFusion.WeakHealth : 1f) * cha;
             mark.AppliedCha = cha;
             float fraction = 1f;
             float max = character.GetMaxHealth();

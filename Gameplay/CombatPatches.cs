@@ -771,21 +771,29 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (owner != null)
+            bool natureSpirit = mark.Look == "nature";
+            if (natureSpirit)
+            {
+                scale = PetService.NatureSpiritScale(owner);
+            }
+            else if (owner != null)
             {
                 scale = BeastCompanions.IsBeast(mark)
                     ? BeastCompanions.Scale(mark.Slot, Progress.GetLevel(owner), attacker)
                     : PetService.DamageScale(Progress.GetLevel(owner));
             }
 
-            if (owner != null && ClassSave.GetClassId(owner) == "magician")
+            if (!natureSpirit && owner != null && ClassSave.GetClassId(owner) == "magician")
             {
                 scale *= ElementalSkill.Factor(owner);
             }
 
-            scale *= NatureSkill.Factor(owner);
+            if (!natureSpirit)
+            {
+                scale *= NatureSkill.Factor(owner);
+            }
 
-            if (mark.Elite)
+            if (!natureSpirit && mark.Elite)
             {
                 scale *= 1.45f;
             }

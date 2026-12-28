@@ -9,9 +9,9 @@ using ValheimClasses.UI;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Keeps a fatally injured player alive as an interactable ragdoll until another player revives them
+    /// Keeps a fatally injured player alive as an interactable ragdoll until a resurrection brings them back
     /// or they choose to Give In and Respawn. A synced invisible container (tagged tombstone) follows the
-    /// ragdoll so teammates can press [E] to revive or [Shift + E] to access the downed player's inventory.
+    /// ragdoll so teammates can press [E] to drag the corpse or [Shift + E] to access the downed player's inventory.
     /// </summary>
     public static class DownedBody
     {
@@ -29,11 +29,16 @@ namespace ValheimClasses.Gameplay
 
         private const string ReviveRpc = "VC_DownedRevive";
         private const string CloseBagRpc = "VC_DownedCloseBag";
+        private const string DragRpc = "VC_DownedDrag";
+        private const string DragKey = "vc_downed_dragger";
 
         private const float ToppleSpeed = 1.5f;
         private const float GiveInHoldSeconds = 1.5f;
         private const float ReviveGraceSeconds = 0.6f;
         private const float OrphanGraceSeconds = 6f;
+        private const float DragReach = 8f;
+        private const float DragLead = 1.4f;
+        private const float DragSpeed = 8f;
 
         private static readonly FieldInfo CharacterDeadField = AccessTools.Field(typeof(Character), "m_isDead");
         private static readonly MethodInfo OnRagdollCreatedMethod = AccessTools.Method(typeof(Humanoid), "OnRagdollCreated");
@@ -56,6 +61,7 @@ namespace ValheimClasses.Gameplay
             public Container BagContainer;
             public float Started;
             public float GiveInHeld;
+            public long DraggerId;
             public readonly List<EquippedSlot> Equipped = new List<EquippedSlot>();
         }
 
@@ -95,6 +101,7 @@ namespace ValheimClasses.Gameplay
 
             ZRoutedRpc.instance.Register<long, string, float>(ReviveRpc, OnReviveRpc);
             ZRoutedRpc.instance.Register<ZDOID>(CloseBagRpc, OnCloseBagRpc);
+            ZRoutedRpc.instance.Register<long, long>(DragRpc, OnDragRpc);
             rpcRegistered = true;
         }
 
@@ -407,6 +414,8 @@ namespace ValheimClasses.Gameplay
                     {
                         local.GiveInHeld = Mathf.Max(0f, local.GiveInHeld - (Time.unscaledDeltaTime * 2f));
                     }
+
+                    Step("drag downed corpse", delegate { TickDrag(player); });
                 }
             }
 
@@ -483,6 +492,110 @@ namespace ValheimClasses.Gameplay
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+
+        private static long PublishedDragger(long ownerId)
+        {
+            Player owner = FindPlayer(Player.GetAllPlayers(), ownerId);
+            ZNetView view = owner != null ? owner.GetComponent<ZNetView>() : null;
+            if (view == null || !view.IsValid() || view.GetZDO() == null)
+            {
+                return 0L;
+            }
+
+            return view.GetZDO().GetLong(DragKey, 0L);
+        }
+
+        private static void RequestDrag(long ownerId, long draggerId)
+        {
+            if (ownerId == 0L)
+            {
+                return;
+            }
+
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, DragRpc, ownerId, draggerId);
+            }
+            else
+            {
+                OnDragRpc(0L, ownerId, draggerId);
+            }
+        }
+
+        private static void OnDragRpc(long sender, long ownerId, long draggerId)
+        {
+            if (!IsLocalDowned() || local.Player.GetPlayerID() != ownerId)
+            {
+                return;
+            }
+
+            local.DraggerId = draggerId;
+            PublishDragger(local.Player, draggerId);
+        }
+
+        private static void PublishDragger(Player player, long draggerId)
+        {
+            ZNetView view = player != null ? player.GetComponent<ZNetView>() : null;
+            if (view == null || !view.IsValid() || !view.IsOwner() || view.GetZDO() == null)
+            {
+                return;
+            }
+
+            view.GetZDO().Set(DragKey, draggerId);
+        }
+
+        private static void TickDrag(Player player)
+        {
+            if (local == null || player == null || local.DraggerId == 0L)
+            {
+                return;
+            }
+
+            Player dragger = FindPlayer(Player.GetAllPlayers(), local.DraggerId);
+            Vector3 point;
+            if (dragger == null || dragger.IsDead() || IsDowned(dragger) || !BodyPoint(local.Body, out point)
+                || Vector3.Distance(dragger.transform.position, point) > DragReach)
+            {
+                local.DraggerId = 0L;
+                PublishDragger(player, 0L);
+                return;
+            }
+
+            Vector3 dest = dragger.transform.position + (dragger.transform.forward * DragLead);
+            Vector3 delta = dest - point;
+            delta.y = 0f;
+            float distance = delta.magnitude;
+            if (distance < 0.08f)
+            {
+                return;
+            }
+
+            float step = Mathf.Min(distance, DragSpeed * Time.deltaTime);
+            Vector3 move = delta * (step / distance);
+            Rigidbody[] bodies = local.Body.GetComponentsInChildren<Rigidbody>();
+            bool moved = false;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Rigidbody body = bodies[i];
+                if (body == null)
+                {
+                    continue;
+                }
+
+                body.position += move;
+                moved = true;
+                if (!body.isKinematic)
+                {
+                    body.linearVelocity = new Vector3(0f, body.linearVelocity.y, 0f);
+                }
+            }
+
+            if (!moved)
+            {
+                local.Body.transform.position += move;
             }
         }
 
@@ -936,6 +1049,10 @@ namespace ValheimClasses.Gameplay
             zdo.Set(BodyIdKey, (long)body.ID);
             zdo.Set(BagUserKey, bag.UserID);
             zdo.Set(BagIdKey, (long)bag.ID);
+            if (!downed)
+            {
+                zdo.Set(DragKey, 0L);
+            }
         }
 
         private static ZDOID PublishedZdoId(Player player, string userKey, string idKey)
@@ -1267,8 +1384,20 @@ namespace ValheimClasses.Gameplay
                     ownerName = "Player";
                 }
 
+                string verb = "Drag";
+                Player owner = FindPlayer(Player.GetAllPlayers(), ownerId);
+                if (owner != null && Player.m_localPlayer != null)
+                {
+                    ZNetView ownerView = owner.GetComponent<ZNetView>();
+                    if (ownerView != null && ownerView.IsValid() && ownerView.GetZDO() != null
+                        && ownerView.GetZDO().GetLong(DragKey, 0L) == Player.m_localPlayer.GetPlayerID())
+                    {
+                        verb = "Release";
+                    }
+                }
+
                 __result = Localization.instance.Localize(
-                    ownerName + " (Downed)\n[<color=yellow><b>$KEY_Use</b></color>] Revive\n[<color=yellow><b>Shift + $KEY_Use</b></color>] Open Inventory");
+                    ownerName + " (Downed)\n[<color=yellow><b>$KEY_Use</b></color>] " + verb + "\n[<color=yellow><b>Shift + $KEY_Use</b></color>] Open Inventory");
                 return false;
             }
         }
@@ -1311,15 +1440,16 @@ namespace ValheimClasses.Gameplay
                     return false;
                 }
 
-                string ownerName = view.GetZDO().GetString(BagOwnerNameKey, __instance.GetOwnerName());
-                string reviverName = actor != null ? actor.GetPlayerName() : "an ally";
-                RequestRevive(ownerId, reviverName, 0.25f);
-                EffectVisuals.Flash(__instance.transform.position, "gold", 6f);
-                if (actor != null)
+                if (actor == null || IsDowned(actor) || actor.IsDead())
                 {
-                    EffectVisuals.Say(actor, "Revived " + (string.IsNullOrEmpty(ownerName) ? "ally" : ownerName) + ".");
+                    __result = false;
+                    return false;
                 }
 
+                long draggerId = actor.GetPlayerID();
+                long current = PublishedDragger(ownerId);
+                long next = current == draggerId ? 0L : draggerId;
+                RequestDrag(ownerId, next);
                 __result = true;
                 return false;
             }

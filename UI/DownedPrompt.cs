@@ -7,7 +7,7 @@ namespace ValheimClasses.UI
 {
     /// <summary>
     /// Persistent on-screen prompt shown while the local player is downed, reminding them
-    /// that teammates can revive them or access their inventory and offering a hold-to-give-in bar.
+    /// that teammates can drag their corpse or open their inventory and offering a hold-to-give-in bar.
     /// </summary>
     public sealed class DownedPrompt
     {
@@ -55,7 +55,7 @@ namespace ValheimClasses.UI
             rt.anchorMin = new Vector2(0.5f, 0.22f);
             rt.anchorMax = rt.anchorMin;
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(540f, 118f);
+            rt.sizeDelta = new Vector2(640f, 146f);
 
             Image bg = root.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.06f, 0.06f, 0.84f);
@@ -67,9 +67,9 @@ namespace ValheimClasses.UI
 
             Font font = GUIManager.Instance.AveriaSerifBold ?? GUIManager.Instance.AveriaSerif ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
 
-            AddText(root.transform, "Title", "YOU ARE DOWNED", font, 22, new Color(0.96f, 0.42f, 0.34f, 1f), new Vector2(0f, 34f), new Vector2(510f, 30f));
-            AddText(root.transform, "Hint", "Another player can press [E] to revive you or [Shift + E] to open your inventory.", font, 14, new Color(0.92f, 0.89f, 0.82f, 1f), new Vector2(0f, 8f), new Vector2(510f, 24f));
-            AddText(root.transform, "Action", "Hold [Backspace] to Give In & Respawn", font, 15, new Color(1f, 0.84f, 0.55f, 1f), new Vector2(0f, -16f), new Vector2(510f, 22f));
+            AddText(root.transform, "Title", "YOU ARE DOWNED", font, 22, new Color(0.96f, 0.42f, 0.34f, 1f), new Vector2(0f, 48f), new Vector2(610f, 30f));
+            AddText(root.transform, "Hint", "Another player may press [E] to drag your corpse, or [Shift + E] to open your inventory.", font, 14, new Color(0.92f, 0.89f, 0.82f, 1f), new Vector2(0f, 10f), new Vector2(610f, 44f));
+            AddText(root.transform, "Action", "Hold [Backspace] to Give In & Respawn", font, 15, new Color(1f, 0.84f, 0.55f, 1f), new Vector2(0f, -24f), new Vector2(610f, 22f));
 
             GameObject track = new GameObject("Track", typeof(RectTransform));
             track.transform.SetParent(root.transform, false);
@@ -77,7 +77,7 @@ namespace ValheimClasses.UI
             trackRt.anchorMin = new Vector2(0.5f, 0.5f);
             trackRt.anchorMax = trackRt.anchorMin;
             trackRt.pivot = new Vector2(0.5f, 0.5f);
-            trackRt.anchoredPosition = new Vector2(0f, -40f);
+            trackRt.anchoredPosition = new Vector2(0f, -52f);
             trackRt.sizeDelta = new Vector2(360f, 12f);
 
             Image trackImg = track.AddComponent<Image>();
@@ -118,6 +118,8 @@ namespace ValheimClasses.UI
             text.color = color;
             text.alignment = TextAnchor.MiddleCenter;
             text.text = content;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
 
             Shadow shadow = go.AddComponent<Shadow>();

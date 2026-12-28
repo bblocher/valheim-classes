@@ -4514,17 +4514,24 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (skill.ClassId == "druid" && skill.Button == "spirit")
+            bool natureSpirit = skill.ClassId == "druid" && skill.Button == "spirit";
+            if (natureSpirit)
             {
                 string[] animals = { "Boar", "Wolf", "Neck" };
                 prefab = animals[UnityEngine.Random.Range(0, animals.Length)];
                 bleed = false;
                 look = "nature";
+                GameObject model = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(prefab) : null;
+                Character body = model != null ? model.GetComponent<Character>() : null;
+                if (body != null && body.m_health > 0f)
+                {
+                    baseHealth = body.m_health;
+                }
             }
             // Beastlord companions take the Charisma bonus when they spawn, so the old pet Charisma is left out here.
-            float hp = WarderSummon(skill) ? baseHealth * SkillMath.Power(player) : PetAmount(player, baseHealth);
-            float bonus = WarderSummon(skill) ? skill.B * SkillMath.Power(player) : PetAmount(player, skill.B);
-            if (Statuses.Has(player, "vc_elite"))
+            float hp = natureSpirit ? baseHealth : WarderSummon(skill) ? baseHealth * SkillMath.Power(player) : PetAmount(player, baseHealth);
+            float bonus = natureSpirit ? 0f : WarderSummon(skill) ? skill.B * SkillMath.Power(player) : PetAmount(player, skill.B);
+            if (!natureSpirit && Statuses.Has(player, "vc_elite"))
             {
                 hp *= 1.45f;
             }
@@ -8003,6 +8010,14 @@ namespace ValheimClasses.Gameplay
                         float bite = (WolfBite() + (skill.B * power)) * PetService.DamageScale(wolfLevel) * PetService.PackBite * cha;
                         AddPair(lines, "Damage", skill.B, bite);
 
+                        break;
+                    }
+
+                    if (skill.ClassId == "druid" && skill.Button == "spirit")
+                    {
+                        float spiritScale = player == null ? 1f : PetService.NatureSpiritScale(player);
+                        AddPair(lines, "Health", 1f, spiritScale);
+                        AddPair(lines, "Damage", 1f, spiritScale);
                         break;
                     }
 
