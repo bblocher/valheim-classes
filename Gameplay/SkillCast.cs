@@ -10808,6 +10808,9 @@ namespace ValheimClasses.Gameplay
             public float Pierce;
             public float VolleyPierce;
             public float Poison;
+            public float Fire;
+            public bool Blunt;
+            public string Fx;
             public float SnareFactor;
             public float SnareSeconds;
             public float RootFactor;
@@ -10827,7 +10830,7 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Combines every primed shot stacked on a player's next arrow into one nock.
-        /// Pierce bonuses add, crit multipliers multiply, and poison, snare, root, stun, mark, splash, Volley, and Shared Quarry seeking are all kept.
+        /// Pierce bonuses add, crit multipliers multiply, and poison, fire, snare, root, stun, mark, splash, Volley, Concuss blunt, and Shared Quarry seeking are all kept.
         /// </summary>
         /// <param name="parts">The primed shots stacked on the next arrow, one entry per skill button.</param>
         /// <returns>One nock carrying every stacked effect.</returns>
@@ -10842,12 +10845,15 @@ namespace ValheimClasses.Gameplay
                     merged.Pierce = 0f;
                 }
 
+                merged.Fx = merged.Button;
                 return merged;
             }
 
             merged.Pierce = 0f;
             merged.VolleyPierce = 0f;
             merged.Poison = 0f;
+            merged.Fire = 0f;
+            merged.Blunt = false;
             merged.SnareSeconds = 0f;
             merged.SnareFactor = 0f;
             merged.RootSeconds = 0f;
@@ -10860,6 +10866,7 @@ namespace ValheimClasses.Gameplay
             merged.MarkLine = false;
             merged.SeekCount = 0;
             List<string> labels = new List<string>();
+            List<string> buttons = new List<string>();
             for (int i = 0; i < parts.Count; i++)
             {
                 Nock part = parts[i];
@@ -10874,6 +10881,8 @@ namespace ValheimClasses.Gameplay
                 }
 
                 merged.Poison += part.Poison;
+                merged.Fire += part.Fire;
+                merged.Blunt = merged.Blunt || part.Blunt;
                 if (part.SnareSeconds > 0f)
                 {
                     merged.SnareFactor = merged.SnareSeconds > 0f ? Mathf.Min(merged.SnareFactor, part.SnareFactor) : part.SnareFactor;
@@ -10902,10 +10911,12 @@ namespace ValheimClasses.Gameplay
                 merged.MarkLine = merged.MarkLine || part.MarkLine;
                 merged.SeekCount = Mathf.Max(merged.SeekCount, part.SeekCount);
                 labels.Add(part.Label);
+                buttons.Add(part.Button);
             }
 
             merged.Label = string.Join(" + ", labels.ToArray());
-            merged.Special = merged.Splash || merged.Volley || merged.SeekCount > 0 || merged.RootSeconds > 0f || merged.StunSeconds > 0f || merged.Mark > 0f || merged.Poison > 0f || merged.SnareSeconds > 0f;
+            merged.Fx = string.Join(",", buttons.ToArray());
+            merged.Special = merged.Splash || merged.Volley || merged.SeekCount > 0 || merged.RootSeconds > 0f || merged.StunSeconds > 0f || merged.Mark > 0f || merged.Poison > 0f || merged.Fire > 0f || merged.Blunt || merged.SnareSeconds > 0f || !string.IsNullOrEmpty(merged.Fx);
             return merged;
         }
 
@@ -10992,6 +11003,12 @@ namespace ValheimClasses.Gameplay
 
             Nock nock = baking;
             hasBaking = false;
+            if (nock.Blunt)
+            {
+                MakeBlunt(projectile, hitData);
+            }
+
+            ArrowFx.Mark(projectile, nock.Fx);
             if (nock.Volley)
             {
                 Nock perArrow = nock;
@@ -11460,6 +11477,11 @@ namespace ValheimClasses.Gameplay
                 ApplyArrowPoison(target, player, nock.Poison);
             }
 
+            if (nock.Fire > 0f)
+            {
+                ApplyArrowFire(target, player, nock.Fire);
+            }
+
             if (nock.RootSeconds > 0f)
             {
                 ApplySlow(target, nock.RootFactor, nock.RootSeconds, 0f, nock.Skill);
@@ -11486,6 +11508,94 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+
+        /// <summary>
+        /// Turns a Concuss arrow's pierce damage into blunt damage, including pierce added by stacked shots and Solid Form.
+        /// </summary>
+        /// <param name="projectile">The arrow that was just fired.</param>
+        /// <param name="hitData">The hit the arrow was set up with. Later copies of it, such as Volley and Shared Quarry arrows, are made blunt too.</param>
+        private static void MakeBlunt(Projectile projectile, HitData hitData)
+        {
+            if (hitData != null && hitData.m_damage.m_pierce > 0f)
+            {
+                HitData.DamageTypes types = hitData.m_damage;
+                types.m_blunt += types.m_pierce;
+                types.m_pierce = 0f;
+                hitData.m_damage = types;
+            }
+
+            if (projectile != null && projectile.m_damage.m_pierce > 0f)
+            {
+                HitData.DamageTypes damage = projectile.m_damage;
+                damage.m_blunt += damage.m_pierce;
+                damage.m_pierce = 0f;
+                projectile.m_damage = damage;
+            }
+        }
+
+        /// <summary>Most nearby foes a Fire Arrow's fire jumps to after the struck foe.</summary>
+        private const int FireArrowJumps = 3;
+
+        /// <summary>Distance in meters a Fire Arrow's fire can jump from one burning foe to the next.</summary>
+        private const float FireArrowJumpRange = 5f;
+
+        /// <summary>Share of the previous burn each jump keeps.</summary>
+        private const float FireArrowJumpShare = 0.6f;
+
+        /// <summary>
+        /// Sets the foe hit by a Fire Arrow burning with the game's 5 second burn, then jumps the fire to up to 3 nearby foes,
+        /// each within 5 m of the last burning foe, never burning the same foe twice, with 60% of the previous burn per jump.
+        /// </summary>
+        /// <param name="target">The foe the arrow hit.</param>
+        /// <param name="player">The ranger who fired. Null still applies the burn.</param>
+        /// <param name="amount">Total burn damage on the struck foe.</param>
+        private static void ApplyArrowFire(Character target, Player player, float amount)
+        {
+            if (target == null || amount <= 0f || target.IsDead())
+            {
+                return;
+            }
+
+            HashSet<Character> burned = new HashSet<Character>();
+            burned.Add(target);
+            ApplyBurn(target, player, amount);
+            EffectVisuals.Flash(target.GetCenterPoint(), "fire", 3f);
+
+            Character from = target;
+            float burn = amount;
+            for (int jump = 0; jump < FireArrowJumps; jump++)
+            {
+                Character next = null;
+                float best = float.MaxValue;
+                Vector3 at = from.transform.position;
+                EachEnemy(at, FireArrowJumpRange, player, delegate (Character foe)
+                {
+                    if (foe == null || burned.Contains(foe) || foe.IsDead())
+                    {
+                        return;
+                    }
+
+                    float d = Vector3.Distance(at, foe.transform.position);
+                    if (d < best)
+                    {
+                        best = d;
+                        next = foe;
+                    }
+                });
+
+                if (next == null)
+                {
+                    return;
+                }
+
+                burn *= FireArrowJumpShare;
+                burned.Add(next);
+                ApplyBurn(next, player, burn);
+                EffectVisuals.ShowShot(from.GetCenterPoint(), next.GetCenterPoint(), "fire", false);
+                EffectVisuals.Flash(next.GetCenterPoint(), "fire", 3f);
+                from = next;
+            }
+        }
 
         /// <summary>
         /// Applies a Poison Arrow's poison when that arrow hits, as vanilla poison damage on the struck foe.
@@ -11531,6 +11641,10 @@ namespace ValheimClasses.Gameplay
                 nock.SeekCount = arg.IndexOf("seek") >= 0 ? 5 : 0;
                 SkillAudit.Detail("next shot crit " + nock.Crit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " mark " + nock.Mark.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (nock.SeekCount > 1 ? " seek " + nock.SeekCount : string.Empty));
             }
+            else if (skill.ClassId == "ranger" && skill.Button == "firearrow")
+            {
+                nock.Fire = HitAmount(player, skill, skill.A) * Mathf.Max(1f, skill.B);
+            }
             else if (arg.IndexOf("poison") >= 0 || skill.Op == "dot")
             {
                 nock.Poison = HitAmount(player, skill, skill.A) * Mathf.Max(1f, skill.B);
@@ -11548,6 +11662,7 @@ namespace ValheimClasses.Gameplay
             else if (skill.Op == "stun")
             {
                 nock.StunSeconds = skill.A;
+                nock.Blunt = skill.ClassId == "ranger" && skill.Button == "jolt";
             }
             else
             {
@@ -11559,7 +11674,8 @@ namespace ValheimClasses.Gameplay
 
             nock.Button = skill.Button;
             nock.Label = skill.Name;
-            nock.Special = nock.Splash || nock.Volley || nock.SeekCount > 0 || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
+            nock.Fx = skill.Button;
+            nock.Special = nock.Splash || nock.Volley || nock.SeekCount > 0 || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.Fire > 0f || nock.Blunt || nock.SnareSeconds > 0f || !string.IsNullOrEmpty(nock.Fx);
             long nockId = player.GetPlayerID();
             List<Nock> stack;
             if (skill.ClassId == "ranger" && nocks.TryGetValue(nockId, out stack) && stack.Count > 0 && stack[0].Skill != null && stack[0].Skill.ClassId == "ranger")

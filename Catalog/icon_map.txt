@@ -282,6 +282,7 @@ shadowknight|strike|cleaver
 ranger|hunt|bow
 ranger|shot|pierce
 ranger|poison|poison
+ranger|firearrow|flame
 ranger|snare|snare
 ranger|bind|roots
 ranger|volley|volley_arrows

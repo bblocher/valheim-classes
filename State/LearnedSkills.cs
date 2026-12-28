@@ -308,6 +308,12 @@ namespace ValheimClasses.State
                 ids.Add("ranger.3.track");
             }
 
+            // Poison Arrow moved from level 5 to level 11, so a Ranger who learned it at 5 keeps it.
+            if (classId == "ranger" && ids.Contains("ranger.5.poison"))
+            {
+                ids.Add("ranger.11.poison");
+            }
+
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
         }

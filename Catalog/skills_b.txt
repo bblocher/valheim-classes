@@ -149,7 +149,7 @@ shadowknight|80|Innoruuk's Curse|Upgrade|Harm Touch strikes every foe around you
 ranger|1|Trail Sense|Passive|Bows hit harder, and creatures within a short range ping on your map.|hunt|stats|0|0|0|health=8;bow=0.12;ping=40|0
 ranger|2|Aimed Shot|Active|The next arrow from your bow hits your target for extra pierce.|shot|bolt|18|0|6|pierce:sta:shot|1
 ranger|3|Track|Active|You and nearby allies see through the mist, and creatures ping from farther away than Trail Sense.|track|track|0|10|12|mist|1
-ranger|5|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
+ranger|11|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
 ranger|9|Snare Shot|Active|Your target slows to a walk for a few seconds. You need to be close.|snare|slow|0.45|5|10|sta:shot|1
 ranger|14|Bind Shot|Active|The next arrow roots your target in place. A boss only slows.|bind|root|0.12|3|12|sta:shot|1
 ranger|18|Volley|Active|The next arrow hits your target harder than Aimed Shot, and pierce also hits foes standing beside it.|volley|bolt|30|0|12|pierce:sta:shot:splash|1
@@ -158,6 +158,7 @@ ranger|26|Companion|Pet|A boar stays with you. It runs at a nearby foe, and it l
 ranger|30|Hunter's Mark|Active|Your target takes more damage from arrows, and your boar bites that quarry harder.|mark|mark|0.3|18|12|bow:sta|1
 ranger|34|Field Dress|Active|A heal over time on you, or on the ally you look at. It also pulls poison off them.|field|hot|28|8|60|sta:poison|1
 ranger|38|Solid Form|Passive|Aimed Shot deals more damage when you shoot while standing still.|draw|stats|0|0|0|rngDraw=20|0
+ranger|44|Fire Arrow|Active|The next arrow sets your target on fire, and the fire jumps to nearby foes.|firearrow|dot|4|4|12|fire:sta:shot|1
 ranger|50|Concuss|Active|The next arrow staggers your target. A boss only slows.|jolt|stun|1.5|0|12|sta:shot|1
 ranger|56|Trueshot|Active|The next arrow is a heavy crit and marks your target so later arrows and your boar hit harder.|true|trueshot|1.5|0|14|sta:shot|1
 ranger|64|Camouflage|Active|Stand still and nearby foes lose sight of you. A step breaks it.|camo|stealth|0|8|14|sta:still|1
