@@ -1,29 +1,28 @@
 # Warrior
 
-Heavy armor. Strength.
+Heavy armor. Strength. These skills spend stamina.
 
-`devcommands` once. F8 and pick Warrior. `vcarmor heavy`.
+`devcommands` once. F8 and pick Warrior. `vcarmor heavy`. Warrior is heavy. `spawn ShieldWood` and equip it in the left hand.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Defender (P), level 1.** `vclevel 1`. `heal`. `vchit blunt 40`. You should have more health, and you should block more of a hit than an unclassed character in the same armor.
-2. **Strike, level 2.** `vclevel 2`. `spawn Greyling`. Use Strike on it. It spends stamina.
-3. **Brace (P), level 5.** `vclevel 5`. `spawn Greyling`. Hold block and let it hit you. You should get stamina back.
-4. **Shield Wall (P), level 9.** `vclevel 9`. Hold block against a greyling. A block should cover more of the hit than Defender alone.
-5. **War Cry (P), level 13.** `vclevel 13`. `vcalle`. `spawn Greyling`. Hold block and let it hit you. Look at a greyling and `vcswing ally`. That swing should be harder than `vcswing ally` before the block.
-6. **Challenge, level 17.** `vclevel 17`. `spawn Greyling 3`. Use Challenge. They should turn on you.
-7. **Intercept, level 21.** `vclevel 21`. `vcalle`. Stand away from the ally and use Intercept. You should cross to them and gain block.
-8. **Riposte, level 25.** `vclevel 25`. `spawn Greyling 3`. Use Riposte. It should burst around you.
-9. **Shield Oath (P), level 29.** `vclevel 29`. `vcalle`. `heal`. Hold block, then `vchit pierce ally 40`. The ally should lose less than the same hit while you are not blocking.
-10. **Poison Hardened (P), level 33.** `vclevel 33`. `heal`. Hold block, then `vchit poison 40`. You should take less poison than with the block down.
-11. **Ground Slam, level 37.** `vclevel 37`. `spawn Greyling 3`. Use Ground Slam.
-12. **Winter Guard (P), level 40.** `vclevel 40`. `heal`. `vchit frost 40`. A frost hit should hurt less than the same hit at `vclevel 39`.
-13. **Living Shield (P), level 44.** `vclevel 44`. Use Challenge, then `heal` and `vchit blunt 40`. You should take less than with Challenge down.
-14. **Pierce Guard (P), level 48.** `vclevel 48`. `vcalle`. `vchit pierce ally 40`. A nearby ally should take less pierce than at `vclevel 47`.
-15. **Fire Stance (P), level 52.** `vclevel 52`. `heal`. `vchit fire 40`. A fire hit should hurt less than at `vclevel 51`.
-16. **Endurance (P), level 56.** `vclevel 56`. `vcalle`. A nearby ally should regain stamina faster.
-17. **Last Stand (P), level 60.** `vclevel 60`. `vchp 25`. Armor and regeneration should rise.
-18. **Fortress, level 68.** `vclevel 68`. `vcalle`. Use Fortress, then `vchit blunt ally 40`. Nearby allies should take less damage for a while.
-19. **Cleave (P), level 72.** `vclevel 72`. `spawn Club` and equip it. `spawn Greyling`. Your slash and blunt hits should be harder than at `vclevel 71`.
-20. **Discipline (P), level 76.** `vclevel 76`. Hold block. Stamina should keep returning.
-21. **Blade of War, level 80.** `vclevel 80`. `spawn Greyling 3`. `vchit blunt 40` should not stagger you, and your swings should hit more than one foe.
+1. **Bulwark (P), level 1.** `vclevel 1`. You should have more health than with no class. Hold block and `vchit blunt 40`. A blocked hit should hurt less than the same hit with the shield down.
+2. **Bash, level 2.** `vclevel 2`. Use Bash with no shield. It should refuse. Equip the wood shield, `spawn Greyling`, stand in melee, and use Bash. A blunt hit on your target. It spends stamina. One hit should not kill the greyling. Step back and use it again. It should say the target is too far.
+3. **Brace (P), level 5.** `vclevel 5`. `spawn Greyling`. Hold block and let it hit the shield. You should get stamina back. Riposte is not on the bar yet.
+4. **Shield Wall (P), level 9.** `vclevel 9`. Hold block and `vchit blunt 40`. The shield should cover more of the hit than it did at `vclevel 8`. Riposte is not learned yet, so this does not slam.
+5. **War Cry (Aura), level 13.** `vclevel 13`. `vcalle`. `spawn Greyling`. `vcswing ally` and note the number. Hold block until the greyling hits your shield, then `vcswing ally` again within a few seconds. That swing should be harder.
+6. **Challenge, level 17.** `vclevel 17`. `vcalle`. `spawn Greyling 3`. Use Challenge. They should turn on you. Wait a couple of seconds. They should still be on you, not on the ally. The call flashes again while it lasts.
+7. **Intercept, level 21.** `vclevel 21`. `vcalle`. Stand away from the ally and use Intercept. You should cross to them and gain armor. With no ally in reach you step forward instead.
+8. **Riposte, level 25.** `vclevel 25`. Use Riposte before you block. It should refuse. `spawn Draugr 2` close together, hold block, let one hit the shield, then use Riposte. Both should take a blunt hit and stagger. The hit is heavier because Shield Wall is learned. `spawn Eikthyr`, block a hit, and use Riposte again. The boss should slow, not freeze.
+9. **Shield Oath (Aura), level 29.** `vclevel 29`. `vcalle`. `heal`. Hold block and `vchit blunt ally 40`. The ally should lose less than the same hit while your shield is down.
+10. **Living Shield (P), level 33.** `vclevel 33`. `heal`. `vchit blunt 40` and note it. Use Challenge, `heal`, and `vchit blunt 40` again. You should take less while Challenge is up.
+11. **Slam, level 37.** `vclevel 37`. `spawn Greyling 3`. Use Slam. A blunt hit around you, and any that live should move slower. `spawn Eikthyr` and use Slam again. The boss should slow, not freeze.
+12. **Hold the Line, level 41.** `vclevel 41`. `heal`. `vchit blunt 40` and note it. Use Hold the Line, `heal`, and `vchit blunt 40` again. You should take less. Hold block during the buff and `vchit blunt 40` once more. The shield should cover more than block alone.
+13. **Phalanx (P), level 46.** `vclevel 46`. `vcalle`. Stand next to the ally. `vchit blunt ally 40` with Challenge down and note both health bars. `heal`, use Challenge, and `vchit blunt ally 40` again. The ally should lose less, and you should lose some of that hit.
+14. **Punish (P), level 50.** `vclevel 49`. `spawn Draugr`. Bash it and note the hit. It should not stagger. `vclevel 50` and Bash the same draugr. The hit should be harder, and it should stagger. `spawn Eikthyr` and Bash it. The boss should slow, not freeze.
+15. **Rally (P), level 55.** `vclevel 55`. `vcalle`. `vchp ally 60`. Hold block and let a foe hit the shield. The ally should regain a little health. A second block right away should not heal them again. Wait a few seconds and block once more. The ally should heal again.
+16. **Last Stand (P), level 60.** `vclevel 60`. `vchp 25`. Your armor should be higher, and your health should creep up. `heal` when you are done so the later hits are readable.
+17. **Fortress, level 66.** `vclevel 66`. `vcalle`. `vchit blunt ally 40` and note it. Use Fortress, `heal`, and `vchit blunt ally 40` again. The ally should take less, and the armor should last a long time.
+18. **Anchor (P), level 72.** `vclevel 72`. `heal`. Hold block and `vchit blunt 40`. That hit should hurt less than the same blocked hit at `vclevel 71`. Drop the shield and `vchit blunt 40` again. Without blocking it should not have Anchor's cut.
+19. **To the Front, level 76.** `vclevel 76`. Let Challenge end, or the killing hit can jump onto you. Use To the Front with nobody down. It should refuse. `vcalle`. `spawn Greyling 2`. `vchit blunt ally 500` so the ally falls. Stand away, inside the skill's reach, and use To the Front. You should cross and stand between the ally and the greylings. The greylings should turn on you, and your armor should rise.
+20. **Unyielding (P), level 80.** `vclevel 80`. `spawn Greyling 2` so they stand together. Drop block and let Challenge end. `vcswing` the one you are looking at. The other should not take that swing. Hold block and `vcswing` again. The foe beside your target should take a blunt splash. `vchit blunt 80` while you are still blocking. It should barely stagger you. Drop the shield, let Challenge and Hold the Line end, and `vchit blunt 80` again. That one can stagger you. Use Hold the Line, or Challenge, and the splash and the stagger refusal should come back without the shield up.

@@ -1,25 +1,26 @@
 # Ranger
 
-Medium armor. Dexterity. These skills spend stamina. Have a bow for the shot skills.
+Medium armor. Dexterity. These skills spend stamina. Have a bow for the shot skills. The animal is a boar, not a wolf.
 
-`devcommands` once. F8 and pick Ranger. `vcarmor medium`. `spawn Bow` and `spawn ArrowWood 40`. Equip the bow.
+`devcommands` once. F8 and pick Ranger. `vcarmor medium` (ranger armor is medium). `spawn Bow` and `spawn ArrowWood 40`. Equip the bow.
 
-Test in level order. (P) skills stay off the bar.
+Test in level order. (P) skills stay off the bar. A shot skill says "The next shot is ready." Then fire the bow. Without the bow in hand, a shot skill says "You need a bow in hand."
 
-1. **Hunt (P), level 1.** `vclevel 1`. `spawn Deer`. Shoot it. Bow hits should be harder than with no class. Nearby creatures should ping at a short range.
-2. **Shot, level 2.** `vclevel 2`. `spawn Greyling`. Use Shot.
-3. **Poison Arrow, level 5.** `vclevel 5`. `spawn Greyling`. Use Poison Arrow. The shot should poison.
-4. **Snare, level 9.** `vclevel 9`. `spawn Greyling`. Use Snare. A foe should move slower.
-5. **Bind Shot, level 17.** `vclevel 17`. `spawn Greyling`. Use Bind Shot. A bow hit should root briefly. `spawn Eikthyr` and use it again. A boss should slow.
-6. **Volley, level 21.** `vclevel 21`. `spawn Greyling 3` so they stand together. Use Volley. The shot should also hit foes beside the target.
-7. **Hunter's Mark, level 25.** `vclevel 25`. `spawn Greyling`. Use Hunter's Mark, then shoot it. Bow hits should hurt it more than the shot before the mark.
-8. **Field Heal, level 33.** `vclevel 33`. `vchp 60`. Use Field Heal. `vcalle`, `vchp ally 60`, look at the ally, and use it again. A small heal over time on you or an ally.
-9. **Animal Companion, level 40.** `vclevel 40`. `spawn Greyling`. Use Animal Companion. Mark the greyling. The animal should focus your mark. Use the skill again. Recast should replace it.
-10. **Mend Companion, level 44.** `vclevel 44`. `vchp pet 50`. Use Mend Companion. It should heal your animal. Kill the animal with `vchit blunt pet 500`, then try Mend. It should refuse.
-11. **Winter Cloak (P), level 48.** `vclevel 48`. `vcstatus Cold`. Freezing should hurt less than at `vclevel 47`. `vcstatus clear` after.
-12. **Jolt, level 52.** `vclevel 52`. `spawn Greyling`. Use Jolt. A shot that stuns briefly.
-13. **Trueshot, level 56.** `vclevel 56`. `spawn Greyling`. Use Trueshot, then shoot. The next shot should be a heavy crit and apply Hunter's Mark.
-14. **Camouflage, level 64.** `vclevel 64`. `spawn Greyling`. Use Camouflage and stand still. Nearby foes should lose sight of you. Take a step. Moving should break it.
-15. **Track (P), level 72.** `vclevel 72`. `vcalle`. `spawn Deer` far enough that Hunt's short ping would miss it. You and nearby allies should see creatures through the mist, at a longer ping than Hunt.
-16. **Evasion, level 76.** `vclevel 76`. Use Evasion. A short burst of speed.
-17. **Earthcaller, level 80.** `vclevel 80`. This replaces Trueshot on the bar. `spawn Greyling 3` in a line. Use Earthcaller and shoot through them. The next shot should mark every foe it passes. `vcalle`. `vcswing ally` on a marked foe. Your animal and allied bows should hit those foes harder. The ally swing is a slash, so also shoot the mark yourself and have the animal attack it.
+1. **Trail Sense (P), level 1.** `vclevel 1`. The skill book should list Trail Sense, a bow bonus, and a short ping. `spawn Deer` nearby. It should ping on the map. Shoot it. The bow hit is harder than the same bow with no class.
+2. **Aimed Shot, level 2.** `vclevel 2`. `spawn Greydwarf`. Use Aimed Shot, then shoot your target. The damage number is higher than a plain bow shot. One arrow should not be the whole fight.
+3. **Poison Arrow, level 5.** `vclevel 5`. `spawn Greyling`. Use Poison Arrow, then shoot. Your target should take poison.
+4. **Snare, level 9.** `vclevel 9`. `spawn Greyling` and stand close. Use Snare. Your target should slow to a walk. This is not a bow shot.
+5. **Bind Shot, level 14.** `vclevel 14`. `spawn Greyling`. Use Bind Shot, then shoot. Your target should be rooted. `spawn Eikthyr` and shoot it with Bind Shot again. The boss should slow, not freeze.
+6. **Volley, level 18.** `vclevel 18`. `spawn Greyling 3` so they stand together. Use Volley and shoot one. Pierce should also hit the foes beside your target.
+7. **Hunter's Mark, level 24.** `vclevel 24`. `spawn Greyling`. Shoot it once, then use Hunter's Mark and shoot again. The marked shot should hit harder. You have no boar yet.
+8. **Field Dress, level 28.** `vclevel 28`. `vchp 60`. `vcstatus Poison`. Use Field Dress. You should heal over a few seconds, and the poison should drop. `vcstatus clear` after. `vcalle`, `vchp ally 60`, `vcstatus Poison` on yourself is not the ally: look at the ally, use it, and the ally should get the heal.
+9. **Dead Draw (P), level 32.** `vclevel 32`. `spawn Greyling`. Use Aimed Shot, stand still, and shoot. Then use Aimed Shot again and loose it while you are running. The still arrow should show a higher damage number. A plain bow shot, with no Aimed Shot, should not get that extra pierce.
+10. **Boar Companion, level 38.** `vclevel 38`. `spawn Greyling` close. Use Boar Companion. A boar appears, not a wolf. It should run to that greyling and bite. Note the bite number. Use Hunter's Mark on your target. The boar should stay on that quarry, and the next bite should be higher than the unmarked bite. Use Boar Companion again. The new boar replaces the old one.
+11. **Mend Companion, level 42.** `vclevel 42`. `vchp pet 50`. Use Mend Companion. It should heal your boar. Kill it with `vchit blunt pet 500`, then try Mend Companion. It should refuse.
+12. **Winter Hide (P), level 46.** `vclevel 46`. `vcstatus Cold`. `vchit frost 40`. Freezing should hurt less than the same hit at `vclevel 45`. `vcstatus clear` after. Set the level back with `vclevel 46` before the next step.
+13. **Concuss, level 50.** `vclevel 50`. `spawn Greyling`. Use Concuss, then shoot. Your target should stagger. `spawn Eikthyr` and shoot it with Concuss. The boss should slow, not freeze.
+14. **Trueshot, level 56.** `vclevel 56`. `spawn Greyling`. Use Trueshot, then shoot your target. The arrow should be a heavy crit and leave a mark. A later arrow, and the boar's bite, should hit that marked foe harder.
+15. **Camouflage, level 64.** `vclevel 64`. `spawn Greyling`. Stand still and use Camouflage. Nearby foes should lose sight of you. Take a step. You should see "You moved." and the hide should drop. Use it again while you are already walking. It should say "Be still." and not hide you.
+16. **Track (P), level 72.** `vclevel 72`. `vcalle` beside you. `spawn Deer` far enough that Trail Sense's short ping would miss it. You and the nearby ally should see through the mist, and the deer should ping from farther away than it did at level 1.
+17. **Quick Step, level 76.** `vclevel 76`. Use Quick Step. You should move faster for a few seconds.
+18. **Shared Quarry, level 80.** `vclevel 80`. This replaces Trueshot on the bar. Let the boar bite an unmarked greyling and note the number. Place three greylings in a line away from you, not in one pile. Use Shared Quarry and shoot the nearest one. You should see "The line is marked." The foe you hit and the foes behind it along the shot should all be marked, including ones the arrow did not stick in. The boar should leave any unmarked foe and bite down that quarry. Marked bites should be higher than the unmarked bite. `vcalle` and `vcswing ally` on a marked foe. That hit should be harder too.

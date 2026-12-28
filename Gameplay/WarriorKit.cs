@@ -1,0 +1,872 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Plate-tank casts and the passives that change them.
+    /// Challenge is re-applied while it lasts, because a monster target scan replaces a one-shot taunt.
+    /// </summary>
+    public static class WarriorKit
+    {
+        /// <summary>Status id for the planted line. Block, Challenge, and this row are the held line.</summary>
+        public const string HoldStatus = "vc_warhold";
+
+        private const string ChallengeStatus = "vc_challenge";
+        private const float BashReach = 4.5f;
+        private const float BlockWindow = 5f;
+        private const float TauntPulse = 1.25f;
+        private const float RallyGap = 4f;
+        private const float RallyReach = 8f;
+        private const float PhalanxReach = 8f;
+        private const float CleaveReach = 3.2f;
+        private const float StaggerKept = 0.2f;
+
+        private static readonly Dictionary<long, float> lastBlock = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> nextTaunt = new Dictionary<long, float>();
+        private static readonly Dictionary<long, float> nextRally = new Dictionary<long, float>();
+        private static int splashDepth;
+
+        /// <summary>
+        /// Slams the shield into the foe you are looking at. Punish makes that hit harder and staggers.
+        /// </summary>
+        /// <param name="player">The warrior casting Bash. Null does nothing.</param>
+        /// <param name="skill">The Bash row. Its catalog number is the blunt hit before strength and level.</param>
+        /// <returns>True when the shield hit landed.</returns>
+        [ClassCast("warbash")]
+        public static bool WarBash(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            if (!HoldingShield(player))
+            {
+                EffectVisuals.Say(player, "You need a shield.");
+                return false;
+            }
+
+            Character target;
+            if (!LookFoe(player, BashReach, out target))
+            {
+                return false;
+            }
+
+            float damage = Strike(player, skill.A > 0f ? skill.A : 10f);
+            float punish = SkillMath.Stat(player, "warbash");
+            if (punish > 0f)
+            {
+                damage *= 1f + punish;
+            }
+
+            EffectVisuals.Hit(target, player, "blunt", damage, true);
+            if (punish > 0f && target != null && !target.IsDead())
+            {
+                Shove(player, target, skill);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Slams the foes around you after a block that just held. Shield Wall adds to the hit.
+        /// A normal foe is staggered. A boss only slows.
+        /// </summary>
+        /// <param name="player">The warrior casting Riposte. Null does nothing.</param>
+        /// <param name="skill">The Riposte row. A is the blunt hit, B is the radius.</param>
+        /// <returns>True when at least one foe was hit.</returns>
+        [ClassCast("warriposte")]
+        public static bool WarRiposte(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            if (!BlockedRecently(player))
+            {
+                EffectVisuals.Say(player, "Block a hit first.");
+                return false;
+            }
+
+            float radius = ClampRadius(skill.B, 4.5f);
+            List<Character> foes = FoesAround(player, player.transform.position, radius);
+            if (foes.Count == 0)
+            {
+                EffectVisuals.Say(player, "No one in reach.");
+                return false;
+            }
+
+            float damage = Strike(player, skill.A > 0f ? skill.A : 16f);
+            float wall = SkillMath.Stat(player, "warwall");
+            if (wall > 0f)
+            {
+                damage *= 1f + wall;
+            }
+
+            for (int i = 0; i < foes.Count; i++)
+            {
+                Character foe = foes[i];
+                EffectVisuals.Hit(foe, player, "blunt", damage, false);
+                if (foe != null && !foe.IsDead())
+                {
+                    Shove(player, foe, skill);
+                }
+            }
+
+            lastBlock[player.GetPlayerID()] = 0f;
+            EffectVisuals.Flash(player.transform.position, "blunt", radius + 1f);
+            return true;
+        }
+
+        /// <summary>
+        /// Hits the ground. Foes around you take blunt damage and move slower. A boss only slows a little.
+        /// </summary>
+        /// <param name="player">The warrior casting Slam. Null does nothing.</param>
+        /// <param name="skill">The Slam row. A is the blunt hit, B is the radius.</param>
+        /// <returns>True when the slam landed.</returns>
+        [ClassCast("warslam")]
+        public static bool WarSlam(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            float radius = ClampRadius(skill.B, 5f);
+            float damage = Strike(player, skill.A > 0f ? skill.A : 22f);
+            List<Character> foes = FoesAround(player, player.transform.position, radius);
+            for (int i = 0; i < foes.Count; i++)
+            {
+                Character foe = foes[i];
+                EffectVisuals.Hit(foe, player, "blunt", damage, false);
+                if (foe != null && !foe.IsDead())
+                {
+                    SlowFoe(foe, skill, SkillCast.Boss(foe));
+                }
+            }
+
+            EffectVisuals.Flash(player.transform.position, "blunt", radius + 1f);
+            return true;
+        }
+
+        /// <summary>
+        /// Plants the warrior. For a short time hits hurt less and a raised shield covers more.
+        /// </summary>
+        /// <param name="player">The warrior casting Hold the Line. Null does nothing.</param>
+        /// <param name="skill">The Hold the Line row. A is the damage cut before level, B is the seconds.</param>
+        /// <returns>True when the plant landed.</returns>
+        [ClassCast("warline")]
+        public static bool WarLine(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            float mild = SkillMath.GrowthMild(player);
+            float cut = (skill.A > 0f ? skill.A : 0.2f) * mild;
+            if (cut > 0.4f)
+            {
+                cut = 0.4f;
+            }
+
+            float block = 0.1f * mild;
+            if (block > 0.25f)
+            {
+                block = 0.25f;
+            }
+
+            float seconds = skill.B > 0f ? skill.B : 8f;
+            Statuses.FromSkill(player, HoldStatus, "shield", seconds, cut, skill, true, delegate (ClassStatus status)
+            {
+                status.DamageCut = cut;
+                status.BlockAdd = block;
+            });
+            EffectVisuals.Flash(player.transform.position, "shield", 3f);
+            EffectVisuals.Say(player, "You hold the line.");
+            return true;
+        }
+
+        /// <summary>
+        /// Crosses to a downed ally and stands between them and the nearest foe. Foes turn onto the warrior.
+        /// </summary>
+        /// <param name="player">The warrior casting To the Front. Null does nothing.</param>
+        /// <param name="skill">The To the Front row. A is the reach, B is how long the call and the armor last.</param>
+        /// <returns>True when the warrior crossed to a downed ally.</returns>
+        [ClassCast("warfront")]
+        public static bool WarFront(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            if (player.IsDead() || player.IsTeleporting())
+            {
+                EffectVisuals.Say(player, "You cannot cross there.");
+                return false;
+            }
+
+            float reach = skill.A > 0f ? skill.A : 18f;
+            Player ally = NearestDowned(player, reach);
+            if (ally == null)
+            {
+                EffectVisuals.Say(player, "No one is down in reach.");
+                return false;
+            }
+
+            Vector3 body = DownedBody.BodyPosition(ally);
+            Vector3 toward = ThreatFrom(player, body);
+            float gap = toward.magnitude;
+            if (gap < 0.05f)
+            {
+                toward = player.transform.forward;
+                gap = 3f;
+            }
+
+            Vector3 flat = toward / gap;
+            float step = gap > 2.6f ? 2.2f : Mathf.Max(1.15f, gap * 0.55f);
+            Vector3 dest = Grounded(body + (flat * step));
+            Step(player, dest, Quaternion.LookRotation(flat));
+
+            float seconds = skill.B > 0f ? skill.B : 8f;
+            float armor = 16f * SkillMath.Power(player) * SkillMath.Growth(player);
+            Statuses.FromSkill(player, "vc_buff", "armor", seconds, armor, skill, true, delegate (ClassStatus status)
+            {
+                status.ArmorAdd = armor;
+            });
+
+            SkillDef call = SkillMath.Best(player, "challenge");
+            Statuses.FromSkill(player, ChallengeStatus, "armor", seconds, 1f, call != null ? call : skill, true);
+            float radius = call != null && call.A > 0f ? call.A : 12f;
+            SkillCast.Taunt(player, radius, player);
+            nextTaunt[player.GetPlayerID()] = Time.time + TauntPulse;
+            EffectVisuals.Flash(dest, "gold", 3f);
+            EffectVisuals.Say(player, "You step in front of them.");
+            return true;
+        }
+
+        /// <summary>
+        /// True when this player is a warrior.
+        /// </summary>
+        /// <param name="player">The player to test. Null is not a warrior.</param>
+        /// <returns>True when the saved class id is warrior.</returns>
+        public static bool IsWarrior(Player player)
+        {
+            return player != null && ClassSave.GetClassId(player) == "warrior";
+        }
+
+        internal static void NoteBlock(Player player)
+        {
+            if (!IsWarrior(player))
+            {
+                return;
+            }
+
+            lastBlock[player.GetPlayerID()] = Time.time;
+            Rally(player);
+        }
+
+        private static bool BlockedRecently(Player player)
+        {
+            float at;
+            if (player == null || !lastBlock.TryGetValue(player.GetPlayerID(), out at))
+            {
+                return false;
+            }
+
+            return Time.time - at <= BlockWindow && Time.time - at >= 0f;
+        }
+
+        private static bool Holding(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            if (player.IsBlocking() || Statuses.Has(player, ChallengeStatus) || Statuses.Has(player, HoldStatus))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void Rally(Player player)
+        {
+            if (SkillMath.Stat(player, "warally") <= 0f || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            float at;
+            if (nextRally.TryGetValue(id, out at) && Time.time < at)
+            {
+                return;
+            }
+
+            float amount = 8f * SkillMath.GrowthMild(player);
+            bool healed = false;
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player ally = GameRefs.Players[i];
+                if (ally == null || ally == player || ally.IsDead() || GameRefs.IsDummy(ally) || DownedBody.IsDowned(ally))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(ally.transform.position, player.transform.position) > RallyReach)
+                {
+                    continue;
+                }
+
+                ally.Heal(amount, true);
+                healed = true;
+            }
+
+            if (healed)
+            {
+                nextRally[id] = Time.time + RallyGap;
+            }
+        }
+
+        internal static void Retarget(Player player)
+        {
+            if (!IsWarrior(player) || player.IsDead() || DownedBody.IsDowned(player))
+            {
+                return;
+            }
+
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            if (!Statuses.Has(player, ChallengeStatus))
+            {
+                nextTaunt.Remove(id);
+                return;
+            }
+
+            float at;
+            if (!nextTaunt.TryGetValue(id, out at))
+            {
+                // The cast just pointed them. The next pass is soon, before a target scan replaces it.
+                nextTaunt[id] = Time.time + 0.4f;
+                return;
+            }
+
+            if (Time.time < at)
+            {
+                return;
+            }
+
+            nextTaunt[id] = Time.time + TauntPulse;
+            SkillDef call = SkillMath.Best(player, "challenge");
+            float radius = call != null && call.A > 0f ? call.A : 12f;
+            // A monster target scan replaces a one-shot taunt, so the call is applied again while it lasts.
+            SkillCast.Taunt(player, radius, player);
+        }
+
+        internal static void CutIncoming(Player player, HitData hit)
+        {
+            if (!IsWarrior(player) || hit == null)
+            {
+                return;
+            }
+
+            ClassStatus hold = Statuses.Find(player, HoldStatus);
+            if (hold != null && hold.DamageCut > 0f)
+            {
+                float cut = hold.DamageCut > 0.45f ? 0.45f : hold.DamageCut;
+                hit.ApplyModifier(1f - cut);
+            }
+
+            if (!player.IsBlocking())
+            {
+                return;
+            }
+
+            float anchor = SkillMath.Stat(player, "waranchor");
+            if (anchor <= 0f)
+            {
+                return;
+            }
+
+            if (anchor > 0.3f)
+            {
+                anchor = 0.3f;
+            }
+
+            hit.ApplyModifier(1f - anchor);
+        }
+
+        internal static void ShareHit(Player ally, HitData hit)
+        {
+            if (ally == null || hit == null || hit.m_toolTier == 99 || GameRefs.Players == null)
+            {
+                return;
+            }
+
+            Character source = hit.GetAttacker();
+            if (source is Player)
+            {
+                return;
+            }
+
+            float total = hit.GetTotalDamage();
+            if (total < 2f)
+            {
+                return;
+            }
+
+            Player guard = null;
+            float best = PhalanxReach + 0.01f;
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player other = GameRefs.Players[i];
+                if (!IsWarrior(other) || other == ally || other.IsDead() || GameRefs.IsDummy(other) || DownedBody.IsDowned(other))
+                {
+                    continue;
+                }
+
+                if (!Statuses.Has(other, ChallengeStatus) || SkillMath.Stat(other, "warshare") <= 0f)
+                {
+                    continue;
+                }
+
+                float dist = Vector3.Distance(other.transform.position, ally.transform.position);
+                if (dist < best)
+                {
+                    best = dist;
+                    guard = other;
+                }
+            }
+
+            if (guard == null)
+            {
+                return;
+            }
+
+            float share = SkillMath.Stat(guard, "warshare");
+            if (share > 0.4f)
+            {
+                share = 0.4f;
+            }
+
+            if (share < 0.05f)
+            {
+                return;
+            }
+
+            hit.ApplyModifier(1f - share);
+            EffectVisuals.Hit(guard, source, "blunt", total * share, false);
+        }
+
+        internal static void Cleave(Player attacker, Character victim, HitData hit)
+        {
+            if (splashDepth > 0 || !IsWarrior(attacker) || victim == null || hit == null || hit.m_toolTier == 99)
+            {
+                return;
+            }
+
+            if (SkillMath.Stat(attacker, "warunyield") <= 0f || !Holding(attacker))
+            {
+                return;
+            }
+
+            float splash = hit.GetTotalDamage() * 0.4f;
+            if (splash < 1f)
+            {
+                return;
+            }
+
+            splashDepth++;
+            try
+            {
+                List<Character> foes = FoesAround(attacker, victim.transform.position, CleaveReach);
+                for (int i = 0; i < foes.Count; i++)
+                {
+                    Character foe = foes[i];
+                    if (foe == null || foe == victim)
+                    {
+                        continue;
+                    }
+
+                    EffectVisuals.Hit(foe, attacker, "blunt", splash, false);
+                }
+            }
+            finally
+            {
+                splashDepth--;
+            }
+        }
+
+        internal static void AddBlock(Player player, HitData hit)
+        {
+            if (!IsWarrior(player) || hit == null)
+            {
+                return;
+            }
+
+            ClassStatus hold = Statuses.Find(player, HoldStatus);
+            if (hold == null || hold.BlockAdd <= 0f)
+            {
+                return;
+            }
+
+            float extra = hold.BlockAdd > 0.25f ? 0.25f : hold.BlockAdd;
+            hit.ApplyModifier(1f - extra);
+        }
+
+        internal static void KeepFeet(Player player, ref float use)
+        {
+            if (!IsWarrior(player) || SkillMath.Stat(player, "warunyield") <= 0f || !Holding(player))
+            {
+                return;
+            }
+
+            use *= StaggerKept;
+        }
+
+        private static float Strike(Player player, float amount)
+        {
+            float strength = 1f + (Progress.AttributePoints(player, "str") * 0.003f);
+            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * strength;
+        }
+
+        private static void Shove(Player player, Character foe, SkillDef skill)
+        {
+            if (foe == null || foe.IsDead())
+            {
+                return;
+            }
+
+            if (SkillCast.Boss(foe))
+            {
+                SlowFoe(foe, skill, true);
+                return;
+            }
+
+            Vector3 away = foe.transform.position - player.transform.position;
+            away.y = 0.2f;
+            if (away.sqrMagnitude < 0.04f)
+            {
+                away = player.transform.forward;
+            }
+
+            foe.Stagger(away.normalized * 18f);
+        }
+
+        private static void SlowFoe(Character foe, SkillDef skill, bool boss)
+        {
+            float speed = boss ? 0.72f : 0.55f;
+            float seconds = boss ? 3f : 4f;
+            Statuses.FromSkill(foe, "vc_slow", "slow", seconds, 1f - speed, skill, true, delegate (ClassStatus status)
+            {
+                status.SpeedMul = speed;
+            });
+        }
+
+        private static bool HoldingShield(Player player)
+        {
+            ItemDrop.ItemData left = player.LeftItem;
+            return left != null && left.m_shared != null && left.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
+        }
+
+        private static bool LookFoe(Player player, float range, out Character target)
+        {
+            target = null;
+            RaycastHit[] hits = Physics.SphereCastAll(player.GetEyePoint(), 0.35f, player.GetLookDir(), Mathf.Max(range + 8f, 16f));
+            System.Array.Sort(hits, delegate (RaycastHit a, RaycastHit b)
+            {
+                return a.distance.CompareTo(b.distance);
+            });
+
+            float wall = -1f;
+            Character foe = null;
+            float foeDist = 0f;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                RaycastHit hit = hits[i];
+                if (hit.collider == null || hit.collider.isTrigger)
+                {
+                    continue;
+                }
+
+                Character character = hit.collider.GetComponentInParent<Character>();
+                if (character != null)
+                {
+                    if (character == player || character.IsDead() || SkillCast.FriendlyTo(player, character))
+                    {
+                        continue;
+                    }
+
+                    foe = character;
+                    foeDist = hit.distance;
+                    break;
+                }
+
+                if (hit.collider.transform.IsChildOf(player.transform))
+                {
+                    continue;
+                }
+
+                if (wall < 0f)
+                {
+                    wall = hit.distance;
+                }
+            }
+
+            if (foe == null || (wall >= 0f && wall + 1.25f < foeDist))
+            {
+                EffectVisuals.Say(player, "No target.");
+                return false;
+            }
+
+            float body = Vector3.Distance(player.transform.position, foe.transform.position);
+            if (foeDist > range || body > range + 2.25f)
+            {
+                EffectVisuals.Say(player, "Target too far.");
+                return false;
+            }
+
+            target = foe;
+            return true;
+        }
+
+        private static List<Character> FoesAround(Player player, Vector3 pos, float radius)
+        {
+            List<Character> list = new List<Character>();
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe.IsDead() || SkillCast.FriendlyTo(player, foe))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(pos, foe.transform.position) <= radius)
+                {
+                    list.Add(foe);
+                }
+            }
+
+            return list;
+        }
+
+        private static Player NearestDowned(Player player, float reach)
+        {
+            Player best = null;
+            float bestDist = reach;
+            if (GameRefs.Players == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < GameRefs.Players.Count; i++)
+            {
+                Player other = GameRefs.Players[i];
+                if (other == null || other == player || !DownedBody.IsDowned(other))
+                {
+                    continue;
+                }
+
+                float dist = Vector3.Distance(player.transform.position, DownedBody.BodyPosition(other));
+                if (dist <= bestDist)
+                {
+                    bestDist = dist;
+                    best = other;
+                }
+            }
+
+            return best;
+        }
+
+        private static Vector3 ThreatFrom(Player player, Vector3 body)
+        {
+            Character foe = null;
+            float best = 18f;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character candidate = all[i];
+                if (candidate == null || candidate.IsDead() || SkillCast.FriendlyTo(player, candidate))
+                {
+                    continue;
+                }
+
+                float dist = Vector3.Distance(body, candidate.transform.position);
+                if (dist < best)
+                {
+                    best = dist;
+                    foe = candidate;
+                }
+            }
+
+            Vector3 toward = foe != null ? foe.transform.position - body : player.transform.position - body;
+            toward.y = 0f;
+            return toward;
+        }
+
+        private static Vector3 Grounded(Vector3 point)
+        {
+            RaycastHit floor;
+            int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
+            if (Physics.Raycast(point + (Vector3.up * 3f), Vector3.down, out floor, 8f, mask, QueryTriggerInteraction.Ignore))
+            {
+                point.y = floor.point.y + 0.15f;
+            }
+
+            return point;
+        }
+
+        // TeleportTo fades the screen and locks movement. A short step only moves the body.
+        private static void Step(Player player, Vector3 dest, Quaternion rot)
+        {
+            Rigidbody body = player.GetComponent<Rigidbody>();
+            player.transform.position = dest;
+            player.transform.rotation = rot;
+            if (body != null)
+            {
+                body.position = dest;
+                body.rotation = rot;
+            }
+
+            player.SetVelocity(Vector3.zero);
+            Physics.SyncTransforms();
+        }
+
+        private static float ClampRadius(float catalog, float fallback)
+        {
+            float radius = catalog > 0f ? catalog : fallback;
+            if (radius < 2f)
+            {
+                return 2f;
+            }
+
+            if (radius > 5.5f)
+            {
+                return 5.5f;
+            }
+
+            return radius;
+        }
+    }
+
+    /// <summary>
+    /// Warrior hit changes: the planted line, Anchor, Phalanx, and Unyielding's cleave.
+    /// </summary>
+    [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+    public static class WarriorDamagePatch
+    {
+        /// <summary>
+        /// Cuts a warrior's incoming hit, moves part of an ally's hit onto a challenging warrior, and splashes a held swing.
+        /// </summary>
+        /// <param name="__instance">The character taking the hit.</param>
+        /// <param name="hit">The hit about to land. Null does nothing.</param>
+        public static void Prefix(Character __instance, HitData hit)
+        {
+            if (__instance == null || hit == null || ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            Player victim = __instance as Player;
+            if (victim != null)
+            {
+                WarriorKit.CutIncoming(victim, hit);
+            }
+
+            if (hit.m_toolTier == 99)
+            {
+                return;
+            }
+
+            if (victim != null)
+            {
+                WarriorKit.ShareHit(victim, hit);
+            }
+
+            Player attacker = hit.GetAttacker() as Player;
+            if (attacker != null)
+            {
+                WarriorKit.Cleave(attacker, __instance, hit);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Notes a warrior's successful block and adds the planted line's extra shield coverage.
+    /// </summary>
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
+    public static class WarriorBlockPatch
+    {
+        /// <summary>
+        /// Covers more of the hit while Hold the Line is up.
+        /// </summary>
+        /// <param name="__instance">The humanoid raising a block.</param>
+        /// <param name="hit">The hit being blocked. Null does nothing.</param>
+        public static void Prefix(Humanoid __instance, HitData hit)
+        {
+            WarriorKit.AddBlock(__instance as Player, hit);
+        }
+
+        /// <summary>
+        /// Remembers a block that held, and heals a nearby ally when Rally is learned.
+        /// </summary>
+        /// <param name="__instance">The humanoid that tried to block.</param>
+        /// <param name="__result">True when the block held.</param>
+        public static void Postfix(Humanoid __instance, bool __result)
+        {
+            if (!__result)
+            {
+                return;
+            }
+
+            WarriorKit.NoteBlock(__instance as Player);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a warrior's feet while they are blocking, challenged, or holding the line, once Unyielding is learned.
+    /// </summary>
+    [HarmonyPatch(typeof(SEMan), nameof(SEMan.ModifyStagger))]
+    public static class WarriorStaggerPatch
+    {
+        /// <summary>
+        /// Leaves a small fraction of the stagger while the line is held.
+        /// </summary>
+        /// <param name="__instance">The status manager of the character being staggered.</param>
+        /// <param name="use">The stagger amount the game is about to apply.</param>
+        public static void Postfix(SEMan __instance, ref float use)
+        {
+            WarriorKit.KeepFeet(PassiveHooks.PlayerOf(__instance), ref use);
+        }
+    }
+
+    /// <summary>
+    /// Puts Challenge's targets back on the warrior while that call is still up.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.Update))]
+    public static class WarriorTauntPatch
+    {
+        /// <summary>
+        /// Re-applies the warrior taunt on a short pulse. A one-shot call loses to the monster target scan.
+        /// </summary>
+        /// <param name="__instance">The player whose update is running.</param>
+        public static void Postfix(Player __instance)
+        {
+            WarriorKit.Retarget(__instance);
+        }
+    }
+}

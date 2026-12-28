@@ -783,6 +783,16 @@ namespace ValheimClasses.Gameplay
                     accepted = Rescue.BeginRaise(player, skill);
                     break;
                 default:
+                    if (ClassHooks.Has(skill))
+                    {
+                        if (ClassHooks.TryCast(player, skill))
+                        {
+                            Accept();
+                        }
+
+                        break;
+                    }
+
                     EffectVisuals.Say(player, skill.Name + ".");
                     Accept();
                     break;
