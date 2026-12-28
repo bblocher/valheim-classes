@@ -312,9 +312,9 @@ bard|march|rapid
 bard|coda|banner
 bard|stab|dagger
 bard|voice|halo
-ranger|doubleshot|knives
-ranger|ricochet|chain
-ranger|arrowrain|arrowshield
-ranger|arrowrecovery|rapid
+ranger|doubleshot|double_shot
+ranger|ricochet|ricochet
+ranger|arrowrain|arrow_rain
+ranger|arrowrecovery|arrow_recovery
 monk|safefall|feather
 ranger|safefall|feather
