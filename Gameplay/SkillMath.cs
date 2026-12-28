@@ -482,38 +482,19 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Fall damage still taken. A fifth when Safe Fall is learned, and none at level 80.
+        /// Fall damage still taken. With Safe Fall learned, the Safe Fall skill removes 10% at skill 0, rising to 100% at skill 100.
         /// </summary>
         /// <param name="player">The character who fell. Null, or a character without the passive, takes the full fall.</param>
         /// <returns>The fraction of fall damage that still lands.</returns>
         public static float FallTaken(Player player)
         {
-            const float start = 0.2f;
             SkillDef skill = Best(player, "safefall");
             if (skill == null)
             {
                 return 1f;
             }
 
-            int level = Progress.GetLevel(player);
-            int learned = skill.Level;
-            if (learned < 1)
-            {
-                learned = 1;
-            }
-
-            if (level <= learned || learned >= 80)
-            {
-                return start;
-            }
-
-            if (level >= 80)
-            {
-                return 0f;
-            }
-
-            float span = (level - learned) / (float)(80 - learned);
-            return Mathf.Lerp(start, 0f, span);
+            return 1f - SafeFallSkill.Reduction(player);
         }
 
         /// <summary>
