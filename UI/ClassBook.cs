@@ -33,6 +33,7 @@ namespace ValheimClasses.UI
         private Text refundPopupText;
         private GameObject refundConfirmButton;
         private int refundPopupTab = -1;
+        private string refundNotice;
         private readonly Dictionary<string, int> pendingAttributes = new Dictionary<string, int>();
         private readonly Dictionary<string, int> pendingSecondaries = new Dictionary<string, int>();
         private int tab;
@@ -191,6 +192,11 @@ namespace ValheimClasses.UI
             if (panel != null)
             {
                 UnityEngine.Object.Destroy(panel);
+            }
+
+            if (refundPopup != null)
+            {
+                UnityEngine.Object.Destroy(refundPopup);
             }
 
             panel = null;
@@ -608,46 +614,33 @@ namespace ValheimClasses.UI
             }
         }
 
-        private static bool NearSpawnBed(Player player)
-        {
-            if (player == null || Game.instance == null)
-            {
-                return false;
-            }
-
-            PlayerProfile profile = Game.instance.GetPlayerProfile();
-            return profile != null && profile.HaveCustomSpawnPoint() && Vector3.Distance(player.transform.position, profile.GetCustomSpawnPoint()) <= 6f;
-        }
-
         private void Refund()
         {
             Player player = Player.m_localPlayer;
             if (player == null || Game.instance == null)
             {
+                log.LogInfo("Refund clicked with no local player.");
                 return;
             }
 
+            log.LogInfo("Refund clicked on tab " + tab.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".");
             if (tab == 0)
             {
                 RefundClass(player);
                 return;
             }
 
-            if (!NearSpawnBed(player))
-            {
-                player.Message(MessageHud.MessageType.Center, "Rest at your spawn bed to refund points.");
-                return;
-            }
-
             if (tab == 1 || tab == 2)
             {
-                if (SpentOnTab(player, tab) <= 0)
-                {
-                    player.Message(MessageHud.MessageType.Center, tab == 1 ? "No attribute points to refund." : "No secondary points to refund.");
-                    return;
-                }
-
+                // Attribute and secondary refunds are gated by the gold-cost confirmation, not by the spawn bed.
+                int spent = SpentOnTab(player, tab);
+                log.LogInfo("Refund on tab " + tab.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": spent " + spent.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ", next cost " + Progress.RefundCost(Progress.RefundCount(player, tab == 1)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " Coins.");
                 OpenRefundPopup(player, tab);
+                if (spent <= 0)
+                {
+                    ShowRefundNotice(tab == 1 ? "No attribute points to refund." : "No secondary points to refund.");
+                }
             }
         }
 
@@ -722,10 +715,51 @@ namespace ValheimClasses.UI
             }
 
             refundPopupTab = which;
+            refundNotice = null;
             UpdateRefundPopup(player);
             refundPopup.transform.SetAsLastSibling();
             refundPopup.SetActive(true);
+            RaiseRefundPopup();
+            Canvas popupCanvas = refundPopup.GetComponent<Canvas>();
+            log.LogInfo("Refund popup opened for tab " + which.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + ", active " + refundPopup.activeInHierarchy + ", sorting " + (popupCanvas != null ? popupCanvas.sortingOrder.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")
+                + ", text: " + (refundPopupText != null ? refundPopupText.text.Replace("\n", " ") : "none"));
             HideTip();
+        }
+
+        /// <summary>
+        /// Puts the refund popup's own canvas above the Jotunn front GUI canvas (sorting order 2000) and every book element.
+        /// overrideSorting is applied while the popup is active, because Unity ignores it on an inactive canvas.
+        /// </summary>
+        private void RaiseRefundPopup()
+        {
+            if (refundPopup == null || !refundPopup.activeInHierarchy)
+            {
+                return;
+            }
+
+            Canvas popupCanvas = refundPopup.GetComponent<Canvas>();
+            if (popupCanvas == null)
+            {
+                popupCanvas = refundPopup.AddComponent<Canvas>();
+            }
+
+            popupCanvas.overrideSorting = true;
+            popupCanvas.sortingOrder = 30000;
+            if (refundPopup.GetComponent<GraphicRaycaster>() == null)
+            {
+                refundPopup.AddComponent<GraphicRaycaster>();
+            }
+        }
+
+        /// <summary>
+        /// Shows a short message inside the open refund popup, where it cannot be hidden behind the book.
+        /// </summary>
+        /// <param name="notice">The message to show under the refund cost.</param>
+        private void ShowRefundNotice(string notice)
+        {
+            refundNotice = notice;
+            UpdateRefundPopup(Player.m_localPlayer);
         }
 
         /// <summary>Closes the refund confirmation popup without refunding anything.</summary>
@@ -749,22 +783,26 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            string name = refundPopupTab == 1 ? "Attributes" : "Secondaries";
-            int cost = Progress.RefundCost(Progress.RefundCount(player, refundPopupTab == 1));
+            bool attributes = refundPopupTab == 1;
+            int spent = SpentOnTab(player, refundPopupTab);
+            int cost = Progress.RefundCost(Progress.RefundCount(player, attributes));
             int held = Progress.CoinsHeld(player);
-            bool afford = held >= cost;
-            string text;
-            if (cost <= 0)
+            bool afford = spent > 0 && held >= cost;
+            string coins = cost.ToString(System.Globalization.CultureInfo.InvariantCulture) + (cost == 1 ? " gold coin" : " gold coins");
+            string text = (attributes ? "Refund all spent Attribute points for " : "Refund all spent Secondary Skill points for ") + coins + "?";
+            text += "\nYou have " + held.ToString(System.Globalization.CultureInfo.InvariantCulture) + (held == 1 ? " gold coin." : " gold coins.");
+            if (spent <= 0)
             {
-                text = "Refund " + name + "?\nThis refund is free.";
+                text += "\n" + (attributes ? "No attribute points to refund." : "No secondary points to refund.");
             }
-            else
+            else if (held < cost)
             {
-                text = "Refund " + name + " for " + cost.ToString(System.Globalization.CultureInfo.InvariantCulture) + " Coins?\nYou have " + held.ToString(System.Globalization.CultureInfo.InvariantCulture) + " Coins.";
-                if (!afford)
-                {
-                    text += "\nNot enough Coins.";
-                }
+                text += "\nNot enough gold coins.";
+            }
+
+            if (!string.IsNullOrEmpty(refundNotice) && !text.Contains(refundNotice))
+            {
+                text += "\n" + refundNotice;
             }
 
             refundPopupText.text = text;
@@ -781,7 +819,7 @@ namespace ValheimClasses.UI
         }
 
         /// <summary>
-        /// Confirms the popup refund: checks the spawn bed and Coins again, pays the cost, counts the refund,
+        /// Confirms the popup refund: checks spent points and Coins again, pays the cost, counts the refund,
         /// and resets only the popup's tab.
         /// </summary>
         private void ConfirmRefund()
@@ -794,25 +832,23 @@ namespace ValheimClasses.UI
                 return;
             }
 
-            if (!NearSpawnBed(player))
+            bool attributes = which == 1;
+            if (SpentOnTab(player, which) <= 0)
             {
-                CloseRefundPopup();
-                player.Message(MessageHud.MessageType.Center, "Rest at your spawn bed to refund points.");
+                ShowRefundNotice(attributes ? "No attribute points to refund." : "No secondary points to refund.");
                 return;
             }
 
-            bool attributes = which == 1;
             int cost = Progress.RefundCost(Progress.RefundCount(player, attributes));
             if (cost > 0 && Progress.CoinsHeld(player) < cost)
             {
-                UpdateRefundPopup(player);
-                player.Message(MessageHud.MessageType.Center, "Not enough Coins.");
+                ShowRefundNotice("Not enough gold coins.");
                 return;
             }
 
             if (cost > 0 && !Progress.TryPayCoins(player, cost))
             {
-                UpdateRefundPopup(player);
+                ShowRefundNotice("Not enough gold coins.");
                 return;
             }
 
@@ -830,6 +866,9 @@ namespace ValheimClasses.UI
                 player.Message(MessageHud.MessageType.Center, "Secondary points refunded.");
             }
 
+            log.LogInfo((attributes ? "Attribute" : "Secondary") + " refund confirmed for " + cost.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " Coins. Spent now " + SpentOnTab(player, which).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + ", unspent " + (attributes ? Progress.UnspentAttributes(player) : Progress.UnspentSecondaries(player)).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".");
             CloseRefundPopup();
             Refresh();
         }
@@ -842,7 +881,9 @@ namespace ValheimClasses.UI
             }
 
             refundPopup = new GameObject("vc-refund-popup", typeof(RectTransform), typeof(Image));
-            refundPopup.transform.SetParent(panel.transform, false);
+            // Parent beside the book on the front GUI canvas, so nothing inside the book panel can cover or clip it.
+            Transform popupParent = GUIManager.CustomGUIFront != null ? GUIManager.CustomGUIFront.transform : panel.transform;
+            refundPopup.transform.SetParent(popupParent, false);
             RectTransform shade = refundPopup.GetComponent<RectTransform>();
             shade.anchorMin = Vector2.zero;
             shade.anchorMax = Vector2.one;
@@ -854,9 +895,7 @@ namespace ValheimClasses.UI
 
             // Draw and raycast the popup above every row, scroll view, and tooltip in the book,
             // even if something is added to the panel after the popup opens.
-            Canvas popupCanvas = refundPopup.AddComponent<Canvas>();
-            popupCanvas.overrideSorting = true;
-            popupCanvas.sortingOrder = 30000;
+            refundPopup.AddComponent<Canvas>();
             refundPopup.AddComponent<GraphicRaycaster>();
 
             GameObject box = GUIManager.Instance.CreateWoodpanel(
@@ -868,7 +907,7 @@ namespace ValheimClasses.UI
                 260f,
                 false);
 
-            refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), 460f, 130f, 22);
+            refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -28f), 460f, 140f, 22);
             refundPopupText.alignment = TextAnchor.UpperCenter;
             refundPopupText.raycastTarget = false;
 

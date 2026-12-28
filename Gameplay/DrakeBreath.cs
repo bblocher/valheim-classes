@@ -24,6 +24,12 @@ namespace ValheimClasses.Gameplay
             return player == null ? BaseDamage : BaseDamage * SkillMath.Power(player) * SkillMath.GrowthMild(player) * NatureSkill.Factor(player);
         }
 
+        /// <summary>Clears the drake breath volley cooldown so the next attack can spit right away.</summary>
+        public static void ResetCooldown()
+        {
+            readyAt = 0f;
+        }
+
         private static void Spit(Player player)
         {
             if (Time.time < readyAt || ZNetScene.instance == null || player.IsDead() || player.InDodge() || player.IsStaggering() || player.IsKnockedBack())

@@ -8785,6 +8785,46 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Clears every running skill cooldown and song lock for one player, so every skill on the bar is ready again.
+        /// Active forms, held spirits, and other ongoing effects are left as they are.
+        /// </summary>
+        /// <param name="player">The player whose skill cooldowns are cleared.</param>
+        /// <returns>How many cooldown and song lock entries were cleared.</returns>
+        public static int ResetCooldowns(Player player)
+        {
+            if (player == null)
+            {
+                return 0;
+            }
+
+            long id = player.GetPlayerID();
+            string prefix = id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
+            List<string> keys = new List<string>();
+            foreach (string key in readyAt.Keys)
+            {
+                if (key.StartsWith(prefix, System.StringComparison.Ordinal))
+                {
+                    keys.Add(key);
+                }
+            }
+
+            for (int i = 0; i < keys.Count; i++)
+            {
+                readyAt.Remove(keys[i]);
+            }
+
+            int cleared = keys.Count;
+            if (singReady.Remove(id))
+            {
+                cleared++;
+            }
+
+            singWait.Remove(id);
+            DrakeBreath.ResetCooldown();
+            return cleared;
+        }
+
         private static string CooldownKey(Player player, SkillDef skill)
         {
             return player.GetPlayerID().ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + (skill.Op == "possess" ? skill.Op : skill.Button);
