@@ -329,7 +329,15 @@ namespace ValheimClasses.Gameplay
 
             Puff.Burst(source, new Color(0.5f, 0.01f, 0.02f, 0.55f), 12, 0.22f, 1.6f, 0.9f, 0.3f, 0.6f, 0.6f);
             Puff.Burst(source, new Color(0.75f, 0.03f, 0.03f, 0.9f), 14, 0.07f, 0f, 2.2f, 0.8f, 6f, 0.45f);
-            EffectVisuals.Flash(source, "blood", 2.5f);
+            // Lifetap's siphon (not Vampiric Touch, which passes toHand) keeps a small light instead of flooding the scene.
+            if (hand)
+            {
+                EffectVisuals.Flash(source, "blood", 2.5f);
+            }
+            else
+            {
+                EffectVisuals.Flash(source, "blood", 1.1f, 0.65f);
+            }
         }
 
         // A curve from the wound, bowing out, into the caster.
@@ -400,7 +408,14 @@ namespace ValheimClasses.Gameplay
             if (!absorbed && flow >= Travel * 0.85f && to != null)
             {
                 absorbed = true;
-                EffectVisuals.Flash(sink, "blood", 3f);
+                if (hand)
+                {
+                    EffectVisuals.Flash(sink, "blood", 3f);
+                }
+                else
+                {
+                    EffectVisuals.Flash(sink, "blood", 1.2f, 0.65f);
+                }
                 Puff.Burst(sink, new Color(0.8f, 0.02f, 0.03f, 0.55f), 9, 0.2f, 0.8f, 0.45f, 0.25f, 0f, 0.35f);
             }
         }

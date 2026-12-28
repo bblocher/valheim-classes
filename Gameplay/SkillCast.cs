@@ -3354,8 +3354,17 @@ namespace ValheimClasses.Gameplay
 
             // What lands on this foe: after its resistance, and no more than the health it has left.
             float dealt = Mathf.Min(damage * EffectVisuals.ElementFactor(target, element), target.GetHealth());
+            EffectVisuals.DimNextShot = necroTap;
             EffectVisuals.Hit(target, player, element, damage, true);
-            EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
+            EffectVisuals.DimNextShot = false;
+            if (necroTap)
+            {
+                EffectVisuals.Flash(player.transform.position, "heal", 1.1f, 0.7f);
+            }
+            else
+            {
+                EffectVisuals.Flash(player.transform.position, "heal", 2.5f);
+            }
             if (necroTap)
             {
                 NecroVfx.Gesture(player, "staff_fireball0");
@@ -11096,6 +11105,16 @@ namespace ValheimClasses.Gameplay
             data.m_prefab = prefab;
             data.m_enabled = true;
             list.m_effectPrefabs = new EffectList.EffectData[] { data };
+            // Necromancer summons (Tiny Bones, Bones, Big Bones) sound from where the skeleton appears,
+            // two meters ahead of the caster, instead of from the caster and stuck to them.
+            bool necroSummon = skill.ClassId == "necromancer" && (skill.Op == "pet" || skill.Op == "pet2" || skill.Op == "tiny");
+            if (necroSummon)
+            {
+                Vector3 spawn = player.transform.position + (player.transform.forward * 2f) + Vector3.up;
+                list.Create(spawn, Quaternion.identity, null, 1f, -1, ZDOID.None);
+                return;
+            }
+
             list.Create(player.GetEyePoint(), Quaternion.identity, player.transform, 1f, -1, ZDOID.None);
         }
 

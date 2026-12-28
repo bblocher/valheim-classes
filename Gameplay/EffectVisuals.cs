@@ -29,6 +29,7 @@ namespace ValheimClasses.Gameplay
             public System.Action OnArrive;
             public System.Action Extra;
             public bool Delivered;
+            public bool Dim;
         }
 
         /// <summary>
@@ -247,14 +248,29 @@ namespace ValheimClasses.Gameplay
 
         public static void Flash(Vector3 point, string token, float range)
         {
+            Flash(point, token, range, 3.5f);
+        }
+
+        /// <summary>
+        /// A short colored light at a world point, with its own strength.
+        /// </summary>
+        /// <param name="point">World position of the light.</param>
+        /// <param name="token">Color name, usually the element.</param>
+        /// <param name="range">Light radius.</param>
+        /// <param name="intensity">Light strength.</param>
+        public static void Flash(Vector3 point, string token, float range, float intensity)
+        {
             GameObject go = new GameObject("vc-flash");
             go.transform.position = point;
             Light light = go.AddComponent<Light>();
             light.color = ColorOf(token);
             light.range = range;
-            light.intensity = 3.5f;
+            light.intensity = intensity;
             Object.Destroy(go, 0.35f);
         }
+
+        /// <summary>When true, the next spell shot and its impact light are dimmed. Used by Necromancer Lifetap.</summary>
+        internal static bool DimNextShot;
 
         public static GameObject AttachGlow(Character character, string token)
         {
@@ -665,7 +681,14 @@ namespace ValheimClasses.Gameplay
 
                 if (bolt.ImpactFlash)
                 {
-                    Flash(at, bolt.Element, 4f);
+                    if (bolt.Dim)
+                    {
+                        Flash(at, bolt.Element, 1.5f, 0.7f);
+                    }
+                    else
+                    {
+                        Flash(at, bolt.Element, 4f);
+                    }
                 }
 
                 bolt.Track.Damage(bolt.Impact);
@@ -771,12 +794,22 @@ namespace ValheimClasses.Gameplay
 
             string prefab = ShotPrefab(kind);
             bool body = Attach(prefab, go.transform);
+            bool dim = DimNextShot;
+            DimNextShot = false;
             if (IsSpellElement(kind) || !body)
             {
                 Light light = go.AddComponent<Light>();
                 light.color = ColorOf(kind);
-                light.range = 4f;
-                light.intensity = body ? 3f : 5f;
+                if (dim)
+                {
+                    light.range = 1.6f;
+                    light.intensity = body ? 0.65f : 0.9f;
+                }
+                else
+                {
+                    light.range = 4f;
+                    light.intensity = body ? 3f : 5f;
+                }
             }
 
             float distance = Vector3.Distance(from, to);
@@ -788,7 +821,8 @@ namespace ValheimClasses.Gameplay
                 Spin = spin,
                 BornFrame = Time.frameCount,
                 Born = Time.time,
-                OnArrive = onArrive
+                OnArrive = onArrive,
+                Dim = dim
             };
             flying.Add(latest);
         }
