@@ -116,7 +116,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string percent = slot == "Helmet" ? "15" : slot == "Chest" ? "35" : "25";
-            return "<color=#ff4d4d>Class skills lose " + percent + "% in this.</color>";
+            return "<color=#ff4d4d>Armor class penalty: -" + percent + "% to damage and healing</color>";
         }
 
         private static int WeightOf(ItemDrop.ItemData item)
