@@ -54,7 +54,7 @@ namespace ValheimClasses.UI
 
             root.SetActive(true);
             fill.fillAmount = fraction;
-            ShowPaws(player != null && ClassSave.GetClassId(player) == "beastlord", fraction);
+            ShowPaws(SkillCast.CastingPaws(player), fraction);
             title.text = name;
             time.text = left >= 10f ? Mathf.Ceil(left).ToString("0") : left.ToString("0.0");
         }

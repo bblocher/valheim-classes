@@ -36,7 +36,10 @@ namespace ValheimClasses.Gameplay
             public Vector3 Origin;
             public Vector3 Facing;
             public string TriadElement;
+            public string SummonPrefab;
         }
+
+        private static string deliveringSummonPrefab;
 
         private static readonly Dictionary<long, PendingCast> casts = new Dictionary<long, PendingCast>();
         private static readonly Dictionary<long, GameObject> summonBed = new Dictionary<long, GameObject>();
@@ -391,7 +394,7 @@ namespace ValheimClasses.Gameplay
             waive = false;
             if (!delivering)
             {
-                if (IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill))
+                if (IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill) || NatureCallSummon(skill) || FieldDress(skill))
                 {
                     if (BeginCast(player, skill, keepArg))
                     {
@@ -1071,8 +1074,8 @@ namespace ValheimClasses.Gameplay
                 bool grace = Time.time - pair.Value.Started < 0.2f;
                 Vector3 flat = player.transform.position - pair.Value.Origin;
                 flat.y = 0f;
-                // Calling the pack survives walking and jogging; only running breaks it.
-                bool moved = WarderSummon(pair.Value.Skill)
+                // Calling the pack or a nature companion survives walking and jogging; only running breaks it.
+                bool moved = (WarderSummon(pair.Value.Skill) || NatureCallSummon(pair.Value.Skill))
                     ? player.IsRunning()
                     : player.GetVelocity().magnitude > 0.55f || flat.sqrMagnitude > 0.25f;
                 if (!grace && moved)
@@ -1190,10 +1193,11 @@ namespace ValheimClasses.Gameplay
                 Statuses.Clear(player, "vc_cast");
             }
 
-            if (WarderSummon(skill) ? player.IsRunning() : player.GetVelocity().magnitude > 0.55f)
+            bool walkCall = WarderSummon(skill) || NatureCallSummon(skill);
+            if (walkCall ? player.IsRunning() : player.GetVelocity().magnitude > 0.55f)
             {
                 SkillAudit.Fail(player, skill, "stand still");
-                EffectVisuals.Say(player, WarderSummon(skill) ? "Stop running." : "Stand still.");
+                EffectVisuals.Say(player, walkCall ? "Stop running." : "Stand still.");
                 return true;
             }
 
@@ -1209,6 +1213,11 @@ namespace ValheimClasses.Gameplay
                 cast.TriadElement = RollTriadElement(player);
             }
 
+            if (NatureCallSummon(skill))
+            {
+                cast.SummonPrefab = PickNatureAnimal();
+            }
+
             casts[id] = cast;
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
@@ -1217,6 +1226,10 @@ namespace ValheimClasses.Gameplay
             {
                 PackArrival.Start(id, PetService.PackSize(Progress.GetLevel(player)), time, cast.Origin, cast.Facing);
                 EffectVisuals.Say(player, "A Full Moon Shines");
+            }
+            else if (NatureCallSummon(skill))
+            {
+                PackArrival.StartCompanion(id, cast.SummonPrefab, time, cast.Origin, cast.Facing);
             }
 
             return true;
@@ -1722,14 +1735,14 @@ namespace ValheimClasses.Gameplay
                 Statuses.Clear(player, "vc_cast");
             }
 
-            bool pack = WarderSummon(cast.Skill);
+            bool pack = WarderSummon(cast.Skill) || NatureCallSummon(cast.Skill);
             if (player == null || player.IsDead() || cast.Skill == null)
             {
                 StopSummonBed(id);
                 return;
             }
 
-            // The Warder's runners stay on their spots while the real wolves are spawned.
+            // The runners stay on their spots while the real animals are spawned.
             if (!pack)
             {
                 StopSummonBed(id);
@@ -1737,10 +1750,11 @@ namespace ValheimClasses.Gameplay
 
             delivering = true;
             deliveringTriadElement = cast.TriadElement;
+            deliveringSummonPrefab = cast.SummonPrefab;
             try
             {
                 accepted = false;
-                // The real wolves stand where the runners were sent, not where the Beastlord has walked since.
+                // The real animal stands where the runner was sent, not where the caster has walked since.
                 PetService.CastSpot = pack ? SummonSpot.At(cast.Origin, cast.Facing) : null;
                 Use(player, cast.Skill, cast.KeepArg);
                 if (pack && accepted)
@@ -1752,6 +1766,7 @@ namespace ValheimClasses.Gameplay
             {
                 delivering = false;
                 deliveringTriadElement = null;
+                deliveringSummonPrefab = null;
                 PetService.CastSpot = null;
                 if (pack)
                 {
@@ -4520,11 +4535,11 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            bool natureSpirit = skill.ClassId == "druid" && skill.Button == "spirit";
+            bool natureSpirit = NatureSpiritSkill(skill);
+            bool rangerCompanion = RangerCompanionSkill(skill);
             if (natureSpirit)
             {
-                string[] animals = { "Boar", "Wolf", "Neck" };
-                prefab = animals[UnityEngine.Random.Range(0, animals.Length)];
+                prefab = !string.IsNullOrEmpty(deliveringSummonPrefab) ? deliveringSummonPrefab : PickNatureAnimal();
                 bleed = false;
                 look = "nature";
                 GameObject model = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(prefab) : null;
@@ -4533,6 +4548,10 @@ namespace ValheimClasses.Gameplay
                 {
                     baseHealth = body.m_health;
                 }
+            }
+            else if (rangerCompanion)
+            {
+                prefab = !string.IsNullOrEmpty(deliveringSummonPrefab) ? deliveringSummonPrefab : PickNatureAnimal();
             }
             // Beastlord companions take the Charisma bonus when they spawn, so the old pet Charisma is left out here.
             float hp = natureSpirit ? baseHealth : WarderSummon(skill) ? baseHealth * SkillMath.Power(player) : PetAmount(player, baseHealth);
@@ -6846,6 +6865,27 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// True when the cast bar should display walking paw prints (Beastlord casts, Ranger Companion, and Druid Nature Spirit).
+        /// </summary>
+        /// <param name="player">The player whose cast bar is being drawn.</param>
+        /// <returns>True when the paw-print cast indicator should be shown.</returns>
+        public static bool CastingPaws(Player player)
+        {
+            if (player == null)
+            {
+                return false;
+            }
+
+            if (ClassSave.GetClassId(player) == "beastlord")
+            {
+                return true;
+            }
+
+            PendingCast cast;
+            return casts.TryGetValue(player.GetPlayerID(), out cast) && NatureCallSummon(cast.Skill);
+        }
+
+        /// <summary>
         /// True while this player is casting a wizard Spire Portal on this client.
         /// </summary>
         /// <param name="player">The caster. Only the client running the cast has the pending cast.</param>
@@ -7449,6 +7489,18 @@ namespace ValheimClasses.Gameplay
                 return WarderSeconds(level);
             }
 
+            // Ranger Companion and Druid Nature Spirit take 3s while the summoned animal runs in.
+            if (NatureCallSummon(skill))
+            {
+                return 3f;
+            }
+
+            // Ranger Field Dress takes 5 seconds to bandage.
+            if (FieldDress(skill))
+            {
+                return 5f;
+            }
+
             // Stinging Swarm is meant to be quick to cast.
             if (skill != null && skill.ClassId == "druid" && skill.Button == "spike")
             {
@@ -7518,6 +7570,27 @@ namespace ValheimClasses.Gameplay
         private static bool WarderSummon(SkillDef skill)
         {
             return skill != null && skill.ClassId == "beastlord" && skill.Button == "warder";
+        }
+
+        private static bool RangerCompanionSkill(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "ranger" && skill.Button == "animal";
+        }
+
+        private static bool NatureCallSummon(SkillDef skill)
+        {
+            return NatureSpiritSkill(skill) || RangerCompanionSkill(skill);
+        }
+
+        private static bool FieldDress(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "ranger" && skill.Button == "field";
+        }
+
+        private static string PickNatureAnimal()
+        {
+            string[] animals = { "Boar", "Wolf", "Neck" };
+            return animals[UnityEngine.Random.Range(0, animals.Length)];
         }
 
         // The Beastlord Warder takes 10s at level 1 and 5s at level 80, straight between.
@@ -10714,6 +10787,7 @@ namespace ValheimClasses.Gameplay
             public float Crit;
             public float Mark;
             public bool Splash;
+            public bool Volley;
             public bool MarkLine;
             public bool Special;
             public SkillDef Skill;
@@ -10742,7 +10816,7 @@ namespace ValheimClasses.Gameplay
             nocks.Remove(player.GetPlayerID());
             Statuses.Clear(player, "vc_nock");
             HitData.DamageTypes types = hitData.m_damage;
-            types.m_pierce += nock.Pierce;
+            types.m_pierce += nock.Volley ? nock.Pierce / 3f : nock.Pierce;
             hitData.m_damage = types;
             if (nock.Crit > 1f)
             {
@@ -10757,10 +10831,16 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Keeps root, stun, splash, and mark on this arrow until it lands.
+        /// Keeps root, stun, splash, mark, and Volley follow-up arrows on this arrow until it lands.
         /// </summary>
         /// <param name="projectile">The projectile that was just fired.</param>
-        public static void TagArrow(Projectile projectile)
+        /// <param name="owner">The player who fired the arrow.</param>
+        /// <param name="velocity">The initial velocity of the arrow.</param>
+        /// <param name="hitNoise">The impact noise of the arrow.</param>
+        /// <param name="hitData">The hit copied onto the arrow.</param>
+        /// <param name="item">The bow item that fired.</param>
+        /// <param name="ammo">The arrow item that was fired.</param>
+        public static void TagArrow(Projectile projectile, Player owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo)
         {
             if (!hasBaking || projectile == null)
             {
@@ -10768,8 +10848,133 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            flyingNocks[projectile.GetInstanceID()] = baking;
+            Nock nock = baking;
             hasBaking = false;
+            if (nock.Volley)
+            {
+                Nock perArrow = nock;
+                perArrow.Volley = false;
+                perArrow.Pierce = nock.Pierce / 3f;
+                flyingNocks[projectile.GetInstanceID()] = perArrow;
+                StartVolleyBurst(projectile, owner, velocity, hitNoise, hitData, item, ammo, perArrow);
+            }
+            else
+            {
+                flyingNocks[projectile.GetInstanceID()] = nock;
+            }
+        }
+
+        private static void StartVolleyBurst(Projectile first, Player owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo, Nock perArrow)
+        {
+            if (first == null || owner == null || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            GameObject prefab = null;
+            if (ammo != null && ammo.m_shared != null && ammo.m_shared.m_attack != null)
+            {
+                prefab = ammo.m_shared.m_attack.m_attackProjectile;
+            }
+
+            if (prefab == null && item != null && item.m_shared != null && item.m_shared.m_attack != null)
+            {
+                prefab = item.m_shared.m_attack.m_attackProjectile;
+            }
+
+            if (prefab == null)
+            {
+                prefab = ZNetScene.instance.GetPrefab(Utils.GetPrefabName(first.gameObject));
+            }
+
+            if (prefab == null || prefab.GetComponent<Projectile>() == null)
+            {
+                return;
+            }
+
+            VolleyBurst burst = new GameObject("vc-volley-burst").AddComponent<VolleyBurst>();
+            burst.Owner = owner;
+            burst.Prefab = prefab;
+            burst.Origin = first.transform.position;
+            burst.Rotation = first.transform.rotation;
+            burst.Velocity = velocity;
+            burst.HitNoise = hitNoise;
+            burst.Hit = hitData != null ? hitData.Clone() : null;
+            burst.Weapon = item;
+            burst.Ammo = ammo;
+            burst.ArrowNock = perArrow;
+            burst.Remaining = 2;
+            burst.Timer = 0.12f;
+        }
+
+        private sealed class VolleyBurst : MonoBehaviour
+        {
+            public Player Owner;
+            public GameObject Prefab;
+            public Vector3 Origin;
+            public Quaternion Rotation;
+            public Vector3 Velocity;
+            public float HitNoise;
+            public HitData Hit;
+            public ItemDrop.ItemData Weapon;
+            public ItemDrop.ItemData Ammo;
+            public Nock ArrowNock;
+            public int Remaining;
+            public float Timer;
+
+            private void Update()
+            {
+                if (Owner == null || Owner.IsDead() || Prefab == null || Remaining <= 0)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+
+                Timer -= Time.deltaTime;
+                if (Timer > 0f)
+                {
+                    return;
+                }
+
+                GameObject go = Object.Instantiate(Prefab, Origin, Rotation);
+                Projectile proj = go != null ? go.GetComponent<Projectile>() : null;
+                if (proj != null)
+                {
+                    HitData copy = Hit != null ? Hit.Clone() : new HitData();
+                    proj.Setup(Owner, Velocity, HitNoise, copy, Weapon, Ammo);
+                    flyingNocks[proj.GetInstanceID()] = ArrowNock;
+                }
+
+                PlayVolleyReleaseSfx(Owner, Weapon, Origin, Rotation);
+                Remaining--;
+                if (Remaining <= 0)
+                {
+                    Destroy(gameObject);
+                }
+                else
+                {
+                    Timer = 0.12f;
+                }
+            }
+        }
+
+        private static void PlayVolleyReleaseSfx(Player owner, ItemDrop.ItemData weapon, Vector3 origin, Quaternion rotation)
+        {
+            if (weapon == null || weapon.m_shared == null || weapon.m_shared.m_attack == null)
+            {
+                return;
+            }
+
+            EffectList effects = weapon.m_shared.m_attack.m_triggerEffect;
+            if (effects == null || !effects.HasEffects())
+            {
+                effects = weapon.m_shared.m_attack.m_startEffect;
+            }
+
+            if (effects != null && effects.HasEffects())
+            {
+                State.ClassAudio.ScaleCreated(effects.Create(origin, rotation, null, 1f, -1, ZDOID.None), 1f, State.ClassAudio.IsLocalPlayer(owner));
+            }
         }
 
         /// <summary>
@@ -10918,9 +11123,10 @@ namespace ValheimClasses.Gameplay
             {
                 nock.Pierce = HitAmount(player, skill, skill.A);
                 nock.Splash = arg.IndexOf("splash") >= 0;
+                nock.Volley = skill.ClassId == "ranger" && skill.Button == "volley";
             }
 
-            nock.Special = nock.Splash || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
+            nock.Special = nock.Splash || nock.Volley || nock.RootSeconds > 0f || nock.StunSeconds > 0f || nock.Mark > 0f || nock.Poison > 0f || nock.SnareSeconds > 0f;
             nocks[player.GetPlayerID()] = nock;
             Statuses.FromSkill(player, "vc_nock", "bow", 180f, 1f, skill, false);
             EffectVisuals.Say(player, "The next shot is ready.");

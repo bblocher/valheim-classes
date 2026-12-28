@@ -17,6 +17,77 @@ namespace ValheimClasses.Gameplay
         private const float MarkSeconds = 16f;
         private const float StillSpeed = 0.35f;
         private const float BreakSpeed = 0.6f;
+        private const string QuickStepDustRpc = "VC_QuickStepDust";
+        private const float QuickStepDustInterval = 0.11f;
+        private const float QuickStepMoveSpeed = 1.5f;
+        private static float nextQuickStepDust;
+        private static int quickStepFoot;
+
+        /// <summary>
+        /// Registers the synced Quick Step foot-dust visual effect RPC.
+        /// </summary>
+        public static void Register()
+        {
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.Register<Vector3>(QuickStepDustRpc, OnQuickStepDust);
+            }
+        }
+
+        /// <summary>
+        /// Emits synced dust puffs at the local Ranger's feet while Quick Step is active and the player is running on the ground.
+        /// </summary>
+        /// <param name="player">The Ranger being updated.</param>
+        public static void TickQuickStepDust(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer || player.IsDead())
+            {
+                return;
+            }
+
+            ClassStatus buff = Statuses.Find(player, "vc_buff");
+            if (buff == null || buff.SpeedMul <= 1.001f)
+            {
+                return;
+            }
+
+            if (!player.IsOnGround() || FlatSpeed(player) < QuickStepMoveSpeed)
+            {
+                return;
+            }
+
+            if (Time.time < nextQuickStepDust)
+            {
+                return;
+            }
+
+            nextQuickStepDust = Time.time + QuickStepDustInterval;
+            quickStepFoot = (quickStepFoot + 1) & 1;
+            Vector3 velocity = player.GetVelocity();
+            velocity.y = 0f;
+            Vector3 forward = velocity.sqrMagnitude > 0.01f ? velocity.normalized : player.transform.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            float side = quickStepFoot == 0 ? -0.22f : 0.22f;
+            Vector3 footPos = player.transform.position + (right * side) - (forward * 0.25f) + (Vector3.up * 0.08f);
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, QuickStepDustRpc, footPos);
+            }
+            else
+            {
+                SpawnQuickStepDust(footPos);
+            }
+        }
+
+        private static void OnQuickStepDust(long sender, Vector3 at)
+        {
+            SpawnQuickStepDust(at);
+        }
+
+        private static void SpawnQuickStepDust(Vector3 at)
+        {
+            Puff.Burst(at, new Color(0.68f, 0.58f, 0.44f, 0.62f), 5, 0.16f, 1.35f, 0.75f, 0.35f, 0.5f, 0.48f);
+        }
 
         private struct LineFlight
         {
@@ -368,6 +439,28 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// True when this creature is a living Companion owned by a ranger (Boar, Wolf, or Neck).
+        /// </summary>
+        /// <param name="companion">The creature to test. Null is not a ranger companion.</param>
+        /// <returns>True when the creature is a ranger's primary companion.</returns>
+        public static bool IsRangerCompanion(Character companion)
+        {
+            if (companion == null || companion.IsDead())
+            {
+                return false;
+            }
+
+            PetMark mark = companion.GetComponent<PetMark>();
+            if (mark == null || mark.Slot != 0)
+            {
+                return false;
+            }
+
+            Player owner = PetService.Owner(companion);
+            return owner != null && ClassSave.GetClassId(owner) == "ranger";
+        }
+
+        /// <summary>
         /// True when the boar and a bow mark should treat this creature as a quarry.
         /// </summary>
         /// <param name="creature">The creature to test. Players, tames, and pets are not quarries.</param>
@@ -615,6 +708,7 @@ namespace ValheimClasses.Gameplay
             }
 
             RangerKit.BreakCamouflage(__instance);
+            RangerKit.TickQuickStepDust(__instance);
             RangerKit.Ensure(PetService.Pet(__instance, 0));
         }
     }
@@ -659,7 +753,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Character source = hit.GetAttacker();
-            if (source == null || source is Player || !RangerKit.IsRangerBoar(source))
+            if (source == null || source is Player || !RangerKit.IsRangerCompanion(source))
             {
                 return;
             }

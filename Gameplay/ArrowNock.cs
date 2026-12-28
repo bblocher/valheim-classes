@@ -21,12 +21,18 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Remembers root, stun, splash, and mark on this projectile until it lands.
+        /// Remembers root, stun, splash, mark, and Volley follow-up arrows on this projectile until it lands.
         /// </summary>
         /// <param name="__instance">The arrow that was just set up.</param>
-        public static void Postfix(Projectile __instance)
+        /// <param name="owner">The character that fired.</param>
+        /// <param name="velocity">The initial velocity of the fired arrow.</param>
+        /// <param name="hitNoise">The noise generated on impact.</param>
+        /// <param name="hitData">The hit copied onto the projectile.</param>
+        /// <param name="item">The bow that fired.</param>
+        /// <param name="ammo">The arrow item that was fired.</param>
+        public static void Postfix(Projectile __instance, Character owner, Vector3 velocity, float hitNoise, HitData hitData, ItemDrop.ItemData item, ItemDrop.ItemData ammo)
         {
-            SkillCast.TagArrow(__instance);
+            SkillCast.TagArrow(__instance, owner as Player, velocity, hitNoise, hitData, item, ammo);
         }
     }
 

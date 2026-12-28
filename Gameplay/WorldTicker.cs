@@ -74,6 +74,7 @@ namespace ValheimClasses.Gameplay
                 PackFusion.Register();
                 Menagerie.Register();
                 PackArrival.Register();
+                RangerKit.Register();
                 BeastArrival.Register();
                 CrocCatch.Register();
                 Infect.Register();

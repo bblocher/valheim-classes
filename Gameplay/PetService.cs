@@ -1698,9 +1698,9 @@ namespace ValheimClasses.Gameplay
 
             Vector3 pos = owner.transform.position + (owner.transform.forward * 2f);
             Quaternion facing = owner.transform.rotation;
-            if (beastlordWarder)
+            if (beastlordWarder || parts.Length >= 14)
             {
-                // The pack was just seen running in and stopping on the ground; stand the real wolves there, facing the same way.
+                // The pet was just seen running in and stopping on the ground; stand the real animal there, facing the same way.
                 PackSpot(owner, 0, out pos, out facing);
             }
             else

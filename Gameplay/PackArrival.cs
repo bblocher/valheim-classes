@@ -10,11 +10,13 @@ namespace ValheimClasses.Gameplay
     public static class PackArrival
     {
         private const string RunRpc = "VC_WolfRun";
+        private const string PetRunRpc = "VC_PetRun";
         private const string StopRpc = "VC_WolfStop";
         private const string ArriveRpc = "VC_WolfArrive";
 
         // Metres a second, so a 10 second cast starts 35 m out and a 5 second cast 17.5 m out.
         private const float Speed = 3.5f;
+        private const float CompanionSpeed = 4.5f;
 
         private static readonly Dictionary<long, List<GameObject>> packs = new Dictionary<long, List<GameObject>>();
         private static readonly HashSet<long> calling = new HashSet<long>();
@@ -23,8 +25,32 @@ namespace ValheimClasses.Gameplay
         public static void Register()
         {
             ZRoutedRpc.instance.Register<ZPackage>(RunRpc, OnRun);
+            ZRoutedRpc.instance.Register<ZPackage>(PetRunRpc, OnPetRun);
             ZRoutedRpc.instance.Register<long>(StopRpc, OnStop);
             ZRoutedRpc.instance.Register<long>(ArriveRpc, OnArrive);
+        }
+
+        /// <summary>Shows everyone a single summoned companion running in during a Ranger or Druid cast.</summary>
+        /// <param name="ownerId">The caster's player id.</param>
+        /// <param name="prefabName">The Valheim creature prefab name (e.g. Boar, Wolf, or Neck).</param>
+        /// <param name="seconds">The cast time.</param>
+        /// <param name="at">Where the call was made.</param>
+        /// <param name="forward">Which way the caster faced when calling.</param>
+        public static void StartCompanion(long ownerId, string prefabName, float seconds, Vector3 at, Vector3 forward)
+        {
+            if (ZRoutedRpc.instance == null || string.IsNullOrEmpty(prefabName))
+            {
+                return;
+            }
+
+            calling.Add(ownerId);
+            ZPackage call = new ZPackage();
+            call.Write(ownerId);
+            call.Write(prefabName);
+            call.Write(seconds);
+            call.Write(at);
+            call.Write(forward);
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, PetRunRpc, call);
         }
 
         /// <summary>Shows everyone this caster's wolves setting out.</summary>
@@ -165,6 +191,50 @@ namespace ValheimClasses.Gameplay
                 wolf.AddComponent<Runner>().Set(owner, called, i, from, seconds);
                 runners.Add(wolf);
             }
+        }
+
+        private static void OnPetRun(long sender, ZPackage call)
+        {
+            long ownerId = call.ReadLong();
+            string prefabName = call.ReadString();
+            float seconds = call.ReadSingle();
+            Vector3 at = call.ReadVector3();
+            SummonSpot called = SummonSpot.At(at, call.ReadVector3());
+            OnStop(sender, ownerId);
+            Player owner = null;
+            List<Player> players = Player.GetAllPlayers();
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (players[i] != null && players[i].GetPlayerID() == ownerId)
+                {
+                    owner = players[i];
+                }
+            }
+
+            GameObject prefab = ZNetScene.instance != null && !string.IsNullOrEmpty(prefabName) ? ZNetScene.instance.GetPrefab(prefabName) : null;
+            if (owner == null || prefab == null || seconds <= 0f)
+            {
+                return;
+            }
+
+            List<GameObject> runners = new List<GameObject>();
+            packs[ownerId] = runners;
+            GameObject hold = new GameObject("vc-pet-hold");
+            hold.SetActive(false);
+            GameObject animal = Object.Instantiate(prefab, hold.transform);
+            animal.name = "vc-pet-runner";
+            ShapeBody.Strip(animal);
+            Vector3 spot;
+            Quaternion facing;
+            PetService.PackSpot(called, 0, out spot, out facing);
+            Vector3 from = spot - (facing * Vector3.forward * (CompanionSpeed * seconds));
+            from.y = Ground(from, called.Position.y);
+            animal.transform.SetParent(null, false);
+            animal.transform.position = from;
+            Object.DestroyImmediate(hold);
+            animal.transform.rotation = facing;
+            animal.AddComponent<Runner>().Set(owner, called, 0, from, seconds);
+            runners.Add(animal);
         }
 
         private static float Ground(Vector3 at, float near)
