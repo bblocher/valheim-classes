@@ -204,7 +204,7 @@ namespace ValheimClasses.State
 
         /// <summary>
         /// Gold cost of the next refund on a tab. The first refund (count 0) is free; later ones cost 2^count Coins,
-        /// with the exponent capped at 20 so the cost stays inside a 32-bit integer.
+        /// capped at 999 Coins.
         /// </summary>
         /// <param name="count">Refunds already taken on that tab.</param>
         /// <returns>Coins the next refund costs.</returns>
@@ -215,7 +215,7 @@ namespace ValheimClasses.State
                 return 0;
             }
 
-            return 1 << Math.Min(count, 20);
+            return Math.Min(1 << Math.Min(count, 20), 999);
         }
 
         /// <summary>
