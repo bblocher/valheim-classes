@@ -800,18 +800,15 @@ namespace ValheimClasses.UI
             int held = Progress.CoinsHeld(player);
             bool afford = spent > 0 && held >= cost;
             string coins = cost.ToString(System.Globalization.CultureInfo.InvariantCulture) + (cost == 1 ? " gold coin" : " gold coins");
-            string text = (attributes ? "Refund all spent Attribute points for " : "Refund all spent Secondary Skill points for ") + coins + "?";
-            text += "\nYou have " + held.ToString(System.Globalization.CultureInfo.InvariantCulture) + (held == 1 ? " gold coin." : " gold coins.");
+            string text = (attributes ? "Refund Attribute points for " : "Refund Secondary Skill points for ") + coins + "?";
+            text += "\n\nYou have " + held.ToString(System.Globalization.CultureInfo.InvariantCulture) + (held == 1 ? " gold coin." : " gold coins.");
+            // "Not enough gold coins." is never shown: the disabled Confirm button and the coin count already say so.
             if (spent <= 0)
             {
                 text += "\n" + (attributes ? "No attribute points to refund." : "No secondary points to refund.");
             }
-            else if (held < cost)
-            {
-                text += "\nNot enough gold coins.";
-            }
 
-            if (!string.IsNullOrEmpty(refundNotice) && !text.Contains(refundNotice))
+            if (!string.IsNullOrEmpty(refundNotice) && refundNotice != "Not enough gold coins." && !text.Contains(refundNotice))
             {
                 text += "\n" + refundNotice;
             }
@@ -914,15 +911,15 @@ namespace ValheimClasses.UI
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
-                520f,
+                560f,
                 260f,
                 false);
 
-            refundPopupText = MakeText(box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -28f), 460f, 140f, 22);
-            refundPopupText.alignment = TextAnchor.UpperCenter;
-            // CreateText leaves the pivot at the center, so anchor the text by its top edge; otherwise the first
-            // line sits half the text height (70) too high and draws above the wood panel.
-            refundPopupText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            // Span the wood area above the Cancel/Confirm buttons (their tops sit 68 above the panel bottom)
+            // and center the text block in it, so both refund popups read the same whichever lines they show.
+            refundPopupText = MakeText(box.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 24f), 500f, 176f, 22);
+            refundPopupText.alignment = TextAnchor.MiddleCenter;
+            refundPopupText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             refundPopupText.raycastTarget = false;
 
             GameObject cancel = GUIManager.Instance.CreateButton(
