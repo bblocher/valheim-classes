@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -153,24 +154,169 @@ namespace ValheimClasses.Gameplay
             return 3f + (2.5f * levelShare) + (2.5f * bowShare);
         }
 
+        private static Player volleyOwner;
+        private static SkillDef volleySkill;
+        private static bool markerValid;
+        private static Vector3 markerPoint;
+        private static GameObject marker;
+
         /// <summary>
-        /// Starts the level 72 Volley at the ground point under the crosshair, up to 40 m away.
+        /// Primes the level 72 Volley instead of raining arrows right away. A target ring appears on the ground
+        /// under the crosshair for the local player, and the rain starts where the ring is when the next bow shot is loosed.
         /// </summary>
         /// <param name="player">The ranger casting Volley.</param>
         /// <param name="skill">The Volley skill row.</param>
-        /// <returns>True when the Volley started.</returns>
-        public static bool StartVolley(Player player, SkillDef skill)
+        /// <returns>True when Volley was primed.</returns>
+        public static bool PrimeVolley(Player player, SkillDef skill)
         {
             if (player == null || skill == null)
             {
                 return false;
             }
 
-            Vector3 point;
-            if (!GroundPoint(player, out point))
+            volleyOwner = player;
+            volleySkill = skill;
+            SkillCast.ArmVolley(player, skill);
+            TickVolleyMarker();
+            return true;
+        }
+
+        /// <summary>
+        /// Moves the local Volley target ring to the ground under the crosshair every frame, and hides it when
+        /// Volley is no longer primed, its 180 s primed window ends, the bow is put away, or the aim is not on ground within 40 m.
+        /// </summary>
+        public static void TickVolleyMarker()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || volleyOwner != player || volleySkill == null || !SkillCast.NockHas(player, "arrowrain") || !Statuses.Has(player, "vc_nock"))
             {
-                EffectVisuals.Say(player, "Aim at the ground within 40 m.");
+                ClearVolley();
+                return;
+            }
+
+            if (!HoldingBowNow(player) || player.IsDead())
+            {
+                HideMarker();
+                return;
+            }
+
+            Vector3 point;
+            Vector3 normal;
+            if (!GroundPoint(player, out point, out normal))
+            {
+                HideMarker();
+                return;
+            }
+
+            markerValid = true;
+            markerPoint = point;
+            ShowMarker(point, normal);
+        }
+
+        /// <summary>
+        /// Starts the primed Volley rain at the target ring's position when the primed bow shot is loosed.
+        /// </summary>
+        /// <param name="player">The player who loosed the shot.</param>
+        /// <param name="weapon">The weapon that fired. Only a bow releases Volley.</param>
+        /// <param name="primed">True when Volley was stacked on the shot before it was consumed.</param>
+        public static void ReleaseVolley(Player player, ItemDrop.ItemData weapon, bool primed)
+        {
+            if (!primed || player == null || weapon == null || weapon.m_shared == null)
+            {
+                return;
+            }
+
+            if (weapon.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Bow && weapon.m_shared.m_skillType != Skills.SkillType.Bows && weapon.m_shared.m_skillType != Skills.SkillType.Crossbows)
+            {
+                return;
+            }
+
+            SkillDef skill = volleySkill;
+            bool havePoint = markerValid && volleyOwner == player;
+            Vector3 point = markerPoint;
+            if (volleyOwner == player)
+            {
+                ClearVolley();
+            }
+
+            if (skill == null)
+            {
+                return;
+            }
+
+            if (!havePoint)
+            {
+                Vector3 normal;
+                if (!GroundPoint(player, out point, out normal))
+                {
+                    EffectVisuals.Say(player, "Aim at the ground within 40 m.");
+                    return;
+                }
+            }
+
+            StartVolley(player, skill, point);
+        }
+
+        private static bool HoldingBowNow(Player player)
+        {
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || weapon.m_shared == null)
+            {
                 return false;
+            }
+
+            return weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Bow || weapon.m_shared.m_skillType == Skills.SkillType.Bows || weapon.m_shared.m_skillType == Skills.SkillType.Crossbows;
+        }
+
+        private static void ClearVolley()
+        {
+            volleyOwner = null;
+            volleySkill = null;
+            markerValid = false;
+            HideMarker();
+        }
+
+        private static void HideMarker()
+        {
+            if (marker != null)
+            {
+                marker.SetActive(false);
+            }
+        }
+
+        private static void ShowMarker(Vector3 point, Vector3 normal)
+        {
+            if (marker == null)
+            {
+                marker = VolleyMarker.Create();
+            }
+
+            if (marker == null)
+            {
+                return;
+            }
+
+            marker.SetActive(true);
+            if (normal.sqrMagnitude < 0.01f)
+            {
+                normal = Vector3.up;
+            }
+
+            marker.transform.position = point + (normal.normalized * 0.06f);
+            marker.transform.rotation = Quaternion.FromToRotation(Vector3.up, normal.normalized);
+        }
+
+        /// <summary>
+        /// Starts the level 72 Volley rain at a ground point. The rain is shown on every client.
+        /// </summary>
+        /// <param name="player">The ranger whose Volley rains down.</param>
+        /// <param name="skill">The Volley skill row.</param>
+        /// <param name="point">The ground point at the center of the rain.</param>
+        public static void StartVolley(Player player, SkillDef skill, Vector3 point)
+        {
+            if (player == null || skill == null)
+            {
+                return;
             }
 
             float duration = VolleyDuration(player);
@@ -192,12 +338,12 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Say(player, "Volley!");
-            return true;
         }
 
-        private static bool GroundPoint(Player player, out Vector3 point)
+        private static bool GroundPoint(Player player, out Vector3 point, out Vector3 normal)
         {
             point = Vector3.zero;
+            normal = Vector3.up;
             Camera cam = Camera.main;
             Ray ray = cam != null ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : new Ray(player.GetEyePoint(), player.GetLookDir());
             int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece", "Default_small", "vehicle");
@@ -213,6 +359,7 @@ namespace ValheimClasses.Gameplay
             }
 
             point = seen.point;
+            normal = seen.normal;
             return true;
         }
 
@@ -358,6 +505,84 @@ namespace ValheimClasses.Gameplay
             if (transform.position.y <= Ground + 0.3f)
             {
                 Destroy(gameObject);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Releases a primed level 72 Volley when the bow shot it is stacked on is loosed.
+    /// </summary>
+    [HarmonyPatch(typeof(SkillCast), nameof(SkillCast.BakeArrow))]
+    public static class VolleyReleasePatch
+    {
+        /// <summary>
+        /// Notes whether Volley is stacked on this shot before the primed shots are consumed.
+        /// </summary>
+        /// <param name="player">The player firing. Null primes nothing.</param>
+        /// <param name="__state">True when Volley was stacked on the shot.</param>
+        public static void Prefix(Player player, out bool __state)
+        {
+            __state = player != null && SkillCast.NockHas(player, "arrowrain") && Statuses.Has(player, "vc_nock");
+        }
+
+        /// <summary>
+        /// Starts the Volley rain at the target ring after the shot is baked.
+        /// </summary>
+        /// <param name="player">The player who fired.</param>
+        /// <param name="weapon">The weapon that fired. Only a bow releases Volley.</param>
+        /// <param name="__state">True when the prefix saw Volley stacked on the shot.</param>
+        public static void Postfix(Player player, ItemDrop.ItemData weapon, bool __state)
+        {
+            RangerShots.ReleaseVolley(player, weapon, __state);
+        }
+    }
+
+    /// <summary>
+    /// Local target ring on the ground for a primed level 72 Volley. Only the aiming player sees it.
+    /// </summary>
+    internal static class VolleyMarker
+    {
+        private const int Points = 48;
+
+        /// <summary>
+        /// Builds the bullseye: an outer ring at the 6 m Volley radius, an inner ring, and a center dot.
+        /// </summary>
+        /// <returns>The marker object, inactive until placed.</returns>
+        internal static GameObject Create()
+        {
+            Material material = DivineSmiteStrike.GlowMaterial();
+            if (material == null)
+            {
+                return null;
+            }
+
+            material.color = new Color(1f, 0.82f, 0.3f, 0.9f);
+            GameObject root = new GameObject("vc-volley-marker");
+            Ring(root, material, 6f, 0.16f);
+            Ring(root, material, 3f, 0.1f);
+            Ring(root, material, 0.45f, 0.3f);
+            root.SetActive(false);
+            return root;
+        }
+
+        private static void Ring(GameObject root, Material material, float radius, float width)
+        {
+            GameObject go = new GameObject("ring");
+            go.transform.SetParent(root.transform, false);
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.loop = true;
+            line.sharedMaterial = material;
+            line.positionCount = Points;
+            line.widthMultiplier = width;
+            line.startColor = material.color;
+            line.endColor = material.color;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            for (int i = 0; i < Points; i++)
+            {
+                float a = (i / (float)Points) * Mathf.PI * 2f;
+                line.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
             }
         }
     }

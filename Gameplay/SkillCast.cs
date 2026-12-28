@@ -765,7 +765,7 @@ namespace ValheimClasses.Gameplay
                     Accept();
                     break;
                 case "arrowrain":
-                    if (RangerShots.StartVolley(player, skill))
+                    if (RangerShots.PrimeVolley(player, skill))
                     {
                         Accept();
                     }
@@ -11662,6 +11662,21 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(target.transform.position, "poison", 3f);
         }
 
+        /// <summary>
+        /// Primes the level 72 Volley (button id arrowrain) on the next bow shot, stacked with any other primed Ranger shots.
+        /// </summary>
+        /// <param name="player">The ranger priming Volley.</param>
+        /// <param name="skill">The Volley skill row.</param>
+        public static void ArmVolley(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null)
+            {
+                return;
+            }
+
+            ArmArrow(player, skill);
+        }
+
         private static void ArmArrow(Player player, SkillDef skill)
         {
             Nock nock = new Nock();
@@ -11703,6 +11718,10 @@ namespace ValheimClasses.Gameplay
             {
                 nock.Double = skill.Button == "doubleshot";
                 nock.Ricochet = skill.Button == "ricochet";
+            }
+            else if (skill.ClassId == "ranger" && skill.Button == "arrowrain")
+            {
+                // The level 72 Volley adds no damage to the arrow itself; its rain starts where the marker is when the shot is loosed.
             }
             else
             {

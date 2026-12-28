@@ -67,6 +67,8 @@ namespace ValheimClasses
                 Sense.Tick(Player.m_localPlayer);
             }
 
+            Gameplay.RangerShots.TickVolleyMarker();
+
             if (openBook.Value.IsDown() && !book.HasFocusedInput)
             {
                 book.Toggle();
