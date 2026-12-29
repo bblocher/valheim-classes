@@ -263,7 +263,7 @@ enchanter|echo|soul
 enchanter|brilliance|cups
 enchanter|linger|moon
 enchanter|decoy|ghost
-enchanter|scroll|charm
+enchanter|scroll|revival_scroll
 enchanter|entrance|charm
 enchanter|meditate|meditation
 enchanter|boon|heart

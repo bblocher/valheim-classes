@@ -1371,11 +1371,11 @@ namespace ValheimClasses.Gameplay
                 return cast.Blank != null;
             }
 
-            // Inscribe Scroll of Revive only starts with a Blank Scroll in the pack. Remember that scroll,
-            // so the writing stops if it leaves the pack, even when another blank is still carried.
+            // Inscribe Scroll of Revive only starts with a Blank Scroll equipped in the hand. Remember that scroll,
+            // so the writing stops if it is unequipped, swapped, or lost, even when another blank is still carried.
             if (cast.Skill.Op == ScrollOfRevival.Op)
             {
-                cast.Blank = RevivalAid.Carried(player, ScrollOfRevival.BlankPrefab);
+                cast.Blank = ScrollOfRevival.HeldBlank(player);
                 if (cast.Blank == null)
                 {
                     ScrollOfRevival.CanInscribe(player);
@@ -1415,7 +1415,7 @@ namespace ValheimClasses.Gameplay
 
             if (cast.Skill.Op == ScrollOfRevival.Op)
             {
-                return cast.Blank != null && RevivalAid.Carries(player, cast.Blank) && ScrollOfRevival.HasBlank(player);
+                return cast.Blank != null && ScrollOfRevival.HeldBlank(player) == cast.Blank;
             }
 
             return WildSpells.TranquilityUp(cast.Grove);

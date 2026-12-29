@@ -8,7 +8,8 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// The Enchanter's Blank Scroll and Scroll of Revival. Neither takes the weapon slot.
+    /// The Enchanter's Blank Scroll and Scroll of Revival. The Blank Scroll is held in the weapon slot while it is written.
+    /// The Scroll of Revival stays a hotbar consumable.
     /// </summary>
     public static class ScrollOfRevival
     {
@@ -25,8 +26,17 @@ namespace ValheimClasses.Gameplay
 
         internal static void CreateItems()
         {
-            CustomScrollIcon(RevivalAid.CreateItem(BlankPrefab, "LeatherScraps", "Blank Scroll", "An unmarked page. An Enchanter can write on it.",
-                SkillId, ItemDrop.ItemData.ItemType.Misc, 1f, "Coal", "enchanter", "piece_workbench"));
+            Jotunn.Entities.CustomItem blank = RevivalAid.CreateItem(BlankPrefab, "LeatherScraps", "Blank Scroll", "An unmarked page. An Enchanter can write on it.",
+                SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 1f, "Coal", "enchanter", "piece_workbench");
+            CustomScrollIcon(blank);
+            if (blank != null)
+            {
+                ItemDrop.ItemData.SharedData shared = blank.ItemDrop.m_itemData.m_shared;
+                shared.m_animationState = ItemDrop.ItemData.AnimationState.Unarmed;
+                shared.m_skillType = Skills.SkillType.Unarmed;
+                shared.m_equipDuration = 0f;
+            }
+
             CustomScrollIcon(RevivalAid.CreateItem(WrittenPrefab, "LeatherScraps", "Scroll of Revival",
                 "A written scroll. Use it on a fallen ally. They stand at 45% health. The scroll is destroyed.",
                 SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null));
@@ -61,36 +71,208 @@ namespace ValheimClasses.Gameplay
             };
         }
 
+        // Held blank scroll placement, in RightHand_Attach space (meters), the same palm spot as the held rune (0.3.302).
+        // +X runs toward the fingertips, +Z toward the thumb, and -Y points out of the palm.
+        // The LeatherScraps "attach" child is the scrap mesh itself, scaled 0.6, about 0.84 m across.
+        // The equipped copy hides that mesh and shows a small rolled scroll resting on the palm instead.
+        private static readonly Vector3 HeldCenter = new Vector3(0f, -0.04f, 0.03f);
+        private const float RollLength = 0.09f;
+        private const float RollRadius = 0.013f;
+        private static Mesh rollMesh;
+
+        [HarmonyPatch(typeof(VisEquipment), "AttachItem")]
+        private static class HeldScrollPatch
+        {
+            private static void Postfix(VisEquipment __instance, int itemHash, Transform joint, GameObject __result)
+            {
+                if (__result == null || joint == null || joint != __instance.m_rightHand)
+                {
+                    return;
+                }
+
+                if (itemHash != BlankPrefab.GetStableHashCode())
+                {
+                    return;
+                }
+
+                MeshRenderer scraps = __result.GetComponent<MeshRenderer>();
+                Material leather = scraps != null ? scraps.sharedMaterial : null;
+                if (scraps != null)
+                {
+                    scraps.enabled = false;
+                }
+
+                Collider[] colliders = __result.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < colliders.Length; i++)
+                {
+                    colliders[i].enabled = false;
+                }
+
+                __result.transform.localScale = Vector3.one;
+                if (__result.transform.Find("vc_roll") != null)
+                {
+                    return;
+                }
+
+                GameObject roll = new GameObject("vc_roll");
+                roll.transform.SetParent(__result.transform, false);
+                roll.transform.localPosition = HeldCenter;
+                // Lay the roll across the palm, from the thumb side toward the little finger.
+                roll.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                roll.AddComponent<MeshFilter>().sharedMesh = RollMesh();
+                MeshRenderer renderer = roll.AddComponent<MeshRenderer>();
+                Material parchment = Parchment(leather);
+                Material band = Band(leather);
+                renderer.sharedMaterials = new[] { parchment, band, band };
+            }
+        }
+
+        private static Material Parchment(Material source)
+        {
+            Material material = source != null ? new Material(source) : new Material(Shader.Find("Standard"));
+            Color color = new Color(0.86f, 0.78f, 0.58f);
+            if (material.HasProperty("_Color"))
+            {
+                material.color = color;
+            }
+
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", color);
+            }
+
+            return material;
+        }
+
+        private static Material Band(Material source)
+        {
+            Material material = source != null ? new Material(source) : new Material(Shader.Find("Standard"));
+            Color color = new Color(0.45f, 0.12f, 0.10f);
+            if (material.HasProperty("_Color"))
+            {
+                material.color = color;
+            }
+
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", color);
+            }
+
+            return material;
+        }
+
+        // A rolled scroll along Y: a parchment cylinder (submesh 0) with a slightly wider roller at each end (submesh 1)
+        // and a narrow red band around the middle (submesh 2).
+        private static Mesh RollMesh()
+        {
+            if (rollMesh != null)
+            {
+                return rollMesh;
+            }
+
+            System.Collections.Generic.List<Vector3> vertices = new System.Collections.Generic.List<Vector3>();
+            System.Collections.Generic.List<Vector3> normals = new System.Collections.Generic.List<Vector3>();
+            System.Collections.Generic.List<int>[] parts = { new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>() };
+            float half = RollLength * 0.5f;
+            Cylinder(vertices, normals, parts[0], RollRadius, -half + 0.006f, half - 0.006f);
+            Cylinder(vertices, normals, parts[1], RollRadius + 0.004f, -half, -half + 0.008f);
+            Cylinder(vertices, normals, parts[1], RollRadius + 0.004f, half - 0.008f, half);
+            Cylinder(vertices, normals, parts[2], RollRadius + 0.0015f, -0.006f, 0.006f);
+
+            Mesh mesh = new Mesh();
+            mesh.name = "vc_rolled_scroll";
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.subMeshCount = 3;
+            for (int i = 0; i < 3; i++)
+            {
+                mesh.SetTriangles(parts[i], i);
+            }
+
+            mesh.RecalculateBounds();
+            rollMesh = mesh;
+            return mesh;
+        }
+
+        private static void Cylinder(System.Collections.Generic.List<Vector3> vertices, System.Collections.Generic.List<Vector3> normals,
+            System.Collections.Generic.List<int> triangles, float radius, float y0, float y1)
+        {
+            const int sides = 16;
+            int start = vertices.Count;
+            for (int i = 0; i <= sides; i++)
+            {
+                float angle = i * Mathf.PI * 2f / sides;
+                Vector3 normal = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                vertices.Add(normal * radius + Vector3.up * y0);
+                vertices.Add(normal * radius + Vector3.up * y1);
+                normals.Add(normal);
+                normals.Add(normal);
+            }
+
+            for (int i = 0; i < sides; i++)
+            {
+                int a = start + i * 2;
+                triangles.Add(a);
+                triangles.Add(a + 1);
+                triangles.Add(a + 2);
+                triangles.Add(a + 2);
+                triangles.Add(a + 1);
+                triangles.Add(a + 3);
+            }
+
+            // Caps.
+            for (int end = 0; end < 2; end++)
+            {
+                float y = end == 0 ? y0 : y1;
+                Vector3 normal = end == 0 ? Vector3.down : Vector3.up;
+                int center = vertices.Count;
+                vertices.Add(Vector3.up * y);
+                normals.Add(normal);
+                int ring = vertices.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * Mathf.PI * 2f / sides;
+                    vertices.Add(new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius));
+                    normals.Add(normal);
+                }
+
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = ring + i;
+                    int b = ring + (i + 1) % sides;
+                    triangles.Add(center);
+                    triangles.Add(end == 0 ? a : b);
+                    triangles.Add(end == 0 ? b : a);
+                }
+            }
+        }
+
+        internal static ItemDrop.ItemData HeldBlank(Player player)
+        {
+            ItemDrop.ItemData held = player != null ? player.GetCurrentWeapon() : null;
+            return RevivalAid.Is(held, BlankPrefab) ? held : null;
+        }
+
         internal static bool CanInscribe(Player player)
         {
-            if (RevivalAid.Carried(player, BlankPrefab) != null)
+            if (HeldBlank(player) != null)
             {
                 return true;
             }
 
-            EffectVisuals.Say(player, RevivalAid.Carried(player, WrittenPrefab) != null ? "That scroll is already written." : "You need a Blank Scroll.");
+            EffectVisuals.Say(player, "Equip a Blank Scroll.");
             return false;
         }
 
-        internal static bool HasBlank(Player player)
-        {
-            return RevivalAid.Carried(player, BlankPrefab) != null;
-        }
-
         /// <summary>
-        /// Turns the Blank Scroll this writing started with into a Scroll of Revival.
+        /// Turns the equipped Blank Scroll this writing started with into a Scroll of Revival in the inventory.
         /// </summary>
         /// <param name="player">The Enchanter who finished writing.</param>
         /// <param name="blank">The Blank Scroll recorded when the writing began.</param>
         /// <returns>True when the scroll was written.</returns>
         internal static bool Finish(Player player, ItemDrop.ItemData blank)
         {
-            if (blank == null || !RevivalAid.Is(blank, BlankPrefab) || !RevivalAid.Carries(player, blank))
-            {
-                return false;
-            }
-
-            if (blank == null)
+            if (blank == null || HeldBlank(player) != blank)
             {
                 return false;
             }
@@ -110,8 +292,8 @@ namespace ValheimClasses.Gameplay
         {
             private static bool Prefix(Humanoid __instance, Inventory inventory, ItemDrop.ItemData item)
             {
-                bool blank = RevivalAid.Is(item, BlankPrefab);
-                if (!blank && !RevivalAid.Is(item, WrittenPrefab))
+                // The Blank Scroll is a held item, so using it equips it the normal way.
+                if (!RevivalAid.Is(item, WrittenPrefab))
                 {
                     return true;
                 }
@@ -132,15 +314,25 @@ namespace ValheimClasses.Gameplay
                     return false;
                 }
 
-                if (blank)
+                RevivalAid.BeginUse(player, item, "Scroll of Revival", false);
+                return false;
+            }
+        }
+
+        // Holding the Blank Scroll never swings or deals damage.
+        [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.StartAttack))]
+        private static class AttackPatch
+        {
+            [HarmonyPriority(Priority.Low)]
+            private static bool Prefix(Humanoid __instance, ref bool __result)
+            {
+                Player player = __instance as Player;
+                if (player == null || player != Player.m_localPlayer || HeldBlank(player) == null)
                 {
-                    EffectVisuals.Say(player, "The scroll is blank.");
-                }
-                else
-                {
-                    RevivalAid.BeginUse(player, item, "Scroll of Revival", false);
+                    return true;
                 }
 
+                __result = false;
                 return false;
             }
         }
