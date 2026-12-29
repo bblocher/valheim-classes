@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.292</Version>
+    <Version>0.3.293</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 

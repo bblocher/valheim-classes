@@ -168,5 +168,9 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public class PracticeAlly : MonoBehaviour
     {
+        private void OnDestroy()
+        {
+            DownedBody.RemovePracticeFor(GetComponent<Player>());
+        }
     }
 }

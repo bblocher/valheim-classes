@@ -12,7 +12,7 @@ namespace ValheimClasses.Gameplay
         private static bool added;
 
         /// <summary>
-        /// Registers vcalle once. vcalle spawns a practice ally in front of you. vcalle clear removes it.
+        /// Registers vcalle once. vcalle spawns a practice ally in front of you, vcalle down spawns one that is downed, and vcalle clear removes it.
         /// </summary>
         public static void Postfix()
         {
@@ -24,7 +24,7 @@ namespace ValheimClasses.Gameplay
             added = true;
             new Terminal.ConsoleCommand(
                 "vcalle",
-                "Spawn a practice ally. vcalle. vcalle clear.",
+                "Spawn a practice ally. vcalle. vcalle down (spawn a downed ally to test revives). vcalle clear.",
                 delegate (Terminal.ConsoleEventArgs args)
                 {
                     Run(args);
@@ -47,6 +47,8 @@ namespace ValheimClasses.Gameplay
                 args.Context.AddString("Ally removed.");
                 return;
             }
+
+            bool down = args.Length >= 2 && string.Equals(args[1], "down", System.StringComparison.OrdinalIgnoreCase);
 
             if (ZNetScene.instance == null)
             {
@@ -92,11 +94,33 @@ namespace ValheimClasses.Gameplay
             }
 
             ally.SetHealth(Mathf.Max(25f, ally.GetMaxHealth()));
+            if (down)
+            {
+                if (DownedBody.BeginPractice(ally, local))
+                {
+                    args.Context.AddString("Downed ally is in front of you.");
+                }
+                else
+                {
+                    Clear();
+                    args.Context.AddString("Could not spawn a downed ally.");
+                }
+
+                return;
+            }
+
             args.Context.AddString("Ally is in front of you.");
         }
 
         private static void Clear()
         {
+            Player downed = DownedBody.PracticeDowned();
+            DownedBody.RemovePractice();
+            if (downed != null)
+            {
+                DestroyAlly(downed.gameObject);
+            }
+
             PracticeAlly[] marks = UnityEngine.Object.FindObjectsOfType<PracticeAlly>();
             for (int i = 0; i < marks.Length; i++)
             {
@@ -105,14 +129,29 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (ZNetScene.instance != null)
+                if (!ReferenceEquals(downed, null) && marks[i].gameObject == downed.gameObject)
                 {
-                    ZNetScene.instance.Destroy(marks[i].gameObject);
+                    continue;
                 }
-                else
-                {
-                    UnityEngine.Object.Destroy(marks[i].gameObject);
-                }
+
+                DestroyAlly(marks[i].gameObject);
+            }
+        }
+
+        private static void DestroyAlly(GameObject go)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            if (ZNetScene.instance != null)
+            {
+                ZNetScene.instance.Destroy(go);
+            }
+            else
+            {
+                UnityEngine.Object.Destroy(go);
             }
         }
     }

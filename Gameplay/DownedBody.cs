@@ -13,7 +13,7 @@ namespace ValheimClasses.Gameplay
     /// or they choose to Give In and Respawn. A synced invisible container (tagged tombstone) follows the
     /// ragdoll so teammates can press [E] to drag the corpse or [Shift + E] to access the downed player's inventory.
     /// </summary>
-    public static class DownedBody
+    public static partial class DownedBody
     {
         private const string DownedKey = "vc_downed";
         private const string BodyUserKey = "vc_downed_body_user";
@@ -116,6 +116,11 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (IsPracticeDowned(player))
+            {
+                return true;
+            }
+
             if (local != null && local.Player == player)
             {
                 return true;
@@ -196,6 +201,12 @@ namespace ValheimClasses.Gameplay
             if (player == null)
             {
                 return Vector3.zero;
+            }
+
+            Vector3 practicePoint;
+            if (IsPracticeDowned(player) && BodyPoint(practice.Body, out practicePoint))
+            {
+                return practicePoint;
             }
 
             if (local != null && local.Player == player)
@@ -381,6 +392,8 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Tick()
         {
+            Step("update downed practice ally", TickPractice);
+
             if (local != null)
             {
                 Player player = local.Player;
@@ -469,6 +482,7 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Clear()
         {
+            RemovePractice();
             local = null;
             follow = null;
             hidden.Clear();
@@ -949,6 +963,11 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when a live ragdoll should keep the bag hidden and moving with it.</returns>
         private static bool LiveBodyPoint(TombStone stone, ZDOID bodyId, out Vector3 point)
         {
+            if (IsPracticeBag(stone) && BodyPoint(practice.Body, out point))
+            {
+                return true;
+            }
+
             if (local != null && local.Bag == stone && BodyPoint(local.Body, out point))
             {
                 return true;
@@ -1036,6 +1055,16 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Leave()
         {
+            if (practice != null)
+            {
+                Player practicePlayer = practice.Player;
+                RemovePractice();
+                if (practicePlayer != null)
+                {
+                    Step("remove practice ally on logout", delegate { DestroyPracticeObject(practicePlayer.gameObject); });
+                }
+            }
+
             if (loggingOut || !IsLocalDowned())
             {
                 return;
@@ -1482,6 +1511,19 @@ namespace ValheimClasses.Gameplay
                     return false;
                 }
 
+                if (IsPracticeBag(__instance))
+                {
+                    string practiceVerb = practice.DraggerId != 0L ? "Release" : "Drag";
+                    string progress = practicePressing
+                        ? " (" + Mathf.Clamp(Mathf.RoundToInt(100f * practiceHeld / PracticeRescueSeconds), 0, 100) + "%)"
+                        : string.Empty;
+                    __result = Localization.instance.Localize(
+                        "Ally (Downed)\n[<color=yellow><b>$KEY_Use</b></color>] Tap to " + practiceVerb
+                        + "\n[Hold <color=yellow><b>$KEY_Use</b></color>] Revive" + progress
+                        + "\n[<color=yellow><b>Shift + $KEY_Use</b></color>] Open Inventory");
+                    return false;
+                }
+
                 long ownerId = view.GetZDO().GetLong(BagOwnerIdKey, 0L);
                 if (Player.m_localPlayer != null && Player.m_localPlayer.GetPlayerID() == ownerId)
                 {
@@ -1538,6 +1580,26 @@ namespace ValheimClasses.Gameplay
 
                 long ownerId = view.GetZDO().GetLong(BagOwnerIdKey, 0L);
                 Player actor = character as Player;
+                if (IsPracticeBag(__instance))
+                {
+                    __result = false;
+                    if (actor == null || actor != Player.m_localPlayer || IsDowned(actor) || actor.IsDead())
+                    {
+                        return false;
+                    }
+
+                    if (alt)
+                    {
+                        Container practiceContainer = __instance.GetComponent<Container>();
+                        __result = practiceContainer != null && practiceContainer.Interact(character, false, false);
+                        return false;
+                    }
+
+                    practicePressing = true;
+                    practiceHeld = 0f;
+                    return false;
+                }
+
                 if (actor != null && actor.GetPlayerID() == ownerId)
                 {
                     __result = false;

@@ -20,6 +20,8 @@ namespace ValheimClasses.Gameplay
         private static float channelEnd;
         private static float channelHeal;
         private static bool allowDeath;
+        private static Player channelPractice;
+        private static bool channelIsPractice;
 
         /// <summary>
         /// True while an intentional Give In death is bypassing interception.
@@ -128,6 +130,8 @@ namespace ValheimClasses.Gameplay
 
             channelCaster = caster.GetPlayerID();
             channelTarget = target.GetPlayerID();
+            channelIsPractice = DownedBody.IsPracticeDowned(target);
+            channelPractice = channelIsPractice ? target : null;
             channelName = skill != null && !string.IsNullOrEmpty(skill.Name) ? skill.Name : "Resurrection";
             channelStart = Time.time;
             channelEnd = channelStart + Mathf.Max(1f, skill.B);
@@ -192,7 +196,11 @@ namespace ValheimClasses.Gameplay
             long casterId = channelCaster;
             channelEnd = 0f;
             channelCaster = 0L;
-            Player target = Find(channelTarget);
+            bool isPractice = channelIsPractice;
+            Player practiceTarget = channelPractice;
+            channelIsPractice = false;
+            channelPractice = null;
+            Player target = isPractice ? practiceTarget : Find(channelTarget);
             if (target == null || !DownedBody.IsDowned(target))
             {
                 return;
@@ -200,7 +208,19 @@ namespace ValheimClasses.Gameplay
 
             Player caster = Find(casterId);
             string casterName = caster != null ? caster.GetPlayerName() : "an ally";
-            DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal);
+            if (isPractice)
+            {
+                if (caster == null || caster.IsDead() || DownedBody.IsDowned(caster))
+                {
+                    return;
+                }
+
+                DownedBody.RevivePractice(target, casterName, channelHeal);
+            }
+            else
+            {
+                DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal);
+            }
             EffectVisuals.Flash(DownedBody.BodyPosition(target), "gold", 6f);
         }
 
@@ -251,6 +271,17 @@ namespace ValheimClasses.Gameplay
             if (caster == null || GameRefs.Players == null)
             {
                 return null;
+            }
+
+            Player practiceTarget = DownedBody.PracticeDowned();
+            if (practiceTarget != null && practiceTarget != caster)
+            {
+                float practiceDist = Vector3.Distance(caster.transform.position, DownedBody.BodyPosition(practiceTarget));
+                if (practiceDist < bestDist)
+                {
+                    best = practiceTarget;
+                    bestDist = practiceDist;
+                }
             }
 
             for (int i = 0; i < GameRefs.Players.Count; i++)
