@@ -38,7 +38,7 @@ namespace ValheimClasses.Gameplay
             }
 
             CustomScrollIcon(RevivalAid.CreateItem(WrittenPrefab, "LeatherScraps", "Scroll of Revival",
-                "A written scroll. Use it on a fallen ally. They stand at 45% health. The scroll is destroyed.",
+                "A written scroll. Use it on a fallen ally. They stand at 45% health. The scroll is destroyed. " + RevivalAid.RestoreTip(),
                 SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null));
         }
 

@@ -26,7 +26,7 @@ namespace ValheimClasses.Gameplay
             Prepare(RevivalAid.CreateItem(EmptyPrefab, "Stone", "Rune Stone", "A blank stone. A Wizard can etch it.",
                 SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 2f, "Stone", "wizard", "piece_workbench"));
             Prepare(RevivalAid.CreateItem(SealedPrefab, "Stone", "Rune of Revival",
-                "A sealed rune. Hold it and use it on a fallen ally. They stand at 45% health. The rune is destroyed.",
+                "A sealed rune. Hold it and use it on a fallen ally. They stand at 45% health. The rune is destroyed. " + RevivalAid.RestoreTip(),
                 SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 2f, null, null));
         }
 

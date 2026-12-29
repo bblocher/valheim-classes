@@ -26,6 +26,16 @@ namespace ValheimClasses.Gameplay
         /// <summary>Share of lost skill experience given back, the same as the Revive spell.</summary>
         public const float SkillRestore = ReviveSkills.ReviveRestore;
 
+        /// <summary>
+        /// Tooltip sentence saying how much lost skill experience a finished Rune of Revival or Scroll of Revival gives back,
+        /// read from <see cref="SkillRestore"/>.
+        /// </summary>
+        internal static string RestoreTip()
+        {
+            return "Restores " + Mathf.RoundToInt(SkillRestore * 100f).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "% of lost skill experience.";
+        }
+
         /// <summary>Length of the channel when a finished rune or scroll is used.</summary>
         public const float UseSeconds = 4f;
 
