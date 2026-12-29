@@ -3969,7 +3969,15 @@ namespace ValheimClasses.Gameplay
                 });
             }
 
-            EffectVisuals.Flash(player.transform.position, BuffToken(arg), 3f);
+            if (skill.ClassId == "paladin" && skill.Button == "strength")
+            {
+                HolyPaladinEffects.ChannelDivinity(player);
+            }
+            else
+            {
+                EffectVisuals.Flash(player.transform.position, BuffToken(arg), 3f);
+            }
+
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
         }
@@ -4170,7 +4178,15 @@ namespace ValheimClasses.Gameplay
                     });
                 }
             });
-            EffectVisuals.Flash(player.transform.position, "heal", 4f);
+            if (skill.ClassId == "paladin")
+            {
+                HolyPaladinEffects.Cleanse(player, group ? 12f : 6f);
+            }
+            else
+            {
+                EffectVisuals.Flash(player.transform.position, "heal", 4f);
+            }
+
             Accept();
         }
 
@@ -4316,7 +4332,6 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            EffectVisuals.ShowShot(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, "spirit", false);
             long id = player.GetPlayerID();
             float seconds = skill.B + 2f;
             Statuses.FromSkill(target, "vc_forget", "slow", seconds, 1f, skill, true, delegate (ClassStatus status)
@@ -4325,13 +4340,11 @@ namespace ValheimClasses.Gameplay
                 status.SpeedMul = 1f;
                 status.DamageCut = 0.25f;
             });
-            SkillCast.DropFocus(target.GetComponent<BaseAI>());
+            DivineLightBeam.Cast(target, seconds);
             if (IsUndead(target))
             {
-                EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), true);
+                EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), false);
             }
-
-            EffectVisuals.Flash(target.transform.position, "gold", 4f);
             EffectVisuals.Say(player, skill.Name + ".");
             Accept();
         }
@@ -5289,6 +5302,15 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when the skill still hides the target from this creature.</returns>
         public static bool Lost(Character viewer, Character target)
         {
+            if (viewer != null && target != null && viewer != target)
+            {
+                DivineLightCalm calm = viewer.GetComponent<DivineLightCalm>();
+                if (calm != null && Time.time < calm.Until)
+                {
+                    return true;
+                }
+            }
+
             Player player = target as Player;
             if (player == null)
             {
@@ -12228,6 +12250,12 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
+            // Paladin Cleanse plays its holy sound shortly after the light begins to spread.
+            if (skill.ClassId == "paladin" && skill.Op == "cleanse")
+            {
+                return null;
+            }
+
             // These make their own sounds. A shared game sound here would blur them together.
             if (WildSpells.Is(skill) || skill.Op == "arcaneshield" || skill.Op == "treeform")
             {

@@ -39,6 +39,8 @@ namespace ValheimClasses.Gameplay
             SacredFlame.Register();
             LayOnHands.Register();
             DivineSmiteStrike.Register();
+            DivineLightBeam.Register();
+            HolyPaladinEffects.Register();
             ShieldBashSwing.Register();
             ShieldBashKnockback.Register();
             RangerShots.Register();

@@ -173,7 +173,11 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal sealed class SmiteBeam : MonoBehaviour
     {
-        private const float Duration = 1.25f;
+        private const float DefaultDuration = 1.25f;
+        private float Duration = DefaultDuration;
+        private bool divineLight;
+        private float widthScale = 1f;
+        private Character follow;
         private const int Rows = 32;
         private const int Columns = 9;
         private const int Ribbons = 6;
@@ -188,6 +192,19 @@ namespace ValheimClasses.Gameplay
         private ParticleSystem motes;
         private float age;
         private float moteCarry;
+
+        /// <summary>
+        /// Makes this a wider, paler Divine Light beam that stays on its target.
+        /// </summary>
+        /// <param name="target">The creature standing in the beam.</param>
+        /// <param name="size">Additional width for larger creatures.</param>
+        internal void ConfigureDivineLight(Character target, float size)
+        {
+            divineLight = true;
+            follow = target;
+            widthScale = 1.9f * size;
+            Duration = 2f;
+        }
 
         /// <summary>
         /// Builds the beam column and its particles at the strike point.
@@ -276,6 +293,11 @@ namespace ValheimClasses.Gameplay
         private void Update()
         {
             age += Time.deltaTime;
+            if (divineLight && follow != null && !follow.IsDead())
+            {
+                transform.position = follow.transform.position;
+            }
+
             if (age >= Duration || mesh == null)
             {
                 Destroy(gameObject);
@@ -321,7 +343,7 @@ namespace ValheimClasses.Gameplay
         private void Redraw()
         {
             float t = Mathf.Clamp01(age / Duration);
-            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 1f, t));
+            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(divineLight ? 0.55f : 0.28f, 1f, t));
             float impact = 1f - Mathf.Clamp01(age / 0.22f);
             impact *= impact;
             float pulse = 0.88f + (0.08f * Mathf.Sin(age * 15f)) + (0.04f * Mathf.Sin((age * 27f) + 1.3f));
@@ -402,6 +424,13 @@ namespace ValheimClasses.Gameplay
                         alpha *= Mathf.Clamp01(h / 0.3f);
                     }
 
+                    if (divineLight)
+                    {
+                        width *= widthScale;
+                        center *= 1.5f;
+                        tint = Color.Lerp(tint, new Color(1f, 0.98f, 0.88f), 0.45f);
+                    }
+
                     float vertical = lower * upper * strength * (r == 2 ? 0.9f + (0.1f * flow) : 0.76f + (0.16f * flow) + (0.08f * flow2));
                     for (int x = 0; x < Columns; x++)
                     {
@@ -418,7 +447,7 @@ namespace ValheimClasses.Gameplay
             }
 
             int start = Ribbons * Rows * Columns;
-            float spread = 1.8f + (1.8f * (1f - ((1f - t) * (1f - t))));
+            float spread = (1.8f + (1.8f * (1f - ((1f - t) * (1f - t))))) * (divineLight ? 1.35f : 1f);
             vertices[start] = Vector3.up * 0.06f;
             colors[start] = new Color(1f, 0.96f, 0.72f, Mathf.Clamp01((0.65f + (0.3f * impact)) * strength));
             for (int ring = 0; ring < GroundRings; ring++)

@@ -11,7 +11,7 @@ namespace ValheimClasses.Gameplay
         private const float DegreesPerSecond = 80f;
         private const float Height = 0.62f;
         private const float Width = 0.46f;
-        private const float Thickness = 0.04f;
+        private const float Thickness = 0.05f;
 
         private const int Count = 3;
 
@@ -42,7 +42,7 @@ namespace ValheimClasses.Gameplay
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
                 if (material == null)
                 {
-                    // The colors live on the mesh, so the cross can be more solid than the shield around it.
+                    // The colors live on the mesh, so the rim is a little stronger than the translucent face.
                     Shader shader = Shader.Find("Sprites/Default");
                     material = shader != null ? new Material(shader) : renderer.material;
                     material.color = Color.white;
@@ -79,89 +79,57 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // A heater-shield outline, extruded a little and closed on both faces, with a raised rim on the front.
+        // A closed heater shield: flat on top, curved sides meeting at the bottom, a convex face, and a raised rim.
         private static Mesh ShieldMesh()
         {
-            Vector2[] outline =
-            {
-                new Vector2(-Width * 0.5f, Height * 0.42f),
-                new Vector2(-Width * 0.5f, Height * 0.5f),
-                new Vector2(Width * 0.5f, Height * 0.5f),
-                new Vector2(Width * 0.5f, Height * 0.42f),
-                new Vector2(Width * 0.46f, Height * 0.05f),
-                new Vector2(Width * 0.3f, -Height * 0.28f),
-                new Vector2(0f, -Height * 0.5f),
-                new Vector2(-Width * 0.3f, -Height * 0.28f),
-                new Vector2(-Width * 0.46f, Height * 0.05f)
-            };
-
+            List<Vector2> outline = Outline();
             List<Vector3> vertices = new List<Vector3>();
             List<int> triangles = new List<int>();
-            int count = outline.Length;
-            float half = Thickness * 0.5f;
-
-            int frontCenter = vertices.Count;
-            vertices.Add(new Vector3(0f, 0f, half));
-            int frontStart = vertices.Count;
-            for (int i = 0; i < count; i++)
-            {
-                vertices.Add(new Vector3(outline[i].x, outline[i].y, half));
-            }
-
-            int backCenter = vertices.Count;
-            vertices.Add(new Vector3(0f, 0f, -half));
-            int backStart = vertices.Count;
-            for (int i = 0; i < count; i++)
-            {
-                vertices.Add(new Vector3(outline[i].x, outline[i].y, -half));
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                int next = (i + 1) % count;
-                triangles.Add(frontCenter);
-                triangles.Add(frontStart + next);
-                triangles.Add(frontStart + i);
-
-                triangles.Add(backCenter);
-                triangles.Add(backStart + i);
-                triangles.Add(backStart + next);
-
-                int f0 = frontStart + i;
-                int f1 = frontStart + next;
-                int b0 = backStart + i;
-                int b1 = backStart + next;
-                triangles.Add(f0);
-                triangles.Add(f1);
-                triangles.Add(b1);
-                triangles.Add(f0);
-                triangles.Add(b1);
-                triangles.Add(b0);
-            }
-
-            // A wide, nearly solid cross raised on both faces, with a dark gold edge so it stands out from the shield.
-            Color gold = new Color(1f, 0.8f, 0.28f, 0.45f);
-            Color edge = new Color(0.55f, 0.32f, 0.02f, 0.95f);
-            Color bright = new Color(1f, 1f, 0.92f, 1f);
             List<Color> colors = new List<Color>();
-            for (int i = 0; i < vertices.Count; i++)
+
+            Color face = new Color(1f, 0.82f, 0.36f, 0.45f);
+            Color rim = new Color(1f, 0.96f, 0.80f, 0.68f);
+            Color rimSide = new Color(0.94f, 0.70f, 0.25f, 0.64f);
+            Color back = new Color(0.91f, 0.70f, 0.29f, 0.30f);
+
+            // The profile runs from the middle of the front, over the raised rim, around the edge, and back to the middle.
+            const int faceRings = 8;
+            float[] faceScales = new float[faceRings];
+            float[] faceOffsets = new float[faceRings];
+            for (int r = 0; r < faceRings; r++)
             {
-                colors.Add(gold);
+                faceScales[r] = 0.82f * r / (faceRings - 1);
+                faceOffsets[r] = 0f;
             }
 
-            float border = Width * 0.06f;
-            float upright = Width * 0.18f;
-            float crossbar = Height * 0.15f;
-            for (int face = -1; face <= 1; face += 2)
+            AddProfile(outline, faceScales, faceOffsets, face, vertices, triangles, colors);
+
+            AddProfile(outline,
+                new[] { 0.82f, 0.82f },
+                new[] { 0f, 0.028f },
+                rimSide, vertices, triangles, colors);
+            AddProfile(outline,
+                new[] { 0.82f, 0.835f, 0.91f, 0.985f, 1f },
+                new[] { 0.028f, 0.034f, 0.034f, 0.034f, 0.027f },
+                rim, vertices, triangles, colors);
+            AddProfile(outline,
+                new[] { 1f, 1f, 0.985f },
+                new[] { 0.027f, -Thickness + 0.007f, -Thickness },
+                rimSide, vertices, triangles, colors);
+
+            float[] backScales = new float[4];
+            float[] backOffsets = new float[4];
+            for (int r = 0; r < backScales.Length; r++)
             {
-                Vector3 stem = new Vector3(0f, -Height * 0.01f, face * (half + 0.006f));
-                Vector3 arm = new Vector3(0f, Height * 0.15f, face * (half + 0.006f));
-                Vector3 lift = new Vector3(0f, 0f, face * 0.004f);
-                AddBar(vertices, triangles, colors, edge, upright + border, (Height * 0.8f) + border, stem);
-                AddBar(vertices, triangles, colors, edge, (Width * 0.78f) + border, crossbar + border, arm);
-                AddBar(vertices, triangles, colors, bright, upright, Height * 0.8f, stem + lift);
-                AddBar(vertices, triangles, colors, bright, Width * 0.78f, crossbar, arm + lift);
+                backScales[r] = 0.985f * (1f - (r / (float)(backScales.Length - 1)));
+                backOffsets[r] = -Thickness;
             }
+
+            AddProfile(outline, backScales, backOffsets, back, vertices, triangles, colors);
+
+            // A shallow raised white-gold cross follows the curve of the face.
+            Color emblem = new Color(1f, 0.97f, 0.84f, 0.54f);
+            AddEmblem(vertices, triangles, colors, emblem);
 
             Mesh mesh = new Mesh();
             mesh.name = "vc-faith-shield";
@@ -169,37 +137,206 @@ namespace ValheimClasses.Gameplay
             mesh.SetTriangles(triangles, 0);
             mesh.SetColors(colors);
             mesh.RecalculateNormals();
+
+            // The sprite shader is unlit, so bake soft directional shading into the vertex colors.
+            Vector3[] normals = mesh.normals;
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                Vector3 n = normals[i];
+                Vector3 light = new Vector3(-0.40f, 0.62f, n.z < -0.15f ? -0.67f : 0.67f).normalized;
+                float shade = 0.70f + (0.30f * Mathf.Clamp01((Vector3.Dot(n, light) + 0.35f) / 1.35f));
+                Color c = colors[i];
+                colors[i] = new Color(c.r * shade, c.g * shade, c.b * shade, c.a);
+            }
+
+            mesh.SetColors(colors);
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        private static void AddBar(List<Vector3> vertices, List<int> triangles, List<Color> colors, Color color, float width, float height, Vector3 center)
+        private static List<Vector2> Outline()
         {
-            float w = width * 0.5f;
-            float h = height * 0.5f;
-            int start = vertices.Count;
-            vertices.Add(center + new Vector3(-w, -h, 0f));
-            vertices.Add(center + new Vector3(-w, h, 0f));
-            vertices.Add(center + new Vector3(w, h, 0f));
-            vertices.Add(center + new Vector3(w, -h, 0f));
-            for (int i = 0; i < 4; i++)
+            List<Vector2> points = new List<Vector2>();
+            const int top = 10;
+            const int side = 24;
+            for (int i = 0; i < top; i++)
             {
-                colors.Add(color);
+                points.Add(new Vector2(Mathf.Lerp(-Width * 0.5f, Width * 0.5f, i / (float)top), Height * 0.5f));
             }
 
-            triangles.Add(start);
-            triangles.Add(start + 1);
-            triangles.Add(start + 2);
-            triangles.Add(start);
-            triangles.Add(start + 2);
-            triangles.Add(start + 3);
-            // Back side of the cross so it shows from either face.
-            triangles.Add(start);
-            triangles.Add(start + 2);
-            triangles.Add(start + 1);
-            triangles.Add(start);
-            triangles.Add(start + 3);
-            triangles.Add(start + 2);
+            for (int i = 0; i < side; i++)
+            {
+                points.Add(SidePoint(i / (float)side, 1f));
+            }
+
+            points.Add(new Vector2(0f, -Height * 0.5f));
+            for (int i = side - 1; i >= 1; i--)
+            {
+                points.Add(SidePoint(i / (float)side, -1f));
+            }
+
+            return points;
         }
+
+        private static Vector2 SidePoint(float t, float direction)
+        {
+            // Keep the upper sides broad, then curve inward more sharply toward the lower point.
+            float half = Width * 0.5f;
+            float x;
+            if (t <= 0.25f)
+            {
+                x = half * (1f - (0.12f * t * t));
+            }
+            else
+            {
+                float u = (t - 0.25f) / 0.75f;
+                float start = 1f - (0.12f * 0.25f * 0.25f);
+                x = half * start * (1f - (0.08f * u) - (0.92f * u * u));
+            }
+
+            return new Vector2(direction * x, Mathf.Lerp(Height * 0.5f, -Height * 0.5f, t));
+        }
+
+        private static float Curve(float x, float y)
+        {
+            float nx = x / (Width * 0.5f);
+            float ny = y / (Height * 0.5f);
+            // The middle of the shield bows outward, with less depth toward the edges.
+            return 0.05f * Mathf.Clamp01(1f - (0.65f * nx * nx) - (0.20f * ny * ny));
+        }
+
+        private static void AddProfile(List<Vector2> outline, float[] scales, float[] offsets, Color color,
+            List<Vector3> vertices, List<int> triangles, List<Color> colors)
+        {
+            int count = outline.Count;
+            int start = vertices.Count;
+            for (int r = 0; r < scales.Length; r++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    // Nested copies of the outline form the face and the border.
+                    float scale = scales[r];
+                    float x = outline[i].x * scale;
+                    float y = outline[i].y * scale;
+                    vertices.Add(new Vector3(x, y, Curve(x, y) + offsets[r]));
+                    colors.Add(color);
+                }
+            }
+
+            for (int r = 0; r < scales.Length - 1; r++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int next = (i + 1) % count;
+                    int a = start + (r * count) + i;
+                    int b = start + (r * count) + next;
+                    int c = start + ((r + 1) * count) + i;
+                    int d = start + ((r + 1) * count) + next;
+                    AddTriangle(vertices, triangles, a, b, d);
+                    AddTriangle(vertices, triangles, a, d, c);
+                }
+            }
+        }
+
+        private static void AddTriangle(List<Vector3> vertices, List<int> triangles, int a, int b, int c)
+        {
+            Vector3 cross = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+            if (cross.sqrMagnitude < 0.000000000001f)
+            {
+                return;
+            }
+
+            triangles.Add(a);
+            triangles.Add(b);
+            triangles.Add(c);
+        }
+
+        private static void AddEmblem(List<Vector3> vertices, List<int> triangles, List<Color> colors, Color color)
+        {
+            // One connected outline, clockwise, avoids overlapping transparent rectangles at the crossing.
+            float stem = 0.022f;
+            float arm = 0.125f;
+            float lowArm = 0.085f;
+            float highArm = 0.130f;
+            Vector2[] cross =
+            {
+                new Vector2(-stem, 0.215f),
+                new Vector2(stem, 0.215f),
+                new Vector2(stem, highArm),
+                new Vector2(arm, highArm),
+                new Vector2(arm, lowArm),
+                new Vector2(stem, lowArm),
+                new Vector2(stem, -0.190f),
+                new Vector2(-stem, -0.190f),
+                new Vector2(-stem, lowArm),
+                new Vector2(-arm, lowArm),
+                new Vector2(-arm, highArm),
+                new Vector2(-stem, highArm)
+            };
+
+            // Subdivide the upright and the two arms into grids so the emblem stays above the curved face.
+            AddEmblemGrid(-stem, stem, -0.190f, lowArm, color, vertices, triangles, colors);
+            AddEmblemGrid(-stem, stem, lowArm, highArm, color, vertices, triangles, colors);
+            AddEmblemGrid(-stem, stem, highArm, 0.215f, color, vertices, triangles, colors);
+            AddEmblemGrid(-arm, -stem, lowArm, highArm, color, vertices, triangles, colors);
+            AddEmblemGrid(stem, arm, lowArm, highArm, color, vertices, triangles, colors);
+
+            for (int i = 0; i < cross.Length; i++)
+            {
+                Vector2 from = cross[i];
+                Vector2 to = cross[(i + 1) % cross.Length];
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) / 0.025f));
+                for (int s = 0; s < steps; s++)
+                {
+                    Vector2 p = Vector2.Lerp(from, to, s / (float)steps);
+                    Vector2 q = Vector2.Lerp(from, to, (s + 1) / (float)steps);
+                    int start = vertices.Count;
+                    vertices.Add(new Vector3(p.x, p.y, Curve(p.x, p.y) + 0.014f));
+                    vertices.Add(new Vector3(q.x, q.y, Curve(q.x, q.y) + 0.014f));
+                    vertices.Add(new Vector3(p.x, p.y, Curve(p.x, p.y) - 0.002f));
+                    vertices.Add(new Vector3(q.x, q.y, Curve(q.x, q.y) - 0.002f));
+                    for (int k = 0; k < 4; k++)
+                    {
+                        colors.Add(new Color(0.95f, 0.75f, 0.30f, 0.56f));
+                    }
+
+                    AddTriangle(vertices, triangles, start, start + 1, start + 3);
+                    AddTriangle(vertices, triangles, start, start + 3, start + 2);
+                }
+            }
+        }
+
+        private static void AddEmblemGrid(float x0, float x1, float y0, float y1, Color color,
+            List<Vector3> vertices, List<int> triangles, List<Color> colors)
+        {
+            int columns = Mathf.Max(1, Mathf.CeilToInt((x1 - x0) / 0.025f));
+            int rows = Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / 0.025f));
+            int start = vertices.Count;
+            for (int row = 0; row <= rows; row++)
+            {
+                for (int col = 0; col <= columns; col++)
+                {
+                    float x = Mathf.Lerp(x0, x1, col / (float)columns);
+                    float y = Mathf.Lerp(y0, y1, row / (float)rows);
+                    vertices.Add(new Vector3(x, y, Curve(x, y) + 0.014f));
+                    colors.Add(color);
+                }
+            }
+
+            for (int row = 0; row < rows; row++)
+            {
+                for (int col = 0; col < columns; col++)
+                {
+                    int a = start + (row * (columns + 1)) + col;
+                    int b = a + 1;
+                    int c = a + columns + 1;
+                    int d = c + 1;
+                    AddTriangle(vertices, triangles, a, d, c);
+                    AddTriangle(vertices, triangles, a, b, d);
+                }
+            }
+        }
+
+
     }
 }
