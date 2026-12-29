@@ -5,10 +5,8 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Makes the vanilla Burning flames on a foe that Paladin Sacred Flame set burning look golden, matching the golden Sacred Flame burst.
-    /// The burn hit carries a Sacred Flame mark so the foe's owner knows the burn came from Sacred Flame. The owner records the
-    /// burning effect objects on the foe's ZDO, and every client tints those objects gold. A foe that was already burning from
-    /// another source keeps its normal fire, and burning from any other source is never tinted.
+    /// Makes the flames of a burn from Paladin Sacred Flame gold for as long as that burn lasts.
+    /// Only spawned effect instances are recolored, and the mark on each instance and on its target is synced to every client.
     /// </summary>
     internal static class SacredBurn
     {
@@ -16,28 +14,25 @@ namespace ValheimClasses.Gameplay
         internal static readonly int HitMark = "vc_sacred_burn".GetStableHashCode();
 
         private const string FlagKey = "vc_sacred_burn";
-        private const string StampKey = "vc_sacred_burn_stamp";
-        private const string CountKey = "vc_sacred_burn_fx";
-        private const string FxKey = "vc_sacred_burn_fx_";
+        private const string EffectKey = "vc_sacred_burn_gold";
 
-        // Longer than the game's 5 second burn, so a burn lengthened by more fire still ends before the mark does.
-        private const float MarkSeconds = 12f;
-        private const int MaxEffects = 16;
-
-        private static readonly Color GoldLow = new Color(1f, 0.84f, 0.28f, 1f);
-        private static readonly Color GoldHigh = new Color(1f, 0.96f, 0.62f, 1f);
-        private static readonly Color GoldLight = new Color(1f, 0.86f, 0.38f, 1f);
+        internal static readonly Color GoldLow = new Color(1f, 0.84f, 0.28f, 1f);
+        internal static readonly Color GoldHigh = new Color(1f, 0.96f, 0.62f, 1f);
+        internal static readonly Color GoldLight = new Color(1f, 0.86f, 0.38f, 1f);
 
         private static readonly AccessTools.FieldRef<StatusEffect, GameObject[]> startEffectsRef =
             AccessTools.FieldRefAccess<StatusEffect, GameObject[]>("m_startEffectInstances");
 
-        private static readonly Dictionary<int, float> pendingTicks = new Dictionary<int, float>();
-        
-        
-        private static readonly List<Character> characters = new List<Character>();
         private static float nextScan;
-        private static readonly List<SacredBurnTint> tinted = new List<SacredBurnTint>();
-        private static readonly HashSet<GameObject> seenThisScan = new HashSet<GameObject>();
+
+        internal sealed class HitContext
+        {
+            internal Character Target;
+            internal HitData Hit;
+            internal bool Sacred;
+        }
+
+        private static readonly List<HitContext> contexts = new List<HitContext>();
 
         /// <summary>
         /// True when the hit is the burn applied by Paladin Sacred Flame.
@@ -49,32 +44,40 @@ namespace ValheimClasses.Gameplay
             return hash == HitMark;
         }
 
-        /// <summary>
-        /// Called on the foe's owner just before a hit lands. Notes whether the foe was already burning before a Sacred Flame burn.
-        /// </summary>
-        /// <param name="target">The foe being hit.</param>
-        /// <param name="hit">The hit about to land.</param>
-        /// <returns>True when the foe was already burning before this Sacred Flame burn.</returns>
-        internal static bool BeforeHit(Character target, HitData hit)
+        internal static bool Dedicated
         {
-            if (target == null || hit == null || !IsHit(hit.m_statusEffectHash) || hit.m_damage.m_fire <= 0f)
-            {
-                return false;
-            }
-
-            SEMan seman = target.GetSEMan();
-            return seman != null && seman.HaveStatusEffect(SEMan.s_statusEffectBurning);
+            get { return ZNet.instance != null && ZNet.instance.IsDedicated(); }
         }
 
-        /// <summary>
-        /// Called on the foe's owner after a hit lands. Marks a burn that Sacred Flame started, or clears the mark when another source adds fire.
-        /// </summary>
-        /// <param name="target">The foe that was hit.</param>
-        /// <param name="hit">The hit that landed.</param>
-        /// <param name="wasBurning">True when the foe was already burning before this Sacred Flame burn.</param>
-        internal static void AfterHit(Character target, HitData hit, bool wasBurning)
+        internal static HitContext BeginHit(Character target, HitData hit)
         {
-            if (target == null || hit == null || hit.m_damage.m_fire <= 0f)
+            HitContext context = new HitContext();
+            context.Target = target;
+            context.Hit = hit;
+            context.Sacred = hit != null && IsHit(hit.m_statusEffectHash);
+            contexts.Add(context);
+            return context;
+        }
+
+        internal static void EndHit(HitContext context)
+        {
+            if (context != null)
+            {
+                contexts.Remove(context);
+            }
+        }
+
+        // Called after Valheim actually adds fire to the target. Valheim zeroes HitData.m_damage.m_fire before RPC_Damage returns,
+        // so the fire amount has to be taken from Character.AddFireDamage itself.
+        internal static void FireAdded(Character target, float damage)
+        {
+            if (target == null || damage <= 0f || contexts.Count == 0)
+            {
+                return;
+            }
+
+            HitContext context = contexts[contexts.Count - 1];
+            if (!context.Sacred || context.Target != target)
             {
                 return;
             }
@@ -85,52 +88,26 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            ZDO zdo = view.GetZDO();
             SEMan seman = target.GetSEMan();
-            bool burning = seman != null && seman.HaveStatusEffect(SEMan.s_statusEffectBurning);
-            bool sacred = IsHit(hit.m_statusEffectHash);
-            if (!sacred)
-            {
-                // Fire from another source joined the burn, so the flames go back to the normal fire look.
-                if (zdo.GetBool(FlagKey, false))
-                {
-                    ClearMark(zdo);
-                }
-
-                return;
-            }
-
-            if (!burning)
+            StatusEffect burn = seman != null ? seman.GetStatusEffect(SEMan.s_statusEffectBurning) : null;
+            if (burn == null)
             {
                 return;
             }
 
-            if (wasBurning)
-            {
-                // Already burning from something else: leave that fire as it is.
-                return;
-            }
-
-            zdo.Set(FlagKey, true);
-            zdo.Set(StampKey, Stamp());
-            RecordEffects(target, zdo, seman.GetStatusEffect(SEMan.s_statusEffectBurning));
+            view.GetZDO().Set(FlagKey, true);
+            RecordEffects(burn);
         }
 
-        /// <summary>
-        /// Tints the recorded burning effects of foes marked by Sacred Flame. Runs on every client.
-        /// </summary>
         internal static void Tick()
         {
-            if (Time.time < nextScan || ZNetScene.instance == null || (ZNet.instance != null && ZNet.instance.IsDedicated()))
+            if (Time.time < nextScan || ZNetScene.instance == null)
             {
                 return;
             }
 
             nextScan = Time.time + 0.1f;
-            seenThisScan.Clear();
-            characters.Clear();
-            characters.AddRange(Character.GetAllCharacters());
-            float now = Stamp();
+            List<Character> characters = Character.GetAllCharacters();
             for (int i = 0; i < characters.Count; i++)
             {
                 Character character = characters[i];
@@ -140,7 +117,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 ZNetView view = character.GetComponent<ZNetView>();
-                if (view == null || !view.IsValid())
+                if (view == null || !view.IsValid() || !view.IsOwner())
                 {
                     continue;
                 }
@@ -151,104 +128,48 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (view.IsOwner())
+                SEMan seman = character.GetSEMan();
+                StatusEffect burn = seman != null ? seman.GetStatusEffect(SEMan.s_statusEffectBurning) : null;
+                if (burn == null)
                 {
-                    SEMan seman = character.GetSEMan();
-                    bool burning = seman != null && seman.HaveStatusEffect(SEMan.s_statusEffectBurning);
-                    float age = now - zdo.GetFloat(StampKey, now);
-                    if (!burning || age > MarkSeconds || age < -MarkSeconds)
-                    {
-                        ClearMark(zdo);
-                        continue;
-                    }
-
-                    StatusEffect burn = seman.GetStatusEffect(SEMan.s_statusEffectBurning);
-                    RecordEffects(character, zdo, burn);
-                    int key = character.GetInstanceID();
-                    float until;
-                    if (pendingTicks.TryGetValue(key, out until))
-                    {
-                        if (Time.time <= until)
-                        {
-                            RecordNearby(character, zdo);
-                        }
-                        else
-                        {
-                            pendingTicks.Remove(key);
-                        }
-                    }
-                }
-
-                TintRecorded(zdo);
-            }
-
-            RestoreUntinted();
-        }
-
-        // Puts the normal fire colors back on burning effects that are no longer marked, such as when another fire source joins the burn.
-        private static void RestoreUntinted()
-        {
-            for (int i = tinted.Count - 1; i >= 0; i--)
-            {
-                SacredBurnTint tint = tinted[i];
-                if (tint == null)
-                {
-                    tinted.RemoveAt(i);
+                    zdo.Set(FlagKey, false);
                     continue;
                 }
 
-                if (!seenThisScan.Contains(tint.gameObject))
-                {
-                    tint.Restore();
-                    tinted.RemoveAt(i);
-                }
+                RecordEffects(burn);
             }
         }
 
-        /// <summary>
-        /// Notes that a marked foe's burn just played its tick effect, so the owner records that effect on the next scan.
-        /// </summary>
-        /// <param name="burn">The burning status that ticked.</param>
-        internal static void NoteTick(SE_Burning burn)
+        internal static void UpdateBurn(SE_Burning burn)
         {
-            if (burn == null || burn.m_character == null)
+            if (burn == null || burn.m_character == null || burn.NameHash() != SEMan.s_statusEffectBurning)
             {
                 return;
             }
 
             ZNetView view = burn.m_character.GetComponent<ZNetView>();
-            if (view == null || !view.IsValid() || !view.IsOwner() || !view.GetZDO().GetBool(FlagKey, false))
+            if (view != null && view.IsValid() && view.IsOwner() && view.GetZDO().GetBool(FlagKey, false))
+            {
+                RecordEffects(burn);
+            }
+        }
+
+        internal static void EndBurn(StatusEffect status)
+        {
+            if (status == null || status.m_character == null || status.NameHash() != SEMan.s_statusEffectBurning)
             {
                 return;
             }
 
-            pendingTicks[burn.m_character.GetInstanceID()] = Time.time + 0.25f;
-        }
-
-        private static float Stamp()
-        {
-            return ZNet.instance != null ? (float)ZNet.instance.GetTimeSeconds() : Time.time;
-        }
-
-        private static void ClearMark(ZDO zdo)
-        {
-            zdo.Set(FlagKey, false);
-            int count = zdo.GetInt(CountKey, 0);
-            for (int i = 0; i < count; i++)
+            ZNetView view = status.m_character.GetComponent<ZNetView>();
+            if (view != null && view.IsValid() && view.IsOwner() && view.GetZDO().GetBool(FlagKey, false))
             {
-                zdo.Set(FxKey + i, ZDOID.None);
+                view.GetZDO().Set(FlagKey, false);
             }
-
-            zdo.Set(CountKey, 0);
         }
 
-        private static void RecordEffects(Character target, ZDO zdo, StatusEffect burn)
+        private static void RecordEffects(StatusEffect burn)
         {
-            if (burn == null)
-            {
-                return;
-            }
-
             GameObject[] instances = startEffectsRef(burn);
             if (instances == null)
             {
@@ -257,150 +178,97 @@ namespace ValheimClasses.Gameplay
 
             for (int i = 0; i < instances.Length; i++)
             {
-                Record(zdo, instances[i]);
-            }
-        }
-
-        // Tick effects are spawned at the foe's feet and are not kept by the status, so find fresh ones close to the foe.
-        private static void RecordNearby(Character target, ZDO zdo)
-        {
-
-            Vector3 at = target.transform.position;
-            ZNetView[] views = Object.FindObjectsOfType<ZNetView>();
-            if (views == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < views.Length; i++)
-            {
-                ZNetView view = views[i];
-                if (view == null || !view.IsValid())
+                GameObject go = instances[i];
+                if (go == null)
                 {
                     continue;
                 }
 
-                GameObject go = view.gameObject;
-                if ((go.transform.position - at).sqrMagnitude > 2.5f * 2.5f)
+                ZNetView view = go.GetComponent<ZNetView>();
+                if (view != null && view.IsValid())
                 {
-                    continue;
+                    ZDO zdo = view.GetZDO();
+                    if (!zdo.GetBool(EffectKey, false))
+                    {
+                        // Valheim also claims the burning effect's ownership when the status removes it.
+                        if (!view.IsOwner())
+                        {
+                            view.ClaimOwnership();
+                        }
+
+                        zdo.Set(EffectKey, true);
+                    }
                 }
 
-                string name = Utils.GetPrefabName(go).ToLowerInvariant();
-                if (name.StartsWith("vc-") || !name.Contains("burn"))
+                if (!Dedicated)
                 {
-                    continue;
-                }
-
-                if (go.GetComponentInChildren<ParticleSystem>(true) == null)
-                {
-                    continue;
-                }
-
-                Record(zdo, go);
-            }
-        }
-
-        private static void Record(ZDO zdo, GameObject go)
-        {
-            if (go == null)
-            {
-                return;
-            }
-
-            ZNetView view = go.GetComponent<ZNetView>();
-            if (view == null || !view.IsValid())
-            {
-                // Local-only effect: tint it on this client, which is the owner.
-                seenThisScan.Add(go);
-                TintObject(go);
-                return;
-            }
-
-            ZDOID id = view.GetZDO().m_uid;
-            int count = zdo.GetInt(CountKey, 0);
-            for (int i = 0; i < count; i++)
-            {
-                if (zdo.GetZDOID(FxKey + i) == id)
-                {
-                    return;
-                }
-            }
-
-            if (count >= MaxEffects)
-            {
-                return;
-            }
-
-            zdo.Set(FxKey + count, id);
-            zdo.Set(CountKey, count + 1);
-        }
-
-        private static void TintRecorded(ZDO zdo)
-        {
-            int count = Mathf.Min(zdo.GetInt(CountKey, 0), MaxEffects);
-            for (int i = 0; i < count; i++)
-            {
-                ZDOID id = zdo.GetZDOID(FxKey + i);
-                if (id.IsNone())
-                {
-                    continue;
-                }
-
-                GameObject go = ZNetScene.instance.FindInstance(id);
-                if (go != null)
-                {
-                    seenThisScan.Add(go);
-                    TintObject(go);
+                    SacredBurnTint tint = Watch(go);
+                    tint.MakeGold();
                 }
             }
         }
 
-        private static void TintObject(GameObject go)
+        internal static SacredBurnTint Watch(GameObject go)
         {
             SacredBurnTint tint = go.GetComponent<SacredBurnTint>();
-            if (tint == null)
-            {
-                tint = go.AddComponent<SacredBurnTint>();
-            }
-
-            if (!tinted.Contains(tint))
-            {
-                tinted.Add(tint);
-            }
-
-            tint.Apply();
+            return tint != null ? tint : go.AddComponent<SacredBurnTint>();
         }
 
-        /// <summary>
-        /// Tints one burning effect object gold: its particle colors, trail colors, and lights.
-        /// </summary>
-        /// <param name="system">Particle system to tint.</param>
-        internal static void TintParticles(ParticleSystem system)
+        private static readonly int[] burningPrefabs =
         {
-            ParticleSystem.MainModule main = system.main;
-            main.startColor = TintGradient(main.startColor);
-            ParticleSystem.ColorOverLifetimeModule over = system.colorOverLifetime;
-            if (over.enabled)
+            "vfx_Burning".GetStableHashCode(),
+            "vfx_Burning_blue".GetStableHashCode(),
+            "vfx_Burning_green".GetStableHashCode()
+        };
+
+        internal static void Created(ZDO zdo, GameObject go)
+        {
+            if (zdo == null || go == null || Dedicated)
             {
-                over.color = TintGradient(over.color);
+                return;
             }
 
-            ParticleSystem.ColorBySpeedModule speed = system.colorBySpeed;
-            if (speed.enabled)
+            int prefab = zdo.GetPrefab();
+            if (System.Array.IndexOf(burningPrefabs, prefab) >= 0 || zdo.GetBool(EffectKey, false))
             {
-                speed.color = TintGradient(speed.color);
-            }
-
-            ParticleSystem.TrailModule trails = system.trails;
-            if (trails.enabled)
-            {
-                trails.colorOverLifetime = TintGradient(trails.colorOverLifetime);
-                trails.colorOverTrail = TintGradient(trails.colorOverTrail);
+                Watch(go).Refresh();
             }
         }
 
-        private static ParticleSystem.MinMaxGradient TintGradient(ParticleSystem.MinMaxGradient gradient)
+        internal static bool IsMarked(GameObject go)
+        {
+            ZNetView view = go.GetComponent<ZNetView>();
+            return view != null && view.IsValid() && view.GetZDO().GetBool(EffectKey, false);
+        }
+
+        // Keeps the original brightness and alpha, and moves the hue to the Sacred Flame gold.
+        internal static Color Gold(Color color)
+        {
+            float value = Mathf.Max(color.r, Mathf.Max(color.g, color.b));
+            Color gold = Color.Lerp(GoldLow, GoldHigh, Mathf.Clamp01(value));
+            return new Color(gold.r * value, gold.g * value, gold.b * value, color.a);
+        }
+
+        private static Gradient GoldGradient(Gradient source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            Gradient gradient = new Gradient();
+            GradientColorKey[] colors = source.colorKeys;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                colors[i].color = Gold(colors[i].color);
+            }
+
+            gradient.SetKeys(colors, source.alphaKeys);
+            gradient.mode = source.mode;
+            return gradient;
+        }
+
+        internal static ParticleSystem.MinMaxGradient TintGradient(ParticleSystem.MinMaxGradient gradient)
         {
             switch (gradient.mode)
             {
@@ -424,146 +292,140 @@ namespace ValheimClasses.Gameplay
             return gradient;
         }
 
-        private static Gradient GoldGradient(Gradient source)
+        internal static void TintParticles(ParticleSystem system)
         {
-            if (source == null)
+            ParticleSystem.MainModule main = system.main;
+            main.startColor = TintGradient(main.startColor);
+
+            ParticleSystem.ColorOverLifetimeModule over = system.colorOverLifetime;
+            if (over.enabled)
             {
-                return source;
+                over.color = TintGradient(over.color);
             }
 
-            Gradient gradient = new Gradient();
-            GradientColorKey[] colors = source.colorKeys;
-            for (int i = 0; i < colors.Length; i++)
+            ParticleSystem.ColorBySpeedModule speed = system.colorBySpeed;
+            if (speed.enabled)
             {
-                colors[i].color = Gold(colors[i].color);
+                speed.color = TintGradient(speed.color);
             }
 
-            gradient.SetKeys(colors, source.alphaKeys);
-            gradient.mode = source.mode;
-            return gradient;
-        }
+            ParticleSystem.TrailModule trails = system.trails;
+            if (trails.enabled)
+            {
+                trails.colorOverLifetime = TintGradient(trails.colorOverLifetime);
+                trails.colorOverTrail = TintGradient(trails.colorOverTrail);
+            }
 
-        // Keeps the original brightness and alpha, and moves the hue to the Sacred Flame gold.
-        private static Color Gold(Color color)
-        {
-            float value = Mathf.Max(color.r, Mathf.Max(color.g, color.b));
-            Color gold = Color.Lerp(GoldLow, GoldHigh, Mathf.Clamp01(value));
-            return new Color(gold.r * value, gold.g * value, gold.b * value, color.a);
-        }
+            // Valheim's main burning flames use a gradient-mapped shader whose colors come from these two custom streams.
+            ParticleSystem.CustomDataModule custom = system.customData;
+            if (custom.enabled)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    ParticleSystemCustomData stream = (ParticleSystemCustomData)i;
+                    if (custom.GetMode(stream) == ParticleSystemCustomDataMode.Color)
+                    {
+                        custom.SetColor(stream, TintGradient(custom.GetColor(stream)));
+                    }
+                }
+            }
 
-        /// <summary>Gold used for lights on the burning effect.</summary>
-        internal static Color LightColor
-        {
-            get { return GoldLight; }
+            ParticleSystem.LightsModule lights = system.lights;
+            if (lights.enabled)
+            {
+                lights.useParticleColor = true;
+            }
+
+            int count = system.particleCount;
+            if (count > 0)
+            {
+                ParticleSystem.Particle[] particles = new ParticleSystem.Particle[count];
+                count = system.GetParticles(particles);
+                for (int i = 0; i < count; i++)
+                {
+                    particles[i].startColor = Gold(particles[i].startColor);
+                }
+
+                system.SetParticles(particles, count);
+            }
         }
     }
 
     /// <summary>
-    /// Marks a burning effect object that was tinted gold for Paladin Sacred Flame, and keeps newly spawned particles gold.
+    /// Watches one spawned burning effect and keeps its own particles, materials, trails, and lights gold when Sacred Flame marked it.
     /// </summary>
     internal sealed class SacredBurnTint : MonoBehaviour
     {
-        private bool done;
-        private bool restored;
-        private readonly List<ParticleSystem> systems = new List<ParticleSystem>();
-        private readonly List<ParticleSystem.MinMaxGradient> startColors = new List<ParticleSystem.MinMaxGradient>();
-        private readonly List<ParticleSystem.MinMaxGradient> lifeColors = new List<ParticleSystem.MinMaxGradient>();
-        private readonly List<ParticleSystem.MinMaxGradient> speedColors = new List<ParticleSystem.MinMaxGradient>();
-        private readonly List<ParticleSystem.MinMaxGradient> trailLifeColors = new List<ParticleSystem.MinMaxGradient>();
-        private readonly List<ParticleSystem.MinMaxGradient> trailColors = new List<ParticleSystem.MinMaxGradient>();
-        private readonly List<Light> lights = new List<Light>();
-        private readonly List<Color> lightColors = new List<Color>();
-        private readonly List<TrailRenderer> trails = new List<TrailRenderer>();
-        private readonly List<Color> trailStarts = new List<Color>();
-        private readonly List<Color> trailEnds = new List<Color>();
+        private bool gold;
+        private float nextRefresh;
+        private ZNetView view;
+        private bool viewKnown;
+        private readonly HashSet<int> tintedSystems = new HashSet<int>();
+        private readonly HashSet<int> tintedRenderers = new HashSet<int>();
+        private readonly Dictionary<Light, bool> knownLights = new Dictionary<Light, bool>();
+        private readonly List<Material> materials = new List<Material>();
 
-        private void OnEnable()
+        private static readonly string[] colorProperties = { "_Color", "_TintColor", "_BaseColor", "_EmissionColor" };
+
+        internal void MakeGold()
         {
-            done = false;
-            Apply();
+            if (!gold)
+            {
+                gold = true;
+                Apply();
+            }
+        }
+
+        internal void Refresh()
+        {
+            if (gold)
+            {
+                return;
+            }
+
+            if (!viewKnown)
+            {
+                view = GetComponent<ZNetView>();
+                viewKnown = true;
+            }
+
+            if (view != null && view.IsValid() && view.GetZDO().GetBool("vc_sacred_burn_gold", false))
+            {
+                MakeGold();
+            }
+        }
+
+        private void Start()
+        {
+            Refresh();
         }
 
         private void LateUpdate()
         {
-            if (!done && !restored)
+            Refresh();
+            if (!gold)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<Light, bool> entry in knownLights)
+            {
+                if (entry.Key != null && entry.Key.color != SacredBurn.GoldLight)
+                {
+                    entry.Key.color = SacredBurn.GoldLight;
+                }
+            }
+
+            if (Time.time >= nextRefresh)
             {
                 Apply();
             }
         }
 
-        /// <summary>
-        /// Tints this effect's particles, trails, and lights gold once, remembering the original colors.
-        /// </summary>
-        internal void Apply()
+        private void Apply()
         {
-            if (done)
-            {
-                return;
-            }
-
-            done = true;
-            restored = false;
-            bool remember = systems.Count == 0 && lights.Count == 0 && trails.Count == 0;
-            foreach (ParticleSystem system in GetComponentsInChildren<ParticleSystem>(true))
-            {
-                if (system == null)
-                {
-                    continue;
-                }
-
-                if (remember)
-                {
-                    systems.Add(system);
-                    startColors.Add(system.main.startColor);
-                    lifeColors.Add(system.colorOverLifetime.color);
-                    speedColors.Add(system.colorBySpeed.color);
-                    trailLifeColors.Add(system.trails.colorOverLifetime);
-                    trailColors.Add(system.trails.colorOverTrail);
-                }
-
-                SacredBurn.TintParticles(system);
-            }
-
-            foreach (Light light in GetComponentsInChildren<Light>(true))
-            {
-                if (light == null)
-                {
-                    continue;
-                }
-
-                if (remember)
-                {
-                    lights.Add(light);
-                    lightColors.Add(light.color);
-                }
-
-                light.color = SacredBurn.LightColor;
-            }
-
-            foreach (TrailRenderer trail in GetComponentsInChildren<TrailRenderer>(true))
-            {
-                if (trail == null)
-                {
-                    continue;
-                }
-
-                if (remember)
-                {
-                    trails.Add(trail);
-                    trailStarts.Add(trail.startColor);
-                    trailEnds.Add(trail.endColor);
-                }
-
-                trail.startColor = SacredBurn.LightColor;
-                trail.endColor = SacredBurn.LightColor;
-            }
-        }
-
-        /// <summary>
-        /// Puts back the original fire colors.
-        /// </summary>
-        internal void Restore()
-        {
+            nextRefresh = Time.time + 0.25f;
+            List<ParticleSystem> systems = new List<ParticleSystem>(GetComponentsInChildren<ParticleSystem>(true));
             for (int i = 0; i < systems.Count; i++)
             {
                 ParticleSystem system = systems[i];
@@ -572,88 +434,190 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                ParticleSystem.MainModule main = system.main;
-                main.startColor = startColors[i];
-                ParticleSystem.ColorOverLifetimeModule over = system.colorOverLifetime;
-                over.color = lifeColors[i];
-                ParticleSystem.ColorBySpeedModule speed = system.colorBySpeed;
-                speed.color = speedColors[i];
-                ParticleSystem.TrailModule trailModule = system.trails;
-                trailModule.colorOverLifetime = trailLifeColors[i];
-                trailModule.colorOverTrail = trailColors[i];
-            }
-
-            for (int i = 0; i < lights.Count; i++)
-            {
-                if (lights[i] != null)
+                ParticleSystem.SubEmittersModule subs = system.subEmitters;
+                if (subs.enabled)
                 {
-                    lights[i].color = lightColors[i];
+                    for (int j = 0; j < subs.subEmittersCount; j++)
+                    {
+                        ParticleSystem sub = subs.GetSubEmitterSystem(j);
+                        // Never recolor a prefab or another object outside this effect instance.
+                        if (sub != null && sub.transform.IsChildOf(transform) && !systems.Contains(sub))
+                        {
+                            systems.Add(sub);
+                        }
+                    }
+                }
+
+                if (tintedSystems.Add(system.GetInstanceID()))
+                {
+                    SacredBurn.TintParticles(system);
                 }
             }
 
-            for (int i = 0; i < trails.Count; i++)
+            foreach (Light light in GetComponentsInChildren<Light>(true))
             {
-                if (trails[i] != null)
+                if (light != null)
                 {
-                    trails[i].startColor = trailStarts[i];
-                    trails[i].endColor = trailEnds[i];
+                    knownLights[light] = true;
+                    light.color = SacredBurn.GoldLight;
                 }
             }
 
-            done = false;
-            restored = true;
+            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || !tintedRenderers.Add(renderer.GetInstanceID()))
+                {
+                    continue;
+                }
+
+                TrailRenderer trail = renderer as TrailRenderer;
+                if (trail != null)
+                {
+                    trail.startColor = SacredBurn.Gold(trail.startColor);
+                    trail.endColor = SacredBurn.Gold(trail.endColor);
+                }
+
+                LineRenderer line = renderer as LineRenderer;
+                if (line != null)
+                {
+                    line.startColor = SacredBurn.Gold(line.startColor);
+                    line.endColor = SacredBurn.Gold(line.endColor);
+                }
+
+                Material[] shared = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < shared.Length; i++)
+                {
+                    Material material = shared[i];
+                    if (material == null)
+                    {
+                        continue;
+                    }
+
+                    Material copy = null;
+                    for (int j = 0; j < colorProperties.Length; j++)
+                    {
+                        string property = colorProperties[j];
+                        if (!material.HasProperty(property))
+                        {
+                            continue;
+                        }
+
+                        Color color = material.GetColor(property);
+                        bool emission = property == "_EmissionColor";
+                        bool visible = Mathf.Max(color.r, Mathf.Max(color.g, color.b)) > 0f;
+                        bool colored = Mathf.Abs(color.r - color.g) > 0.01f || Mathf.Abs(color.g - color.b) > 0.01f || Mathf.Abs(color.r - color.b) > 0.01f;
+                        if (visible && (colored || (emission && material.IsKeywordEnabled("_EMISSION"))))
+                        {
+                            if (copy == null)
+                            {
+                                copy = new Material(material);
+                                copy.name = material.name + " (Sacred Flame)";
+                                materials.Add(copy);
+                            }
+
+                            copy.SetColor(property, SacredBurn.Gold(color));
+                        }
+                    }
+
+                    if (copy != null)
+                    {
+                        shared[i] = copy;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    renderer.sharedMaterials = shared;
+                }
+            }
         }
-    }
 
-    /// <summary>
-    /// Tells Sacred Flame's golden burn when a burning tick effect is played.
-    /// </summary>
-    [HarmonyPatch(typeof(SE_Burning), nameof(SE_Burning.UpdateStatusEffect))]
-    internal static class SacredBurnTickPatch
-    {
-        private static readonly AccessTools.FieldRef<SE_Burning, float> timerRef =
-            AccessTools.FieldRefAccess<SE_Burning, float>("m_timer");
-
-        /// <summary>
-        /// Records the tick effect shortly after the burn plays it.
-        /// </summary>
-        /// <param name="__instance">The burning status being updated.</param>
-        /// <param name="dt">Seconds since the last update.</param>
-        public static void Prefix(SE_Burning __instance, float dt)
+        private void OnDestroy()
         {
-            if (__instance != null && timerRef(__instance) - dt <= 0f)
+            for (int i = 0; i < materials.Count; i++)
             {
-                SacredBurn.NoteTick(__instance);
+                if (materials[i] != null)
+                {
+                    Destroy(materials[i]);
+                }
             }
+
+            materials.Clear();
         }
     }
 
-    /// <summary>
-    /// Marks burns started by Paladin Sacred Flame so their flames are tinted gold.
-    /// </summary>
+    /// <summary>Tracks which hit is currently being applied to a character.</summary>
     [HarmonyPatch(typeof(Character), "RPC_Damage")]
     internal static class SacredBurnDamagePatch
     {
-        /// <summary>
-        /// Notes whether the foe was already burning before a Sacred Flame burn.
-        /// </summary>
+        /// <summary>Remembers the incoming hit before Valheim converts its fire damage into a burn.</summary>
         /// <param name="__instance">The character being hit.</param>
-        /// <param name="hit">The hit about to land.</param>
-        /// <param name="__state">True when the foe was already burning before this Sacred Flame burn.</param>
-        public static void Prefix(Character __instance, HitData hit, out bool __state)
+        /// <param name="hit">The incoming hit.</param>
+        /// <param name="__state">The stored hit context.</param>
+        [HarmonyPriority(Priority.First)]
+        public static void Prefix(Character __instance, HitData hit, out SacredBurn.HitContext __state)
         {
-            __state = SacredBurn.BeforeHit(__instance, hit);
+            __state = SacredBurn.BeginHit(__instance, hit);
         }
 
-        /// <summary>
-        /// Marks or clears the Sacred Flame golden burn after the hit lands.
-        /// </summary>
-        /// <param name="__instance">The character that was hit.</param>
-        /// <param name="hit">The hit that landed.</param>
-        /// <param name="__state">True when the foe was already burning before this Sacred Flame burn.</param>
-        public static void Postfix(Character __instance, HitData hit, bool __state)
+        /// <summary>Removes the stored hit context after the hit finishes.</summary>
+        /// <param name="__state">The stored hit context.</param>
+        public static void Finalizer(SacredBurn.HitContext __state)
         {
-            SacredBurn.AfterHit(__instance, hit, __state);
+            SacredBurn.EndHit(__state);
+        }
+    }
+
+    /// <summary>Marks a burn when Valheim adds fire from Paladin Sacred Flame.</summary>
+    [HarmonyPatch(typeof(Character), "AddFireDamage")]
+    internal static class SacredBurnFirePatch
+    {
+        /// <summary>Turns the resulting burn gold when the current hit is Sacred Flame.</summary>
+        /// <param name="__instance">The character receiving fire damage.</param>
+        /// <param name="__0">The fire damage after resistance.</param>
+        [HarmonyPriority(Priority.Last)]
+        public static void Postfix(Character __instance, float __0)
+        {
+            SacredBurn.FireAdded(__instance, __0);
+        }
+    }
+
+    /// <summary>Keeps Sacred Flame's spawned burning effects marked while the burn updates.</summary>
+    [HarmonyPatch(typeof(SE_Burning), nameof(SE_Burning.UpdateStatusEffect))]
+    internal static class SacredBurnTickPatch
+    {
+        /// <summary>Records any burning effects that are not yet marked.</summary>
+        /// <param name="__instance">The burning status being updated.</param>
+        public static void Postfix(SE_Burning __instance)
+        {
+            SacredBurn.UpdateBurn(__instance);
+        }
+    }
+
+    /// <summary>Clears the Sacred Flame mark when the burn ends, so a later normal fire stays orange.</summary>
+    [HarmonyPatch(typeof(StatusEffect), nameof(StatusEffect.Stop))]
+    internal static class SacredBurnStopPatch
+    {
+        /// <summary>Clears the mark from the burning character.</summary>
+        /// <param name="__instance">The status being stopped.</param>
+        public static void Prefix(StatusEffect __instance)
+        {
+            SacredBurn.EndBurn(__instance);
+        }
+    }
+
+    /// <summary>Watches burning effects as networked clients load them.</summary>
+    [HarmonyPatch(typeof(ZNetScene), "CreateObject")]
+    internal static class SacredBurnCreatePatch
+    {
+        /// <summary>Applies the synced gold mark to a newly loaded burning effect.</summary>
+        /// <param name="__0">The networked data of the object.</param>
+        /// <param name="__result">The created object.</param>
+        public static void Postfix(ZDO __0, GameObject __result)
+        {
+            SacredBurn.Created(__0, __result);
         }
     }
 }
