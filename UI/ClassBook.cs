@@ -1319,7 +1319,7 @@ namespace ValheimClasses.UI
 
         private static string Tip(SkillDef skill, Player player = null)
         {
-            string body = skill.Text;
+            string body = ChannelDivinityUndead.Describe(skill, player != null ? player : Player.m_localPlayer);
             if (Passive(skill))
             {
                 body = "Passive. " + body;

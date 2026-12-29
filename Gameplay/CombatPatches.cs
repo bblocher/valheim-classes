@@ -100,6 +100,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 ApplyUndead(attacker, __instance, hit);
+                ChannelDivinityUndead.Apply(attacker, __instance, hit);
             }
 
             if (EffectVisuals.IsClassHit(hit.m_statusEffectHash) || hit.m_statusEffectHash == PainDistribution.HitMark)
