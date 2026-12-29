@@ -43,8 +43,12 @@ namespace ValheimClasses.Gameplay
 
         internal static void Cast(Player player)
         {
-            // The staff_shield clip raises both hands and brings them forward over 1.5 seconds.
-            NecroVfx.Gesture(player, "staff_shield");
+            // The hands are posed entirely by LayOnHandsGlow, without a weapon or staff attack clip.
+            if (!player.IsSitting() && !player.IsAttached() && !player.IsRiding()
+                && !player.IsSwimming() && !player.InDodge() && !player.InAttack() && !player.IsStaggering())
+            {
+                player.transform.rotation = player.GetLookYaw();
+            }
 
             Register();
             ZDOID id = player.GetZDOID();
@@ -211,10 +215,11 @@ namespace ValheimClasses.Gameplay
             if (!player.InAttack() && !player.IsBlocking() && !player.InDodge() && !player.IsSitting()
                 && !player.IsAttached() && !player.IsSwimming() && !player.IsStaggering())
             {
-                // Blend both arms forward on top of the vanilla cast so the paladin clearly reaches out.
-                float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / 0.25f));
+                // Both hands start apart in front of the chest and move straight forward at the same height.
+                float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / 0.2f));
                 float fall = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Seconds - age) / 0.35f));
                 float weight = Mathf.Min(rise, fall);
+                float advance = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 0.15f) / 0.7f));
                 for (int i = 0; i < arms.Length; i++)
                 {
                     if (arms[i] != null)
@@ -223,14 +228,14 @@ namespace ValheimClasses.Gameplay
                     }
                 }
 
-                Transform body = player.transform;
-                for (int side = 0; side < 2; side++)
+                Vector3 forward = player.transform.forward;
+                forward.y = 0f;
+                forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector3.forward;
+                Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+                for (int i = 0; i < 2; i++)
                 {
-                    float outward = side == 0 ? -1f : 1f;
-                    Transform upper = arms[side * 2];
-                    Transform lower = arms[(side * 2) + 1];
-                    Aim(upper, lower, (body.forward * 0.9f) + (body.right * (0.18f * outward)) - (body.up * 0.35f), weight);
-                    Aim(lower, hands[side], (body.forward * 0.97f) + (body.right * (0.05f * outward)) - (body.up * 0.08f), weight);
+                    float outward = i == 0 ? -1f : 1f;
+                    PushForward(arms[i * 2], arms[(i * 2) + 1], hands[i], forward, right * outward, advance, weight);
                 }
 
                 for (int i = 0; i < arms.Length; i++)
@@ -263,21 +268,40 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void Aim(Transform from, Transform to, Vector3 direction, float weight)
+        private static void PushForward(Transform upper, Transform lower, Transform hand, Vector3 forward, Vector3 outward, float advance, float weight)
         {
-            if (from == null || to == null)
+            if (upper == null || lower == null || hand == null)
             {
                 return;
             }
 
-            Vector3 current = to.position - from.position;
-            if (current.sqrMagnitude < 0.000001f)
+            Quaternion upperBase = upper.localRotation;
+            Quaternion lowerBase = lower.localRotation;
+            Vector3 a = upper.position;
+            float lab = Vector3.Distance(a, lower.position);
+            float lbc = Vector3.Distance(lower.position, hand.position);
+            float reach = lab + lbc;
+            if (lab < 0.001f || lbc < 0.001f || reach < 0.001f)
             {
                 return;
             }
 
-            Quaternion turn = Quaternion.FromToRotation(current, direction.normalized);
-            from.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * from.rotation;
+            // Only the forward distance changes as the hands extend. Each hand stays on its own side.
+            Vector3 target = a + (forward * reach * Mathf.Lerp(0.30f, 0.94f, advance))
+                + (outward * reach * 0.10f) - (Vector3.up * reach * 0.18f);
+            Vector3 toTarget = target - a;
+            float distance = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(lab - lbc) + 0.001f, reach * 0.999f);
+            Vector3 dir = toTarget.normalized;
+            Vector3 bend = (-Vector3.up * 0.8f) + (outward * 0.6f);
+            bend = (bend - Vector3.Project(bend, dir)).normalized;
+            float along = ((lab * lab) - (lbc * lbc) + (distance * distance)) / (2f * distance);
+            float height = Mathf.Sqrt(Mathf.Max(0f, (lab * lab) - (along * along)));
+            Vector3 elbow = a + (dir * along) + (bend * height);
+
+            upper.rotation = Quaternion.FromToRotation(lower.position - a, elbow - a) * upper.rotation;
+            lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, (a + (dir * distance)) - lower.position) * lower.rotation;
+            upper.localRotation = Quaternion.Slerp(upperBase, upper.localRotation, weight);
+            lower.localRotation = Quaternion.Slerp(lowerBase, lower.localRotation, weight);
         }
 
         private void Restore()

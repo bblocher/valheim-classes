@@ -3857,8 +3857,9 @@ namespace ValheimClasses.Gameplay
 
                 Stagger(player, target, skill.A, skill);
                 StrikeStun(player, target, skill);
-                if (skill.ClassId == "paladin" && skill.Button == "bash")
+                if (skill.ClassId == "paladin" && skill.Button == "bash" && target != player && !IsFriendly(player, target))
                 {
+                    ShieldBashKnockback.Send(player, target);
                     ShieldClang.Play(target.GetCenterPoint(), State.ClassAudio.IsLocalPlayer(player));
                 }
 
@@ -7518,6 +7519,12 @@ namespace ValheimClasses.Gameplay
 
         private static float CastSeconds(int level, SkillDef skill)
         {
+            // Divine Smite is an instant melee ability.
+            if (DivineSmite(skill))
+            {
+                return 0f;
+            }
+
             // Vampiric Touch lands at once, moving or not.
             if (VampiricTouch.Is(skill))
             {
@@ -11899,53 +11906,11 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target = aim.Target;
-            float delay = DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon());
+            DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon());
             Accept();
-            SmiteStrike pending = new GameObject("vc-smite-strike").AddComponent<SmiteStrike>();
-            pending.OwnerId = player.GetPlayerID();
-            pending.SkillId = skill.Id;
-            pending.Target = target;
-            pending.LastPoint = target.transform.position;
-            pending.Delay = delay;
-        }
-
-        /// <summary>
-        /// Waits for Divine Smite's overhead swing to land, then lands the holy burst on the target and crashes the golden beam down on it.
-        /// </summary>
-        private sealed class SmiteStrike : MonoBehaviour
-        {
-            public long OwnerId;
-            public string SkillId;
-            public Character Target;
-            public Vector3 LastPoint;
-            public float Delay;
-            private float age;
-
-            private void Update()
-            {
-                if (Target != null)
-                {
-                    LastPoint = Target.transform.position;
-                }
-
-                age += Time.deltaTime;
-                if (age < Delay)
-                {
-                    return;
-                }
-
-                Player owner = PlayerById(OwnerId);
-                SkillDef skill = SkillCatalog.Find(SkillId);
-                DivineSmiteStrike.ShowBeam(LastPoint);
-                if (owner != null && skill != null && !owner.IsDead())
-                {
-                    deliveringDelay = true;
-                    Burst(owner, LastPoint, skill);
-                    deliveringDelay = false;
-                }
-
-                Destroy(gameObject);
-            }
+            Vector3 point = target.transform.position;
+            DivineSmiteStrike.ShowBeam(point);
+            Burst(player, point, skill);
         }
 
         // The equipped weapon's own swing. Bows and very long attacks stay at a mace's reach.

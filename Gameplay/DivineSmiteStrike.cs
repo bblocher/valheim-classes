@@ -19,7 +19,6 @@ namespace ValheimClasses.Gameplay
         public const float TwoHandImpact = 1.25f;
 
         private const float BeamHeight = 14f;
-        private const float FallSeconds = 0.18f;
         private static ZRoutedRpc listening;
 
         /// <summary>
@@ -163,11 +162,6 @@ namespace ValheimClasses.Gameplay
             return shader != null ? new Material(shader) : null;
         }
 
-        internal static float FallTime
-        {
-            get { return FallSeconds; }
-        }
-
         internal static float Height
         {
             get { return BeamHeight; }
@@ -175,140 +169,315 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// A golden column of light that drops from above onto the Divine Smite target, then flares and fades.
+    /// A flowing golden column of light on the Divine Smite target, with soft edges, spiraling wisps, and drifting motes.
     /// </summary>
     internal sealed class SmiteBeam : MonoBehaviour
     {
-        private Transform column;
-        private LineRenderer core;
-        private LineRenderer glow;
-        private Light light;
+        private const float Duration = 1.25f;
+        private const int Rows = 32;
+        private const int Columns = 9;
+        private const int Ribbons = 6;
+        private const int GroundSegments = 40;
+        private const int GroundRings = 5;
+
+        private Mesh mesh;
+        private Material material;
+        private Vector3[] vertices;
+        private Color[] colors;
+        private Light glowLight;
+        private ParticleSystem motes;
         private float age;
-        private bool landed;
+        private float moteCarry;
 
         /// <summary>
-        /// Builds the beam column above the strike point.
+        /// Builds the beam column and its particles at the strike point.
         /// </summary>
         internal void Build()
         {
-            GameObject col = new GameObject("vc-smite-column");
-            col.transform.SetParent(transform, false);
-            col.transform.localPosition = new Vector3(0f, DivineSmiteStrike.Height, 0f);
-            column = col.transform;
-            glow = MakeLine(col, 1.3f, new Color(1f, 0.8f, 0.3f, 0.35f));
-            core = MakeLine(col, 0.45f, new Color(1f, 0.97f, 0.78f, 0.95f));
-            light = col.AddComponent<Light>();
-            light.color = new Color(1f, 0.88f, 0.45f);
-            light.range = 8f;
-            light.intensity = 3f;
-            light.shadows = LightShadows.None;
-        }
+            GameObject surface = new GameObject("vc-smite-flow");
+            surface.transform.SetParent(transform, false);
+            int ribbonVertices = Ribbons * Rows * Columns;
+            int groundVertices = 1 + (GroundRings * GroundSegments);
+            vertices = new Vector3[ribbonVertices + groundVertices];
+            colors = new Color[vertices.Length];
+            System.Collections.Generic.List<int> triangles = new System.Collections.Generic.List<int>();
 
-        private static LineRenderer MakeLine(GameObject parent, float width, Color color)
-        {
-            GameObject go = new GameObject("vc-smite-line");
-            go.transform.SetParent(parent.transform, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
-            line.useWorldSpace = false;
-            line.positionCount = 2;
-            line.SetPosition(0, Vector3.zero);
-            line.SetPosition(1, new Vector3(0f, 7f, 0f));
-            line.startWidth = width;
-            line.endWidth = width * 0.7f;
-            Material material = DivineSmiteStrike.GlowMaterial();
-            if (material != null)
+            for (int r = 0; r < Ribbons; r++)
             {
-                line.material = material;
+                for (int y = 0; y < Rows - 1; y++)
+                {
+                    for (int x = 0; x < Columns - 1; x++)
+                    {
+                        int a = (r * Rows * Columns) + (y * Columns) + x;
+                        int b = a + 1;
+                        int c = a + Columns;
+                        int d = c + 1;
+                        triangles.Add(a); triangles.Add(c); triangles.Add(b);
+                        triangles.Add(b); triangles.Add(c); triangles.Add(d);
+                    }
+                }
             }
 
-            line.startColor = color;
-            line.endColor = new Color(color.r, color.g, color.b, color.a * 0.2f);
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return line;
+            for (int s = 0; s < GroundSegments; s++)
+            {
+                int next = (s + 1) % GroundSegments;
+                triangles.Add(ribbonVertices);
+                triangles.Add(ribbonVertices + 1 + next);
+                triangles.Add(ribbonVertices + 1 + s);
+                for (int ring = 0; ring < GroundRings - 1; ring++)
+                {
+                    int a = ribbonVertices + 1 + (ring * GroundSegments) + s;
+                    int b = ribbonVertices + 1 + (ring * GroundSegments) + next;
+                    int c = a + GroundSegments;
+                    int d = b + GroundSegments;
+                    triangles.Add(a); triangles.Add(b); triangles.Add(c);
+                    triangles.Add(b); triangles.Add(d); triangles.Add(c);
+                }
+            }
+
+            mesh = new Mesh();
+            mesh.name = "vc-smite-flow";
+            mesh.MarkDynamic();
+            mesh.vertices = vertices;
+            mesh.colors = colors;
+            mesh.SetTriangles(triangles, 0);
+            Vector2[] uv = new Vector2[vertices.Length];
+            mesh.uv = uv;
+            surface.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = surface.AddComponent<MeshRenderer>();
+            material = DivineSmiteStrike.GlowMaterial();
+            if (material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+            else
+            {
+                renderer.enabled = false;
+            }
+
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            GameObject lightObject = new GameObject("vc-smite-light");
+            lightObject.transform.SetParent(transform, false);
+            lightObject.transform.localPosition = Vector3.up * 1.6f;
+            glowLight = lightObject.AddComponent<Light>();
+            glowLight.type = LightType.Point;
+            glowLight.color = new Color(1f, 0.82f, 0.43f);
+            glowLight.range = 10f;
+            glowLight.intensity = 6f;
+            glowLight.shadows = LightShadows.None;
+
+            motes = StormArt.Particles(transform, "vc-smite-motes", 220, 0f);
+            Burst();
+            Redraw();
         }
 
         private void Update()
         {
             age += Time.deltaTime;
-            float fall = DivineSmiteStrike.FallTime;
-            if (column == null)
+            if (age >= Duration || mesh == null)
             {
                 Destroy(gameObject);
                 return;
             }
 
-            if (age < fall)
-            {
-                float t = age / fall;
-                column.localPosition = new Vector3(0f, DivineSmiteStrike.Height * (1f - (t * t)), 0f);
-                return;
-            }
+            Redraw();
 
-            if (!landed)
+            if (age < Duration - 0.3f)
             {
-                landed = true;
-                column.localPosition = Vector3.zero;
-                EffectVisuals.Flash(transform.position + Vector3.up, "gold", 7f, 6f);
-                Burst();
-            }
-
-            float fade = Mathf.Clamp01(1f - ((age - fall) / 0.55f));
-            SetAlpha(core, 0.95f * fade);
-            SetAlpha(glow, 0.35f * fade);
-            if (light != null)
-            {
-                light.intensity = 5f * fade;
-            }
-
-            if (fade <= 0f)
-            {
-                Destroy(gameObject);
+                moteCarry += Time.deltaTime * 110f;
+                int count = Mathf.FloorToInt(moteCarry);
+                moteCarry -= count;
+                float lifeFade = Mathf.Clamp01((Duration - age) / 0.65f);
+                for (int i = 0; i < count; i++)
+                {
+                    float angle = Random.Range(0f, Mathf.PI * 2f);
+                    Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                    Vector3 tangent = new Vector3(-radial.z, 0f, radial.x);
+                    if (i % 3 == 0)
+                    {
+                        // Warm motes rise and curl away from the base.
+                        Vector3 at = transform.position + (radial * Random.Range(0.25f, 1.1f)) + (Vector3.up * Random.Range(0.05f, 0.7f));
+                        Vector3 velocity = (Vector3.up * Random.Range(0.8f, 2.1f)) + (tangent * Random.Range(0.3f, 0.8f)) + (radial * 0.2f);
+                        StormArt.Emit(motes, at, velocity, Random.Range(0.06f, 0.15f), Random.Range(0.45f, 0.8f),
+                            new Color(1f, Random.Range(0.72f, 0.9f), 0.32f, 0.95f * lifeFade));
+                    }
+                    else
+                    {
+                        // Smaller lights stream down through the beam.
+                        float h = Random.Range(1f, 10f);
+                        float radius = Random.Range(0.1f, 1.05f);
+                        Vector3 at = transform.position + (radial * radius) + (Vector3.up * h);
+                        Vector3 velocity = (-Vector3.up * Random.Range(3f, 6.5f)) + (tangent * 0.45f);
+                        float life = Mathf.Min(Random.Range(0.35f, 0.75f), h / -velocity.y);
+                        StormArt.Emit(motes, at, velocity, Random.Range(0.05f, 0.16f), Mathf.Max(0.1f, life),
+                            new Color(1f, Random.Range(0.82f, 0.98f), Random.Range(0.4f, 0.72f), lifeFade));
+                    }
+                }
             }
         }
 
-        private static void SetAlpha(LineRenderer line, float alpha)
+        private void Redraw()
         {
-            if (line == null)
+            float t = Mathf.Clamp01(age / Duration);
+            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 1f, t));
+            float impact = 1f - Mathf.Clamp01(age / 0.22f);
+            impact *= impact;
+            float pulse = 0.88f + (0.08f * Mathf.Sin(age * 15f)) + (0.04f * Mathf.Sin((age * 27f) + 1.3f));
+            float strength = fade * pulse;
+
+            Vector3 side = Vector3.right;
+            Vector3 depth = Vector3.forward;
+            Camera camera = Camera.main;
+            if (camera != null)
             {
-                return;
+                Vector3 toward = camera.transform.position - transform.position;
+                toward.y = 0f;
+                if (toward.sqrMagnitude > 0.0001f)
+                {
+                    depth = toward.normalized;
+                    side = Vector3.Cross(Vector3.up, depth).normalized;
+                }
             }
 
-            Color a = line.startColor;
-            a.a = alpha;
-            line.startColor = a;
-            Color b = line.endColor;
-            b.a = alpha * 0.2f;
-            line.endColor = b;
+            float height = DivineSmiteStrike.Height;
+            for (int r = 0; r < Ribbons; r++)
+            {
+                for (int y = 0; y < Rows; y++)
+                {
+                    float v = y / (float)(Rows - 1);
+                    float h = (v * height) + 0.02f;
+                    float lower = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(h / 0.35f));
+                    float upper = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.38f, 1f, v));
+                    float flow = 0.5f + (0.5f * Mathf.Sin((h * 1.25f) + (age * 11f) + (r * 1.7f)));
+                    float flow2 = 0.5f + (0.5f * Mathf.Sin((h * 2.3f) + (age * 7.3f) + 0.8f));
+
+                    Vector3 center;
+                    float width;
+                    Color tint;
+                    float alpha;
+                    float sway = Mathf.Clamp01(h / 1.5f) *
+                        ((0.10f * Mathf.Sin((h * 0.85f) + (age * 6f))) + (0.045f * Mathf.Sin((h * 1.9f) + (age * 9.5f))));
+
+                    if (r < 3)
+                    {
+                        if (r == 0)
+                        {
+                            width = 1.65f;
+                            tint = new Color(1f, 0.66f, 0.16f);
+                            alpha = 0.32f;
+                        }
+                        else if (r == 1)
+                        {
+                            width = 0.88f;
+                            tint = new Color(1f, 0.84f, 0.36f);
+                            alpha = 0.62f;
+                        }
+                        else
+                        {
+                            width = 0.36f;
+                            tint = new Color(1f, 0.98f, 0.86f);
+                            alpha = 0.98f;
+                        }
+
+                        center = side * sway * (r == 0 ? 0.6f : 1f);
+                        width *= (1.12f - (0.28f * v)) * (0.72f + (0.28f * fade));
+                        width *= 1f + (0.45f * impact) + (0.07f * flow);
+                        if (r == 2)
+                        {
+                            width *= 1f + (0.2f * (pulse - 0.88f) / 0.12f);
+                        }
+                    }
+                    else
+                    {
+                        int wisp = r - 3;
+                        float angle = (h * 0.95f) + (age * 5.5f) + (wisp * Mathf.PI * 2f / 3f);
+                        float radius = (0.72f + (0.22f * Mathf.Sin((h * 0.7f) + age * 3f))) * (1f - (0.3f * v));
+                        center = (side * ((Mathf.Cos(angle) * radius) + sway)) + (depth * (Mathf.Sin(angle) * radius));
+                        width = 0.10f + (0.06f * flow);
+                        tint = new Color(1f, 0.88f, 0.52f);
+                        // Wisps passing behind the core are dimmer.
+                        alpha = Mathf.Lerp(0.22f, 0.62f, 0.5f + (0.5f * Mathf.Sin(angle)));
+                        alpha *= Mathf.Clamp01(h / 0.3f);
+                    }
+
+                    float vertical = lower * upper * strength * (r == 2 ? 0.9f + (0.1f * flow) : 0.76f + (0.16f * flow) + (0.08f * flow2));
+                    for (int x = 0; x < Columns; x++)
+                    {
+                        float u = ((x / (float)(Columns - 1)) * 2f) - 1f;
+                        float edge = Mathf.Clamp01(1f - (u * u));
+                        edge = edge * edge;
+                        int index = (r * Rows * Columns) + (y * Columns) + x;
+                        vertices[index] = center + (side * (u * width));
+                        Color c = Color.Lerp(tint, new Color(1f, 1f, 0.9f), 0.18f * impact * edge);
+                        c.a = Mathf.Clamp01(alpha * edge * vertical * (1f + (0.35f * impact)));
+                        colors[index] = c;
+                    }
+                }
+            }
+
+            int start = Ribbons * Rows * Columns;
+            float spread = 1.8f + (1.8f * (1f - ((1f - t) * (1f - t))));
+            vertices[start] = Vector3.up * 0.06f;
+            colors[start] = new Color(1f, 0.96f, 0.72f, Mathf.Clamp01((0.65f + (0.3f * impact)) * strength));
+            for (int ring = 0; ring < GroundRings; ring++)
+            {
+                float f = (ring + 1) / (float)GroundRings;
+                float a;
+                if (ring == 0) a = 0.48f;
+                else if (ring == 1) a = 0.25f;
+                else if (ring == 2) a = 0.30f;
+                else if (ring == 3) a = 0.12f;
+                else a = 0f;
+
+                for (int s = 0; s < GroundSegments; s++)
+                {
+                    float angle = s * Mathf.PI * 2f / GroundSegments;
+                    int index = start + 1 + (ring * GroundSegments) + s;
+                    vertices[index] = new Vector3(Mathf.Cos(angle) * spread * f, 0.06f, Mathf.Sin(angle) * spread * f);
+                    colors[index] = new Color(1f, Mathf.Lerp(0.92f, 0.68f, f), 0.35f, a * strength);
+                }
+            }
+
+            mesh.vertices = vertices;
+            mesh.colors = colors;
+            mesh.RecalculateBounds();
+
+            if (glowLight != null)
+            {
+                glowLight.intensity = ((3.8f * strength) + (4.5f * impact * fade));
+            }
         }
 
-        // Golden sparks bursting out where the beam lands.
+        // Soft golden motes and brighter sparks spreading out where the light lands.
         private void Burst()
         {
-            GameObject go = new GameObject("vc-smite-burst");
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 0.2f, 0f);
-            ParticleSystem ps = go.AddComponent<ParticleSystem>();
-            ParticleSystem.MainModule main = ps.main;
-            main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.84f, 0.3f, 1f), new Color(1f, 0.97f, 0.72f, 1f));
-            main.gravityModifier = 0.4f;
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, 40) });
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Hemisphere;
-            shape.radius = 0.4f;
-            ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
-            Material material = ArrowFx.TrailMaterial();
-            if (renderer != null && material != null)
+            for (int i = 0; i < 48; i++)
             {
-                renderer.sharedMaterial = material;
+                float angle = Random.Range(0f, Mathf.PI * 2f);
+                Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                float speed = Random.Range(1.5f, 4.5f);
+                Vector3 at = transform.position + (radial * Random.Range(0.1f, 0.45f)) + (Vector3.up * Random.Range(0.1f, 0.5f));
+                Vector3 velocity = (radial * speed) + (Vector3.up * Random.Range(0.8f, 3.2f));
+                Color color = Color.Lerp(new Color(1f, 0.72f, 0.22f, 1f), new Color(1f, 0.97f, 0.75f, 1f), Random.value);
+                StormArt.Emit(motes, at, velocity, Random.Range(0.08f, 0.22f), Random.Range(0.35f, 0.8f), color);
             }
 
-            ps.Play(true);
+            StormArt.Emit(motes, transform.position + (Vector3.up * 1.1f), Vector3.zero, 3.2f, 0.32f, new Color(1f, 0.88f, 0.5f, 0.85f));
+        }
+
+        private void OnDestroy()
+        {
+            if (mesh != null)
+            {
+                Destroy(mesh);
+            }
+
+            if (material != null)
+            {
+                Destroy(material);
+            }
         }
     }
 }

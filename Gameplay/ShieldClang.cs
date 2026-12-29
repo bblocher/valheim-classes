@@ -7,7 +7,7 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class ShieldClang
     {
-        private static readonly string[] Prefabs = { "sfx_perfectblock", "sfx_blocked", "sfx_block", "sfx_shield_block" };
+        private static readonly string[] Prefabs = { "sfx_metal_shield_blocked", "sfx_metal_blocked", "sfx_perfectblock", "sfx_sword_hit", "sfx_blocked", "sfx_block", "sfx_shield_block" };
         private static AudioClip fallback;
         private static bool searched;
 

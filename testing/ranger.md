@@ -6,7 +6,7 @@ Medium armor. Dexterity. These skills spend stamina. Have a bow for the shot ski
 
 Test in level order. (P) skills stay off the bar. A shot skill says "The next shot is ready." Then fire the bow. Without the bow in hand, a shot skill says "You need a bow in hand."
 
-1. **Trail Sense (P), level 1.** `vclevel 1`. The skill book should list Trail Sense, a bow bonus, and a short ping. `spawn Deer` nearby. It should ping on the map. Shoot it. The bow hit is harder than the same bow with no class.
+1. **Hunter (P), level 1.** `vclevel 1`. The skill book should list Hunter, a bow bonus, and a short ping. `spawn Deer` nearby. It should ping on the map. Shoot it. The bow hit is harder than the same bow with no class.
 2. **Aimed Shot, level 2.** `vclevel 2`. `spawn Greydwarf`. Use Aimed Shot, then shoot your target. The damage number is higher than a plain bow shot. One arrow should not be the whole fight. Note that number.
 3. **Poison Arrow, level 5.** `vclevel 5`. `spawn Greyling`. Use Poison Arrow, then shoot. Your target should take poison.
 4. **Snare, level 9.** `vclevel 9`. `spawn Greyling` and stand close. Use Snare. Your target should slow to a walk. This is not a bow shot.
@@ -22,5 +22,5 @@ Test in level order. (P) skills stay off the bar. A shot skill says "The next sh
 14. **Concuss, level 50.** `vclevel 50`. `spawn Greyling`. Use Concuss, then shoot. Your target should stagger. `spawn Eikthyr` and shoot it with Concuss. The boss should slow, not freeze.
 15. **Trueshot, level 56.** `vclevel 56`. `spawn Greyling`. Use Trueshot, then shoot your target. The arrow should be a heavy crit and leave a mark. A later arrow, and the boar's bite, should hit that marked foe harder.
 16. **Camouflage, level 64.** `vclevel 64`. `spawn Greyling`. Stand still and use Camouflage. Nearby foes should lose sight of you. Take a step. You should see "You moved." and the hide should drop. Use it again while you are already walking. It should say "Be still." and not hide you.
-17. **Track (P), level 72.** `vclevel 72`. `vcalle` beside you. `spawn Deer` far enough that Trail Sense's short ping would miss it. You and the nearby ally should see through the mist, and the deer should ping from farther away than it did at level 1.
+17. **Track (P), level 72.** `vclevel 72`. `vcalle` beside you. `spawn Deer` far enough that Hunter's short ping would miss it. You and the nearby ally should see through the mist, and the deer should ping from farther away than it did at level 1.
 18. **Shared Quarry, level 80.** `vclevel 80`. This replaces Trueshot on the bar. Let the boar bite an unmarked greyling and note the number. Place three greylings in a line away from you, not in one pile. Use Shared Quarry and shoot the nearest one. You should see "The line is marked." The foe you hit and the foes behind it along the shot should all be marked, including ones the arrow did not stick in. The boar should leave any unmarked foe and bite down that quarry. Marked bites should be higher than the unmarked bite. `vcalle` and `vcswing ally` on a marked foe. That hit should be harder too. The crit should be heavier than Trueshot was.
