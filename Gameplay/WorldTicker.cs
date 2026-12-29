@@ -37,6 +37,7 @@ namespace ValheimClasses.Gameplay
             GroveZones.Register();
             VampiricTouch.Register();
             SacredFlame.Register();
+            LayOnHands.Register();
             DivineSmiteStrike.Register();
             RangerShots.Register();
             SacredBurn.Tick();

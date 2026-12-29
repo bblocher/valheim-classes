@@ -3156,7 +3156,7 @@ namespace ValheimClasses.Gameplay
 
         private static void Heal(Player player, SkillDef skill, bool petOnly)
         {
-            float amount = HealAmount(player, skill.A);
+            float amount = LayOnHands.Is(skill) ? LayOnHands.Healing(player) : HealAmount(player, skill.A);
             Character target = Look(player, Reach(player, skill));
             Player ally = target as Player;
             if (!petOnly && ally != null && ally != player)
@@ -3201,6 +3201,11 @@ namespace ValheimClasses.Gameplay
             if (skill.Arg.IndexOf("frost") >= 0)
             {
                 CleanseOne(ally != null ? ally : player, false, true);
+            }
+
+            if (LayOnHands.Is(skill))
+            {
+                LayOnHands.Cast(player);
             }
 
             Accept();
@@ -8020,6 +8025,13 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "heal":
                 case "healpet":
+                    if (LayOnHands.Is(skill))
+                    {
+                        float now = player != null ? LayOnHands.Healing(player) : 10f;
+                        lines.Add("Heal " + Number(now));
+                        break;
+                    }
+
                     AddPair(lines, "Heal", skill.A, NowHeal(player, skill.A));
                     break;
                 case "healsplit":
