@@ -23,7 +23,7 @@ namespace ValheimClasses.Gameplay
 
         internal static void CreateItems()
         {
-            Prepare(RevivalAid.CreateItem(EmptyPrefab, "Stone", "Empty Rune Stone", "A blank stone. A Wizard can etch it.",
+            Prepare(RevivalAid.CreateItem(EmptyPrefab, "Stone", "Rune Stone", "A blank stone. A Wizard can etch it.",
                 SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 2f, "Stone", "wizard"));
             Prepare(RevivalAid.CreateItem(SealedPrefab, "Stone", "Rune of Revival",
                 "A sealed rune. Hold it and use it on a fallen ally. They stand at 45% health. The rune is destroyed.",
@@ -139,7 +139,7 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            EffectVisuals.Say(player, RevivalAid.Is(player.GetCurrentWeapon(), SealedPrefab) ? "That rune is already sealed." : "Equip an Empty Rune Stone.");
+            EffectVisuals.Say(player, RevivalAid.Is(player.GetCurrentWeapon(), SealedPrefab) ? "That rune is already sealed." : "Equip a Rune Stone.");
             return false;
         }
 
