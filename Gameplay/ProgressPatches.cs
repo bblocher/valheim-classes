@@ -664,7 +664,7 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// UpdateFood rewrites each food's health, stamina, and eitr from the item every second, so the stamped Cook bonus is reapplied afterwards.
+    /// UpdateFood rewrites each food's health, stamina, and eitr from the item every second, so the stamped Cook bonus is reapplied afterwards, keeping the food's decay.
     /// </summary>
     [HarmonyPatch(typeof(Player), "UpdateFood")]
     public static class CookFoodTickPatch
@@ -779,9 +779,14 @@ namespace ValheimClasses.Gameplay
 
                 float cook = 1f + (CookBonus.EatenRank(player, food) * 0.02f);
                 ItemDrop.ItemData.SharedData shared = food.m_item.m_shared;
-                food.m_health = shared.m_food * cook;
-                food.m_stamina = shared.m_foodStamina * cook;
-                food.m_eitr = shared.m_foodEitr * cook;
+                // Keep the game's own decay over the food's life. Writing the full value back undid that decay,
+                // so the once-a-second food tick set the max from the decayed food and clamped current eitr down,
+                // and the restored full max then left eitr below max until it regenerated.
+                float burn = shared.m_foodBurnTime;
+                float decay = burn > 0f ? Mathf.Pow(Mathf.Clamp01(food.m_time / burn), 0.3f) : 1f;
+                food.m_health = shared.m_food * decay * cook;
+                food.m_stamina = shared.m_foodStamina * decay * cook;
+                food.m_eitr = shared.m_foodEitr * decay * cook;
             }
         }
     }
