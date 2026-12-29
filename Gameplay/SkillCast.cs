@@ -10,7 +10,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Casts one class skill. Passives apply themselves through <see cref="SkillMath"/>.
     /// </summary>
-    public static class SkillCast
+    public static partial class SkillCast
     {
         private static readonly Dictionary<long, int> petCycle = new Dictionary<long, int>();
         private static readonly Dictionary<long, int> shapeCycle = new Dictionary<long, int>();
@@ -7433,6 +7433,8 @@ namespace ValheimClasses.Gameplay
             {
                 AddEffectLines(lines, player, skill);
             }
+
+            AddPaladinDamageLines(lines, player, skill);
 
             if (lines.Count == 0)
             {
