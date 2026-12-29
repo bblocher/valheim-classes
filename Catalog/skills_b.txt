@@ -53,14 +53,14 @@ magician|2|Stone Strike|Active|Use your mind to throw a rock at your foe.|earthb
 magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
 magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
 magician|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
-magician|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|22|0|1|frost:eitr|1|20
+magician|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|30|0|1|frost:eitr|1|20
 magician|15|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
 magician|20|Water Elemental|Pet|Summon a Water Elemental to fight beside you.|water|pet|140|9|12|BlobFrost:frost:eitr|1|40
-magician|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1|25
+magician|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|38|0|1|lightning:eitr|1|25
 magician|23|Mend Companion|Active|Heal your pet.|mend|healpet|40|0|10|eitr|1|30
 magician|28|Elemental Projection|Active|Your pet strikes with its unique ability.|manifest|manifest|16|6|16|eitr|1|40
 magician|30|Air Elemental|Pet|Summon an Air Elemental to fight beside you.|air|pet|100|12|14|Wraith:lightning:eitr|1|50
-magician|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|22|0|1|fire:eitr|1|30
+magician|32|Fire Bolt|Active|A bolt of fire.|firebolt|bolt|44|0|1|fire:eitr|1|30
 magician|38|Sacrifice|Active|Sacrifice your pet. It explodes and damages everything around it.|burnout|explode|40|5|16|eitr|1|50
 magician|40|Fire Elemental|Pet|Summon a Fire Elemental to fight beside you.|fire|pet|80|16|16|Surtling:fire:eitr|1|65
 magician|45|Difficult Terrain|Active|Break up the ground and slow foes crossing it.|difficultterrain|field|8|20|24|terrain:eitr|1|40
