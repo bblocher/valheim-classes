@@ -1,4 +1,9 @@
+using System.IO;
+using System.Reflection;
 using HarmonyLib;
+using Jotunn.Managers;
+using ValheimClasses.UI;
+using UnityEngine;
 
 namespace ValheimClasses.Gameplay
 {
@@ -20,11 +25,40 @@ namespace ValheimClasses.Gameplay
 
         internal static void CreateItems()
         {
-            RevivalAid.CreateItem(BlankPrefab, "LeatherScraps", "Blank Scroll", "An unmarked page. An Enchanter can write on it.",
-                SkillId, ItemDrop.ItemData.ItemType.Misc, 1f, "Coal", "enchanter");
-            RevivalAid.CreateItem(WrittenPrefab, "LeatherScraps", "Scroll of Revival",
+            CustomScrollIcon(RevivalAid.CreateItem(BlankPrefab, "LeatherScraps", "Blank Scroll", "An unmarked page. An Enchanter can write on it.",
+                SkillId, ItemDrop.ItemData.ItemType.Misc, 1f, "Coal", "enchanter", "piece_workbench"));
+            CustomScrollIcon(RevivalAid.CreateItem(WrittenPrefab, "LeatherScraps", "Scroll of Revival",
                 "A written scroll. Use it on a fallen ally. They stand at 45% health. The scroll is destroyed.",
-                SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null);
+                SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null));
+        }
+
+        // Both scroll items show a drawn scroll from icons/revival_scroll.png instead of the Inscribe Scroll skill symbol.
+        private static void CustomScrollIcon(Jotunn.Entities.CustomItem custom)
+        {
+            if (custom == null || custom.ItemDrop == null || GUIManager.IsHeadless())
+            {
+                return;
+            }
+
+            string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            string path = Path.Combine(folder ?? string.Empty, "icons", "revival_scroll.png");
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!SkillIcons.TryLoadImage(texture, File.ReadAllBytes(path)))
+            {
+                return;
+            }
+
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            custom.ItemDrop.m_itemData.m_shared.m_icons = new[]
+            {
+                Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f)
+            };
         }
 
         internal static bool CanInscribe(Player player)
