@@ -1325,6 +1325,27 @@ namespace ValheimClasses.Gameplay
             return skill != null && (skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op);
         }
 
+        /// <summary>
+        /// Which inscription the local player is running right now.
+        /// </summary>
+        /// <returns>1 while Inscribe Rune of Revive runs, 2 while Inscribe Scroll of Revive runs, or 0 otherwise.</returns>
+        internal static int LocalScribeKind()
+        {
+            Player local = Player.m_localPlayer;
+            PendingCast cast;
+            if (local == null || !casts.TryGetValue(local.GetPlayerID(), out cast) || cast.Skill == null)
+            {
+                return InscribeSounds.KindNone;
+            }
+
+            if (cast.Skill.Op == RuneOfRevival.Op)
+            {
+                return InscribeSounds.KindRune;
+            }
+
+            return cast.Skill.Op == ScrollOfRevival.Op ? InscribeSounds.KindScroll : InscribeSounds.KindNone;
+        }
+
         // Inscribe Rune survives walking, running, and hits.
         private static bool UnbrokenCast(SkillDef skill)
         {

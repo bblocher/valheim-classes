@@ -31,6 +31,7 @@ namespace ValheimClasses.Gameplay
             GroveCastVfx.Tick();
             DruidCastVfx.Tick();
             WizardCastVfx.Tick();
+            InscribeSounds.Tick();
             MagicianCastVfx.Tick();
             TreeForm.Tick();
             ArcaneShield.Tick();
