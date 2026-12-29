@@ -24,7 +24,7 @@ namespace ValheimClasses.Gameplay
             if (player != null && ClassSave.GetClassId(player) == "paladin")
             {
                 ClassStatus buff = Statuses.Find(player, "vc_buff");
-                active = buff != null && buff.Token == "spirit" && buff.SpiritShare > 0f;
+                active = ChannelDivinityUndead.Active(player);
                 if (!active)
                 {
                     foreach (SkillDef row in SkillCatalog.ForClass("paladin"))
@@ -65,7 +65,12 @@ namespace ValheimClasses.Gameplay
             }
             else if (skill.Button == "aegis")
             {
-                AddPaladinPair(lines, "Damage", "% of the blocked attack", 25f, 25f, current, active, preview, channel);
+                AddPaladinPair(lines, "Shock damage", "", 60f, 60f, current, active, preview, channel);
+            }
+            else if (PaladinCleave.Is(skill))
+            {
+                float damage = PaladinCleave.WeaponDamage(player);
+                AddPaladinPair(lines, "Damage", "", damage, damage, current, active, preview, channel);
             }
         }
 

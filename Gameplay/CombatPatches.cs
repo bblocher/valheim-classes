@@ -515,6 +515,13 @@ namespace ValheimClasses.Gameplay
                 mul *= 1f + buff.Power;
             }
 
+            if (buff != null && buff.DamagePercent > 0f)
+            {
+                mul *= 1f + buff.DamagePercent;
+            }
+
+            HolyWeapon.ApplyHit(attacker, hit);
+
             ClassStatus cry = Statuses.Find(attacker, "vc_warcry");
             if (cry != null && cry.Power > 0f)
             {
@@ -1107,7 +1114,8 @@ namespace ValheimClasses.Gameplay
 
             player.AddStamina(SkillMath.Stat(player, "brace"));
             PassiveHooks.Warcry(player);
-            float shock = SkillMath.Stat(player, "shock") > 0f ? __state * 0.25f : 0f;
+            float shock = SkillMath.Stat(player, "shock") > 0f ? 60f : 0f;
+            AegisHeal.OnBlocked(player, __state);
             if (shock > 0f)
             {
                 Character[] all = UnityEngine.Object.FindObjectsOfType<Character>();
@@ -1166,6 +1174,10 @@ namespace ValheimClasses.Gameplay
             if (buff != null)
             {
                 __result += buff.ArmorAdd;
+                if (buff.ArmorPercent > 0f)
+                {
+                    __result *= 1f + buff.ArmorPercent;
+                }
             }
 
             if (__result < 0f)

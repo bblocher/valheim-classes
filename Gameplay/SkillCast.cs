@@ -486,6 +486,19 @@ namespace ValheimClasses.Gameplay
                     Stun(player, skill);
                     break;
                 case "buff":
+                    if (PaladinCleave.Is(skill))
+                    {
+                        PaladinCleave.Cast(player, skill);
+                        break;
+                    }
+
+                    if (HolyWeapon.Is(skill))
+                    {
+                        HolyWeapon.Cast(player, skill);
+                        Accept();
+                        break;
+                    }
+
                     Buff(player, skill);
                     break;
                 case "cleanse":
@@ -3971,6 +3984,7 @@ namespace ValheimClasses.Gameplay
 
             if (skill.ClassId == "paladin" && skill.Button == "strength")
             {
+                ChannelDivinityUndead.HealMissing(player);
                 HolyPaladinEffects.ChannelDivinity(player);
             }
             else
@@ -4057,8 +4071,13 @@ namespace ValheimClasses.Gameplay
 
             if (skill.ClassId == "paladin" && skill.Button == "strength")
             {
+                // Channel Divinity: armor +50% x f and damage +25% x f, replacing the old spirit share and block bonus.
+                float f = ChannelDivinityUndead.Factor(player);
                 status.Token = "spirit";
-                status.SpiritShare = skill.A * SkillMath.GrowthMild(player);
+                status.SpiritShare = 0f;
+                status.BlockAdd = 0f;
+                status.ArmorPercent = 0.5f * f;
+                status.DamagePercent = 0.25f * f;
             }
 
             if (arg.IndexOf("resist") >= 0)
@@ -7435,6 +7454,7 @@ namespace ValheimClasses.Gameplay
             }
 
             AddPaladinDamageLines(lines, player, skill);
+            AddPaladinBuffLines(lines, player, skill);
 
             if (lines.Count == 0)
             {
@@ -9331,6 +9351,11 @@ namespace ValheimClasses.Gameplay
 
         private static float ResourceCost(Player player, SkillDef skill)
         {
+            if (PaladinCleave.Is(skill))
+            {
+                return PaladinCleave.StaminaCost(player);
+            }
+
             if (skill != null && skill.ClassId == "necromancer" && skill.Button == "tap")
             {
                 return 7f;
@@ -9477,6 +9502,16 @@ namespace ValheimClasses.Gameplay
             if (RecklessAttack.Is(skill))
             {
                 return RecklessAttack.Cooldown(player);
+            }
+
+            if (HolyWeapon.Is(skill))
+            {
+                return HolyWeapon.Cooldown(player, skill);
+            }
+
+            if (ChannelDivinityUndead.Is(skill))
+            {
+                return ChannelDivinityUndead.Cooldown(player, skill);
             }
 
             if (VampiricTouch.Is(skill))
@@ -11075,6 +11110,8 @@ namespace ValheimClasses.Gameplay
                 MakeBlunt(projectile, hitData);
             }
 
+            // Store the primed shot before its visual is attached, so a visual problem cannot drop the shot's effect.
+            flyingNocks[projectile.GetInstanceID()] = nock;
             ArrowFx.Mark(projectile, nock.Fx);
             int extra = (nock.Volley ? 2 : 0) + (nock.Double ? 1 : 0);
             if (extra > 0)
@@ -12789,6 +12826,59 @@ namespace ValheimClasses.Gameplay
             string name = character.gameObject.name.ToLowerInvariant();
             return name.IndexOf("eikthyr") >= 0 || name.IndexOf("gd_king") >= 0 || name.IndexOf("bonemass") >= 0 || name.IndexOf("dragon") >= 0 || name.IndexOf("goblinking") >= 0 || name.IndexOf("seekerqueen") >= 0 || name.IndexOf("fader") >= 0;
         }
+
+        private static void AddPaladinBuffLines(List<string> lines, Player player, SkillDef skill)
+        {
+            if (skill == null || skill.ClassId != "paladin")
+            {
+                return;
+            }
+
+            if (HolyWeapon.Is(skill))
+            {
+                lines.Add("Seconds " + HolyWeapon.Duration(player, skill).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+                lines.Add("Bonus damage " + (HolyWeapon.BonusShare(player) * 100f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                lines.Add("Cooldown " + HolyWeapon.Cooldown(player, skill).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
+            }
+            else if (ChannelDivinityUndead.Is(skill))
+            {
+                float f = ChannelDivinityUndead.Factor(player);
+                lines.Add("Heal " + (100f * f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% of missing health");
+                lines.Add("Armor +" + (50f * f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                lines.Add("Damage +" + (25f * f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                lines.Add("Undead damage +" + ChannelDivinityUndead.Percent(player).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                lines.Add("Seconds " + SkillMath.Lasting(player, skill).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        /// <summary>
+        /// Reach used by Paladin Cleave before its small margin: the equipped weapon's melee reach.
+        /// </summary>
+        /// <param name="player">The paladin.</param>
+        /// <returns>Reach in meters.</returns>
+        internal static float CleaveReach(Player player)
+        {
+            return MeleeWeaponReach(player);
+        }
+
+        /// <summary>
+        /// True when the item is a bow or crossbow, which Cleave treats as empty hands.
+        /// </summary>
+        /// <param name="weapon">The item in hand.</param>
+        /// <returns>True for a bow or crossbow.</returns>
+        internal static bool CleaveBow(ItemDrop.ItemData weapon)
+        {
+            return IsBowWeapon(weapon);
+        }
+
+        /// <summary>
+        /// Marks the current Paladin Cleave as accepted.
+        /// </summary>
+        internal static void AcceptCleave()
+        {
+            Accept();
+        }
+
     }
 
     /// <summary>
@@ -12866,5 +12956,6 @@ namespace ValheimClasses.Gameplay
                 }
             }
         }
-    }
+    
+}
 }

@@ -97,7 +97,7 @@ paladin|bash|bash
 paladin|hands|heart
 paladin|aura|glowshield
 paladin|holy|hammer
-paladin|cleanse|vial
+paladin|cleanse|cleanse_holy
 paladin|strength|sword
 paladin|raise|cross
 paladin|aegis|tower
@@ -159,8 +159,8 @@ druid|creep|creeping_vines
 druid|snare|snare
 druid|root|root
 druid|bark|leather
-paladin|yaulp|banner
-paladin|rebuke|strike
+paladin|yaulp|cleave_arc
+paladin|rebuke|smite_flames
 paladin|symbol|aura
 paladin|guard|bubble
 paladin|root|sun

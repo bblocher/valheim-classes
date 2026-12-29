@@ -64,7 +64,15 @@ namespace ValheimClasses.Gameplay
             }
 
             GameObject prefab = ammo.m_dropPrefab;
-            if (prefab != null)
+            if (prefab != null && prefab.GetComponent<ItemDrop>() != null)
+            {
+                // Add the arrow item itself, so a drop prefab whose name is not the item's ObjectDB name still returns the arrow.
+                ItemDrop.ItemData copy = ammo.Clone();
+                copy.m_stack = 1;
+                copy.m_dropPrefab = prefab;
+                inventory.AddItem(copy);
+            }
+            else if (prefab != null && ObjectDB.instance != null && ObjectDB.instance.GetItemPrefab(prefab.name) != null)
             {
                 inventory.AddItem(prefab.name, 1, ammo.m_quality, ammo.m_variant, 0L, string.Empty, false, false);
             }

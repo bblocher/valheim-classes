@@ -88,6 +88,11 @@ namespace ValheimClasses.Gameplay
                 return 300f;
             }
 
+            if (HolyWeapon.Is(skill))
+            {
+                return HolyWeapon.Duration(player, skill);
+            }
+
             if (LongBuff(skill))
             {
                 float nature = skill.ClassId == "druid" ? NatureSkill.Factor(player) : 1f;

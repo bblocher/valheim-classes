@@ -1,0 +1,205 @@
+using System.Collections.Generic;
+using UnityEngine;
+using ValheimClasses.Catalog;
+
+namespace ValheimClasses.Gameplay
+{
+    /// <summary>
+    /// Paladin Cleave, the level 8 melee swing that replaced Yaulp on button id yaulp.
+    /// It swings the equipped weapon in a 180 degree arc in front of the paladin and hits every enemy within weapon reach plus a small margin,
+    /// dealing the equipped weapon's own damage. The swing plays the vanilla axe secondary, or the battleaxe secondary for two-handed weapons.
+    /// </summary>
+    internal static class PaladinCleave
+    {
+        /// <summary>Extra meters added to the equipped weapon's reach.</summary>
+        internal const float ReachMargin = 0.5f;
+
+        internal static bool Is(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "paladin" && skill.Button == "yaulp";
+        }
+
+        /// <summary>
+        /// Reach of the cleave: the equipped weapon's melee reach plus a small margin.
+        /// </summary>
+        /// <param name="player">The paladin. Null uses a mace's reach.</param>
+        /// <returns>Reach in meters.</returns>
+        internal static float Reach(Player player)
+        {
+            return SkillCast.CleaveReach(player) + ReachMargin;
+        }
+
+        /// <summary>
+        /// Stamina cost of the cleave: the equipped weapon's secondary attack stamina, or its primary attack stamina when it has no secondary.
+        /// </summary>
+        /// <param name="player">The paladin. Null uses 12.</param>
+        /// <returns>Stamina spent.</returns>
+        internal static float StaminaCost(Player player)
+        {
+            ItemDrop.ItemData weapon = Weapon(player);
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return 12f;
+            }
+
+            Attack secondary = weapon.m_shared.m_secondaryAttack;
+            if (secondary != null && secondary.m_attackStamina > 0f && !string.IsNullOrEmpty(secondary.m_attackAnimation))
+            {
+                return secondary.m_attackStamina;
+            }
+
+            Attack primary = weapon.m_shared.m_attack;
+            if (primary != null && primary.m_attackStamina > 0f)
+            {
+                return primary.m_attackStamina;
+            }
+
+            return 12f;
+        }
+
+        private static ItemDrop.ItemData Weapon(Player player)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
+            if (weapon == null || SkillCast.CleaveBow(weapon))
+            {
+                ItemDrop fists = player.m_unarmedWeapon;
+                weapon = fists != null ? fists.m_itemData : null;
+            }
+
+            return weapon;
+        }
+
+        /// <summary>
+        /// Plays the wide swing and damages every enemy in the frontal 180 degree arc within reach.
+        /// </summary>
+        /// <param name="player">The paladin using Cleave.</param>
+        /// <param name="skill">The Cleave skill row.</param>
+        internal static void Cast(Player player, SkillDef skill)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            player.transform.rotation = player.GetLookYaw();
+            ZSyncAnimation anim = player.GetZAnim();
+            ItemDrop.ItemData weapon = Weapon(player);
+            if (anim != null)
+            {
+                bool two = weapon != null && weapon.m_shared != null && DivineSmiteStrike.IsTwoHanded(weapon);
+                anim.SetTrigger(two ? "battleaxe_secondary" : "axe_secondary");
+            }
+
+            Vector3 forward = player.transform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                forward = Vector3.forward;
+            }
+
+            forward.Normalize();
+            float reach = Reach(player);
+            Vector3 origin = player.transform.position;
+            int hits = 0;
+            Character[] all = Object.FindObjectsOfType<Character>();
+            HashSet<Character> seen = new HashSet<Character>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed() || !seen.Add(foe))
+                {
+                    continue;
+                }
+
+                if (!BaseAI.IsEnemy(player, foe) && (foe.GetBaseAI() == null || !foe.GetBaseAI().IsAggravatable()))
+                {
+                    continue;
+                }
+
+                Vector3 to = foe.GetCenterPoint() - origin;
+                float vertical = Mathf.Abs(to.y);
+                to.y = 0f;
+                float distance = to.magnitude;
+                if (distance > reach + foe.GetRadius() || vertical > 4f)
+                {
+                    continue;
+                }
+
+                if (distance > 0.3f && Vector3.Dot(to / distance, forward) < 0f)
+                {
+                    continue;
+                }
+
+                HitData hit = WeaponHit(player, weapon, foe);
+                foe.Damage(hit);
+                hits++;
+            }
+
+            SkillAudit.Detail("cleave hit " + hits + " within " + reach.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m");
+            SkillCast.AcceptCleave();
+        }
+
+        private static HitData WeaponHit(Player player, ItemDrop.ItemData weapon, Character foe)
+        {
+            HitData hit = new HitData();
+            if (weapon != null && weapon.m_shared != null)
+            {
+                hit.m_damage = weapon.GetDamage();
+                hit.m_toolTier = (short)weapon.m_shared.m_toolTier;
+                hit.m_pushForce = weapon.m_shared.m_attackForce;
+                hit.m_blockable = weapon.m_shared.m_blockable;
+                hit.m_dodgeable = weapon.m_shared.m_dodgeable;
+                hit.m_skill = weapon.m_shared.m_skillType;
+                hit.m_skillLevel = player.GetSkills() != null ? player.GetSkills().GetSkillLevel(weapon.m_shared.m_skillType) : 0f;
+                Attack attack = weapon.m_shared.m_attack;
+                if (attack != null && attack.m_damageMultiplier != 1f)
+                {
+                    hit.m_damage.Modify(attack.m_damageMultiplier);
+                }
+
+                float factor = player.GetRandomSkillFactor(weapon.m_shared.m_skillType);
+                if (factor != 1f)
+                {
+                    hit.m_damage.Modify(factor);
+                }
+
+                player.GetSEMan().ModifyAttack(weapon.m_shared.m_skillType, ref hit);
+            }
+
+            hit.m_point = foe.GetCenterPoint();
+            Vector3 dir = foe.transform.position - player.transform.position;
+            hit.m_dir = dir.sqrMagnitude < 0.01f ? player.transform.forward : dir.normalized;
+            hit.SetAttacker(player);
+            hit.m_hitType = HitData.HitType.PlayerHit;
+            return hit;
+        }
+
+        /// <summary>
+        /// Weapon damage Cleave deals to one target, before the target's resistances, for the hover lines.
+        /// </summary>
+        /// <param name="player">The paladin. Null returns 0.</param>
+        /// <returns>Total weapon damage.</returns>
+        internal static float WeaponDamage(Player player)
+        {
+            ItemDrop.ItemData weapon = Weapon(player);
+            if (weapon == null || weapon.m_shared == null)
+            {
+                return 0f;
+            }
+
+            float damage = weapon.GetDamage().GetTotalDamage();
+            Attack attack = weapon.m_shared.m_attack;
+            if (attack != null && attack.m_damageMultiplier > 0f)
+            {
+                damage *= attack.m_damageMultiplier;
+            }
+
+            return damage;
+        }
+    }
+}

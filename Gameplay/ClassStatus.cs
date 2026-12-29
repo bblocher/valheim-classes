@@ -43,6 +43,12 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public float SpiritShare;
 
+        /// <summary>Share of armor added while this buff lasts, such as 0.5 for +50% armor.</summary>
+        public float ArmorPercent;
+
+        /// <summary>Share of damage output added while this buff lasts, such as 0.25 for +25% damage.</summary>
+        public float DamagePercent;
+
         /// <summary>
         /// True when this row draws a halo over the character while it lasts.
         /// </summary>

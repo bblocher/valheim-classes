@@ -112,13 +112,13 @@ necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is teth
 paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Sacred Flame|Active|A holy flame erupts on the foe you aim at, burning it. Undead take extra damage.|swing|bolt|16|0|8|fire:eitr:undead|1|10
 paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
-paladin|8|Yaulp|Active|A short burst of damage.|yaulp|buff|0.15|12|12|damage:sta|1
+paladin|8|Cleave|Active|Swing your weapon in a 180-degree arc, hitting all enemies.|yaulp|buff|0.15|12|12|damage:sta|1
 paladin|13|Shield Bash|Active|A short stun at melee reach. You need a shield.|bash|stun|1.4|0|10|sta|1
 paladin|18|Divine Smite|Active|A holy burst at melee reach, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1|30
 paladin|24|Lay on Hands|Active|A large heal.|hands|heal|80|0|16|eitr|1|55
 paladin|33|Aura Of Protection|Aura|Increases the armor of you and nearby allies.|aura|stats|0|0|0|armorAura=8|0
 paladin|37|Bless|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1|45
-paladin|42|Holy Weapon|Passive|Hits deal more damage to undead.|holy|stats|0|0|0|undead=0.15|0
+paladin|42|Holy Weapon|Active|Hits deal more damage to undead.|holy|buff|0|0|0|holyweapon|1
 paladin|47|Shield Of Faith|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1|65
 paladin|52|Cleanse|Active|A poison cure.|cleanse|cleanse|0.3|8|12|eitr:poison|1|50
 paladin|56|Divine Light|Active|A blinding light on one foe. Undead take slight damage.|root|root|0.2|4|12|eitr|1|75

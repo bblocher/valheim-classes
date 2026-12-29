@@ -850,7 +850,7 @@ namespace ValheimClasses.Gameplay
                 copy.name = name;
                 for (int i = copy.transform.childCount - 1; i >= 0; i--)
                 {
-                    Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
+                    Object.Destroy(copy.transform.GetChild(i).gameObject);
                 }
 
                 foreach (Component part in copy.GetComponents<Component>())
@@ -860,7 +860,7 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    Object.DestroyImmediate(part);
+                    Object.Destroy(part);
                 }
 
                 ParticleSystem system = copy.GetComponent<ParticleSystem>();

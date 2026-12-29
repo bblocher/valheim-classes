@@ -947,7 +947,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                Object.DestroyImmediate(part);
+                Object.Destroy(part);
             }
 
             MeshRenderer[] meshes = copy.GetComponentsInChildren<MeshRenderer>(true);
