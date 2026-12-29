@@ -77,9 +77,19 @@ namespace ValheimClasses.Gameplay
             return RevivalAid.Carried(player, BlankPrefab) != null;
         }
 
-        internal static bool Finish(Player player)
+        /// <summary>
+        /// Turns the Blank Scroll this writing started with into a Scroll of Revival.
+        /// </summary>
+        /// <param name="player">The Enchanter who finished writing.</param>
+        /// <param name="blank">The Blank Scroll recorded when the writing began.</param>
+        /// <returns>True when the scroll was written.</returns>
+        internal static bool Finish(Player player, ItemDrop.ItemData blank)
         {
-            ItemDrop.ItemData blank = RevivalAid.Carried(player, BlankPrefab);
+            if (blank == null || !RevivalAid.Is(blank, BlankPrefab) || !RevivalAid.Carries(player, blank))
+            {
+                return false;
+            }
+
             if (blank == null)
             {
                 return false;
