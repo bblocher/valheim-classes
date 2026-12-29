@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
 using UnityEngine;
 using ValheimClasses.State;
 
@@ -6,7 +8,7 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Quiet looping inscription sounds: light chisel taps on stone while Inscribe Rune of Revive runs,
-    /// and slow, soft quill strokes on paper while Inscribe Scroll of Revive runs. The caster's state is written to
+    /// and a soft felt pen on paper while Inscribe Scroll of Revive runs. The caster's state is written to
     /// the caster's ZDO, the same way Wizard cast loops are shared, so nearby players hear it too.
     /// The loop stops when the inscription finishes, is interrupted, or the caster leaves.
     /// </summary>
@@ -27,7 +29,7 @@ namespace ValheimClasses.Gameplay
         private const float FadeInSeconds = 0.15f;
         private const float FadeOutSeconds = 0.2f;
         private const float RuneVolume = 0.28f;
-        private const float ScrollVolume = 0.24f;
+        private const float ScrollVolume = 0.5f;
 
         private sealed class Loop
         {
@@ -272,7 +274,7 @@ namespace ValheimClasses.Gameplay
         {
             if (scrollClip == null)
             {
-                scrollClip = BuildScroll();
+                scrollClip = LoadFelt();
             }
 
             return scrollClip;
@@ -340,72 +342,100 @@ namespace ValheimClasses.Gameplay
             return GroveCastVfx.Clip("vc_inscribe_stone", Normalize(data, 0.6f), Rate);
         }
 
-        // Slow, soft quill strokes on paper: broadband noise with a gentle two-pole low-pass (no resonance)
-        // and the rumble removed. Each stroke lasts about 0.3-0.7 s with a soft raised-cosine attack and
-        // release, short gaps inside a word and longer gaps between words. Only slow pressure variation
-        // (under 5 Hz) shapes a stroke, so nothing modulates in the insect-like 10-40 Hz range.
-        private static AudioClip BuildScroll()
+        // Soft felt pen on paper. CC0 recording "Fine Felt Writing 1" by Benjamin (ben_burnes).
+        // The file is already mono, peaked near half scale, and crossfaded so the loop has no click.
+        private static AudioClip LoadFelt()
         {
-            int length = (int)(Rate * LoopSeconds);
-            float[] data = new float[length];
-            System.Random rng = new System.Random(9133);
-
-            float t = 0.1f;
-            int word = 0;
-            while (true)
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ValheimClasses.Catalog.scroll_felt.wav"))
             {
-                float strokeLength = 0.3f + ((float)rng.NextDouble() * 0.4f);
-                if (t + strokeLength > LoopSeconds - 0.15f)
+                if (stream == null)
                 {
-                    break;
+                    return null;
                 }
 
-                WriteStroke(data, rng, t, strokeLength);
-                t += strokeLength;
-                word++;
-                if (word >= 2 + rng.Next(2))
+                byte[] bytes;
+                using (MemoryStream copy = new MemoryStream())
                 {
-                    t += 0.3f + ((float)rng.NextDouble() * 0.25f);
-                    word = 0;
+                    stream.CopyTo(copy);
+                    bytes = copy.ToArray();
                 }
-                else
+
+                if (bytes.Length < 44)
                 {
-                    t += 0.08f + ((float)rng.NextDouble() * 0.08f);
+                    return null;
                 }
+
+                int format = 0;
+                int channels = 0;
+                int rate = 0;
+                int bits = 0;
+                int data = -1;
+                int dataBytes = 0;
+                int offset = 12;
+                while (offset + 8 <= bytes.Length)
+                {
+                    int size = bytes[offset + 4]
+                        | (bytes[offset + 5] << 8)
+                        | (bytes[offset + 6] << 16)
+                        | (bytes[offset + 7] << 24);
+                    if (size < 0)
+                    {
+                        break;
+                    }
+
+                    bool fmt = bytes[offset] == (byte)'f'
+                        && bytes[offset + 1] == (byte)'m'
+                        && bytes[offset + 2] == (byte)'t'
+                        && bytes[offset + 3] == (byte)' ';
+                    bool pcm = bytes[offset] == (byte)'d'
+                        && bytes[offset + 1] == (byte)'a'
+                        && bytes[offset + 2] == (byte)'t'
+                        && bytes[offset + 3] == (byte)'a';
+                    if (fmt && offset + 24 <= bytes.Length)
+                    {
+                        format = bytes[offset + 8] | (bytes[offset + 9] << 8);
+                        channels = bytes[offset + 10] | (bytes[offset + 11] << 8);
+                        rate = bytes[offset + 12]
+                            | (bytes[offset + 13] << 8)
+                            | (bytes[offset + 14] << 16)
+                            | (bytes[offset + 15] << 24);
+                        bits = bytes[offset + 22] | (bytes[offset + 23] << 8);
+                    }
+
+                    if (pcm)
+                    {
+                        data = offset + 8;
+                        dataBytes = size;
+                    }
+
+                    offset += 8 + size;
+                    if ((size & 1) == 1)
+                    {
+                        offset++;
+                    }
+                }
+
+                if (data < 0 || format != 1 || channels != 1 || bits != 16 || rate <= 0)
+                {
+                    return null;
+                }
+
+                int count = dataBytes / 2;
+                if (count < 1 || data + (count * 2) > bytes.Length)
+                {
+                    return null;
+                }
+
+                float[] samples = new float[count];
+                for (int i = 0; i < count; i++)
+                {
+                    int at = data + (i * 2);
+                    short sample = (short)(bytes[at] | (bytes[at + 1] << 8));
+                    samples[i] = sample / 32768f;
+                }
+
+                return GroveCastVfx.Clip("vc_inscribe_pen", samples, rate);
             }
-
-            return GroveCastVfx.Clip("vc_inscribe_pen", Normalize(data, 0.5f), Rate);
-        }
-
-        private static void WriteStroke(float[] data, System.Random rng, float startSeconds, float strokeLength)
-        {
-            int length = data.Length;
-            int n = (int)(strokeLength * Rate);
-            float[] white = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                white[i] = ((float)rng.NextDouble() * 2f) - 1f;
-            }
-
-            float[] paper = LowPass(BandLimit(white, 250f, 0f), 2200f, 2);
-            float pressure = 1.5f + ((float)rng.NextDouble() * 2f);
-            float phase = (float)rng.NextDouble() * 6.28f;
-            float vol = 0.7f + ((float)rng.NextDouble() * 0.3f);
-            int start = (int)(startSeconds * Rate);
-            for (int i = 0; i < n; i++)
-            {
-                float tt = i / (float)Rate;
-                float env = Raised(tt / 0.07f) * Raised((strokeLength - tt) / 0.12f);
-                env *= 0.8f + (0.2f * Mathf.Sin((2f * Mathf.PI * pressure * tt) + phase));
-                data[(start + i) % length] += vol * paper[i] * env;
-            }
-        }
-
-        // Raised-cosine ramp from 0 to 1 as x goes from 0 to 1, flat outside.
-        private static float Raised(float x)
-        {
-            x = Mathf.Clamp01(x);
-            return 0.5f - (0.5f * Mathf.Cos(Mathf.PI * x));
         }
 
         private static float[] LowPass(float[] input, float cutoff, int poles)
