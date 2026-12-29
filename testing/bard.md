@@ -1,32 +1,28 @@
 # Bard
 
-Heavy armor. Charisma. Songs do not spend stamina or eitr. Stab, Press, Drive, and Coda spend stamina.
+Heavy armor. Charisma. Songs cost no stamina or eitr.
 
 `devcommands` once. F8 and pick Bard. `vcarmor heavy`.
 
-You can keep three songs. A fourth replaces the oldest. A shout does not stop the songs. A new song swells over about three seconds. Reprise skips that swell. If a song says it is not ready, wait and use it again. The bar holds ten skills. A later skill starts in the class book. Drag it onto the bar to use it.
+You can keep three songs playing. A fourth replaces the oldest. Each song lasts 30 seconds and reaches 20 meters, and the next song waits about 12 seconds. Drowsy Lullaby and Vanishing Verse are short songs with their own cooldowns, and they do not take one of the three places. Every song plays its own short melody and shows its own effect around you. Allies in range show a smaller copy of that effect.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Voice (P), level 1.** `vclevel 1`. The skill book should list Voice, and its line should show more health. You should have more health than with no class. It should not list a speed bonus. Speed comes from Road Song.
-2. **Stab, level 2.** `vclevel 2`. `spawn Greyling`. Use Stab on it. It spends stamina. A pierce hit. It should not kill the greyling in one stab. Use it with no foe in front. It should say there is no target, and it should not spend stamina. Note the hit.
-3. **Road Song, level 6.** `vclevel 6`. `vcalle`. Use Road Song. The group should move faster. `vclevel 40` and play it again. The bonus should be larger. Set the level back with `vclevel 6` if you are walking in order.
-4. **Verse, level 10.** `vclevel 10`. `vcalle`. Use Verse. The group should regain stamina while it plays.
-5. **Hymn, level 14.** `vclevel 14`. `vchp 80`. `vcalle`. `vchp ally 80`. Use Hymn. The group's health should climb a little while it plays.
-6. **Shout, level 18.** `vclevel 18`. Use Verse, then `spawn Greyling 3` and use Shout. The foes in front of you should stop short. Verse should keep playing. Note how long they stay stopped.
-7. **Shout on a boss, level 18.** `spawn Eikthyr`. Use Shout. The boss should slow, not freeze.
-8. **Chant of Battle, level 22.** `vclevel 22`. `spawn Greyling`. Note a Stab, then use Chant of Battle and Stab again. The second stab should hit harder right away, and a little harder still once the chant has swelled. `vcswing` should also hit harder than with the chant down. `vcalle` and `vcswing ally` should hit harder too.
-9. **War March, level 26.** `vclevel 26`. `vcalle`. Use War March. Your swing and `vcswing ally` should come out faster while it plays. This is a battle song, so Stab should hit harder too.
-10. **Elemental Rhyme, level 30.** `vclevel 30`. Use Elemental Rhyme. `vchit frost 40`, `vchit fire 40`, `vchit poison 40`, and `vchit lightning 40`. Each should hurt less than with the rhyme down. `vchit pierce 40` should not. `vcalle`, then `vchit frost ally 40`. The ally should take less frost too.
-11. **Largo, level 34.** `vclevel 34`. Let other songs finish. Use Road Song, then Verse, then Hymn, waiting out each "not ready". Three songs should be up. Use Largo. Road Song should drop, because a fourth song replaces the oldest. `spawn Greyling 3`. Those foes should move slower while Largo plays.
-12. **Ease, level 38.** `vclevel 38`. `heal`. Use Stab and note the stamina drop. Use Ease, then Stab again. The drop should be smaller. `vcalle`. The ally is in the song too, so their swings should spend less stamina as well.
-13. **Press, level 40.** `vclevel 40`. The stab button should now be Press. There should not be a second pierce button. `spawn Greyling`. Let songs finish. Use Press. It should hit harder than the Stab you noted, and it still spends stamina.
-14. **Accent (P), level 42.** `vclevel 41`. Let your songs finish. `spawn Greyling`. Note a Press with no song up. `vclevel 42` and Press again with no song up. It should hit harder. Use Chant of Battle and Press once more. That one should hit harder still. Coda is not learned yet.
-15. **Dissonance, level 46.** `vclevel 46`. Shout on the bar is now Dissonance. There should not be a second shout button. Keep a song playing. `spawn Greyling`. Use Dissonance. The foes in front of you should stop for longer than Shout did. The song should keep playing. It should not spend stamina or eitr.
-16. **Dissonance on a boss, level 46.** `spawn Eikthyr`. Use Dissonance on it. The boss should slow, not freeze.
-17. **Reprise (P), level 52.** `vclevel 51`. Use Road Song and immediately try Verse. It should refuse. Use a swing at once and again a few seconds later. The song should be stronger after it swells. `vclevel 52`. Use Road Song and try the next song sooner than you could at 51. A swing right as the song starts should already be at full strength.
-18. **Resilience, level 58.** `vclevel 58`. Drag Resilience onto the bar if it is not there. `vcalle`. Use Resilience. `vchit blunt ally 40`. The ally should take less than with the song down. `vchit blunt 40` should stagger you less.
-19. **Plains Rhyme, level 64.** `vclevel 64`. The rhyme button should now be Plains Rhyme. Use it. `vchit frost 40` should still hurt less, and `vchit pierce 40` should hurt less too. With only Elemental Rhyme, pierce did not.
-20. **Drive, level 70.** `vclevel 70`. The stab button should now be Drive. `spawn Greyling`. Let songs finish. Use Drive. It should hit harder than Press, and it still spends stamina. Use Chant of Battle and Drive again. It should hit harder while the chant is up.
-21. **Coda, level 74.** `vclevel 74`. Drag Coda onto the bar if it is not there. Let songs finish. `spawn Greyling 3`. Use Coda. Pierce on the foes around you, and it spends stamina. One foe takes a little less than Drive. Three foes together take more. Use it with no foe nearby. It should refuse and not spend stamina. Use Chant of Battle and Coda again. The chord should hit harder.
-22. **Aria, level 80.** `vclevel 80`. Drag Aria onto the bar if it is not there. Have Chant of Battle and Road Song playing. Use Aria. For a short time both songs should be doubled. Compare `vcswing` during Aria with the same songs and no Aria. Drive during Aria should also hit harder than the same battle song without Aria.
+1. **Deep Breath (P), level 1.** `vclevel 1`. The skill book lists Deep Breath. You recover stamina faster.
+2. **Wayfarer's Reel, level 2.** `vclevel 2`. `vcalle`. Play it. You move faster, and golden streaks trail behind you.
+3. **Hearthside Jig, level 6.** `vclevel 6`. Spend some stamina, then play it. Stamina comes back faster.
+4. **Mending Ballad, level 10.** `vclevel 10`. `vchp 80`. `vchp ally 80`. Play it. Both of you heal slowly.
+5. **Lingering Notes (P), level 13.** `vclevel 13`. Songs now last about 37 seconds.
+6. **Tidewater Shanty, level 17.** `vclevel 17`. Play it and swim. You swim faster and spend less stamina.
+7. **Carrying Voice (P), level 21.** `vclevel 21`. The hover shows a range of 28 m.
+8. **Drowsy Lullaby, level 25.** `vclevel 25`. `spawn Greyling 3`. Let them chase you, then play it. They stop for 10 seconds. Hit one and it fights again. A boss is only slowed for 3 seconds.
+9. **Quick Refrain (P), level 29.** `vclevel 29`. The wait between songs is shorter, and a song is at full strength at once.
+10. **Seasons' Round, level 33.** `vclevel 33`. Play it. `vchit frost 40`, `vchit fire 40`, `vchit poison 40`, and `vchit lightning 40` hurt less. `vchit blunt 40` does not.
+11. **Easy Tempo (P), level 37.** `vclevel 37`. With a song playing, running and swinging cost less stamina.
+12. **Runesong, level 42.** `vclevel 42`. With an eitr pool from food or wisdom, spend some eitr and play it. Eitr comes back faster.
+13. **Practiced Hands (P), level 47.** `vclevel 47`. The numbers on each song's hover go up.
+14. **Drifting Air, level 52.** `vclevel 52`. Play it and jump from a height. You fall slowly. `vchit fall 40` hurts less.
+15. **Woven Melodies (P), level 58.** `vclevel 58`. Four songs stay up together. A fifth replaces the oldest.
+16. **Vanishing Verse, level 63.** `vclevel 63`. `spawn Greyling 3`. Let them chase you, then play it. They lose you for 8 seconds. Attack one and you are revealed.
+17. **Skald's Pack (P), level 69.** `vclevel 69`. Your carry limit is 75 higher.
+18. **Discordant Dirge, level 75.** `vclevel 75`. `spawn Greydwarf 3`. Play it. They take a small hit every 3 seconds and move more slowly. Deer are left alone.

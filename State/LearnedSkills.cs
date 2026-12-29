@@ -320,8 +320,79 @@ namespace ValheimClasses.State
                 ids.Add("ranger.11.poison");
             }
 
+            if (classId == "bard")
+            {
+                MigrateBard(ids);
+            }
+
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
+        }
+
+        // The Bard kit was replaced. Each retired skill a Bard had learned grants the new skills in the same
+        // book volume up to that skill's level. A fully learned volume grants the whole new volume.
+        private static readonly int[] RetiredBardLevels = { 1, 2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 40, 42, 46, 52, 58, 64, 70, 74, 80 };
+
+        private static void MigrateBard(HashSet<string> ids)
+        {
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            List<string> retired = null;
+            int[] reached = new int[9];
+            int[] had = new int[9];
+            foreach (string id in ids)
+            {
+                if (SkillCatalog.Find(id) != null)
+                {
+                    continue;
+                }
+
+                string[] parts = id.Split('.');
+                int level;
+                if (parts.Length != 3 || parts[0] != "bard" || !int.TryParse(parts[1], out level))
+                {
+                    continue;
+                }
+
+                if (retired == null)
+                {
+                    retired = new List<string>();
+                }
+
+                retired.Add(id);
+                int volume = VolumeForLevel(level);
+                reached[volume] = Mathf.Max(reached[volume], level);
+                had[volume]++;
+            }
+
+            if (retired == null)
+            {
+                return;
+            }
+
+            int[] total = new int[9];
+            for (int i = 0; i < RetiredBardLevels.Length; i++)
+            {
+                total[VolumeForLevel(RetiredBardLevels[i])]++;
+            }
+
+            for (int i = 0; i < retired.Count; i++)
+            {
+                ids.Remove(retired[i]);
+            }
+
+            List<SkillDef> all = SkillCatalog.ForClass("bard");
+            for (int i = 0; i < all.Count; i++)
+            {
+                int volume = VolumeForLevel(all[i].Level);
+                if (had[volume] > 0 && (all[i].Level <= reached[volume] || had[volume] >= total[volume]))
+                {
+                    ids.Add(all[i].Id);
+                }
+            }
         }
 
         private static void WriteSet(Player player, string classId, HashSet<string> ids)

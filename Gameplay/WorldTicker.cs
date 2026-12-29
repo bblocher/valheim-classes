@@ -32,6 +32,7 @@ namespace ValheimClasses.Gameplay
             DruidCastVfx.Tick();
             WizardCastVfx.Tick();
             InscribeSounds.Tick();
+            BardKit.Tick();
             MagicianCastVfx.Tick();
             TreeForm.Tick();
             ArcaneShield.Tick();
@@ -168,7 +169,6 @@ namespace ValheimClasses.Gameplay
                 }
 
                 PetService.Leash(player);
-                SkillCast.PulseSongs(player);
                 if (SkillMath.Aura(player, "hasteAura") > 0f)
                 {
                     Statuses.FromSkill(player, "vc_haste", "haste", 3f, SkillMath.Aura(player, "hasteAura"), HasteSkill(player), false);

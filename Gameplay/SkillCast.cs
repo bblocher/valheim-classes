@@ -64,7 +64,6 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, List<Tune>> tunes = new Dictionary<long, List<Tune>>();
         private static readonly Dictionary<long, float> singReady = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> singWait = new Dictionary<long, float>();
-        private static readonly List<Character> songNear = new List<Character>();
         private const string NextKey = "ValheimClasses.Next";
         private const string NextSkillKey = "ValheimClasses.NextSkill";
         private const float TouchReach = 4.2f;
@@ -1029,15 +1028,17 @@ namespace ValheimClasses.Gameplay
             }
 
             PruneTunes(player, list);
-            if (player.IsDead())
+            if (player.IsDead() || DownedBody.Active(player))
             {
-                return;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    EndTune(player, list[i]);
+                }
+
+                list.Clear();
             }
 
-            for (int i = 0; i < list.Count; i++)
-            {
-                ApplyTune(player, list[i], true);
-            }
+            PublishSongs(player, list);
         }
 
         public static void TickLights()
@@ -5690,6 +5691,11 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (BardKit.Lost(viewer, target))
+            {
+                return true;
+            }
+
             // Stealth, Feign Death, and Tree Form hide the player from anything that looks, even a viewer that is not a creature, such as a turret.
             if (TreeForm.Active(player))
             {
@@ -6708,17 +6714,25 @@ namespace ValheimClasses.Gameplay
             }
             else
             {
-                if (list.Count >= SongCap)
+                // Short songs play beside the held ones and never push one out.
+                int held = 0;
+                int oldest = -1;
+                for (int i = 0; i < list.Count; i++)
                 {
-                    int oldest = 0;
-                    for (int i = 1; i < list.Count; i++)
+                    if (list[i].Brief)
                     {
-                        if (list[i].SungAt < list[oldest].SungAt)
-                        {
-                            oldest = i;
-                        }
+                        continue;
                     }
 
+                    held++;
+                    if (oldest < 0 || list[i].SungAt < list[oldest].SungAt)
+                    {
+                        oldest = i;
+                    }
+                }
+
+                if (!BardKit.Brief(skill) && oldest >= 0 && held >= BardKit.Cap(player, SongCap))
+                {
                     EndTune(player, list[oldest]);
                     list.RemoveAt(oldest);
                 }
@@ -6728,7 +6742,8 @@ namespace ValheimClasses.Gameplay
                     SkillId = skill.Id,
                     Button = skill.Button,
                     SungAt = now,
-                    EndsAt = now + duration
+                    EndsAt = now + duration,
+                    Brief = BardKit.Brief(skill)
                 });
                 SkillMath.NoteSong(player, skill.Id, true);
             }
@@ -6742,9 +6757,10 @@ namespace ValheimClasses.Gameplay
                 sung = list[list.Count - 1];
             }
 
-            ApplyTune(player, sung, false);
+            sung.Serial = ++songSerial;
+            PublishSongs(player, list);
+            BardKit.Refresh();
             EffectVisuals.Say(player, skill.Name + ".");
-            EffectVisuals.Flash(player.transform.position, "song", 4f);
             Accept();
         }
 
@@ -6754,7 +6770,11 @@ namespace ValheimClasses.Gameplay
             public string Button;
             public float SungAt;
             public float EndsAt;
+            public bool Brief;
+            public int Serial;
         }
+
+        private static int songSerial = UnityEngine.Random.Range(1, 1000000);
 
         private static List<Tune> SongsOf(Player player)
         {
@@ -6817,6 +6837,7 @@ namespace ValheimClasses.Gameplay
             singReady.Remove(id);
             singWait.Remove(id);
             SkillMath.ClearSongRamps(player);
+            PublishSongs(player, null);
             SaveSync.Write(player, SongKey, string.Empty);
             if (GameRefs.Players == null)
             {
@@ -6902,103 +6923,34 @@ namespace ValheimClasses.Gameplay
             return Mathf.Clamp01(left / wait);
         }
 
-        private static void ApplyTune(Player player, Tune tune, bool resources)
+        // A newly spawned body starts with no songs.
+        internal static void ForgetSongs(Player player)
         {
-            if (player == null || tune == null)
+            long id = player.GetPlayerID();
+            tunes.Remove(id);
+            singReady.Remove(id);
+            singWait.Remove(id);
+            SkillMath.ClearSongRamps(player);
+        }
+
+        private static void PublishSongs(Player player, List<Tune> list)
+        {
+            if (player != Player.m_localPlayer)
             {
                 return;
             }
 
-            SkillDef song = SongById(player, tune.SkillId);
-            if (song == null)
+            BardKit.BeginPublish();
+            for (int i = 0; list != null && i < list.Count; i++)
             {
-                return;
-            }
-
-            float amount = SkillMath.SongValue(player, song);
-            float left = Mathf.Max(0.5f, tune.EndsAt - Time.time);
-            string status = "vc_song_" + tune.Button;
-            GiveSong(player, player, song, status, left, amount, resources);
-            if (GameRefs.Players != null)
-            {
-                for (int i = 0; i < GameRefs.Players.Count; i++)
+                SkillDef song = SongById(player, list[i].SkillId);
+                if (BardKit.Is(song))
                 {
-                    Player ally = GameRefs.Players[i];
-                    if (ally == null || ally == player || ally.IsDead())
-                    {
-                        continue;
-                    }
-
-                    if (Vector3.Distance(ally.transform.position, player.transform.position) > 20f)
-                    {
-                        continue;
-                    }
-
-                    GiveSong(player, ally, song, status, left, amount, resources);
+                    BardKit.AddPublished(player, song, SkillMath.SongValue(player, song), list[i].EndsAt - Time.time, list[i].Serial);
                 }
             }
 
-            if (!resources || song.Arg == null || song.Arg.IndexOf("slow") < 0)
-            {
-                return;
-            }
-
-            songNear.Clear();
-            Character.GetCharactersInRange(player.transform.position, 16f, songNear);
-            bool cutAttack = song.Arg.IndexOf("attack") >= 0;
-            for (int i = 0; i < songNear.Count; i++)
-            {
-                Character foe = songNear[i];
-                if (foe == null || foe is Player || foe.IsTamed() || foe.IsDead())
-                {
-                    continue;
-                }
-
-                Statuses.FromSkill(foe, "vc_slow", "slow", 2.5f, 1f - amount, song, false, delegate (ClassStatus slow)
-                {
-                    slow.SpeedMul = amount;
-                    if (cutAttack)
-                    {
-                        slow.DamageCut = 0.08f;
-                    }
-                });
-            }
-        }
-
-        private static void GiveSong(Player bard, Player ally, SkillDef song, string status, float left, float amount, bool resources)
-        {
-            Statuses.FromSkill(ally, status, "song", left, amount, song, true, delegate (ClassStatus row)
-            {
-                BindSong(row, song, amount, bard);
-            });
-            if (!resources || song.Arg == null)
-            {
-                return;
-            }
-
-            if (song.Arg.IndexOf("regen") >= 0)
-            {
-                ally.Heal(amount, false);
-            }
-
-            if (song.Arg.IndexOf("stamina") >= 0)
-            {
-                ally.AddStamina(amount);
-            }
-        }
-
-        private static void BindSong(ClassStatus status, SkillDef song, float amount, Player bard)
-        {
-            if (song.Arg != null && song.Arg.IndexOf("armor") >= 0)
-            {
-                status.ArmorAdd = amount;
-            }
-
-            if (song.Arg != null && song.Arg.IndexOf("stagger") >= 0)
-            {
-                float cut = Statuses.Has(bard, "vc_aria") ? 0.5f : 0.25f;
-                status.StaggerMul = Mathf.Lerp(1f, 1f - cut, SkillMath.SongRamp(bard, song));
-            }
+            BardKit.EndPublish(player);
         }
 
         private static void Leap(Player player, SkillDef skill)
@@ -7632,6 +7584,12 @@ namespace ValheimClasses.Gameplay
 
             if (skill.Op == "song")
             {
+                float own;
+                if (BardKit.Brief(skill) && readyAt.TryGetValue(CooldownKey(player, skill), out own) && own > Time.time)
+                {
+                    return Mathf.Max(SongLockFraction(player), Mathf.Clamp01((own - Time.time) / BardKit.Cooldown(skill)));
+                }
+
                 return SongLockFraction(player);
             }
 
@@ -8284,7 +8242,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (SkipStat(key, value))
+                if (BardKit.StatLine(lines, key, value) || SkipStat(key, value))
                 {
                     continue;
                 }
@@ -8597,6 +8555,12 @@ namespace ValheimClasses.Gameplay
 
                     break;
                 case "song":
+                    if (BardKit.Is(skill))
+                    {
+                        BardKit.HoverLines(lines, player, skill);
+                        break;
+                    }
+
                     lines.Add("Seconds " + Number(player == null ? SkillMath.SongBaseSeconds : SkillMath.SongSeconds(player, skill)));
                     if (arg.IndexOf("mist") < 0)
                     {
@@ -9917,7 +9881,7 @@ namespace ValheimClasses.Gameplay
             string arg = skill.Arg ?? string.Empty;
             if (op == "song" || op == "light")
             {
-                return 0f;
+                return BardKit.Cooldown(skill);
             }
 
             if (op == "aria")
@@ -12716,6 +12680,11 @@ namespace ValheimClasses.Gameplay
             if (op == "heal" || op == "hot" || op == "healpet" || op == "healsplit" || op == "cleanse")
             {
                 return "sfx_Potion_health_Start";
+            }
+
+            if (BardKit.Is(skill))
+            {
+                return null;
             }
 
             if (op == "song" || op == "aria")

@@ -614,6 +614,10 @@ namespace ValheimClasses.Gameplay
         public override void ModifySpeed(float baseSpeed, ref float speed, Character character, Vector3 dir)
         {
             speed *= SpeedMul;
+            if (Token == "attr")
+            {
+                BardKit.StatusSpeed(this, character, ref speed);
+            }
         }
 
         public override void ModifyArmorMods(ref float armor)
@@ -641,6 +645,11 @@ namespace ValheimClasses.Gameplay
             if (hit == null)
             {
                 return;
+            }
+
+            if (Token == "attr")
+            {
+                BardKit.StatusHurt(this, hit);
             }
 
             // Thorns answers the physical damage that arrived, before a ward or a shared hit reduces it.
@@ -923,6 +932,11 @@ namespace ValheimClasses.Gameplay
         private void AddSongLines(StringBuilder text)
         {
             if (name == null || name.IndexOf("vc_song", System.StringComparison.Ordinal) != 0)
+            {
+                return;
+            }
+
+            if (BardKit.StatusLines(this, text))
             {
                 return;
             }

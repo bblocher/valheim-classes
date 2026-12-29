@@ -733,24 +733,8 @@ namespace ValheimClasses.Gameplay
 
         internal static float SongAmount(Player listener, string key)
         {
-            float best = 0f;
-            if (GameRefs.Players == null)
-            {
-                return 0f;
-            }
-
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player bard = GameRefs.Players[i];
-                if (bard == null || Vector3.Distance(bard.transform.position, listener.transform.position) > 20f)
-                {
-                    continue;
-                }
-
-                best = Mathf.Max(best, SkillCast.BestSongValue(bard, key));
-            }
-
-            return best;
+            // The other song effects live on each listener's own status in BardKit.
+            return key == "speed" ? BardKit.Amount(listener, BardKit.Speed) : 0f;
         }
 
         private static void AddLargest(HitData hit, float bonus)

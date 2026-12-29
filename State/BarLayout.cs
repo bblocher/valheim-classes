@@ -47,6 +47,10 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, SpiritKey, "1");
                 SaveSync.Write(player, TreeKey, "1");
                 SaveSync.Write(player, ArcaneKey, "1");
+                if (classId == "bard")
+                {
+                    SaveSync.Write(player, BardKey, "1");
+                }
                 return;
             }
 
@@ -66,6 +70,10 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, SpiritKey, "1");
                 SaveSync.Write(player, TreeKey, "1");
                 SaveSync.Write(player, ArcaneKey, "1");
+                if (classId == "bard")
+                {
+                    SaveSync.Write(player, BardKey, "1");
+                }
                 return;
             }
 
@@ -164,6 +172,16 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // The Bard kit was replaced, so an old Bard bar is cleared and filled once with the new songs.
+            if (classId == "bard" && SaveSync.Read(player, BardKey) != "1")
+            {
+                slots = Empty();
+                Fill(player, classId, slots, 0, level, false);
+                SaveSync.Write(player, BardKey, "1");
+                SaveSync.Write(player, GenKey(classId), "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(player, classId, slots, level);
@@ -202,6 +220,7 @@ namespace ValheimClasses.State
         private const string SpiritKey = "ValheimClasses.BarNatureSpirit";
         private const string TreeKey = "ValheimClasses.BarTree";
         private const string ArcaneKey = "ValheimClasses.BarArcaneShield";
+        private const string BardKey = "ValheimClasses.BarBardSongs";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)

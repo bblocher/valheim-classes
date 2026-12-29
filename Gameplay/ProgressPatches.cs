@@ -343,6 +343,7 @@ namespace ValheimClasses.Gameplay
             }
 
             __result += BeastCompanions.CarryBonus(__instance);
+            __result += SkillMath.Stat(__instance, "bardCarry");
         }
     }
 

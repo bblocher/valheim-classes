@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
@@ -6,507 +9,897 @@ using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
-    /// <summary>
-    /// Bard stab, coda, the battle-song pierce bonus, and the Ease song's stamina cut.
-    /// Songs stay on the shared song op. This does not start or stop them.
-    /// </summary>
-    public static class BardKit
+    // The Bard's songs. SkillCast keeps the bard's own list of playing songs. This publishes that list on the bard's
+    // network record, and every machine applies the songs it hears to the players and creatures it owns.
+    internal static class BardKit
     {
-        private const string StabOp = "brdstab";
-        private const string CodaOp = "brdcoda";
-        private const float StabReach = 4.2f;
-        private const float Earshot = 20f;
-        private const float BattleFloor = 0.5f;
-        private const float EaseFloor = 0.2f;
-        private const float EaseCap = 0.55f;
+        internal const string Speed = "wayfarer";
+        internal const string Stamina = "hearthjig";
+        internal const string Heal = "mending";
+        internal const string Swim = "tideshanty";
+        internal const string Calm = "lullaby";
+        internal const string Ward = "seasons";
+        internal const string Eitr = "runesong";
+        internal const string Glide = "skyair";
+        internal const string Hide = "vanish";
+        internal const string Dirge = "dirge";
 
-        /// <summary>
-        /// Pierce into the foe in front of the bard. Costs stamina. Misses spend nothing.
-        /// </summary>
-        /// <param name="player">The bard stabbing. A null player or any other class does not land.</param>
-        /// <param name="skill">The stab or Drive row. Its A is the base pierce before charisma, level, Accent, and a battle song.</param>
-        /// <returns>True when the pierce landed.</returns>
-        [ClassCast(StabOp)]
-        public static bool Stab(Player player, SkillDef skill)
+        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge };
+
+        internal const float BaseRadius = 20f;
+        internal const float FoeRadius = 14f;
+        internal const float SwimStaminaCut = 0.5f;
+        internal const float GlideFallSpeed = 5f;
+        internal const float DirgeSlow = 0.2f;
+        internal const int DirgeEvery = 3;
+        private const string StateKey = "vc_bard_songs";
+        private const string RevealKey = "vc_bard_reveal";
+        private const string CalmStatus = "vc_bardcalm";
+        private const string SlowStatus = "vc_bardslow";
+
+        internal sealed class Heard
         {
-            if (!IsBard(player) || skill == null)
-            {
-                return false;
-            }
-
-            bool tooFar;
-            Character foe = FrontFoe(player, StabReach, out tooFar);
-            if (foe == null)
-            {
-                EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
-                return false;
-            }
-
-            EffectVisuals.Hit(foe, player, "pierce", Strike(player, skill), true);
-            EffectVisuals.Say(player, skill.Name + ".");
-            return true;
+            public Player Bard;
+            public SkillDef Song;
+            public float Value;
+            public float Radius;
+            public double Ends;
+            public int Serial;
+            public string Key;
         }
 
-        /// <summary>
-        /// Pierce every foe around the bard. Costs stamina. An empty circle spends nothing.
-        /// </summary>
-        /// <param name="player">The bard. A null player or any other class does not land.</param>
-        /// <param name="skill">The Coda row. A is the base pierce. B is the radius in meters.</param>
-        /// <returns>True when at least one foe was hit.</returns>
-        [ClassCast(CodaOp)]
-        public static bool Coda(Player player, SkillDef skill)
+        private sealed class Published
         {
-            if (!IsBard(player) || skill == null)
+            public string Raw;
+            public List<Heard> List = new List<Heard>();
+        }
+
+        private static readonly Dictionary<int, Published> cache = new Dictionary<int, Published>();
+        private static readonly List<Heard> heard = new List<Heard>();
+        private static readonly List<Heard> mine = new List<Heard>();
+        private static readonly Dictionary<string, SkillDef> defs = new Dictionary<string, SkillDef>();
+        private static readonly HashSet<string> calmed = new HashSet<string>();
+        private static readonly List<Character> near = new List<Character>();
+        private static readonly List<BardCalm> calmNow = new List<BardCalm>();
+        private static float nextScan;
+        private static float nextPulse;
+        private static int dirgeTick;
+        private static bool warned;
+        private static Player owner;
+
+        internal static List<Heard> All
+        {
+            get { return heard; }
+        }
+
+        internal static bool Is(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "bard" && skill.Op == "song" && Array.IndexOf(Songs, skill.Button) >= 0;
+        }
+
+        // Short songs run beside the held songs, on their own cooldown.
+        internal static bool Brief(SkillDef skill)
+        {
+            return Is(skill) && (skill.Button == Calm || skill.Button == Hide);
+        }
+
+        internal static bool OnFoes(string id)
+        {
+            return id == Calm || id == Dirge;
+        }
+
+        internal static SkillDef Def(string id)
+        {
+            SkillDef def;
+            if (defs.TryGetValue(id, out def))
             {
-                return false;
+                return def;
             }
 
-            float radius = CodaRadius(skill);
-            int hits = 0;
-            List<Character> all = Character.GetAllCharacters();
-            if (all != null)
+            IReadOnlyList<SkillDef> all = SkillCatalog.All;
+            for (int i = 0; i < all.Count; i++)
             {
-                Vector3 at = player.transform.position;
-                float amount = Strike(player, skill);
-                for (int i = 0; i < all.Count; i++)
+                if (all[i].Button == id && Is(all[i]))
                 {
-                    Character foe = all[i];
-                    if (!HostileNear(player, foe, at, radius))
+                    defs[id] = all[i];
+                    return all[i];
+                }
+            }
+
+            return null;
+        }
+
+        // ---- Numbers ----
+
+        internal static float Radius(Player bard)
+        {
+            return BaseRadius + (bard == null ? 0f : SkillMath.Stat(bard, "bardReach"));
+        }
+
+        internal static float Reach(string id, float radius)
+        {
+            return OnFoes(id) ? radius - (BaseRadius - FoeRadius) : radius;
+        }
+
+        internal static int Cap(Player bard, int basis)
+        {
+            return basis + (bard != null && SkillMath.Stat(bard, "bardWeave") >= 1f ? 1 : 0);
+        }
+
+        internal static float Seconds(Player bard, SkillDef song, float basis)
+        {
+            if (Brief(song))
+            {
+                return song.B;
+            }
+
+            return basis * (1f + (bard == null ? 0f : SkillMath.Stat(bard, "bardLinger")));
+        }
+
+        internal static float Cooldown(SkillDef song)
+        {
+            return Brief(song) ? song.C : 0f;
+        }
+
+        internal static float Value(Player bard, SkillDef song, float speedCurve)
+        {
+            if (Brief(song))
+            {
+                return song.A;
+            }
+
+            float power = SkillMath.Power(bard);
+            float boost = (1f + (Progress.AttributePoints(bard, "cha") * 0.003f)) * (1f + SkillMath.Stat(bard, "bardMastery"));
+            float mild = song.A * power * boost * SkillMath.GrowthMild(bard);
+            switch (song.Button)
+            {
+                case Speed: return speedCurve * power * boost;
+                case Heal:
+                case Dirge: return song.A * power * boost * SkillMath.Growth(bard);
+                case Swim: return Mathf.Min(0.8f, mild);
+                case Ward: return Mathf.Min(0.5f, mild);
+                case Eitr: return Mathf.Min(0.01f, mild);
+                case Glide: return Mathf.Min(0.9f, mild);
+                default: return mild;
+            }
+        }
+
+        private static string Num(float v)
+        {
+            return v.ToString(v >= 10f ? "0" : "0.#", CultureInfo.InvariantCulture);
+        }
+
+        private static string Pct(float v)
+        {
+            return Mathf.RoundToInt(v * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+        }
+
+        internal static void Lines(List<string> lines, string id, float v)
+        {
+            switch (id)
+            {
+                case Speed: lines.Add("Speed +" + Pct(v)); break;
+                case Stamina: lines.Add("Stamina +" + Num(v) + "/s"); break;
+                case Heal: lines.Add("Heal +" + Num(v) + "/s"); break;
+                case Swim:
+                    lines.Add("Swim speed +" + Pct(v));
+                    lines.Add("Swim stamina cost -" + Pct(SwimStaminaCut));
+                    break;
+                case Calm: lines.Add("Nearby creatures stop fighting."); break;
+                case Ward: lines.Add("Fire, frost, poison, and lightning damage -" + Pct(v)); break;
+                case Eitr: lines.Add("Eitr +" + (v * 100f).ToString("0.0#", CultureInfo.InvariantCulture) + "% of max/s"); break;
+                case Glide:
+                    lines.Add("Falling is slower.");
+                    lines.Add("Fall damage -" + Pct(v));
+                    break;
+                case Hide: lines.Add("Hidden from creatures."); break;
+                case Dirge:
+                    lines.Add("Damage " + Num(v) + " every " + DirgeEvery + "s");
+                    lines.Add("Foe speed " + Pct(1f - DirgeSlow));
+                    break;
+            }
+        }
+
+        internal static void HoverLines(List<string> lines, Player player, SkillDef song)
+        {
+            Player bard = player != null && ClassSave.GetClassId(player) == "bard" ? player : null;
+            Lines(lines, song.Button, bard == null ? song.A : SkillMath.SongFull(bard, song));
+            lines.Add("Seconds " + Num(bard == null ? Seconds(null, song, SkillMath.SongBaseSeconds) : SkillMath.SongSeconds(bard, song)));
+            lines.Add("Range " + Num(Reach(song.Button, Radius(bard))) + " m");
+        }
+
+        internal static bool StatLine(List<string> lines, string key, float v)
+        {
+            switch (key)
+            {
+                case "bardLinger": lines.Add("Song duration +" + Pct(v)); return true;
+                case "bardReach": lines.Add("Song range +" + Num(v) + " m"); return true;
+                case "bardQuick": lines.Add("Wait between songs -25%"); return true;
+                case "bardTempo": lines.Add("Stamina cost -" + Pct(v)); return true;
+                case "bardMastery": lines.Add("Song strength +" + Pct(v)); return true;
+                case "bardWeave": lines.Add("Songs at once 4"); return true;
+                case "bardCarry": lines.Add("Carry +" + Num(v)); return true;
+                default: return false;
+            }
+        }
+
+        // ---- Publishing ----
+
+        private static double Now
+        {
+            get { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; }
+        }
+
+        private static ZDO Zdo(Character c)
+        {
+            ZNetView view = GameRefs.View(c);
+            return view != null && view.IsValid() ? view.GetZDO() : null;
+        }
+
+        internal static void BeginPublish()
+        {
+            mine.Clear();
+        }
+
+        internal static void AddPublished(Player bard, SkillDef song, float value, float left, int serial)
+        {
+            mine.Add(new Heard { Bard = bard, Song = song, Value = value, Radius = Radius(bard), Ends = Now + left, Serial = serial, Key = bard.GetPlayerID() + ":" + serial });
+        }
+
+        internal static void EndPublish(Player bard)
+        {
+            nextScan = 0f;
+            ZDO zdo = Zdo(bard);
+            if (zdo == null || !bard.IsOwner())
+            {
+                return;
+            }
+
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < mine.Count; i++)
+            {
+                Heard h = mine[i];
+                if (i > 0)
+                {
+                    text.Append('|');
+                }
+
+                text.Append(h.Song.Button).Append(';')
+                    .Append(h.Value.ToString("0.####", CultureInfo.InvariantCulture)).Append(';')
+                    .Append(h.Radius.ToString("0.#", CultureInfo.InvariantCulture)).Append(';')
+                    .Append(h.Ends.ToString("0.##", CultureInfo.InvariantCulture)).Append(';')
+                    .Append(h.Serial.ToString(CultureInfo.InvariantCulture));
+            }
+
+            string raw = text.ToString();
+            if (zdo.GetString(StateKey, string.Empty) != raw)
+            {
+                zdo.Set(StateKey, raw);
+            }
+        }
+
+        private static List<Heard> Read(Player bard)
+        {
+            if (bard == Player.m_localPlayer)
+            {
+                return mine;
+            }
+
+            ZDO zdo = Zdo(bard);
+            if (zdo == null)
+            {
+                return null;
+            }
+
+            string raw = zdo.GetString(StateKey, string.Empty);
+            if (string.IsNullOrEmpty(raw))
+            {
+                return null;
+            }
+
+            int id = bard.GetInstanceID();
+            Published p;
+            if (cache.TryGetValue(id, out p) && p.Raw == raw)
+            {
+                return p.List;
+            }
+
+            p = new Published { Raw = raw };
+            foreach (string row in raw.Split('|'))
+            {
+                string[] f = row.Split(';');
+                float value, radius;
+                double ends;
+                int serial;
+                if (f.Length < 5
+                    || !float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                    || !float.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out radius)
+                    || !double.TryParse(f[3], NumberStyles.Float, CultureInfo.InvariantCulture, out ends)
+                    || !int.TryParse(f[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out serial))
+                {
+                    continue;
+                }
+
+                SkillDef def = Def(f[0]);
+                if (def != null)
+                {
+                    p.List.Add(new Heard { Bard = bard, Song = def, Value = value, Radius = Mathf.Clamp(radius, 1f, 40f), Ends = ends, Serial = serial, Key = bard.GetPlayerID() + ":" + serial });
+                }
+            }
+
+            cache[id] = p;
+            return p.List;
+        }
+
+        private static void Scan()
+        {
+            heard.Clear();
+            double now = Now;
+            List<Player> players = GameRefs.Players;
+            for (int i = 0; i < players.Count; i++)
+            {
+                Player bard = players[i];
+                if (bard == null || bard.IsDead())
+                {
+                    continue;
+                }
+
+                List<Heard> list = Read(bard);
+                if (list == null)
+                {
+                    continue;
+                }
+
+                for (int j = 0; j < list.Count; j++)
+                {
+                    if (list[j].Bard == bard && list[j].Ends > now)
                     {
-                        continue;
+                        heard.Add(list[j]);
                     }
-
-                    EffectVisuals.Hit(foe, player, "pierce", amount, false);
-                    hits++;
                 }
             }
 
-            if (hits == 0)
+            if (cache.Count > 64)
             {
-                EffectVisuals.Say(player, "No one is close enough.");
-                return false;
-            }
-
-            EffectVisuals.Flash(player.transform.position, "pierce", radius + 1.5f);
-            EffectVisuals.Say(player, skill.Name + ".");
-            return true;
-        }
-
-        /// <summary>
-        /// Refuses Stab and Coda before the shared cast spends stamina, when nothing is there to hit.
-        /// The shared hook still spends if a handler returns false, so the miss has to stop here.
-        /// </summary>
-        [HarmonyPatch(typeof(SkillCast), nameof(SkillCast.Use))]
-        public static class CastGate
-        {
-            /// <summary>
-            /// Stops a bard Stab or Coda that has no foe in reach.
-            /// </summary>
-            /// <param name="player">The player pressing the skill. Other classes are left alone.</param>
-            /// <param name="skill">The row about to be cast. Other ops are left alone.</param>
-            /// <returns>False when this cast should not run. True when the shared cast should continue.</returns>
-            public static bool Prefix(Player player, SkillDef skill)
-            {
-                if (player == null || skill == null || !IsOurOp(skill.Op) || !IsBard(player))
-                {
-                    return true;
-                }
-
-                if (skill.Op == CodaOp)
-                {
-                    if (FoesNear(player, CodaRadius(skill)) > 0)
-                    {
-                        return true;
-                    }
-
-                    EffectVisuals.Say(player, "No one is close enough.");
-                    return false;
-                }
-
-                bool tooFar;
-                if (FrontFoe(player, StabReach, out tooFar) != null)
-                {
-                    return true;
-                }
-
-                EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
-                return false;
+                cache.Clear();
             }
         }
 
-        /// <summary>
-        /// Adds Accent and the battle-song bonus to a bard's class pierce hits.
-        /// Weapon swings are left to the song's own damage and attack-speed tokens.
-        /// </summary>
-        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
-        public static class PiercePatch
+        internal static float Left(Heard h)
         {
-            /// <summary>
-            /// Multiplies pierce on a bard class hit while Accent or a battle song is up.
-            /// </summary>
-            /// <param name="hit">The hit about to land. Null, weapon swings, and other classes are left alone.</param>
-            public static void Prefix(HitData hit)
-            {
-                if (hit == null || !EffectVisuals.IsClassHit(hit.m_statusEffectHash))
-                {
-                    return;
-                }
-
-                if (ZNet.instance != null && !ZNet.instance.IsServer())
-                {
-                    return;
-                }
-
-                Player bard = hit.GetAttacker() as Player;
-                float mul = PierceMul(bard);
-                if (mul <= 1.001f)
-                {
-                    return;
-                }
-
-                HitData.DamageTypes damage = hit.m_damage;
-                if (damage.m_pierce <= 0f)
-                {
-                    return;
-                }
-
-                damage.m_pierce *= mul;
-                hit.m_damage = damage;
-            }
+            return (float)(h.Ends - Now);
         }
 
-        /// <summary>
-        /// While Ease is playing, the bard and anyone in earshot spend less stamina.
-        /// </summary>
-        [HarmonyPatch(typeof(Player), nameof(Player.UseStamina))]
-        public static class EasePatch
+        internal static bool Covers(Heard h, Character who)
         {
-            /// <summary>
-            /// Shrinks a stamina cost when a bard in earshot is singing Ease.
-            /// </summary>
-            /// <param name="__instance">The player about to spend stamina. Null spends nothing.</param>
-            /// <param name="v">The stamina cost. A nearby Ease song lowers it.</param>
-            public static void Prefix(Player __instance, ref float v)
-            {
-                if (__instance == null || v <= 0f)
-                {
-                    return;
-                }
-
-                float cut = EaseCut(__instance);
-                if (cut <= 0f)
-                {
-                    return;
-                }
-
-                v *= 1f - cut;
-            }
+            return h.Bard != null && who != null
+                && Vector3.Distance(h.Bard.transform.position, who.transform.position) <= Reach(h.Song.Button, h.Radius);
         }
 
-        private static bool IsBard(Player player)
+        private static Heard Best(Character who, string id)
         {
-            return player != null && ClassSave.GetClassId(player) == "bard";
-        }
-
-        private static bool IsOurOp(string op)
-        {
-            return op == StabOp || op == CodaOp;
-        }
-
-        private static float Strike(Player player, SkillDef skill)
-        {
-            float cha = 1f + (Progress.AttributePoints(player, "cha") * 0.003f);
-            return skill.A * SkillMath.Power(player) * SkillMath.Growth(player) * cha;
-        }
-
-        private static float PierceMul(Player bard)
-        {
-            if (!IsBard(bard))
+            Heard best = null;
+            for (int i = 0; i < heard.Count; i++)
             {
-                return 1f;
-            }
-
-            float mul = 1f + SkillMath.Stat(bard, "accent");
-            if (!SkillCast.AnySong(bard, "damage") && !SkillCast.AnySong(bard, "attack"))
-            {
-                return mul;
-            }
-
-            float sung = SkillCast.BestSongValue(bard, "damage");
-            float march = SkillCast.BestSongValue(bard, "attack");
-            if (march > sung)
-            {
-                sung = march;
-            }
-
-            // The floor shows while the song is still swelling. SongValue already doubles sung under Aria,
-            // so the floor is added again and the whole battle bonus doubles with the songs.
-            float extra = BattleFloor + sung;
-            if (Statuses.Has(bard, "vc_aria"))
-            {
-                extra += BattleFloor;
-            }
-
-            return mul + extra;
-        }
-
-        private static float EaseCut(Player listener)
-        {
-            if (listener == null || GameRefs.Players == null)
-            {
-                return 0f;
-            }
-
-            float best = 0f;
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player bard = GameRefs.Players[i];
-                if (!IsBard(bard) || bard.IsDead())
+                Heard h = heard[i];
+                if (h.Song.Button == id && (best == null || h.Value > best.Value || (h.Value == best.Value && h.Ends > best.Ends)) && Covers(h, who))
                 {
-                    continue;
+                    best = h;
                 }
-
-                if (Vector3.Distance(bard.transform.position, listener.transform.position) > Earshot)
-                {
-                    continue;
-                }
-
-                if (!SkillCast.AnySong(bard, "ease"))
-                {
-                    continue;
-                }
-
-                float cut = SkillCast.BestSongValue(bard, "ease");
-                if (cut < EaseFloor)
-                {
-                    cut = EaseFloor;
-                }
-
-                if (cut > best)
-                {
-                    best = cut;
-                }
-            }
-
-            if (best > EaseCap)
-            {
-                best = EaseCap;
             }
 
             return best;
         }
 
-        private static float CodaRadius(SkillDef skill)
+        internal static float Amount(Player who, string id)
         {
-            float radius = skill != null && skill.B > 0f ? skill.B : 4.5f;
-            if (radius > 5.5f)
+            if (heard.Count == 0 || who == null)
             {
-                radius = 5.5f;
+                return 0f;
             }
 
-            return radius;
+            Heard h = Best(who, id);
+            return h == null ? 0f : h.Value;
         }
 
-        private static int FoesNear(Player player, float radius)
+        // ---- Upkeep ----
+
+        internal static void Tick()
         {
-            List<Character> all = Character.GetAllCharacters();
-            if (player == null || all == null)
+            try
             {
-                return 0;
+                if (!ReferenceEquals(Player.m_localPlayer, owner))
+                {
+                    owner = Player.m_localPlayer;
+                    mine.Clear();
+                    if (owner != null)
+                    {
+                        SkillCast.ForgetSongs(owner);
+                    }
+                }
+
+                if (Time.time >= nextScan)
+                {
+                    nextScan = Time.time + 0.25f;
+                    Scan();
+                    StartCalms();
+                    BardFx.Sync();
+                }
+
+                if (Time.time >= nextPulse)
+                {
+                    nextPulse = Time.time + 1f;
+                    Pulse();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!warned)
+                {
+                    warned = true;
+                    Debug.LogWarning("Valheim Classes bard songs: " + ex);
+                }
+            }
+        }
+
+        internal static void Refresh()
+        {
+            Scan();
+            StartCalms();
+            BardFx.Sync();
+            ApplyAll(false);
+        }
+
+        private static void Pulse()
+        {
+            if (Player.m_localPlayer != null)
+            {
+                SkillCast.PulseSongs(Player.m_localPlayer);
             }
 
-            int count = 0;
-            Vector3 at = player.transform.position;
-            for (int i = 0; i < all.Count; i++)
+            Scan();
+            ApplyAll(true);
+        }
+
+        private static void ApplyAll(bool resources)
+        {
+            List<Player> players = GameRefs.Players;
+            for (int i = 0; i < players.Count; i++)
             {
-                if (HostileNear(player, all[i], at, radius))
+                Player who = players[i];
+                if (who == null || who.IsDead())
                 {
-                    count++;
+                    continue;
+                }
+
+                if (who == Player.m_localPlayer || (who.IsOwner() && who.GetComponent<PracticeAlly>() != null))
+                {
+                    ApplyTo(who, resources);
                 }
             }
 
-            return count;
-        }
-
-        private static bool HostileNear(Player player, Character foe, Vector3 at, float radius)
-        {
-            if (foe == null || foe == player || foe.IsDead() || SkillCast.FriendlyTo(player, foe))
+            if (heard.Count == 0)
             {
-                return false;
+                return;
             }
 
-            return Vector3.Distance(at, foe.transform.position) <= radius;
-        }
-
-        private static Character FrontFoe(Player player, float reach, out bool tooFar)
-        {
-            tooFar = false;
-            if (player == null)
+            bool strike = false;
+            if (resources)
             {
-                return null;
+                strike = dirgeTick % DirgeEvery == 0;
+                dirgeTick++;
             }
 
-            float dist = reach + 12f;
-            if (dist < 20f)
+            for (int i = 0; i < heard.Count; i++)
             {
-                dist = 20f;
-            }
-
-            RaycastHit[] hits = Physics.SphereCastAll(player.GetEyePoint(), 0.35f, player.GetLookDir(), dist);
-            if (hits != null && hits.Length > 0)
-            {
-                SortHits(hits);
-                Character foe = null;
-                float foeDist = 0f;
-                float wall = -1f;
-                for (int i = 0; i < hits.Length; i++)
+                Heard h = heard[i];
+                if (h.Song.Button != Dirge || h.Bard == null)
                 {
-                    RaycastHit hit = hits[i];
-                    if (hit.collider == null || hit.collider.isTrigger)
+                    continue;
+                }
+
+                near.Clear();
+                Character.GetCharactersInRange(h.Bard.transform.position, Reach(Dirge, h.Radius), near);
+                for (int j = 0; j < near.Count; j++)
+                {
+                    Character foe = near[j];
+                    if (!Foe(h.Bard, foe) || !(foe.GetBaseAI() is MonsterAI) || !BaseAI.IsEnemy(h.Bard, foe) || Best(foe, Dirge) != h)
                     {
                         continue;
                     }
 
-                    Character character = hit.collider.GetComponentInParent<Character>();
-                    if (character != null)
+                    if (foe.IsOwner())
                     {
-                        if (character == player || character.IsDead() || SkillCast.FriendlyTo(player, character))
+                        float cut = Boss(foe) ? DirgeSlow * 0.5f : DirgeSlow;
+                        Statuses.FromSkill(foe, SlowStatus, "attr", 1.6f, cut, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 1f - cut; });
+                    }
+
+                    if (strike && h.Bard == Player.m_localPlayer)
+                    {
+                        HitData hit = new HitData();
+                        hit.m_damage.m_damage = h.Value;
+                        hit.m_point = foe.GetCenterPoint();
+                        hit.m_dir = (foe.transform.position - h.Bard.transform.position).normalized;
+                        hit.m_toolTier = 99;
+                        hit.m_statusEffectHash = 4242;
+                        hit.SetAttacker(h.Bard);
+                        foe.Damage(hit);
+                    }
+                }
+            }
+        }
+
+        private static void ApplyTo(Player who, bool resources)
+        {
+            for (int i = 0; i < Songs.Length; i++)
+            {
+                string id = Songs[i];
+                string status = "vc_song_" + id;
+                Heard h = heard.Count == 0 ? null : Best(who, id);
+                if (h == null || (OnFoes(id) && h.Bard != who) || (id == Hide && Revealed(who)))
+                {
+                    if (Statuses.Has(who, status))
+                    {
+                        Statuses.Clear(who, status);
+                    }
+
+                    continue;
+                }
+
+                float v = h.Value;
+                Statuses.FromSkill(who, status, "attr", Mathf.Max(0.5f, Left(h)), v, h.Song, true, delegate (ClassStatus s) { s.Power = v; });
+                if (!resources)
+                {
+                    continue;
+                }
+
+                if (id == Heal)
+                {
+                    who.Heal(v, false);
+                }
+                else if (id == Stamina)
+                {
+                    who.AddStamina(v);
+                }
+                else if (id == Eitr && who.GetMaxEitr() > 0f)
+                {
+                    who.AddEitr(who.GetMaxEitr() * v);
+                }
+            }
+        }
+
+        internal static bool Foe(Player bard, Character c)
+        {
+            return c != null && !c.IsDead() && !SkillCast.FriendlyTo(bard, c) && c.GetBaseAI() != null
+                && !CrowSwarm.IsCrow(c) && c.GetComponent<PetMark>() == null;
+        }
+
+        private static bool Boss(Character c)
+        {
+            return c.IsBoss() || SkillCast.Boss(c);
+        }
+
+        // ---- Calm ----
+
+        private static void StartCalms()
+        {
+            for (int i = 0; i < heard.Count; i++)
+            {
+                Heard h = heard[i];
+                if (h.Song.Button != Calm || !calmed.Add(h.Key))
+                {
+                    continue;
+                }
+
+                float left = Left(h);
+                near.Clear();
+                Character.GetCharactersInRange(h.Bard.transform.position, Reach(Calm, h.Radius), near);
+                for (int j = 0; j < near.Count; j++)
+                {
+                    Character foe = near[j];
+                    if (!Foe(h.Bard, foe))
+                    {
+                        continue;
+                    }
+
+                    if (Boss(foe))
+                    {
+                        if (foe.IsOwner())
                         {
-                            continue;
+                            Statuses.FromSkill(foe, SlowStatus, "attr", 3f, 0.25f, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 0.75f; });
                         }
 
-                        foe = character;
-                        foeDist = hit.distance;
-                        break;
+                        continue;
                     }
 
-                    if (wall < 0f && SolidWall(hit, player))
+                    BardCalm calm = foe.GetComponent<BardCalm>();
+                    if (calm == null)
                     {
-                        wall = hit.distance;
+                        calm = foe.gameObject.AddComponent<BardCalm>();
                     }
-                }
 
-                bool blocked = foe != null && wall >= 0f && wall + 1.25f < foeDist;
-                if (blocked || (foe == null && wall >= 0f))
-                {
-                    return null;
-                }
-
-                if (foe != null)
-                {
-                    float body = Vector3.Distance(player.transform.position, foe.transform.position);
-                    if (foeDist <= reach && body <= reach + 2.25f)
+                    calm.Until = Time.time + left;
+                    calmNow.Add(calm);
+                    if (foe.IsOwner())
                     {
-                        return foe;
+                        DivineLightBeam.Clear(foe.GetBaseAI(), true);
+                        Statuses.FromSkill(foe, CalmStatus, "attr", left, 1f, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 0f; });
                     }
 
-                    tooFar = true;
-                    return null;
+                    BardFx.CalmMark(foe, calm);
                 }
             }
 
-            return BodyFoe(player, reach, out tooFar);
+            if (calmed.Count > 256)
+            {
+                calmed.Clear();
+                for (int i = 0; i < heard.Count; i++)
+                {
+                    if (heard[i].Song.Button == Calm)
+                    {
+                        calmed.Add(heard[i].Key);
+                    }
+                }
+            }
         }
 
-        private static Character BodyFoe(Player player, float reach, out bool tooFar)
+        private static bool Calmed(Character c)
         {
-            tooFar = false;
-            Vector3 forward = player.GetLookDir();
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 0.01f)
+            if (calmNow.Count == 0 || c == null)
             {
-                return null;
+                return false;
             }
 
-            forward.Normalize();
-            Vector3 origin = player.transform.position;
-            Character best = null;
-            float bestDot = 0.45f;
-            bool farther = false;
-            List<Character> all = Character.GetAllCharacters();
-            if (all == null)
+            for (int i = calmNow.Count - 1; i >= 0; i--)
             {
-                return null;
-            }
-
-            for (int i = 0; i < all.Count; i++)
-            {
-                Character foe = all[i];
-                if (foe == null || foe == player || foe.IsDead() || SkillCast.FriendlyTo(player, foe))
+                BardCalm calm = calmNow[i];
+                if (calm == null || Time.time >= calm.Until)
                 {
+                    calmNow.RemoveAt(i);
                     continue;
                 }
 
-                Vector3 gap = foe.transform.position - origin;
-                gap.y = 0f;
-                float dist = gap.magnitude;
-                if (dist < 0.05f)
+                if (calm.gameObject == c.gameObject)
                 {
-                    continue;
-                }
-
-                float dot = Vector3.Dot(forward, gap / dist);
-                if (dist <= reach + 1.25f && dot > bestDot)
-                {
-                    best = foe;
-                    bestDot = dot;
-                    farther = false;
-                }
-                else if (best == null && dist <= reach + 3.5f && dot > 0.65f)
-                {
-                    farther = true;
+                    return true;
                 }
             }
 
-            if (best != null)
-            {
-                return best;
-            }
-
-            tooFar = farther;
-            return null;
+            return false;
         }
 
-        private static bool SolidWall(RaycastHit hit, Player player)
+        private static void Wake(Character c)
         {
-            if (hit.collider == null || hit.collider.isTrigger)
+            if (!Calmed(c))
             {
-                return false;
+                return;
             }
 
-            if (hit.collider.GetComponent<Heightmap>() != null || hit.collider is TerrainCollider)
-            {
-                return false;
-            }
-
-            if (hit.collider.GetComponentInParent<Player>() == player || hit.collider.transform.IsChildOf(player.transform))
-            {
-                return false;
-            }
-
-            string name = hit.collider.name;
-            if (string.IsNullOrEmpty(name) && hit.collider.gameObject != null)
-            {
-                name = hit.collider.gameObject.name;
-            }
-
-            return name == null || name.ToLowerInvariant().IndexOf("water") < 0;
+            c.GetComponent<BardCalm>().Until = 0f;
+            Statuses.Clear(c, CalmStatus);
         }
 
-        private static void SortHits(RaycastHit[] hits)
+        // ---- Hide ----
+
+        private static bool Revealed(Player who)
         {
-            for (int i = 1; i < hits.Length; i++)
+            ZDO zdo = Zdo(who);
+            return zdo != null && zdo.GetLong(RevealKey, 0L) > (long)(Now * 10.0);
+        }
+
+        private static void Reveal(Player who)
+        {
+            Heard h = Best(who, Hide);
+            ZDO zdo = Zdo(who);
+            if (h == null || zdo == null || !who.IsOwner())
             {
-                RaycastHit key = hits[i];
-                int j = i - 1;
-                while (j >= 0 && hits[j].distance > key.distance)
+                return;
+            }
+
+            zdo.Set(RevealKey, (long)((h.Ends + 0.5) * 10.0));
+            Statuses.Clear(who, "vc_song_" + Hide);
+        }
+
+        internal static bool Hidden(Player who)
+        {
+            return heard.Count > 0 && Best(who, Hide) != null && !Revealed(who);
+        }
+
+        internal static bool Lost(Character viewer, Character target)
+        {
+            if (heard.Count == 0 && calmNow.Count == 0)
+            {
+                return false;
+            }
+
+            if (viewer != null && viewer != target && Calmed(viewer))
+            {
+                return true;
+            }
+
+            Player who = target as Player;
+            return who != null && Hidden(who) && (viewer == null || !Boss(viewer));
+        }
+
+        // ---- Status hooks ----
+
+        internal static void StatusSpeed(ClassStatus s, Character c, ref float speed)
+        {
+            if (s.name == "vc_song_" + Swim && c != null && c.IsSwimming())
+            {
+                speed *= 1f + s.Power;
+            }
+        }
+
+        internal static void StatusHurt(ClassStatus s, HitData hit)
+        {
+            if (s.name != "vc_song_" + Ward)
+            {
+                return;
+            }
+
+            float keep = 1f - Mathf.Clamp(s.Power, 0f, 0.5f);
+            hit.m_damage.m_fire *= keep;
+            hit.m_damage.m_frost *= keep;
+            hit.m_damage.m_poison *= keep;
+            hit.m_damage.m_lightning *= keep;
+        }
+
+        internal static bool StatusLines(ClassStatus s, StringBuilder text)
+        {
+            if (s.name == null || !s.name.StartsWith("vc_song_", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string id = s.name.Substring(8);
+            if (Array.IndexOf(Songs, id) < 0)
+            {
+                return false;
+            }
+
+            List<string> lines = new List<string>();
+            Lines(lines, id, s.Power);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (text.Length > 0)
                 {
-                    hits[j + 1] = hits[j];
-                    j--;
+                    text.Append('\n');
                 }
 
-                hits[j + 1] = key;
+                text.Append(lines[i]);
+            }
+
+            return true;
+        }
+
+        // ---- Patches ----
+
+        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+        private static class AttackPatch
+        {
+            private static void Prefix(Character __instance, HitData hit)
+            {
+                if ((heard.Count == 0 && calmNow.Count == 0) || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
+                {
+                    return;
+                }
+
+                Wake(__instance);
+                Player attacker = hit.GetAttacker() as Player;
+                if (attacker != null && attacker != __instance && heard.Count > 0)
+                {
+                    Reveal(attacker);
+                }
             }
         }
+
+        [HarmonyPatch(typeof(Character), "RPC_Damage")]
+        private static class HurtPatch
+        {
+            private static void Prefix(Character __instance, HitData hit)
+            {
+                if ((heard.Count == 0 && calmNow.Count == 0) || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
+                {
+                    return;
+                }
+
+                Wake(__instance);
+                Player who = __instance as Player;
+                if (who != null && heard.Count > 0 && hit.GetAttacker() != null)
+                {
+                    Reveal(who);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(MonsterAI), nameof(MonsterAI.UpdateAI))]
+        private static class HoldPatch
+        {
+            private static void Postfix(MonsterAI __instance)
+            {
+                if (calmNow.Count == 0 || __instance == null)
+                {
+                    return;
+                }
+
+                BardCalm calm = __instance.GetComponent<BardCalm>();
+                if (calm != null && Time.time < calm.Until)
+                {
+                    DivineLightBeam.Clear(__instance, true);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Player), nameof(Player.UseStamina))]
+        private static class StaminaPatch
+        {
+            private static void Prefix(Player __instance, ref float v)
+            {
+                if (__instance == null || v <= 0f || heard.Count == 0)
+                {
+                    return;
+                }
+
+                if (__instance.IsSwimming() && Amount(__instance, Swim) > 0f)
+                {
+                    v *= 1f - SwimStaminaCut;
+                }
+
+                float tempo = SkillMath.Stat(__instance, "bardTempo");
+                if (tempo > 0f)
+                {
+                    for (int i = 0; i < heard.Count; i++)
+                    {
+                        if (heard[i].Bard == __instance)
+                        {
+                            v *= 1f - tempo;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "CustomFixedUpdate")]
+        private static class GlidePatch
+        {
+            private static void Postfix(Character __instance)
+            {
+                if (heard.Count == 0)
+                {
+                    return;
+                }
+
+                Player p = __instance as Player;
+                if (p == null || p != Player.m_localPlayer || p.IsOnGround() || p.IsSwimming() || p.IsAttached() || p.IsTeleporting() || p.IsDead() || p.IsDebugFlying())
+                {
+                    return;
+                }
+
+                if (Amount(p, Glide) <= 0f)
+                {
+                    return;
+                }
+
+                Rigidbody body = p.GetComponent<Rigidbody>();
+                if (body == null)
+                {
+                    return;
+                }
+
+                Vector3 vel = body.linearVelocity;
+                if (vel.y < -GlideFallSpeed)
+                {
+                    vel.y = -GlideFallSpeed;
+                    body.linearVelocity = vel;
+                }
+            }
+        }
+    }
+
+    internal sealed class BardCalm : MonoBehaviour
+    {
+        internal float Until;
     }
 }

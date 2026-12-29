@@ -115,7 +115,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>The song length in seconds.</returns>
         public static float SongSeconds(Player player, SkillDef song)
         {
-            return SongBaseSeconds + DurationBonus(player, song);
+            return BardKit.Seconds(player, song, SongBaseSeconds + DurationBonus(player, song));
         }
 
         /// <summary>
@@ -126,8 +126,9 @@ namespace ValheimClasses.Gameplay
         /// <returns>The wait in seconds.</returns>
         public static float SongWait(Player player, SkillDef song)
         {
-            float wait = SongSeconds(player, song) * 0.4f;
-            if (player != null && Stat(player, "reprise") >= 1f)
+            // The wait follows the base length, so longer songs do not slow the next one down.
+            float wait = (SongBaseSeconds + DurationBonus(player, song)) * 0.4f;
+            if (player != null && (Stat(player, "reprise") >= 1f || Stat(player, "bardQuick") >= 1f))
             {
                 wait *= 0.75f;
             }
@@ -284,6 +285,11 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            if (BardKit.Is(song))
+            {
+                return BardKit.Brief(song) ? song.A : SongFull(player, song) * SongRamp(player, song);
+            }
+
             string arg = song.Arg ?? string.Empty;
             if (arg.IndexOf("mist") >= 0)
             {
@@ -350,6 +356,11 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The bard.</param>
         /// <param name="song">The run song.</param>
         /// <returns>The move-speed fraction before charisma, armor, and Aria.</returns>
+        internal static float SongFull(Player player, SkillDef song)
+        {
+            return BardKit.Value(player, song, RunSpeed(player, song));
+        }
+
         private static float RunSpeed(Player player, SkillDef song)
         {
             const float end = 1f;
@@ -447,7 +458,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>1 when the song should apply at full strength.</returns>
         public static float SongRamp(Player player, SkillDef song)
         {
-            if (player == null || song == null || Stat(player, "reprise") >= 1f)
+            if (player == null || song == null || Stat(player, "reprise") >= 1f || Stat(player, "bardQuick") >= 1f)
             {
                 return 1f;
             }
@@ -912,7 +923,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool Raw(string key)
         {
-            return key == "need" || key == "lowAt" || key == "lowHp" || key == "healthMul" || key == "reprise" || key == "leechTwo" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "clarityDrain" || key == "assassinate" || key == "safeFall" || key == "wolfAttackSpeed" || key == "bearHealth";
+            return key.StartsWith("bard", System.StringComparison.Ordinal) || key == "need" || key == "lowAt" || key == "lowHp" || key == "healthMul" || key == "reprise" || key == "leechTwo" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "clarityDrain" || key == "assassinate" || key == "safeFall" || key == "wolfAttackSpeed" || key == "bearHealth";
         }
 
         private static void Augment(Player player, Dictionary<string, float> map, float power)
