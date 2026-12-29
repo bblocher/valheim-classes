@@ -10,6 +10,8 @@ namespace ValheimClasses.Gameplay
     /// The Inscribe skill in the vanilla Skills panel. It is saved with the character's other skills.
     /// Inscribe Rune of Revive and Inscribe Scroll of Revive both train it once per second while they run,
     /// and each level takes two seconds off either inscription.
+    /// At the normal skill-gain rate the first level takes 34 seconds and each level takes 1% longer than the one before.
+    /// Level 100 arrives during the 35th inscription.
     /// </summary>
     public static class InscribeSkill
     {
@@ -18,12 +20,11 @@ namespace ValheimClasses.Gameplay
         /// <summary>Seconds taken off an inscription for each Inscribe level.</summary>
         public const float SecondsPerLevel = 2f;
 
-        /// <summary>
-        /// Experience for one second of inscribing, where 1 is what a weapon hit gives its own skill.
-        /// At the normal gain rate the first five minute inscription reaches about level 13,
-        /// ten reach about 32, and level 100 takes roughly eleven hours of inscribing.
-        /// </summary>
-        public const float ExperiencePerSecond = 0.5f;
+        /// <summary>Seconds of writing for level 0 at the normal skill-gain rate. Each level multiplies this by <see cref="LevelGrowth"/>.</summary>
+        private const float BaseLevelSeconds = 34f;
+
+        /// <summary>Each Inscribe level takes this much longer to write than the level before it.</summary>
+        private const float LevelGrowth = 1.01f;
 
         private static Skills.SkillType type = Skills.SkillType.None;
         private static bool registered;
@@ -101,6 +102,7 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Gives Inscribe experience for one second spent inscribing.
+        /// The game's next-level cost is spread over 34 seconds at level 0, and that time grows by 1% each level.
         /// </summary>
         /// <param name="player">The player inscribing. Null does nothing.</param>
         public static void GrantSecond(Player player)
@@ -110,7 +112,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            player.RaiseSkill(type, ExperiencePerSecond);
+            float level = Level(player);
+            if (level >= 100f)
+            {
+                return;
+            }
+
+            float step = Mathf.Floor(level + 1f);
+            float requirement = (Mathf.Pow(step, 1.5f) * 0.5f) + 0.5f;
+            float seconds = BaseLevelSeconds * Mathf.Pow(LevelGrowth, level);
+            player.RaiseSkill(type, requirement / seconds);
         }
     }
 }
