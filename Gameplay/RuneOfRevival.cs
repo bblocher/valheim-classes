@@ -84,6 +84,48 @@ namespace ValheimClasses.Gameplay
             model.transform.localPosition = -bounds.center * scale;
         }
 
+        // Held rune placement, in RightHand_Attach space (meters).
+        // The attach axes, read from the player rig: +X runs toward the fingertips, +Z toward the thumb and index side,
+        // and -Y points out of the palm (the fingers curl toward -Y). The attach child is parented to the hand joint
+        // with an identity local transform, so these are also the held model's local axes.
+        // The vanilla Stone prefab already has an "attach" child, so AddHeldModel never runs and the held rune is the
+        // full stone: about 0.53 x 0.32 x 0.50 m, centered near (0, 0.16, 0), which puts it on the back (+Y) of the hand.
+        // The equipped copy is resized to a pebble about 7 cm across and its center is moved to the palm side,
+        // between the knuckles (x about 0.01) and the thumb (z about 0.05 to 0.10). The palm surface is near y = -0.02,
+        // so a center at y = -0.04 lets the pebble rest on the palm. Only the equipped copy changes;
+        // the dropped stone and the icon keep the prefab.
+        private static readonly Vector3 HeldScale = new Vector3(0.2177f, 0.2177f, 0.1019f);
+        private static readonly Vector3 HeldCenter = new Vector3(0f, -0.04f, 0.03f);
+
+        [HarmonyPatch(typeof(VisEquipment), "AttachItem")]
+        private static class HeldRunePatch
+        {
+            private static void Postfix(VisEquipment __instance, int itemHash, Transform joint, GameObject __result)
+            {
+                if (__result == null || joint == null || joint != __instance.m_rightHand)
+                {
+                    return;
+                }
+
+                if (itemHash != EmptyPrefab.GetStableHashCode() && itemHash != SealedPrefab.GetStableHashCode())
+                {
+                    return;
+                }
+
+                Transform model = __result.transform.Find("model");
+                MeshFilter filter = model != null ? model.GetComponent<MeshFilter>() : null;
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    return;
+                }
+
+                model.localRotation = Quaternion.identity;
+                model.localScale = HeldScale;
+                // Keep the mesh center, not the mesh pivot, at HeldCenter.
+                model.localPosition = HeldCenter - Vector3.Scale(filter.sharedMesh.bounds.center, HeldScale);
+            }
+        }
+
         internal static ItemDrop.ItemData HeldEmpty(Player player)
         {
             ItemDrop.ItemData held = player != null ? player.GetCurrentWeapon() : null;
