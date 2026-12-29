@@ -8388,6 +8388,8 @@ namespace ValheimClasses.Gameplay
                 case "raise":
                     AddPair(lines, "Health", skill.A, skill.A);
                     AddPair(lines, "Seconds", skill.B, skill.B);
+                    lines.Add("Skill experience restored " + Mathf.RoundToInt(ReviveSkills.RestoreFor(skill) * 100f) + "%");
+                    lines.Add("Range " + (skill.Button == "revive" ? "3.5" : "5") + " m");
                     break;
                 case "aria":
                     AddPair(lines, "Seconds", skill.A, skill.A);

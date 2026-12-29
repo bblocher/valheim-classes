@@ -98,7 +98,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            ZRoutedRpc.instance.Register<long, string, float>(ReviveRpc, OnReviveRpc);
+            ZRoutedRpc.instance.Register<long, string, float, float>(ReviveRpc, OnReviveRpc);
             ZRoutedRpc.instance.Register<ZDOID>(CloseBagRpc, OnCloseBagRpc);
             ZRoutedRpc.instance.Register<long, long>(DragRpc, OnDragRpc);
             rpcRegistered = true;
@@ -343,6 +343,18 @@ namespace ValheimClasses.Gameplay
         /// <param name="healFraction">Fraction of max health to restore (clamped to at least 10 HP).</param>
         public static void RequestRevive(long targetPlayerId, string reviverName, float healFraction)
         {
+            RequestRevive(targetPlayerId, reviverName, healFraction, 0f);
+        }
+
+        /// <summary>
+        /// Broadcasts a revive request that also carries the share of lost skill experience the revive gives back.
+        /// </summary>
+        /// <param name="targetPlayerId">The downed player's profile ID.</param>
+        /// <param name="reviverName">Display name of the player reviving them.</param>
+        /// <param name="healFraction">Fraction of max health to restore (clamped to at least 10 HP).</param>
+        /// <param name="skillRestore">Share of lost skill experience given back, from 0 for none to 1 for all. Applied on the revived player's client.</param>
+        public static void RequestRevive(long targetPlayerId, string reviverName, float healFraction, float skillRestore)
+        {
             if (targetPlayerId == 0L)
             {
                 return;
@@ -352,11 +364,11 @@ namespace ValheimClasses.Gameplay
             float clamped = Mathf.Clamp(healFraction, 0.1f, 1f);
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, ReviveRpc, targetPlayerId, who, clamped);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, ReviveRpc, targetPlayerId, who, clamped, skillRestore);
             }
             else
             {
-                OnReviveRpc(0L, targetPlayerId, who, clamped);
+                OnReviveRpc(0L, targetPlayerId, who, clamped, skillRestore);
             }
         }
 
@@ -612,7 +624,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void OnReviveRpc(long sender, long targetPlayerId, string reviverName, float healFraction)
+        private static void OnReviveRpc(long sender, long targetPlayerId, string reviverName, float healFraction, float skillRestore)
         {
             if (!IsLocalDowned() || local.Player.GetPlayerID() != targetPlayerId)
             {
@@ -638,6 +650,7 @@ namespace ValheimClasses.Gameplay
             player.SetHealth(restored);
             EffectVisuals.Flash(player.transform.position, "gold", 6f);
             EffectVisuals.Say(player, "Revived by " + reviverName + "!");
+            Step("apply revive skill restore", delegate { ReviveSkills.ApplyOnRevive(player, skillRestore); });
         }
 
         private static void OnCloseBagRpc(long sender, ZDOID bagId)

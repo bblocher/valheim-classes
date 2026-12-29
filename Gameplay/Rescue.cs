@@ -19,6 +19,8 @@ namespace ValheimClasses.Gameplay
         private static float channelStart;
         private static float channelEnd;
         private static float channelHeal;
+        private static float channelRestore;
+        private static float channelRange = 5f;
         private static bool allowDeath;
         private static Player channelPractice;
         private static bool channelIsPractice;
@@ -121,7 +123,9 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when a downed ally was found and the channel started.</returns>
         public static bool BeginRaise(Player caster, SkillDef skill)
         {
-            Player target = NearestDowned(caster, 5f);
+            channelRestore = ReviveSkills.RestoreFor(skill);
+            channelRange = skill != null && skill.Button == "revive" ? 3.5f : 5f;
+            Player target = NearestDowned(caster, channelRange);
             if (target == null)
             {
                 EffectVisuals.Say(caster, "No fallen ally here.");
@@ -215,11 +219,11 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                DownedBody.RevivePractice(target, casterName, channelHeal);
+                DownedBody.RevivePractice(target, casterName, channelHeal, channelRestore);
             }
             else
             {
-                DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal);
+                DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal, channelRestore);
             }
             EffectVisuals.Flash(DownedBody.BodyPosition(target), "gold", 6f);
         }

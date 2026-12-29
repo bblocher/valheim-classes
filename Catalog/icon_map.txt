@@ -100,6 +100,7 @@ paladin|holy|hammer
 paladin|cleanse|cleanse_holy
 paladin|strength|sword
 paladin|raise|cross
+paladin|revive|revive
 paladin|aegis|tower
 rogue|backstab|dagger
 rogue|cunning|charm
@@ -222,6 +223,7 @@ cleric|antidote|vial
 cleric|sanctuary|halo
 cleric|solace|heartshield
 cleric|raise|cross
+cleric|revive|revive
 cleric|mercy|twodrops
 cleric|intervention|phoenix
 cleric|meditate|meditation

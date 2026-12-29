@@ -90,6 +90,7 @@ cleric|8|Mercy|Passive|Your heals are stronger, and a heal washes over everyone 
 cleric|8|Mend|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 cleric|15|Halt|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
+cleric|20|Revive|Active|Revive a fallen ally with 35% of their lost skill experience back.|revive|raise|0.4|3|20|eitr|1|18
 cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|0|0|0|armorAura=8|0
 cleric|26|Turn|Active|Spirit damage hits the foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
 cleric|30|Mercy|Upgrade|Your heals are stronger still, and a larger share reaches everyone beside your target.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
@@ -101,7 +102,7 @@ cleric|56|Sanctuary|Aura|Allies near you lose less skill if they die.|sanctuary|
 cleric|62|Condemn|Upgrade|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|0|28
 cleric|66|Solace|Passive|While Barrier is up, the one holding it regains a little health.|solace|stats|0|0|0|cleWard=3|0
 cleric|70|Benediction|Upgrade|A large return of health on your target, or on you. The wash still reaches everyone beside them.|heal|cleheal|60|0|16|eitr|0|30
-cleric|74|Resurrection|Active|Hold it on a fallen ally. They stand up with most of their health.|raise|raise|0.75|4|30|eitr|1|35
+cleric|50|Resurrection|Active|Hold it on a fallen ally. They stand up with most of their health.|raise|raise|0.75|4|30|eitr|1|35
 cleric|80|Divine Intervention|Passive|Once each rest, a killing blow leaves you at 1 health and a heal washes over you and allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
 druid|1|Nature's Blessing|Passive|Feel the power of Mother Nature running through your veins.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0

@@ -93,7 +93,7 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
-        internal static void RevivePractice(Player target, string reviverName, float healFraction)
+        internal static void RevivePractice(Player target, string reviverName, float healFraction, float skillRestore = 0f)
         {
             if (!IsPracticeDowned(target) || target == Player.m_localPlayer)
             {
@@ -122,6 +122,10 @@ namespace ValheimClasses.Gameplay
             {
                 string who = string.IsNullOrEmpty(reviverName) ? "an ally" : reviverName;
                 EffectVisuals.Say(Player.m_localPlayer, "Ally revived by " + who + ".");
+                if (skillRestore > 0f)
+                {
+                    EffectVisuals.Say(Player.m_localPlayer, "Restored " + Mathf.RoundToInt(Mathf.Clamp01(skillRestore) * 100f) + "% of lost skill experience.");
+                }
             }
         }
 

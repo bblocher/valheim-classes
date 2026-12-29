@@ -308,6 +308,12 @@ namespace ValheimClasses.State
                 ids.Add("ranger.3.track");
             }
 
+            // Cleric Resurrection moved from level 74 to level 50, so a Cleric who learned it at 74 keeps it.
+            if (classId == "cleric" && ids.Contains("cleric.74.raise"))
+            {
+                ids.Add("cleric.50.raise");
+            }
+
             // Poison Arrow moved from level 5 to level 11, so a Ranger who learned it at 5 keeps it.
             if (classId == "ranger" && ids.Contains("ranger.5.poison"))
             {
