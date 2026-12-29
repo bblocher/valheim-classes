@@ -362,7 +362,8 @@ namespace ValheimClasses.Gameplay
         }
 
         internal static CustomItem CreateItem(string prefab, string basePrefab, string name, string description, string iconSkill,
-            ItemDrop.ItemData.ItemType type, float weight, string ingredient, string crafterClass)
+            ItemDrop.ItemData.ItemType type, float weight, string ingredient, string crafterClass,
+            string craftingStation = null)
         {
             ItemConfig config = new ItemConfig();
             config.Name = name;
@@ -370,7 +371,8 @@ namespace ValheimClasses.Gameplay
             config.Weight = weight;
             config.StackSize = 1;
             config.Amount = 1;
-            config.CraftingStation = null;
+            // Null keeps the recipe craftable by hand.
+            config.CraftingStation = craftingStation;
             if (!GUIManager.IsHeadless())
             {
                 SkillDef skill = SkillCatalog.Find(iconSkill);
