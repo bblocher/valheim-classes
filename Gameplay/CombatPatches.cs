@@ -549,6 +549,26 @@ namespace ValheimClasses.Gameplay
             hit.m_damage.m_blunt *= mul * (1f + SkillMath.Stat(attacker, "blunt"));
             hit.m_damage.m_slash *= mul * (1f + SkillMath.Stat(attacker, "slash"));
             hit.m_damage.m_pierce *= mul;
+
+            // DamagePercent is Channel Divinity's Divinity-scaled bonus. Only that bonus trains Divinity here;
+            // Holy Weapon already trained Divinity from its own bonus above.
+            if (buff != null && buff.DamagePercent > 0f)
+            {
+                float physical = hit.m_damage.m_blunt + hit.m_damage.m_slash + hit.m_damage.m_pierce;
+                float bonus = physical * buff.DamagePercent / (1f + buff.DamagePercent);
+
+                // Remove the overlap with Holy Weapon's bonus so the two sources do not count the same damage twice.
+                if (HolyWeapon.AppliedShare(attacker, hit) > 0f)
+                {
+                    bonus /= 1f + HolyWeapon.AppliedShare(attacker, hit);
+                }
+
+                if (bonus > 0f)
+                {
+                    DivinitySkill.NoteFormulaDamage(attacker, bonus);
+                }
+            }
+
             if (shape != null && shape.BonusHit > 0f)
             {
                 AddLargest(hit, shape.BonusHit);

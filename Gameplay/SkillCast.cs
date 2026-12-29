@@ -1026,6 +1026,7 @@ namespace ValheimClasses.Gameplay
         public static void TickLights()
         {
             TickNatureSpirit();
+            TickOldPaladinLights();
             List<long> expired = null;
             foreach (KeyValuePair<long, GameObject> pair in lights)
             {
@@ -1805,8 +1806,85 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private static float oldPaladinLightWait;
+
+        // Sacred Light is retired. Other classes still use the same light toggle.
+        private static void TickOldPaladinLights()
+        {
+            oldPaladinLightWait -= Time.deltaTime;
+            if (oldPaladinLightWait > 0f)
+            {
+                return;
+            }
+
+            oldPaladinLightWait = 1f;
+            Player local = Player.m_localPlayer;
+            if (local != null)
+            {
+                ClearOldPaladinLight(local);
+            }
+
+            List<Player> players = GameRefs.Players;
+            if (players != null)
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    Player player = players[i];
+                    if (player != null && player != local)
+                    {
+                        ClearOldPaladinLight(player);
+                    }
+                }
+            }
+        }
+
+        private static void ClearOldPaladinLight(Player player)
+        {
+            if (player == null || ClassSave.GetClassId(player) != "paladin")
+            {
+                return;
+            }
+
+            long id = player.GetPlayerID();
+            GameObject tracked;
+            if (lights.TryGetValue(id, out tracked)
+                && (tracked == null || tracked.transform.IsChildOf(player.transform)))
+            {
+                if (tracked != null)
+                {
+                    tracked.SetActive(false);
+                    UnityEngine.Object.Destroy(tracked);
+                }
+
+                lights.Remove(id);
+                lightUntil.Remove(id);
+            }
+
+            for (int i = player.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = player.transform.GetChild(i);
+                if (child.name == "vc-light")
+                {
+                    child.gameObject.SetActive(false);
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
+
+            Statuses.ForgetPending(player, "vc_light");
+            if (Statuses.Has(player, "vc_light"))
+            {
+                Statuses.Clear(player, "vc_light");
+            }
+        }
+
         private static void ToggleLight(Player player, SkillDef skill)
         {
+            if (skill != null && skill.ClassId == "paladin")
+            {
+                ClearOldPaladinLight(player);
+                return;
+            }
+
             long id = player.GetPlayerID();
             GameObject existing;
             if (lights.TryGetValue(id, out existing) && existing != null)
@@ -3169,13 +3247,36 @@ namespace ValheimClasses.Gameplay
 
         private static void Heal(Player player, SkillDef skill, bool petOnly)
         {
+            if (!petOnly && LesserRestoration.Is(skill))
+            {
+                ClearOldPaladinLight(player);
+                Player recipient = LesserRestoration.Target(player, Reach(player, skill));
+                float healing = LesserRestoration.Healing(player);
+                if (healing > 0f)
+                {
+                    recipient.Heal(healing, true);
+                    DivinitySkill.NoteFormulaHeal(player, healing);
+                }
+
+                LesserRestoration.Show(recipient);
+                Accept();
+                return;
+            }
+
             float amount = LayOnHands.Is(skill) ? LayOnHands.Healing(player) : HealAmount(player, skill.A);
             Character target = Look(player, Reach(player, skill));
             Player ally = target as Player;
             if (!petOnly && ally != null && ally != player)
             {
                 ally.Heal(amount, true);
-                DivinitySkill.NoteHeal(player, amount);
+                if (LayOnHands.Is(skill))
+                {
+                    DivinitySkill.NoteFormulaHeal(player, amount);
+                }
+                else
+                {
+                    DivinitySkill.NoteHeal(player, amount);
+                }
                 EffectVisuals.Flash(ally.transform.position, "heal", 3f);
                 if (skill.Arg.IndexOf("pulse") >= 0)
                 {
@@ -3185,7 +3286,14 @@ namespace ValheimClasses.Gameplay
             else if (!petOnly && skill.Arg.IndexOf("self") < 0)
             {
                 player.Heal(amount, true);
-                DivinitySkill.NoteHeal(player, amount);
+                if (LayOnHands.Is(skill))
+                {
+                    DivinitySkill.NoteFormulaHeal(player, amount);
+                }
+                else
+                {
+                    DivinitySkill.NoteHeal(player, amount);
+                }
                 EffectVisuals.Flash(player.transform.position, "heal", 3f);
             }
 
@@ -3412,10 +3520,16 @@ namespace ValheimClasses.Gameplay
 
             SacredFlame.Show(target);
             EffectVisuals.Hit(target, player, "fire", burst * 0.6f, false, Skills.SkillType.None, true);
-            EffectVisuals.Hit(target, player, "spirit", burst * 0.4f, false);
+            EffectVisuals.Hit(target, player, "spirit", burst * 0.4f, false, Skills.SkillType.None, true);
             if (!target.IsDead())
             {
-                ApplyBurn(target, player, Mathf.Max(burst * SacredFlame.BurnShare, 1.5f), false, true);
+                float burn = Mathf.Max(burst * SacredFlame.BurnShare, 1.5f);
+                ApplyBurn(target, player, burn, false, true);
+                // The burn scales with Divinity too. Like the burst, its damage before resists trains Divinity once.
+                if (target != player)
+                {
+                    DivinitySkill.NoteFormulaDamage(player, burn);
+                }
             }
 
             Accept();
@@ -8076,6 +8190,19 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "heal":
                 case "healpet":
+                    if (LesserRestoration.Is(skill))
+                    {
+                        float share = LesserRestoration.Share(player);
+                        if (player != null)
+                        {
+                            lines.Add("Heal " + Number(LesserRestoration.Healing(player)));
+                        }
+
+                        lines.Add("Current health healed " + (share * 100f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                        lines.Add("Range " + Number(AidReach) + " m");
+                        break;
+                    }
+
                     if (LayOnHands.Is(skill))
                     {
                         float now = player != null ? LayOnHands.Healing(player) : 10f;
@@ -12289,6 +12416,12 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
+            // Lesser Restoration plays the vanilla heal sound on the recipient.
+            if (LesserRestoration.Is(skill))
+            {
+                return null;
+            }
+
             // Paladin Cleanse plays its holy sound shortly after the light begins to spread.
             if (skill.ClassId == "paladin" && skill.Op == "cleanse")
             {

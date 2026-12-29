@@ -141,8 +141,27 @@ namespace ValheimClasses.Gameplay
             float bonus = hit.GetTotalDamage() - before;
             if (bonus > 0f)
             {
-                DivinitySkill.NoteDamage(attacker, bonus);
+                DivinitySkill.NoteFormulaDamage(attacker, bonus);
             }
+        }
+
+        /// <summary>The Holy Weapon bonus share that applies to this hit, or 0.</summary>
+        /// <param name="attacker">The player hitting.</param>
+        /// <param name="hit">The hit being dealt.</param>
+        /// <returns>The bonus share.</returns>
+        internal static float AppliedShare(Player attacker, HitData hit)
+        {
+            if (attacker == null || hit == null || !Active(attacker) || ClassSave.GetClassId(attacker) != "paladin")
+            {
+                return 0f;
+            }
+
+            if (!WeaponSkill(hit.m_skill) || EffectVisuals.IsClassHit(hit.m_statusEffectHash))
+            {
+                return 0f;
+            }
+
+            return BonusShare(attacker);
         }
 
         internal static void Register()

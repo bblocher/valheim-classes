@@ -40,28 +40,13 @@ namespace ValheimClasses.Gameplay
             config.Name = "Divinity";
             config.Description = "Holy damage and healing";
             config.IncreaseStep = 1f;
-            SkillDef row = PaladinLightRow();
-            Sprite icon = row != null ? SkillIcons.SpriteFor(row) : null;
+            Sprite icon = SkillIcons.OriginalDivinitySprite();
             if (icon != null)
             {
                 config.Icon = icon;
             }
 
             type = SkillManager.Instance.AddSkill(config);
-        }
-
-        // The Paladin Sacred Light row lends its golden light icon.
-        private static SkillDef PaladinLightRow()
-        {
-            foreach (SkillDef skill in SkillCatalog.ForClass("paladin"))
-            {
-                if (skill.Button == "light")
-                {
-                    return skill;
-                }
-            }
-
-            return null;
         }
 
         /// <summary>
@@ -121,7 +106,13 @@ namespace ValheimClasses.Gameplay
         /// <param name="sacredFlame">True when the hit is part of Paladin Sacred Flame.</param>
         public static void NoteHit(Character attacker, string element, float amount, bool sacredFlame)
         {
-            if (element == "spirit" || (sacredFlame && element == "fire"))
+            if (sacredFlame)
+            {
+                NoteFormulaDamage(attacker, amount);
+                return;
+            }
+
+            if (element == "spirit")
             {
                 NoteDamage(attacker, amount);
             }
@@ -141,6 +132,92 @@ namespace ValheimClasses.Gameplay
             }
 
             Grant(caster, amount);
+        }
+
+        /// <summary>
+        /// Trains Divinity from damage dealt by an ability whose formula uses Divinity, whatever the player's class.
+        /// Experience is the damage divided by 20.
+        /// </summary>
+        /// <param name="attacker">The character who dealt the damage.</param>
+        /// <param name="amount">Damage from that ability before resists.</param>
+        public static void NoteFormulaDamage(Character attacker, float amount)
+        {
+            Player player = attacker as Player;
+            if (player != null)
+            {
+                GrantFormula(player, amount);
+            }
+        }
+
+        /// <summary>
+        /// Trains Divinity from healing done by an ability whose formula uses Divinity, whatever the player's class.
+        /// Experience is the healing divided by 20.
+        /// </summary>
+        /// <param name="caster">The player who healed.</param>
+        /// <param name="amount">Healing done by that ability.</param>
+        public static void NoteFormulaHeal(Player caster, float amount)
+        {
+            if (caster != null)
+            {
+                GrantFormula(caster, amount);
+            }
+        }
+
+        private const string FormulaRpc = "VC_DivinityFormula";
+        private static ZRoutedRpc listening;
+
+        internal static void RegisterNetwork()
+        {
+            if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
+            {
+                return;
+            }
+
+            listening = ZRoutedRpc.instance;
+            listening.Register<float>(FormulaRpc, OnFormula);
+        }
+
+        private static void GrantFormula(Player player, float amount)
+        {
+            if (amount <= 0f)
+            {
+                return;
+            }
+
+            if (player == Player.m_localPlayer)
+            {
+                Grant(player, amount);
+                return;
+            }
+
+            // Weapon bonuses are applied on the server. Send that experience to the player who earned it.
+            if (ZNet.instance == null || !ZNet.instance.IsServer())
+            {
+                return;
+            }
+
+            ZNetView view = State.GameRefs.View(player);
+            if (view == null || !view.IsValid() || view.GetZDO() == null || ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            RegisterNetwork();
+            ZRoutedRpc.instance.InvokeRoutedRPC(view.GetZDO().GetOwner(), FormulaRpc, amount);
+        }
+
+        private static void OnFormula(long sender, float amount)
+        {
+            if (ZNet.instance == null)
+            {
+                return;
+            }
+
+            ZNetPeer server = ZNet.instance.GetServerPeer();
+            if (server != null && server.m_uid == sender)
+            {
+                Grant(Player.m_localPlayer, amount);
+            }
         }
 
         private static void Grant(Player player, float amount)

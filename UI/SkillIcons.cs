@@ -68,6 +68,14 @@ namespace ValheimClasses.UI
             return sprite;
         }
 
+        internal static Sprite OriginalDivinitySprite()
+        {
+            Texture2D texture = Cached("lantern");
+            return texture != null
+                ? Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f)
+                : null;
+        }
+
         /// <summary>
         /// The medallion cropped to a circle for the vanilla status row.
         /// A mark that is only a speck in the disc is drawn larger so it reads at HUD size.

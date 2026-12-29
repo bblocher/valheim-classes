@@ -210,6 +210,17 @@ namespace ValheimClasses.Gameplay
             return Find(character, name) != null;
         }
 
+        internal static void ForgetPending(Character character, string name)
+        {
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                if (pending[i].Character == character && pending[i].Name == name)
+                {
+                    pending.RemoveAt(i);
+                }
+            }
+        }
+
         public static void Clear(Character character, string name)
         {
             if (character == null || character.GetSEMan() == null)

@@ -111,7 +111,7 @@ necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is teth
 # Paladin
 paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Sacred Flame|Active|A holy flame erupts on the foe you aim at, burning it. Undead take extra damage.|swing|bolt|16|0|8|fire:eitr:undead|1|10
-paladin|5|Sacred Light|Toggle|A sacred light circles you.|light|light|8|0|0|gold|1
+paladin|5|Lesser Restoration|Active|Heal a target or yourself for part of your current health.|light|heal|0.2|0|8|eitr|1|8
 paladin|8|Cleave|Active|Swing your weapon in a 180-degree arc, hitting all enemies.|yaulp|buff|0.15|12|12|damage:sta|1
 paladin|13|Shield Bash|Active|A short stun at melee reach. You need a shield.|bash|stun|1.4|0|10|sta|1
 paladin|18|Divine Smite|Active|A holy burst at melee reach, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1|30

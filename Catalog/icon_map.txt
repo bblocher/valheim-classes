@@ -92,7 +92,7 @@ necromancer|ash|cremation
 necromancer|army|army
 necromancer|shadow|soul
 paladin|oath|shield
-paladin|light|lantern
+paladin|light|lesser_restoration
 paladin|bash|bash
 paladin|hands|heart
 paladin|aura|glowshield

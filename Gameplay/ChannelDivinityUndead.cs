@@ -87,7 +87,7 @@ namespace ValheimClasses.Gameplay
 
             float before = player.GetHealth();
             player.Heal(heal, true);
-            DivinitySkill.NoteHeal(player, Mathf.Max(0f, player.GetHealth() - before));
+            DivinitySkill.NoteFormulaHeal(player, Mathf.Max(0f, player.GetHealth() - before));
         }
 
         internal static bool Active(Player player)

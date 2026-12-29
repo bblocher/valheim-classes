@@ -38,6 +38,8 @@ namespace ValheimClasses.Gameplay
             VampiricTouch.Register();
             SacredFlame.Register();
             LayOnHands.Register();
+            LesserRestoration.Register();
+            DivinitySkill.RegisterNetwork();
             DivineSmiteStrike.Register();
             DivineLightBeam.Register();
             HolyPaladinEffects.Register();
