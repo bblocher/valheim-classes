@@ -32,6 +32,12 @@ namespace ValheimClasses.Gameplay
         private static readonly AccessTools.FieldRef<Character, bool> GroundContactRef = AccessTools.FieldRefAccess<Character, bool>("m_groundContact");
 
         private static Skills.SkillType type = Skills.SkillType.None;
+        /// <summary>The vanilla skill type Jotunn assigned to this custom skill, or None before it is registered.</summary>
+        internal static Skills.SkillType SkillType
+        {
+            get { return type; }
+        }
+
         private static bool registered;
 
         /// <summary>

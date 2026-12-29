@@ -7,12 +7,18 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Paladin Cleave, the level 8 melee swing that replaced Yaulp on button id yaulp.
     /// It swings the equipped weapon in a 180 degree arc in front of the paladin and hits every enemy within weapon reach plus a small margin,
-    /// dealing the equipped weapon's own damage. The swing plays the vanilla axe secondary, or the battleaxe secondary for two-handed weapons.
+    /// dealing the equipped weapon's own damage. The swing plays the vanilla one-handed axe combo's second hit (swing_axe1), or the battleaxe primary (battleaxe_attack0) for two-handed weapons, both horizontal sweeps across the front.
     /// </summary>
     internal static class PaladinCleave
     {
         /// <summary>Extra meters added to the equipped weapon's reach.</summary>
         internal const float ReachMargin = 0.5f;
+
+        /// <summary>Seconds the one-handed sweep (swing_axe1) plays, including a little margin.</summary>
+        private const float OneHandSeconds = 1.1f;
+
+        /// <summary>Seconds the two-handed sweep (battleaxe_attack0) plays, including a little margin.</summary>
+        private const float TwoHandSeconds = 2.4f;
 
         internal static bool Is(SkillDef skill)
         {
@@ -92,7 +98,10 @@ namespace ValheimClasses.Gameplay
             if (anim != null)
             {
                 bool two = weapon != null && weapon.m_shared != null && DivineSmiteStrike.IsTwoHanded(weapon);
-                anim.SetTrigger(two ? "battleaxe_secondary" : "axe_secondary");
+                // Both clips are sideways sweeps. Their Hit events would also run the player's last vanilla attack,
+                // so that attack is marked to skip its hit while this swing plays.
+                CleaveSwingGuard.Begin(player, two ? TwoHandSeconds : OneHandSeconds);
+                anim.SetTrigger(two ? "battleaxe_attack0" : "swing_axe1");
             }
 
             Vector3 forward = player.transform.forward;

@@ -179,12 +179,26 @@ namespace ValheimClasses.Gameplay
                 return IconText;
             }
 
+            if (name == "vc_aura_protection")
+            {
+                // The passive aura has no timer, so the number under its icon is the armor it adds.
+                return Power > 0.05f ? "+" + Whole(Power) : string.Empty;
+            }
+
             if (!ShowTimer)
             {
                 return string.Empty;
             }
 
-            return base.GetIconText();
+            string time = base.GetIconText();
+            if (FaithGlow && Absorb > 0.05f)
+            {
+                // Shield Of Faith shows its remaining time and the absorb it has left under the icon.
+                string left = Mathf.CeilToInt(Absorb).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return string.IsNullOrEmpty(time) ? left : time + " " + left;
+            }
+
+            return time;
         }
 
         public override void Setup(Character character)
@@ -750,6 +764,11 @@ namespace ValheimClasses.Gameplay
             if (Mathf.Abs(ArmorAdd) > 0.05f)
             {
                 Line(text, "Armor " + Signed(ArmorAdd));
+            }
+
+            if (name == "vc_aura_protection" && Power > 0.05f)
+            {
+                Line(text, "Armor +" + Whole(Power));
             }
 
             if (HealthAdd > 0.05f)

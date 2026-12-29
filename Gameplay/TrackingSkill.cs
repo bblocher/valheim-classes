@@ -36,6 +36,12 @@ namespace ValheimClasses.Gameplay
         private const float TickExperience = 1f;
 
         private static Skills.SkillType type = Skills.SkillType.None;
+        /// <summary>The vanilla skill type Jotunn assigned to this custom skill, or None before it is registered.</summary>
+        internal static Skills.SkillType SkillType
+        {
+            get { return type; }
+        }
+
         private static bool registered;
 
         /// <summary>
