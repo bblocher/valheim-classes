@@ -23,6 +23,49 @@ namespace ValheimClasses.Gameplay
         private static readonly FieldInfo SkillDataField = AccessTools.Field(typeof(Skills), "m_skillData");
         private static readonly FieldInfo TimeSinceDeathField = AccessTools.Field(typeof(Player), "m_timeSinceDeath");
 
+        // Penalty terms fixed when the local player went down, in force only while that downed state is being settled.
+        private static bool pinned;
+        private static bool pinnedReset;
+        private static float pinnedRate;
+
+        internal static float TimeSinceDeath(Player player)
+        {
+            if (player == null || TimeSinceDeathField == null)
+            {
+                return 999999f;
+            }
+
+            object raw = TimeSinceDeathField.GetValue(player);
+            return raw is float ? (float)raw : 999999f;
+        }
+
+        internal static void SetTimeSinceDeath(Player player, float seconds)
+        {
+            if (player != null && TimeSinceDeathField != null)
+            {
+                TimeSinceDeathField.SetValue(player, seconds);
+            }
+        }
+
+        internal static bool WorldResetsSkills()
+        {
+            return ZoneSystem.instance != null && ZoneSystem.instance.GetGlobalKey(GlobalKeys.DeathSkillsReset);
+        }
+
+        // Fixes the terms of the pending death penalty while a downed state is settled by a revive or a real death.
+        internal static void Pin(Player player, float timeSinceDeath, bool reset, float rate)
+        {
+            SetTimeSinceDeath(player, timeSinceDeath);
+            pinned = true;
+            pinnedReset = reset;
+            pinnedRate = rate;
+        }
+
+        internal static void Unpin()
+        {
+            pinned = false;
+        }
+
         /// <summary>
         /// Returns the share of lost skill experience a raise spell gives back.
         /// </summary>
@@ -59,7 +102,7 @@ namespace ValheimClasses.Gameplay
 
             // A soft death (dying again within the hard death cooldown) or the DeathSkillsReset world key
             // changes what death does; mirror Player.OnDeath so a revive never costs more than dying would.
-            bool reset = ZoneSystem.instance != null && ZoneSystem.instance.GetGlobalKey(GlobalKeys.DeathSkillsReset);
+            bool reset = pinned ? pinnedReset : WorldResetsSkills();
             if (!reset && !HardDeath(player))
             {
                 return;
@@ -71,7 +114,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float factor = skills.m_DeathLowerFactor * Game.m_skillReductionRate;
+            float factor = skills.m_DeathLowerFactor * (pinned ? pinnedRate : Game.m_skillReductionRate);
             float keep = SkillMath.Aura(player, "skillKeep");
             if (keep > 0f)
             {

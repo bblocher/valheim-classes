@@ -125,6 +125,19 @@ namespace ValheimClasses.State
             }
         }
 
+        /// <summary>
+        /// Sets the hit the game treats as the one that killed this character.
+        /// </summary>
+        /// <param name="character">The character whose last hit is set.</param>
+        /// <param name="hit">The hit to record.</param>
+        public static void SetLastHit(Character character, HitData hit)
+        {
+            if (character != null)
+            {
+                lastHit(character) = hit;
+            }
+        }
+
         public static HitData LastHit(Character character)
         {
             if (character == null)

@@ -41,6 +41,7 @@ namespace ValheimClasses.Gameplay
             public ItemDrop.ItemData Blank;
             public object Grove;
             public RevivalAid.Target Fallen;
+            public ScribeProgress Scribe;
         }
 
         private static string deliveringSummonPrefab;
@@ -1142,6 +1143,11 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                if (pair.Value.Scribe != null)
+                {
+                    TrainInscribe(player, pair.Value);
+                }
+
                 if (Time.time >= pair.Value.End)
                 {
                     castFinished.Add(pair.Key);
@@ -1365,6 +1371,11 @@ namespace ValheimClasses.Gameplay
         private static bool ArmRevivalCast(Player player, ref PendingCast cast)
         {
             cast.Caster = player;
+            if (ScribeCast(cast.Skill))
+            {
+                cast.Scribe = new ScribeProgress();
+            }
+
             if (cast.Skill.Op == RuneOfRevival.Op)
             {
                 cast.Blank = RuneOfRevival.HeldEmpty(player);
@@ -1399,6 +1410,25 @@ namespace ValheimClasses.Gameplay
             }
 
             return true;
+        }
+
+        // Whole seconds of this inscription already paid out as Inscribe experience.
+        private sealed class ScribeProgress
+        {
+            public int Paid;
+        }
+
+        // One grant per whole second spent inscribing, including seconds of an inscription that is later interrupted.
+        private static void TrainInscribe(Player player, PendingCast cast)
+        {
+            int spent = Time.time >= cast.End
+                ? Mathf.RoundToInt(cast.End - cast.Started)
+                : Mathf.FloorToInt(Time.time - cast.Started);
+            while (cast.Scribe.Paid < spent)
+            {
+                cast.Scribe.Paid++;
+                InscribeSkill.GrantSecond(player);
+            }
         }
 
         private static bool RevivalCastHolds(Player player, PendingCast cast)
@@ -7799,7 +7829,9 @@ namespace ValheimClasses.Gameplay
             string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
             if (ScribeCast(skill))
             {
-                castLabel = "Cast " + Number(castNow / 60f) + " minutes";
+                // Whole minutes keep the old label. The Inscribe skill shortens the time in 2 second steps.
+                int scribeSeconds = Mathf.RoundToInt(castNow);
+                castLabel = scribeSeconds % 60 == 0 ? "Cast " + Number(castNow / 60f) + " minutes" : "Cast " + MinutesLabel(scribeSeconds);
             }
             if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
             {
@@ -7847,6 +7879,12 @@ namespace ValheimClasses.Gameplay
         // Learned level sets the base. Each level after that shaves 0.03s, and the cast never drops under 0.35s.
         private static float CastSeconds(Player player, SkillDef skill)
         {
+            // Both inscriptions take the catalog time less 2 seconds per Inscribe level. BeginCast fixes it when the cast starts.
+            if (ScribeCast(skill))
+            {
+                return InscribeSkill.Seconds(player, skill.B);
+            }
+
             if (SpirePortal.Is(skill))
             {
                 return SpirePortal.CastSeconds(player);
@@ -7870,7 +7908,7 @@ namespace ValheimClasses.Gameplay
 
         private static float CastSeconds(int level, SkillDef skill)
         {
-            // Rebirth and both inscriptions take exactly the catalog time, with no level shave.
+            // Rebirth takes exactly the catalog time, with no level shave.
             if (RevivalCast(skill))
             {
                 return skill.B;

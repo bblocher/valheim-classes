@@ -74,12 +74,20 @@ namespace ValheimClasses.Gameplay
         // Held blank scroll placement, in RightHand_Attach space (meters), the same palm spot as the held rune (0.3.302).
         // +X runs toward the fingertips, +Z toward the thumb, and -Y points out of the palm.
         // The LeatherScraps "attach" child is the scrap mesh itself, scaled 0.6, about 0.84 m across.
-        // The equipped copy hides that mesh and shows a small rolled scroll resting on the palm instead.
-        private static readonly Vector3 HeldCenter = new Vector3(0f, -0.04f, 0.03f);
-        private const float RollLength = 0.09f;
-        private const float RollRadius = 0.013f;
+        // The equipped copy hides that mesh and shows a rolled scroll resting on the palm instead.
+        // The hand spans about z = -0.065 to z = 0.12, so a 0.24 m roll shows past both sides of the hand.
+        private static readonly Vector3 HeldCenter = new Vector3(0f, -0.03f, 0.02f);
+        private const float RollLength = 0.24f;
+        private const float RollRadius = 0.02f;
+        private const float CapLength = 0.018f;
         private static Mesh rollMesh;
+        private static Material parchmentMaterial;
+        private static Material capMaterial;
+        private static Material bandMaterial;
 
+        // VisEquipment.AttachItem runs on every client that draws this player, the owner and everyone else alike,
+        // whenever the right hand item changes. It instantiates the prefab's "attach" child under m_rightHand
+        // with an identity local position and rotation.
         [HarmonyPatch(typeof(VisEquipment), "AttachItem")]
         private static class HeldScrollPatch
         {
@@ -95,11 +103,21 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                MeshRenderer scraps = __result.GetComponent<MeshRenderer>();
-                Material leather = scraps != null ? scraps.sharedMaterial : null;
-                if (scraps != null)
+                if (__result.transform.Find("vc_roll") != null)
                 {
-                    scraps.enabled = false;
+                    return;
+                }
+
+                Material leather = null;
+                Renderer[] scraps = __result.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < scraps.Length; i++)
+                {
+                    if (leather == null && scraps[i] is MeshRenderer)
+                    {
+                        leather = scraps[i].sharedMaterial;
+                    }
+
+                    scraps[i].enabled = false;
                 }
 
                 Collider[] colliders = __result.GetComponentsInChildren<Collider>(true);
@@ -108,29 +126,65 @@ namespace ValheimClasses.Gameplay
                     colliders[i].enabled = false;
                 }
 
+                __result.transform.localPosition = Vector3.zero;
+                __result.transform.localRotation = Quaternion.identity;
                 __result.transform.localScale = Vector3.one;
-                if (__result.transform.Find("vc_roll") != null)
-                {
-                    return;
-                }
 
                 GameObject roll = new GameObject("vc_roll");
+                roll.layer = __result.layer;
                 roll.transform.SetParent(__result.transform, false);
                 roll.transform.localPosition = HeldCenter;
                 // Lay the roll across the palm, from the thumb side toward the little finger.
                 roll.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 roll.AddComponent<MeshFilter>().sharedMesh = RollMesh();
                 MeshRenderer renderer = roll.AddComponent<MeshRenderer>();
-                Material parchment = Parchment(leather);
-                Material band = Band(leather);
-                renderer.sharedMaterials = new[] { parchment, band, band };
+                if (parchmentMaterial == null || parchmentMaterial.shader == null)
+                {
+                    parchmentMaterial = Solid(leather, "vc_scroll_parchment", new Color(0.93f, 0.84f, 0.62f));
+                    capMaterial = Solid(leather, "vc_scroll_cap", new Color(0.42f, 0.24f, 0.12f));
+                    bandMaterial = Solid(leather, "vc_scroll_band", new Color(0.62f, 0.10f, 0.08f));
+                }
+
+                renderer.sharedMaterials = new[] { parchmentMaterial, capMaterial, bandMaterial };
             }
         }
 
-        private static Material Parchment(Material source)
+        // The leather scraps material cuts out every pixel whose texture alpha is under 0.5, and the corner of its
+        // texture is fully transparent. A mesh without UVs samples that corner, so the 0.3.307 roll drew nothing.
+        // Keep the game's shader for lighting, but give it a plain opaque texture and no cutout.
+        private static Material Solid(Material source, string name, Color color)
         {
-            Material material = source != null ? new Material(source) : new Material(Shader.Find("Standard"));
-            Color color = new Color(0.86f, 0.78f, 0.58f);
+            Material material;
+            if (source != null)
+            {
+                material = new Material(source);
+            }
+            else
+            {
+                Shader shader = Shader.Find("Custom/Creature");
+                material = new Material(shader != null ? shader : Shader.Find("Standard"));
+            }
+
+            material.name = name;
+            if (material.HasProperty("_MainTex"))
+            {
+                material.mainTexture = Texture2D.whiteTexture;
+                material.mainTextureScale = Vector2.one;
+                material.mainTextureOffset = Vector2.zero;
+            }
+
+            // Keep the normal map bound, since the shader may always sample it, and flatten it instead.
+            if (material.HasProperty("_BumpScale"))
+            {
+                material.SetFloat("_BumpScale", 0f);
+            }
+
+            material.DisableKeyword("_ALPHATEST_ON");
+            if (material.HasProperty("_Cutoff"))
+            {
+                material.SetFloat("_Cutoff", 0f);
+            }
+
             if (material.HasProperty("_Color"))
             {
                 material.color = color;
@@ -141,21 +195,14 @@ namespace ValheimClasses.Gameplay
                 material.SetColor("_BaseColor", color);
             }
 
-            return material;
-        }
-
-        private static Material Band(Material source)
-        {
-            Material material = source != null ? new Material(source) : new Material(Shader.Find("Standard"));
-            Color color = new Color(0.45f, 0.12f, 0.10f);
-            if (material.HasProperty("_Color"))
+            if (material.HasProperty("_Glossiness"))
             {
-                material.color = color;
+                material.SetFloat("_Glossiness", 0.15f);
             }
 
-            if (material.HasProperty("_BaseColor"))
+            if (material.HasProperty("_Metallic"))
             {
-                material.SetColor("_BaseColor", color);
+                material.SetFloat("_Metallic", 0f);
             }
 
             return material;
@@ -174,21 +221,33 @@ namespace ValheimClasses.Gameplay
             System.Collections.Generic.List<Vector3> normals = new System.Collections.Generic.List<Vector3>();
             System.Collections.Generic.List<int>[] parts = { new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>() };
             float half = RollLength * 0.5f;
-            Cylinder(vertices, normals, parts[0], RollRadius, -half + 0.006f, half - 0.006f);
-            Cylinder(vertices, normals, parts[1], RollRadius + 0.004f, -half, -half + 0.008f);
-            Cylinder(vertices, normals, parts[1], RollRadius + 0.004f, half - 0.008f, half);
-            Cylinder(vertices, normals, parts[2], RollRadius + 0.0015f, -0.006f, 0.006f);
+            Cylinder(vertices, normals, parts[0], RollRadius, -half + CapLength - 0.004f, half - CapLength + 0.004f);
+            Cylinder(vertices, normals, parts[1], RollRadius + 0.005f, -half, -half + CapLength);
+            Cylinder(vertices, normals, parts[1], RollRadius + 0.005f, half - CapLength, half);
+            Cylinder(vertices, normals, parts[2], RollRadius + 0.002f, -0.012f, 0.012f);
+
+            Vector2[] uvs = new Vector2[vertices.Count];
+            Color[] colors = new Color[vertices.Count];
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                Vector3 v = vertices[i];
+                uvs[i] = new Vector2(0.5f + (v.x * 8f) + (v.z * 5f), 0.5f + (v.y * 2f) + (v.z * 3f));
+                colors[i] = Color.white;
+            }
 
             Mesh mesh = new Mesh();
             mesh.name = "vc_rolled_scroll";
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
+            mesh.uv = uvs;
+            mesh.colors = colors;
             mesh.subMeshCount = 3;
             for (int i = 0; i < 3; i++)
             {
                 mesh.SetTriangles(parts[i], i);
             }
 
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             rollMesh = mesh;
             return mesh;

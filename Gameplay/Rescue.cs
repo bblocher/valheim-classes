@@ -55,7 +55,8 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (DownedBody.IsDowned(player))
+            // A player who logged back in downed keeps that state; no death save may clear it before it is restored.
+            if (DownedBody.IsDowned(player) || DownedBody.AwaitingRestore(player))
             {
                 DownedBody.ClearDeadFlag(player);
                 player.SetHealth(1f);
@@ -96,6 +97,12 @@ namespace ValheimClasses.Gameplay
             }
 
             DownedBody.ClearDeadFlag(player);
+            // Player.OnDeath reads the last hit, which a freshly spawned player does not have.
+            if (GameRefs.LastHit(player) == null)
+            {
+                GameRefs.SetLastHit(player, new HitData());
+            }
+
             allowDeath = true;
             try
             {

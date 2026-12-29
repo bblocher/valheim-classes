@@ -62,6 +62,7 @@ namespace ValheimClasses.Gameplay
             public float Started;
             public float GiveInHeld;
             public long DraggerId;
+            public SavedDown Saved;
             public readonly List<EquippedSlot> Equipped = new List<EquippedSlot>();
         }
 
@@ -85,7 +86,7 @@ namespace ValheimClasses.Gameplay
         private static LocalState local;
         private static Vector3? follow;
         private static Vector3 followVel;
-        private static bool rpcRegistered;
+        private static ZRoutedRpc rpcOwner;
         private static bool loggingOut;
 
         /// <summary>
@@ -93,7 +94,8 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Register()
         {
-            if (rpcRegistered || ZRoutedRpc.instance == null)
+            // Each world session creates a new ZRoutedRpc, so register again after logging back in.
+            if (ZRoutedRpc.instance == null || ReferenceEquals(rpcOwner, ZRoutedRpc.instance))
             {
                 return;
             }
@@ -101,7 +103,7 @@ namespace ValheimClasses.Gameplay
             ZRoutedRpc.instance.Register<long, string, float, float>(ReviveRpc, OnReviveRpc);
             ZRoutedRpc.instance.Register<ZDOID>(CloseBagRpc, OnCloseBagRpc);
             ZRoutedRpc.instance.Register<long, long>(DragRpc, OnDragRpc);
-            rpcRegistered = true;
+            rpcOwner = ZRoutedRpc.instance;
         }
 
         /// <summary>
@@ -142,7 +144,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>True while downed.</returns>
         public static bool Active(Player player)
         {
-            return IsDowned(player);
+            return IsDowned(player) || AwaitingRestore(player);
         }
 
         /// <summary>
@@ -266,6 +268,12 @@ namespace ValheimClasses.Gameplay
         /// <returns>True when the player entered the downed state.</returns>
         public static bool Begin(Player player)
         {
+            return Enter(player, null);
+        }
+
+        // Enters the downed state. A saved record restores an earlier downed state after logging back in.
+        private static bool Enter(Player player, SavedDown saved)
+        {
             if (player == null || player != Player.m_localPlayer)
             {
                 return false;
@@ -301,7 +309,21 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (saved != null)
+            {
+                SavedDown earlier = saved;
+                Step("reclaim downed bag left by a crash", delegate { ReclaimBag(player, earlier); });
+            }
+
             List<EquippedSlot> equipped = CaptureEquipped(player);
+            if (saved != null)
+            {
+                for (int i = 0; i < saved.Equipped.Count; i++)
+                {
+                    equipped.Add(saved.Equipped[i]);
+                }
+            }
+
             Step("unequip items into downed bag", delegate { player.UnequipAllItems(); });
 
             TombStone bag = SpawnBag(player, ragdoll);
@@ -321,6 +343,17 @@ namespace ValheimClasses.Gameplay
                 GiveInHeld = 0f
             };
             state.Equipped.AddRange(equipped);
+            state.Saved = saved ?? CaptureDown(player, equipped);
+            WriteDown(player, state.Saved);
+            if (bag != null)
+            {
+                ZNetView tagView = bag.GetComponent<ZNetView>();
+                if (tagView != null && tagView.IsValid())
+                {
+                    tagView.GetZDO().Set(BagTokenKey, state.Saved.Token);
+                }
+            }
+
             local = state;
             follow = null;
 
@@ -396,7 +429,7 @@ namespace ValheimClasses.Gameplay
             Step("clear downed ZDO flags", delegate { Publish(player, false, ZDOID.None, ZDOID.None); });
             Step("restore player model", delegate { ShowPlayer(player); });
 
-            Rescue.TriggerRealDeath(player);
+            SettleDeath(player, state.Saved);
         }
 
         /// <summary>
@@ -405,6 +438,8 @@ namespace ValheimClasses.Gameplay
         public static void Tick()
         {
             Step("update downed practice ally", TickPractice);
+            Register();
+            Step("restore saved downed state", TickRestore);
 
             if (local != null)
             {
@@ -500,7 +535,9 @@ namespace ValheimClasses.Gameplay
             hidden.Clear();
             gonePlayers.Clear();
             trackedBags.Clear();
-            rpcRegistered = false;
+            rpcOwner = null;
+            restoreFor = null;
+            leftPlayer = null;
         }
 
         private static bool HoldingGiveIn()
@@ -650,7 +687,8 @@ namespace ValheimClasses.Gameplay
             player.SetHealth(restored);
             EffectVisuals.Flash(player.transform.position, "gold", 6f);
             EffectVisuals.Say(player, "Revived by " + reviverName + "!");
-            Step("apply revive skill restore", delegate { ReviveSkills.ApplyOnRevive(player, skillRestore); });
+            Step("apply revive skill restore", delegate { SettleRevive(player, state.Saved, skillRestore); });
+            ForgetDown(player);
         }
 
         private static void OnCloseBagRpc(long sender, ZDOID bagId)
@@ -1090,7 +1128,12 @@ namespace ValheimClasses.Gameplay
                 local = null;
                 follow = null;
                 Player player = state.Player;
+                // The saved record stays on the character, so the next login puts them back down.
+                leftPlayer = player;
+                leftAt = Time.unscaledTime;
+                WriteDown(player, state.Saved);
                 CloseRemoteBag(state.Bag);
+                Step("move player to ragdoll for logout", delegate { Rise(player, state.Body); });
                 Step("restore inventory on logout", delegate { RestoreInventory(player, state.Bag, state.BagContainer, state.Equipped, true); });
                 Step("release downed bag on logout", delegate { ReleaseBag(state.Bag); });
                 Step("destroy downed bag on logout", delegate { DestroyNetObject(state.Bag != null ? state.Bag.gameObject : null); });
@@ -1723,12 +1766,18 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        [HarmonyPatch(typeof(Game), nameof(Game.Logout))]
-        private static class LogoutPatch
+        // Every way out of a world, including quitting the application, runs Shutdown before the profile is saved.
+        // Hooking Shutdown rather than Logout leaves the downed state alone when a logout is cancelled.
+        [HarmonyPatch(typeof(Game), "Shutdown")]
+        private static class ShutdownPatch
         {
-            private static void Prefix()
+            [HarmonyPriority(Priority.First)]
+            private static void Prefix(Game __instance)
             {
-                Leave();
+                if (__instance != null && !__instance.IsShuttingDown())
+                {
+                    Leave();
+                }
             }
         }
 

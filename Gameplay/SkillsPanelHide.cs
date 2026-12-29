@@ -24,6 +24,7 @@ namespace ValheimClasses.Gameplay
                 || (DivinitySkill.SkillType != Skills.SkillType.None && skill == DivinitySkill.SkillType)
                 || (TrackingSkill.SkillType != Skills.SkillType.None && skill == TrackingSkill.SkillType)
                 || (PickPocketSkill.SkillType != Skills.SkillType.None && skill == PickPocketSkill.SkillType)
+                || (InscribeSkill.SkillType != Skills.SkillType.None && skill == InscribeSkill.SkillType)
                 || (SafeFallSkill.SkillType != Skills.SkillType.None && skill == SafeFallSkill.SkillType);
         }
 
