@@ -890,6 +890,40 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>
+        /// Finds a live Tranquility grove, cast by anyone, that this player stands inside.
+        /// </summary>
+        /// <param name="player">The player to test.</param>
+        /// <returns>A handle for <see cref="TranquilityUp"/>, or null when the player is in no grove.</returns>
+        internal static object TranquilityAt(Player player)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < live.Count; i++)
+            {
+                if (live[i].Op == Tranquility && Inside(live[i].Center, live[i].Radius, player))
+                {
+                    return live[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Whether a grove found by <see cref="TranquilityAt"/> is still up.
+        /// </summary>
+        /// <param name="grove">The handle returned when the grove was found.</param>
+        /// <returns>True while that same grove lasts.</returns>
+        internal static bool TranquilityUp(object grove)
+        {
+            Cast_ cast = grove as Cast_;
+            return cast != null && live.Contains(cast);
+        }
+
         private static void TranquilityTick(Cast_ cast, float age)
         {
             if (!Pulse(cast, age, int.MaxValue))

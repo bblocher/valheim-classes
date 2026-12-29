@@ -247,7 +247,7 @@ namespace ValheimClasses.Gameplay
             string name;
             float fraction;
             float left;
-            if (SkillCast.Casting(player, out name, out fraction, out left) || Rescue.Channel(player, out name, out fraction, out left))
+            if (SkillCast.Casting(player, out name, out fraction, out left) || Rescue.Channel(player, out name, out fraction, out left) || RevivalAid.Channel(player, out name, out fraction, out left))
             {
                 return "Finish your cast first.";
             }

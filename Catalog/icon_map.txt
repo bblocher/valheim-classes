@@ -44,6 +44,7 @@ druid|avatar|crown
 druid|solar|solar_flare
 druid|cyclone|cyclone
 druid|tranquility|tranquility
+druid|rebirth|leaf
 druid|quake|earthquake
 druid|stampede|stampede
 magician|pact|ring
@@ -139,6 +140,7 @@ wizard|lightningstorm|lightningstorm
 wizard|meteor|meteor
 wizard|sheetofice|glass
 wizard|elemresist|glowshield
+wizard|inscribe|rune
 wizard|earthbolt|stone
 wizard|airbolt|lightning
 wizard|firebolt|meteor
@@ -261,6 +263,7 @@ enchanter|echo|soul
 enchanter|brilliance|cups
 enchanter|linger|moon
 enchanter|decoy|ghost
+enchanter|scroll|charm
 enchanter|entrance|charm
 enchanter|meditate|meditation
 enchanter|boon|heart

@@ -41,6 +41,7 @@ wizard|66|Lightning Storm|Active|Call a storm of lightning down on an area.|ligh
 wizard|72|Meteor Storm|Active|A delayed fire blast.|meteor|storm|28|7|20|fire:eitr|1|80
 wizard|48|Immolation|Active|Concentrate on a chain of flame that burns one foe.|immolation|beam|12|0|2|fire:eitr|1|50
 wizard|40|Elemental Resistance|Passive|You take less fire, frost, and lightning.|elemresist|stats|0|0|0|fire=0.25;frost=0.25;lightning=0.25|0
+wizard|40|Inscribe Rune|Active|Etch the Empty Rune Stone in your hand. Five minutes. The finished stone is a Rune of Revival.|inscribe|inscribe|0|300|0|-|1|0
 wizard|45|Sheet of Ice|Active|Coat the ground in ice so foes slide.|sheetofice|field|8|20|24|ice:eitr|1|40
 wizard|51|Evacuate|Active|Recall to your spawn.|evacuate|recall|0|0|1800|eitr|1|20
 wizard|70|Elemental Triad|Active|Unleash a random blast of frost, fire, or lightning on your target area.|triad|triad|428|4.5|5|eitr|1|135
@@ -81,6 +82,7 @@ enchanter|22|Rune|Active|The next four hits from your weapon deal extra blunt da
 enchanter|28|Haste|Aura|You and a friend within 20 meters swing faster.|haste|stats|0|0|0|hasteAura=0.12|0
 enchanter|34|Gloss|Passive|Your Rune holds two more charges, and each of your Rune hits also deals spirit.|gloss|stats|0|0|0|encRune=1|0
 enchanter|40|Decoy|Active|A skeleton steps in beside you, foes turn on it, and then it pops.|decoy|decoy|40|8|22|eitr|1|36
+enchanter|40|Inscribe Scroll|Active|Write on a Blank Scroll in your pack. Five minutes, standing still. The finished page is a Scroll of Revival.|scroll|scroll|0|300|0|-|1|0
 enchanter|46|Boon|Active|Green light mends you over eight seconds. Look at a friend and it mends them instead.|boon|hot|40|8|14|eitr|1|36
 enchanter|48|Linger|Passive|Mesmerize keeps your target asleep for four seconds longer. A boss is unchanged.|linger|stats|0|0|0|encSleep=1|0
 enchanter|52|Echo|Active|A spirit hit on your target. A foe that is asleep or slowed takes a heavier hit.|echo|encecho|30|0|12|eitr|1|42

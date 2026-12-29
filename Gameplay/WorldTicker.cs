@@ -95,6 +95,7 @@ namespace ValheimClasses.Gameplay
             }
 
             Rescue.Tick();
+            RevivalAid.Tick();
 
             ElementalSkill.Publish(Player.m_localPlayer);
             NatureSkill.Publish(Player.m_localPlayer);

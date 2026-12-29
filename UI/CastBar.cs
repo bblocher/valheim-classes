@@ -36,7 +36,7 @@ namespace ValheimClasses.UI
             bool show = player != null
                 && !Menu.IsVisible()
                 && !Gameplay.Meditation.Active
-                && (SkillCast.Casting(player, out name, out fraction, out left) || Rescue.Channel(player, out name, out fraction, out left));
+                && (SkillCast.Casting(player, out name, out fraction, out left) || Rescue.Channel(player, out name, out fraction, out left) || RevivalAid.Channel(player, out name, out fraction, out left));
             if (!show)
             {
                 if (root != null)

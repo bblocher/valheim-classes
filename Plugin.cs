@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.300";
+        public const string Version = "0.3.301";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -50,6 +50,7 @@ namespace ValheimClasses
             SafeFallSkill.Register();
             TrackingSkill.Register();
             DivinitySkill.Register();
+            RevivalAid.Register();
             Logger.LogInfo(Name + " " + Version + " loaded.");
         }
 

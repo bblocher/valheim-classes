@@ -37,6 +37,10 @@ namespace ValheimClasses.Gameplay
             public Vector3 Facing;
             public string TriadElement;
             public string SummonPrefab;
+            public Player Caster;
+            public ItemDrop.ItemData Blank;
+            public object Grove;
+            public RevivalAid.Target Fallen;
         }
 
         private static string deliveringSummonPrefab;
@@ -209,6 +213,13 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Say(player, "You cannot do that in this form.");
                 }
 
+                return;
+            }
+
+            // These casts run their own fixed channel and finish in FinishRevivalCast.
+            if (RevivalCast(skill) && !CanBeginRevivalCast(player, skill))
+            {
+                SkillAudit.Fail(player, skill, "cannot start");
                 return;
             }
 
@@ -401,7 +412,7 @@ namespace ValheimClasses.Gameplay
             waive = false;
             if (!delivering)
             {
-                if (IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill) || NatureCallSummon(skill) || FieldDress(skill))
+                if (RevivalCast(skill) || IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill) || NatureCallSummon(skill) || FieldDress(skill))
                 {
                     if (BeginCast(player, skill, keepArg))
                     {
@@ -827,6 +838,11 @@ namespace ValheimClasses.Gameplay
                 case "raise":
                     accepted = Rescue.BeginRaise(player, skill);
                     break;
+                case RebirthOp:
+                case RuneOfRevival.Op:
+                case ScrollOfRevival.Op:
+                    // Only a finished channel delivers these.
+                    break;
                 default:
                     if (ClassHooks.Has(skill))
                     {
@@ -1102,6 +1118,12 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                if (RevivalCast(pair.Value.Skill) && !RevivalCastHolds(player, pair.Value))
+                {
+                    castDropped.Add(pair.Key);
+                    continue;
+                }
+
                 bool grace = Time.time - pair.Value.Started < 0.2f;
                 Vector3 flat = player.transform.position - pair.Value.Origin;
                 flat.y = 0f;
@@ -1109,6 +1131,11 @@ namespace ValheimClasses.Gameplay
                 bool moved = (WarderSummon(pair.Value.Skill) || NatureCallSummon(pair.Value.Skill))
                     ? player.IsRunning()
                     : player.GetVelocity().magnitude > 0.55f || flat.sqrMagnitude > 0.25f;
+                if (UnbrokenCast(pair.Value.Skill))
+                {
+                    moved = false;
+                }
+
                 if (!grace && moved)
                 {
                     castDropped.Add(pair.Key);
@@ -1160,6 +1187,12 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The caster who was hit.</param>
         public static void Interrupt(Player player)
         {
+            PendingCast pending;
+            if (player != null && casts.TryGetValue(player.GetPlayerID(), out pending) && UnbrokenCast(pending.Skill))
+            {
+                return;
+            }
+
             CancelCast(player, "Your cast was interrupted.");
         }
 
@@ -1225,7 +1258,7 @@ namespace ValheimClasses.Gameplay
             }
 
             bool walkCall = WarderSummon(skill) || NatureCallSummon(skill);
-            if (walkCall ? player.IsRunning() : player.GetVelocity().magnitude > 0.55f)
+            if (!UnbrokenCast(skill) && (walkCall ? player.IsRunning() : player.GetVelocity().magnitude > 0.55f))
             {
                 SkillAudit.Fail(player, skill, "stand still");
                 EffectVisuals.Say(player, walkCall ? "Stop running." : "Stand still.");
@@ -1249,6 +1282,12 @@ namespace ValheimClasses.Gameplay
                 cast.SummonPrefab = PickNatureAnimal();
             }
 
+            if (RevivalCast(skill) && !ArmRevivalCast(player, ref cast))
+            {
+                SkillAudit.Fail(player, skill, "cannot start");
+                return true;
+            }
+
             casts[id] = cast;
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
@@ -1264,6 +1303,136 @@ namespace ValheimClasses.Gameplay
             }
 
             return true;
+        }
+
+        // ---- Rebirth, Inscribe Rune, and Inscribe Scroll ----
+
+        private const string RebirthOp = "rebirth";
+
+        private static bool RevivalCast(SkillDef skill)
+        {
+            return skill != null && (skill.Op == RebirthOp || skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op);
+        }
+
+        private static bool ScribeCast(SkillDef skill)
+        {
+            return skill != null && (skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op);
+        }
+
+        // Inscribe Rune survives walking, running, and hits.
+        private static bool UnbrokenCast(SkillDef skill)
+        {
+            return skill != null && skill.Op == RuneOfRevival.Op;
+        }
+
+        private static bool CanBeginRevivalCast(Player player, SkillDef skill)
+        {
+            PendingCast busy;
+            if (casts.TryGetValue(player.GetPlayerID(), out busy) && busy.Skill != null && busy.Skill.Op == skill.Op)
+            {
+                if (skill.Op == RuneOfRevival.Op)
+                {
+                    EffectVisuals.Say(player, "You are already etching a rune.");
+                }
+                else if (skill.Op == ScrollOfRevival.Op)
+                {
+                    EffectVisuals.Say(player, "You are already writing a scroll.");
+                }
+
+                return false;
+            }
+
+            if (skill.Op == RuneOfRevival.Op)
+            {
+                return RuneOfRevival.CanInscribe(player);
+            }
+
+            if (skill.Op == ScrollOfRevival.Op)
+            {
+                return ScrollOfRevival.CanInscribe(player);
+            }
+
+            if (WildSpells.TranquilityAt(player) == null)
+            {
+                EffectVisuals.Say(player, "Stand inside Tranquility.");
+                return false;
+            }
+
+            return true;
+        }
+
+        // Runs once the cast is certain to start. Rebirth pays and starts its cooldown here, as Resurrection does.
+        private static bool ArmRevivalCast(Player player, ref PendingCast cast)
+        {
+            cast.Caster = player;
+            if (cast.Skill.Op == RuneOfRevival.Op)
+            {
+                cast.Blank = RuneOfRevival.HeldEmpty(player);
+                return cast.Blank != null;
+            }
+
+            if (cast.Skill.Op == RebirthOp)
+            {
+                cast.Grove = WildSpells.TranquilityAt(player);
+                cast.Fallen = RevivalAid.FindTarget(player);
+                if (cast.Grove == null || cast.Fallen == null)
+                {
+                    return false;
+                }
+
+                Spend(player, cast.Skill);
+                Arm(player, cast.Skill);
+            }
+
+            return true;
+        }
+
+        private static bool RevivalCastHolds(Player player, PendingCast cast)
+        {
+            if (cast.Caster == null || cast.Caster != player || DownedBody.IsDowned(player))
+            {
+                return false;
+            }
+
+            if (cast.Skill.Op == RuneOfRevival.Op)
+            {
+                return cast.Blank != null && RuneOfRevival.HeldEmpty(player) == cast.Blank;
+            }
+
+            if (cast.Skill.Op == ScrollOfRevival.Op)
+            {
+                return ScrollOfRevival.HasBlank(player);
+            }
+
+            return WildSpells.TranquilityUp(cast.Grove);
+        }
+
+        private static void FinishRevivalCast(Player player, PendingCast cast)
+        {
+            if (!RevivalCastHolds(player, cast) || !SkillMath.Unlocked(player, cast.Skill))
+            {
+                return;
+            }
+
+            SkillAudit.Open();
+            accepted = false;
+            waive = false;
+            if (cast.Skill.Op == RuneOfRevival.Op)
+            {
+                accepted = RuneOfRevival.Finish(player, cast.Blank);
+            }
+            else if (cast.Skill.Op == ScrollOfRevival.Op)
+            {
+                accepted = ScrollOfRevival.Finish(player);
+            }
+            else if (RevivalAid.Revive(player, cast.Fallen, cast.Skill.A))
+            {
+                // Already paid for and on cooldown since the channel began.
+                accepted = true;
+                waive = true;
+            }
+
+            Finish(player, cast.Skill);
         }
 
         // A magician elemental holds one seamless loop for the whole channel. Greater forms use the same loop.
@@ -1777,6 +1946,12 @@ namespace ValheimClasses.Gameplay
             if (!pack)
             {
                 StopSummonBed(id);
+            }
+
+            if (RevivalCast(cast.Skill))
+            {
+                FinishRevivalCast(player, cast);
+                return;
             }
 
             delivering = true;
@@ -7132,7 +7307,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall")
+            if (SpirePortal.Is(cast.Skill) || cast.Skill.Op == "groundrecall" || UnbrokenCast(cast.Skill))
             {
                 return false;
             }
@@ -7608,6 +7783,10 @@ namespace ValheimClasses.Gameplay
             float cd = WarderSummon(skill) || NecroHidesCooldown(skill) || VampiricTouch.Is(skill) ? 0f : CooldownOf(player, skill);
             float castNow = CastSeconds(player, skill);
             string castLabel = castNow > 0f ? "Cast " + Seconds(castNow) + "s" : string.Empty;
+            if (ScribeCast(skill))
+            {
+                castLabel = "Cast " + Number(castNow / 60f) + " minutes";
+            }
             if (resource.Length == 0 && cd <= 0f && castLabel.Length == 0)
             {
                 return string.Empty;
@@ -7677,6 +7856,12 @@ namespace ValheimClasses.Gameplay
 
         private static float CastSeconds(int level, SkillDef skill)
         {
+            // Rebirth and both inscriptions take exactly the catalog time, with no level shave.
+            if (RevivalCast(skill))
+            {
+                return skill.B;
+            }
+
             // Divine Smite is an instant melee ability.
             if (DivineSmite(skill))
             {
@@ -8384,6 +8569,13 @@ namespace ValheimClasses.Gameplay
                         AddPair(lines, "Damage", skill.B, NowHit(player, skill, skill.B));
                     }
 
+                    break;
+                case RebirthOp:
+                    lines.Add("Health " + Percent(skill.A));
+                    lines.Add("Seconds " + Number(skill.B));
+                    break;
+                case RuneOfRevival.Op:
+                case ScrollOfRevival.Op:
                     break;
                 case "raise":
                     AddPair(lines, "Health", skill.A, skill.A);
@@ -9309,7 +9501,7 @@ namespace ValheimClasses.Gameplay
         {
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
-            if (op == "track")
+            if (op == "track" || ScribeCast(skill))
             {
                 return true;
             }

@@ -129,6 +129,7 @@ druid|62|Murder of Crows|Active|Crows stun and strike your target, then draw its
 druid|66|Solar Flare|Active|A blast of sunlight where you aim, dealing fire and spirit damage. Undead and night creatures take more.|solar|solar|80|4.5|20|fire:eitr|1|60
 druid|68|Cyclone|Active|A whirlwind where you aim that pulls foes in and staggers them.|cyclone|cyclone|2.5|6|28|eitr|1|65
 druid|70|Tranquility|Active|A grove where you aim that restores health and stamina to players and pets standing in it.|tranquility|tranquility|2.5|7|40|eitr|1|75
+druid|72|Rebirth|Active|Stand inside Tranquility, beside a fallen ally. They stand at 45% health.|rebirth|rebirth|0.45|6|30|eitr|1|60
 druid|74|Earthquake|Active|The ground shakes where you aim, damaging, staggering, and slowing foes.|quake|quake|20|7|50|eitr|1|80
 druid|76|Wild Stampede|Active|Spirit beasts charge ahead of you, trampling and knocking back foes in their path.|stampede|stampede|100|22|60|eitr|1|90
 druid|80|Nature's Avatar|Active|Every form at once, with harder strikes and a group heal over time.|avatar|shape|30|0|20|avatar:eitr|1|100
