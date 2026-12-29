@@ -346,6 +346,26 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        // An owned Player that is not the local player is destroyed on the next FixedUpdate.
+        // The practice body is that case, so the ragdoll flashed and vanished. Skip both loops.
+        [HarmonyPatch(typeof(Player), nameof(Player.FixedUpdate))]
+        private static class PracticeFixedUpdatePatch
+        {
+            private static bool Prefix(Player __instance)
+            {
+                return __instance == null || __instance.GetComponent<PracticeAlly>() == null;
+            }
+        }
+
+        [HarmonyPatch(typeof(Player), nameof(Player.Update))]
+        private static class PracticeUpdatePatch
+        {
+            private static bool Prefix(Player __instance)
+            {
+                return __instance == null || __instance.GetComponent<PracticeAlly>() == null;
+            }
+        }
+
         [HarmonyPatch(typeof(Player), "FindHoverObject")]
         private static class PracticeHoverPatch
         {
