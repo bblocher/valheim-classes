@@ -434,7 +434,15 @@ namespace ValheimClasses.Gameplay
 
             tick -= interval;
             NatureSkill.NoteTick(m_character, DotElement, CasterId);
-            EffectVisuals.Hit(m_character, null, DotElement, DotDps, false);
+            bool meditationTick = MeditationDamage.BeginClassTick(this);
+            try
+            {
+                EffectVisuals.Hit(m_character, null, DotElement, DotDps, false);
+            }
+            finally
+            {
+                MeditationDamage.EndTick(meditationTick);
+            }
             if (name == BleedDrips.Status)
             {
                 CountBleedTick();
