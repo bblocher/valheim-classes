@@ -44,7 +44,7 @@ druid|avatar|crown
 druid|solar|solar_flare
 druid|cyclone|cyclone
 druid|tranquility|tranquility
-druid|rebirth|leaf
+druid|rebirth|rebirth
 druid|quake|earthquake
 druid|stampede|stampede
 magician|pact|ring
@@ -143,7 +143,7 @@ wizard|elemresist|glowshield
 wizard|inscribe|rune
 wizard|earthbolt|stone
 wizard|airbolt|lightning
-wizard|firebolt|meteor
+wizard|firebolt|fire_bolt
 wizard|earthgrasp|rock
 wizard|frostray|snow
 wizard|witchbolt|witchbolt
@@ -172,7 +172,7 @@ beastlord|claw|rapid
 beastlord|haste|runningwolf
 beastlord|hide|hood
 beastlord|roar|banner
-rogue|shiv|dagger
+rogue|shiv|shiv
 berserker|chop|cleaver
 druid|spike|swarm
 paladin|swing|sacred_flame
@@ -204,7 +204,7 @@ monk|mend|heart
 monk|flurry|rapid
 monk|cadence|breath
 monk|kick|boot
-monk|lightfeet|feather
+monk|lightfeet|light_feet
 monk|focus|rock
 monk|evade|dash
 monk|flow|hand
@@ -293,7 +293,7 @@ ranger|bind|roots
 ranger|volley|volley_arrows
 ranger|mark|eye
 ranger|field|heart
-ranger|draw|feather
+ranger|draw|solid_form
 ranger|animal|fang
 ranger|jolt|strike
 ranger|true|bullseye
