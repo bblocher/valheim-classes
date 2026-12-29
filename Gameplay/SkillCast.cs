@@ -11115,6 +11115,7 @@ namespace ValheimClasses.Gameplay
             burst.Weapon = item;
             burst.Ammo = ammo;
             burst.ArrowNock = perArrow;
+            burst.OriginalAttack = BowBurstAnimation.Capture(owner);
             burst.Remaining = extra;
             burst.Timer = 0.16f;
         }
@@ -11133,6 +11134,7 @@ namespace ValheimClasses.Gameplay
             public Nock ArrowNock;
             public int Remaining;
             public float Timer;
+            public Attack OriginalAttack;
 
             private void Update()
             {
@@ -11157,7 +11159,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Vector3 spawnAt = Owner.transform.position + OriginOffset;
-                PlayVolleyReleaseAnim(Owner, Weapon);
+                PlayVolleyReleaseAnim(Owner, Weapon, OriginalAttack);
                 GameObject go = Object.Instantiate(Prefab, spawnAt, Rotation);
                 Projectile proj = go != null ? go.GetComponent<Projectile>() : null;
                 if (proj != null)
@@ -11193,7 +11195,7 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void PlayVolleyReleaseAnim(Player owner, ItemDrop.ItemData weapon)
+        private static void PlayVolleyReleaseAnim(Player owner, ItemDrop.ItemData weapon, Attack originalAttack)
         {
             ZSyncAnimation anim = owner.GetZAnim();
             if (anim == null)
@@ -11204,6 +11206,12 @@ namespace ValheimClasses.Gameplay
             string trigger = weapon != null && weapon.m_shared != null && weapon.m_shared.m_attack != null && !string.IsNullOrEmpty(weapon.m_shared.m_attack.m_attackAnimation)
                 ? weapon.m_shared.m_attack.m_attackAnimation
                 : "bow_fire";
+            // The bow release animation has its own firing event. Only the burst may fire these follow-up arrows.
+            Attack current = BowBurstAnimation.Capture(owner);
+            if (originalAttack != null && current == originalAttack)
+            {
+                BowBurstAnimation.Suppress(originalAttack);
+            }
             anim.SetTrigger(trigger);
         }
 
