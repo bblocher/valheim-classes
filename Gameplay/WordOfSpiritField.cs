@@ -6,12 +6,12 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Cleric Word of Spirit (level 26, button turn): creates a visible golden-white spirit ring
-    /// on the ground that pulses every 1 second, dealing spirit damage and slowing foes inside.
+    /// that follows the Cleric and pulses every 1 second, dealing spirit damage and slowing foes inside.
     /// Duration scales from 2 s at Divinity 0 to 10 s at Divinity 100. Synced via RPC.
     /// </summary>
     public class WordOfSpiritField : MonoBehaviour
     {
-        private const string Rpc = "VC_WordOfSpirit";
+        private const string Rpc = "VC_WordOfSpiritFollow";
         internal const float PulseInterval = 1f;
         internal const float MinDuration = 2f;
         internal const float MaxDuration = 10f;
@@ -27,7 +27,7 @@ namespace ValheimClasses.Gameplay
             }
 
             listening = ZRoutedRpc.instance;
-            listening.Register<Vector3, float, float>(Rpc, OnRpc);
+            listening.Register<ZPackage>(Rpc, OnRpc);
         }
 
         internal static bool Is(SkillDef skill)
@@ -41,7 +41,7 @@ namespace ValheimClasses.Gameplay
             return Mathf.Lerp(MinDuration, MaxDuration, Mathf.Clamp01(div / 100f));
         }
 
-        internal static void Cast(Player player, Vector3 center, SkillDef skill, float perPulseDamage, float radius)
+        internal static void Cast(Player player, SkillDef skill, float perPulseDamage, float radius)
         {
             if (player == null || skill == null)
             {
@@ -50,37 +50,64 @@ namespace ValheimClasses.Gameplay
 
             Register();
             float duration = Duration(player);
+            Vector3 center = player.transform.position;
 
             GameObject runnerGo = new GameObject("vc_word_of_spirit_runner");
             runnerGo.transform.position = center;
             WordOfSpiritRunner runner = runnerGo.AddComponent<WordOfSpiritRunner>();
-            runner.Setup(player, center, skill, perPulseDamage, radius, duration);
+            runner.Setup(player, skill, perPulseDamage, radius, duration);
 
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, center, radius, duration);
+                ZPackage package = new ZPackage();
+                package.Write(player.GetZDOID());
+                package.Write(center);
+                package.Write(radius);
+                package.Write(duration);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, package);
             }
             else
             {
-                SpawnVisual(center, radius, duration);
+                SpawnVisual(player, player.GetZDOID(), center, radius, duration);
             }
         }
 
-        private static void OnRpc(long sender, Vector3 center, float radius, float duration)
+        private static void OnRpc(long sender, ZPackage package)
         {
             if (ZNet.instance != null && ZNet.instance.IsDedicated())
             {
                 return;
             }
 
-            SpawnVisual(center, radius, duration);
+            ZDOID id = package.ReadZDOID();
+            Vector3 center = package.ReadVector3();
+            float radius = package.ReadSingle();
+            float duration = package.ReadSingle();
+            SpawnVisual(Resolve(id), id, center, radius, duration);
         }
 
-        private static void SpawnVisual(Vector3 center, float radius, float duration)
+        internal static Player Resolve(ZDOID id)
         {
+            if (ZNetScene.instance == null || id.IsNone())
+            {
+                return null;
+            }
+
+            GameObject go = ZNetScene.instance.FindInstance(id);
+            return go != null ? go.GetComponent<Player>() : null;
+        }
+
+        private static void SpawnVisual(Player caster, ZDOID id, Vector3 center, float radius, float duration)
+        {
+            if (caster != null)
+            {
+                center = caster.transform.position;
+            }
+
             GameObject go = new GameObject("vc_word_of_spirit_vfx");
             go.transform.position = center;
             WordOfSpiritVisual vfx = go.AddComponent<WordOfSpiritVisual>();
+            vfx.Follow(caster, id);
             vfx.Begin(center, radius, duration);
         }
     }
@@ -88,7 +115,6 @@ namespace ValheimClasses.Gameplay
     internal class WordOfSpiritRunner : MonoBehaviour
     {
         private Player caster;
-        private Vector3 center;
         private SkillDef skill;
         private float damage;
         private float radius;
@@ -96,10 +122,9 @@ namespace ValheimClasses.Gameplay
         private float elapsed;
         private float nextPulse;
 
-        internal void Setup(Player owner, Vector3 at, SkillDef row, float perPulse, float r, float seconds)
+        internal void Setup(Player owner, SkillDef row, float perPulse, float r, float seconds)
         {
             caster = owner;
-            center = at;
             skill = row;
             damage = perPulse;
             radius = r;
@@ -133,7 +158,8 @@ namespace ValheimClasses.Gameplay
 
         private void Pulse()
         {
-            SkillCast.EachEnemy(center, radius, caster, delegate (Character foe)
+            transform.position = caster.transform.position;
+            SkillCast.EachEnemy(caster.transform.position, radius, caster, delegate (Character foe)
             {
                 EffectVisuals.Hit(foe, caster, "spirit", damage, false);
                 SkillCast.ApplySlow(foe, 0.6f, 2.2f, 0f, skill);
@@ -144,6 +170,10 @@ namespace ValheimClasses.Gameplay
     internal class WordOfSpiritVisual : MonoBehaviour
     {
         private const int Segments = 48;
+        private Player caster;
+        private ZDOID casterId;
+        private bool following;
+
         private float radius;
         private float duration;
         private float elapsed;
@@ -153,6 +183,45 @@ namespace ValheimClasses.Gameplay
         private Renderer discRend;
         private Light centerLight;
         private float burstAge;
+
+        internal void Follow(Player owner, ZDOID id)
+        {
+            caster = owner;
+            casterId = id;
+            following = owner != null || !id.IsNone();
+        }
+
+        private void LateUpdate()
+        {
+            if (!following)
+            {
+                return;
+            }
+
+            if (caster == null)
+            {
+                caster = WordOfSpiritField.Resolve(casterId);
+                if (caster == null)
+                {
+                    return;
+                }
+            }
+
+            if (caster.IsDead())
+            {
+                Object.Destroy(gameObject);
+                return;
+            }
+
+            Vector3 ground = caster.transform.position;
+            float floor;
+            if (ZoneSystem.instance != null && ZoneSystem.instance.FindFloor(ground + Vector3.up, out floor))
+            {
+                ground.y = floor;
+            }
+
+            transform.position = ground + (Vector3.up * 0.08f);
+        }
 
         internal void Begin(Vector3 center, float r, float seconds)
         {

@@ -4028,6 +4028,11 @@ namespace ValheimClasses.Gameplay
 
         private static Vector3 BurstCenter(Player player, SkillDef skill)
         {
+            if (WordOfSpiritField.Is(skill))
+            {
+                return player.transform.position;
+            }
+
             if (skill.ClassId == "rogue" && skill.Button == "fan")
             {
                 return FanCenter(player, skill);
@@ -4122,7 +4127,7 @@ namespace ValheimClasses.Gameplay
 
             if (WordOfSpiritField.Is(skill))
             {
-                WordOfSpiritField.Cast(player, center, skill, damage * WordOfSpiritField.PulseDamageShare, radius);
+                WordOfSpiritField.Cast(player, skill, damage * WordOfSpiritField.PulseDamageShare, radius);
                 Accept();
                 return;
             }
