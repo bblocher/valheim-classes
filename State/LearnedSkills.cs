@@ -340,6 +340,10 @@ namespace ValheimClasses.State
                 // Tiger Claw, formerly Cross, no longer replaces Jab. Jab (monk.2.jab) stays as it was saved.
                 MoveMonkSkill(ids, "monk.52.jab", "monk.52.tigerclaw");
 
+                // Kick and Round Kick swapped levels. A Monk who learned either keeps it.
+                MoveMonkSkill(ids, "monk.27.kick", "monk.15.kick");
+                MoveMonkSkill(ids, "monk.15.roundkick", "monk.27.roundkick");
+
                 // Wholeness and Light Feet were removed. A Monk loses them without losing any other skill.
                 List<string> removed = null;
                 foreach (string id in ids)
@@ -413,7 +417,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "monk.15.safefall" || parts[i] == "monk.34.flykick" || parts[i] == "monk.46.intimidate" || parts[i] == "monk.48.focus" || parts[i] == "monk.80.flurry" || parts[i] == "monk.52.jab" || IsRetiredMonkSkill(parts[i]))
+                if (parts[i] == "monk.15.safefall" || parts[i] == "monk.34.flykick" || parts[i] == "monk.46.intimidate" || parts[i] == "monk.48.focus" || parts[i] == "monk.80.flurry" || parts[i] == "monk.52.jab" || parts[i] == "monk.27.kick" || parts[i] == "monk.15.roundkick" || IsRetiredMonkSkill(parts[i]))
                 {
                     WriteSet(player, "monk", new HashSet<string>(ReadSet(player, "monk"), StringComparer.Ordinal));
                     return;

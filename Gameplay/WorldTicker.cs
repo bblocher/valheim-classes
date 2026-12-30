@@ -55,6 +55,7 @@ namespace ValheimClasses.Gameplay
             MonkMendSound.Register();
             MonkFear.Register();
             MonkSpinSweep.Register();
+            MonkFlyingKick.Register();
             RangerShots.Register();
             SacredBurn.Tick();
             Cremation.Register();

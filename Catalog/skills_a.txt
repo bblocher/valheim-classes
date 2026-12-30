@@ -26,10 +26,10 @@ monk|2|Jab|Active|Your fist cracks your target in the chest.|jab|bolt|14|0|8|blu
 monk|3|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
 monk|8|Feign Death|Active|You drop as if dead and nearby foes lose you.|feign|feign|0|4|8|sta|1
 monk|14|Mend|Active|You close the cuts on your body, or on the friend you are looking at.|mend|heal|28|0|12|sta|1
-monk|15|Round Kick|Active|You spin into a wide kick, striking every foe around you.|roundkick|monkstrike|20|3.8|10|blunt:sta:roundkick|1
+monk|27|Round Kick|Active|You spin into a wide kick, striking every foe around you.|roundkick|monkstrike|20|3.8|10|blunt:sta:roundkick|1
 monk|18|Stone Stance|Active|You plant your feet. Your armor rises and stays up.|stone|buff|16|18|12|armor:sta|1
 monk|21|Flurry|Active|Your fists speed up for a few seconds, and another punch lands before a normal swing would finish.|flurry|buff|0.4|8|14|attackSpeed:sta|1
-monk|27|Kick|Active|Your foot slams your target and stuns them. A boss only slows.|kick|stun|1.2|0|12|sta|1
+monk|15|Kick|Active|Your foot slams your target and stuns them. A boss only slows.|kick|stun|1.2|0|12|sta|1
 monk|30|Cadence|Passive|You catch your breath faster.|cadence|stats|0|0|0|staminaRegen=0.2|0
 monk|32|Rising Spirit|Passive|Standing up from Feign Death keeps your fists fast for longer, and the first fist or Jab after you rise hits harder.|rise|stats|0|0|0|mnkRise=1.5;mnkRiseHit=8|0
 monk|49|Flying Kick|Active|You dash into your target and stun them with a kick. A boss only slows.|flykick|stun|1.4|5|14|sta:dash|1

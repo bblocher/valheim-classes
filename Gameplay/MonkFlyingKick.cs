@@ -5,7 +5,8 @@ using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
-    // Monk Flying Kick: a short vertical jump, then a physical arc toward one enemy.
+    // Monk Flying Kick: a short vertical jump, a front flip, then a flight toward one enemy with the torso leaned back.
+    // A targeted flight ends at the target and applies the hit there. Other clients play the same flip and lean from RPCs.
     internal sealed class MonkFlyingKick : MonoBehaviour
     {
         private const float JumpSeconds = 0.25f;
@@ -44,6 +45,15 @@ namespace ValheimClasses.Gameplay
         private Vector3 start;
         private Vector3 flightStart;
         private Vector3 last;
+        private MonkFlyPose pose;
+
+        /// <summary>
+        /// Registers the RPCs that play the Flying Kick flip and lean on other clients.
+        /// </summary>
+        internal static void Register()
+        {
+            MonkFlyPose.Register();
+        }
 
         internal static bool Is(SkillDef s)
         {
@@ -108,6 +118,7 @@ namespace ValheimClasses.Gameplay
             move.start = who.transform.position;
             move.last = move.start;
             current = move;
+            move.pose = MonkFlyPose.Start(who);
 
             move.Face();
             who.ForceJump(Vector3.up * 6f, true);
@@ -218,7 +229,15 @@ namespace ValheimClasses.Gameplay
             fromStart.y = 0f;
             if (elapsed > MaxSeconds || traveled >= maxDistance + 1.5f || fromStart.magnitude >= maxDistance)
             {
-                Stop(true);
+                if (!untargeted)
+                {
+                    FinishAtTarget();
+                }
+                else
+                {
+                    Stop(true);
+                }
+
                 return;
             }
 
@@ -257,55 +276,10 @@ namespace ValheimClasses.Gameplay
                 Kick();
             }
 
-            if (!contacted && Touching(0f))
+            if (flightTime >= flightDuration || Touching(0.15f))
             {
-                contacted = true;
-                if (!kicked)
-                {
-                    Kick();
-                }
-            }
-
-            if (contacted)
-            {
-                contactTime += dt;
-                Drive(Vector3.zero, dt);
-
-                if (!Touching(1f))
-                {
-                    Stop(true);
-                    return;
-                }
-
-                if (KickExtended())
-                {
-                    Character victim = target;
-                    SkillDef used = skill;
-                    Stop(true);
-                    SkillCast.FinishFlyingKick(player, victim, used);
-                    return;
-                }
-
-                if (contactTime > 0.5f)
-                {
-                    Stop(true);
-                }
-
+                FinishAtTarget();
                 return;
-            }
-
-            if (flightTime > dt * 2f && lastHorizontalSpeed > 3f && moved.magnitude < lastHorizontalSpeed * dt * 0.15f)
-            {
-                stalled += dt;
-                if (stalled >= 0.14f)
-                {
-                    Stop(true);
-                    return;
-                }
-            }
-            else
-            {
-                stalled = 0f;
             }
 
             Vector3 direction = toward.sqrMagnitude > 0.001f ? toward.normalized : player.transform.forward;
@@ -317,7 +291,7 @@ namespace ValheimClasses.Gameplay
                 endWay.y = 0f;
                 Vector3 endDir = endWay.sqrMagnitude > 0.001f ? endWay.normalized : direction;
                 Vector3 end = target.transform.position - endDir * Mathf.Min(endWay.magnitude, ContactDistance() - 0.2f);
-                end.y = target.transform.position.y;
+                end.y = AimHeight(target);
 
                 Vector3 desired = Vector3.Lerp(flightStart, end, t);
                 desired.y += 4f * 0.7f * t * (1f - t);
@@ -508,6 +482,10 @@ if (delta.sqrMagnitude < bestDistance)
         {
             kicked = true;
             kickTime = 0f;
+            if (pose != null)
+            {
+                pose.SetLegOut();
+            }
             ZSyncAnimation anim = player.GetZAnim();
             if (anim != null)
             {
@@ -532,6 +510,61 @@ if (delta.sqrMagnitude < bestDistance)
             return kickTime >= KickSeconds;
         }
 
+        // Low fliers up to 5 m above the starting height are met at their own height. Higher fliers are met 5 m up.
+        private float AimHeight(Character foe)
+        {
+            float rise = foe.transform.position.y - start.y;
+            if (rise > 0.35f)
+            {
+                return start.y + Mathf.Min(rise, 5f);
+            }
+
+            return foe.transform.position.y;
+        }
+
+        private Vector3 LandingPoint(Character foe)
+        {
+            Vector3 dest = foe.transform.position;
+            Vector3 away = player.transform.position - dest;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f)
+            {
+                away = -forwardDir;
+            }
+
+            away.Normalize();
+            float stand = Mathf.Max(0.55f, player.GetRadius() + (foe.GetRadius() * 0.35f));
+            Vector3 land = dest + (away * stand);
+            land.y = AimHeight(foe);
+            return land;
+        }
+
+        private void FinishAtTarget()
+        {
+            Character victim = target;
+            SkillDef used = skill;
+            if (victim != null && !victim.IsDead() && !SkillCast.FriendlyTo(player, victim))
+            {
+                Vector3 land = LandingPoint(victim);
+                player.transform.position = land;
+                if (body != null)
+                {
+                    body.position = land;
+                }
+
+                if (!kicked)
+                {
+                    Kick();
+                }
+
+                Stop(true);
+                SkillCast.FinishFlyingKick(player, victim, used);
+                return;
+            }
+
+            Stop(true);
+        }
+
         private void Stop(bool halt)
         {
             if (!active)
@@ -540,6 +573,11 @@ if (delta.sqrMagnitude < bestDistance)
             }
 
             active = false;
+            if (pose != null)
+            {
+                pose.End();
+                pose = null;
+            }
             landing = true;
             endedAt = Time.time;
             target = null;
@@ -613,6 +651,291 @@ if (delta.sqrMagnitude < bestDistance)
                     Altitude(__instance) = __instance.transform.position.y;
                 }
             }
+        }
+    }
+
+
+    /// <summary>
+    /// Plays the Flying Kick front flip and the backward torso lean on the visual model.
+    /// The flip turns the Visual child forward through 360 degrees while airborne before the leg extends.
+    /// The lean tilts the spine back while the kicking leg is out. Both are restored when the kick ends.
+    /// </summary>
+    internal sealed class MonkFlyPose : MonoBehaviour
+    {
+        private const string StartRpc = "VC_MonkFlyPose";
+        private const string EndRpc = "VC_MonkFlyEnd";
+        private const float LeanDegrees = 20f;
+        private static ZRoutedRpc listening;
+
+        private Player player;
+        private Transform visual;
+        private Quaternion visualBase;
+        private bool holding;
+        private Transform spine;
+        private Quaternion spineBase;
+        private Quaternion spineWritten;
+        private bool leaning;
+        private float elapsed;
+        private bool legOut;
+        private bool remote;
+        private bool ended;
+
+        internal static void Register()
+        {
+            if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
+            {
+                return;
+            }
+
+            listening = ZRoutedRpc.instance;
+            listening.Register<ZDOID>(StartRpc, OnRemoteStart);
+            listening.Register<ZDOID>(EndRpc, OnRemoteEnd);
+        }
+
+        private static void OnRemoteStart(long sender, ZDOID id)
+        {
+            Player remotePlayer = FindPlayer(sender, id);
+            if (remotePlayer != null && remotePlayer != Player.m_localPlayer)
+            {
+                MonkFlyPose pose = Attach(remotePlayer);
+                pose.player = remotePlayer;
+                pose.remote = true;
+                pose.legOut = false;
+                pose.elapsed = 0f;
+                pose.ended = false;
+                pose.Capture();
+                pose.enabled = true;
+            }
+        }
+
+        private static void OnRemoteEnd(long sender, ZDOID id)
+        {
+            Player remotePlayer = FindPlayer(sender, id);
+            if (remotePlayer == null)
+            {
+                return;
+            }
+
+            MonkFlyPose pose = remotePlayer.GetComponent<MonkFlyPose>();
+            if (pose != null)
+            {
+                pose.End();
+            }
+        }
+
+        private static Player FindPlayer(long sender, ZDOID id)
+        {
+            if (ZNet.instance != null && (sender == ZNet.GetUID() || ZNet.instance.IsDedicated()))
+            {
+                return null;
+            }
+
+            if (ZNetScene.instance == null)
+            {
+                return null;
+            }
+
+            GameObject go = ZNetScene.instance.FindInstance(id);
+            return go != null ? go.GetComponent<Player>() : null;
+        }
+
+        private static MonkFlyPose Attach(Player player)
+        {
+            MonkFlyPose pose = player.GetComponent<MonkFlyPose>();
+            if (pose == null)
+            {
+                pose = player.gameObject.AddComponent<MonkFlyPose>();
+            }
+
+            return pose;
+        }
+
+        internal static MonkFlyPose Start(Player player)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            MonkFlyPose pose = Attach(player);
+            pose.player = player;
+            pose.remote = false;
+            pose.legOut = false;
+            pose.elapsed = 0f;
+            pose.ended = false;
+            pose.Capture();
+            pose.enabled = true;
+            Register();
+            Send(player, StartRpc);
+            return pose;
+        }
+
+        internal void SetLegOut()
+        {
+            legOut = true;
+        }
+
+        internal void End()
+        {
+            bool notify = !ended && !remote;
+            ended = true;
+            Restore();
+            if (notify)
+            {
+                Send(player, EndRpc);
+            }
+
+            enabled = false;
+        }
+
+        private static void Send(Player player, string rpc)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            Register();
+            ZNetView view = State.GameRefs.View(player);
+            if (ZRoutedRpc.instance != null && view != null && view.IsValid())
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, rpc, player.GetZDOID());
+            }
+        }
+
+        private void Capture()
+        {
+            Restore();
+            if (player == null)
+            {
+                player = GetComponent<Player>();
+            }
+
+            GameObject vis = player != null ? player.GetVisual() : null;
+            visual = vis != null ? vis.transform : null;
+            if (visual != null)
+            {
+                visualBase = visual.localRotation;
+                holding = true;
+            }
+
+            spine = null;
+            Animator animator = visual != null ? visual.GetComponentInChildren<Animator>() : null;
+            if (animator == null && player != null)
+            {
+                animator = State.GameRefs.AnimatorOf(player);
+            }
+
+            if (animator != null && animator.isHuman)
+            {
+                spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+                if (spine == null)
+                {
+                    spine = animator.GetBoneTransform(HumanBodyBones.Chest);
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            RestoreLean();
+            if (ended || player == null || player.IsDead() || visual == null)
+            {
+                End();
+                return;
+            }
+
+            elapsed += Time.deltaTime;
+            if (remote && elapsed > 0.55f)
+            {
+                legOut = true;
+            }
+
+            if (remote && elapsed > 2.4f)
+            {
+                End();
+                return;
+            }
+
+            float flipTime = Mathf.Clamp01((elapsed - 0.12f) / 0.40f);
+            if (flipTime < 1f)
+            {
+                float angle = 360f * Mathf.SmoothStep(0f, 1f, flipTime);
+                visual.localRotation = Quaternion.Euler(angle, 0f, 0f) * visualBase;
+                holding = true;
+                return;
+            }
+
+            if (!legOut)
+            {
+                visual.localRotation = visualBase;
+                return;
+            }
+
+            visual.localRotation = visualBase;
+            ApplyLean();
+        }
+
+        private void ApplyLean()
+        {
+            if (spine == null || visual == null)
+            {
+                return;
+            }
+
+            Transform parent = visual.parent;
+            Vector3 up = parent != null ? parent.up : Vector3.up;
+            Vector3 forward = visual.forward;
+            forward = Vector3.ProjectOnPlane(forward, up).normalized;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                return;
+            }
+
+            float angle = LeanDegrees * Mathf.Deg2Rad;
+            Vector3 tilted = (up * Mathf.Cos(angle)) - (forward * Mathf.Sin(angle));
+            spineBase = spine.localRotation;
+            spine.rotation = Quaternion.FromToRotation(up, tilted) * spine.rotation;
+            spineWritten = spine.localRotation;
+            leaning = true;
+        }
+
+        private void RestoreLean()
+        {
+            if (leaning && spine != null && SameRotation(spine.localRotation, spineWritten))
+            {
+                spine.localRotation = spineBase;
+            }
+
+            leaning = false;
+        }
+
+        private void Restore()
+        {
+            RestoreLean();
+            if (holding && visual != null)
+            {
+                visual.localRotation = visualBase;
+            }
+
+            holding = false;
+        }
+
+        private static bool SameRotation(Quaternion a, Quaternion b)
+        {
+            float same = Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) + Mathf.Abs(a.z - b.z) + Mathf.Abs(a.w - b.w);
+            float opposite = Mathf.Abs(a.x + b.x) + Mathf.Abs(a.y + b.y) + Mathf.Abs(a.z + b.z) + Mathf.Abs(a.w + b.w);
+            return Mathf.Min(same, opposite) < 0.00001f;
+        }
+
+        private void OnDisable()
+        {
+            Restore();
+        }
+
+        private void OnDestroy()
+        {
+            Restore();
         }
     }
 }

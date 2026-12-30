@@ -4317,7 +4317,7 @@ namespace ValheimClasses.Gameplay
 
         internal static void FinishFlyingKick(Player player, Character foe, SkillDef skill)
         {
-            if (player == null || foe == null || foe.IsDead() || IsFriendly(player, foe) || WallBetween(player, foe))
+            if (player == null || foe == null || foe.IsDead() || IsFriendly(player, foe))
             {
                 return;
             }
