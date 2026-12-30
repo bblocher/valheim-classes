@@ -8,7 +8,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// A short cloth rip, then a grab of cloth, for Monk Mend. Heard by the caster and nearby players.
+    /// A short cloth rip, then a grab of cloth, for Bind Wounds. Heard by the caster and nearby players.
     /// </summary>
     internal static class MonkMendSound
     {
@@ -20,7 +20,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="skill">The skill being cast.</param>
         internal static bool Is(SkillDef skill)
         {
-            return skill != null && skill.ClassId == "monk" && skill.Button == "mend" && skill.Op == "heal";
+            return BindWoundsSkill.Is(skill);
         }
 
         /// <summary>Registers the bandage sound RPC on the current network session.</summary>

@@ -25,7 +25,7 @@ monk|1|Martial Discipline|Passive|Your fists hit harder, and you move a little f
 monk|2|Jab|Active|Your fist cracks your target in the chest.|jab|bolt|14|0|8|blunt:sta|1
 monk|3|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
 monk|8|Feign Death|Active|You drop as if dead and nearby foes lose you.|feign|feign|0|4|8|sta|1
-monk|14|Mend|Active|You close the cuts on your body, or on the friend you are looking at.|mend|heal|28|0|12|sta|1
+monk|14|Bind Wounds|Active|You wrap some bandages around your wounds for a small heal over time.|mend|heal|28|0|12|sta|1
 monk|27|Round Kick|Active|You spin into a wide kick, striking every foe around you.|roundkick|monkstrike|20|3.8|10|blunt:sta:roundkick|1
 monk|18|Stone Stance|Active|You plant your feet. Your armor rises and stays up.|stone|buff|16|18|12|armor:sta|1
 monk|21|Flurry|Active|Your fists speed up for a few seconds, and another punch lands before a normal swing would finish.|flurry|buff|0.4|8|14|attackSpeed:sta|1

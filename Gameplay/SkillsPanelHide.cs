@@ -26,6 +26,7 @@ namespace ValheimClasses.Gameplay
                 || (PickPocketSkill.SkillType != Skills.SkillType.None && skill == PickPocketSkill.SkillType)
                 || (InstrumentsSkill.SkillType != Skills.SkillType.None && skill == InstrumentsSkill.SkillType)
                 || (InscribeSkill.SkillType != Skills.SkillType.None && skill == InscribeSkill.SkillType)
+                || (BindWoundsSkill.SkillType != Skills.SkillType.None && skill == BindWoundsSkill.SkillType)
                 || (SafeFallSkill.SkillType != Skills.SkillType.None && skill == SafeFallSkill.SkillType);
         }
 

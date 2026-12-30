@@ -157,6 +157,7 @@ ranger|24|Arrow Recovery|Passive|You learn to track your arrows' trajectory, all
 ranger|60|Ricochet|Active|The next arrow bounces to a second foe within 8 m for 60% damage. At bow skill 50 and level 70 it bounces on to a third foe.|ricochet|bolt|0|0|35|sta:shot|1
 ranger|72|Volley|Active|Arrows rain down on the ground you aim at, hitting foes within 6 m. The rain lasts longer as bow skill and level rise.|arrowrain|arrowrain|12|0|48|sta:bow|1
 ranger|11|Poison Arrow|Active|The next arrow from your bow poisons your target.|poison|dot|4|4|10|poison:sta:shot|1
+ranger|10|Bind Wounds|Active|You wrap some bandages around your wounds for a small heal over time.|mend|heal|28|0|12|sta|1
 ranger|9|Snare Shot|Active|Your target slows to a walk for a few seconds.|snare|slow|0.45|5|8|sta:shot|1
 ranger|14|Bind Shot|Active|The next arrow roots your target in place. A boss only slows.|bind|root|0.12|3|12|sta:shot|1
 ranger|15|Safe Fall|Passive|You take less damage from a fall.|safefall|stats|0|0|0|safeFall=0.2|0
@@ -194,7 +195,7 @@ bard|80|Woven Melodies|Passive|You can keep four songs playing at once, and the 
 beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|84|7|8|Wolf:sta|1
 beastlord|2|Slash|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1
 beastlord|8|Malaise|Active|A slow. Spends stamina.|malaise|slow|0.7|6|10|sta|1
-beastlord|15|Mend|Active|A small heal split between you and the warder. Spends stamina.|mend|healsplit|28|0|12|sta|1
+beastlord|15|Bind Wounds|Active|You wrap some bandages around your wounds for a small heal over time.|mend|heal|28|0|12|sta|1
 beastlord|15|Strike|Active|Command your summons to attack your target.|strike|command|0|28|2|-|1
 beastlord|19|Feral Haste|Active|You and your whole wolf pack attack faster for 12 seconds, more as you level. 14 stamina, 12 second cooldown.|haste|buff|0.15|12|12|attackSpeed:sta|1
 beastlord|23|Pack|Aura|While the warder is alive, nearby allies deal more damage.|pack|stats|0|0|0|damageAura=0.08;need=pet|0

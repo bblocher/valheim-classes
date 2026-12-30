@@ -490,6 +490,13 @@ namespace ValheimClasses.Gameplay
                     Burst(player, BurstCenter(player, skill), skill);
                     break;
                 case "heal":
+                    if (BindWoundsSkill.Is(skill))
+                    {
+                        BindWoundsSkill.Apply(player, skill);
+                        Accept();
+                        break;
+                    }
+
                     Heal(player, skill, false);
                     break;
                 case "healpet":
@@ -8811,6 +8818,13 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "heal":
                 case "healpet":
+                    if (BindWoundsSkill.Is(skill))
+                    {
+                        float share = BindWoundsSkill.Share(player);
+                        lines.Add("Heal over 15 seconds " + (share * 100f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% of max health");
+                        break;
+                    }
+
                     if (LesserRestoration.Is(skill))
                     {
                         float share = LesserRestoration.Share(player);

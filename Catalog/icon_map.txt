@@ -1,7 +1,7 @@
 # class|button|icon  Upgrades share the button, so they share the icon. One icon is not used twice in the same class.
 beastlord|warder|wolf
 beastlord|malaise|chain
-beastlord|mend|heart
+beastlord|mend|bind_wounds
 beastlord|pack|claws
 beastlord|feral|blood
 beastlord|savage|fang
@@ -200,7 +200,7 @@ warrior|front|boot
 warrior|unyielding|cleaver
 monk|discipline|fist
 monk|feign|ghost
-monk|mend|heart
+monk|mend|bind_wounds
 monk|flurry|rapid
 monk|celestialfists|celestial_fists
 monk|cadence|breath
@@ -329,3 +329,4 @@ ranger|arrowrain|arrow_rain
 ranger|arrowrecovery|arrow_recovery
 monk|safefall|feather
 ranger|safefall|feather
+ranger|mend|bind_wounds
