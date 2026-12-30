@@ -8112,7 +8112,11 @@ namespace ValheimClasses.Gameplay
             Player player = Player.m_localPlayer;
             if (skill.Op == "stats")
             {
-                if (ConvertUndead.Is(skill))
+                if (SentinelBulwark.Is(skill))
+                {
+                    AddStatLines(lines, player, skill);
+                }
+                else if (ConvertUndead.Is(skill))
                 {
                     ConvertUndead.AddLines(lines, player);
                 }
@@ -8601,6 +8605,12 @@ namespace ValheimClasses.Gameplay
 
         private static void AddStatLines(List<string> lines, Player player, SkillDef skill)
         {
+            if (SentinelBulwark.Is(skill))
+            {
+                lines.Add(SentinelBulwark.Line(player));
+                return;
+            }
+
             string arg = skill.Arg ?? string.Empty;
             string[] parts = arg.Split(';');
             for (int i = 0; i < parts.Length; i++)

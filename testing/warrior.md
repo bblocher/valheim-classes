@@ -6,7 +6,7 @@ Heavy armor. Strength. These skills spend stamina.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Bulwark (P), level 1.** `vclevel 1`. You should have more health than with no class. Hold block and `vchit blunt 40`. A blocked hit should hurt less than the same hit with the shield down.
+1. **Bulwark (P), level 1.** Your armor should be 1% higher than without the passive. At level 34 it should be 34% higher, and the skill tooltip and Active effects should say Armor bonus: +34%. At level 80 it is 80% higher.
 2. **Bash, level 2.** `vclevel 2`. Use Bash with no shield. It should refuse. Equip the wood shield, `spawn Greyling`, stand in melee, and use Bash. A blunt hit on your target. It spends stamina. One hit should not kill the greyling. Step back and use it again. It should say the target is too far.
 3. **Brace (P), level 5.** `vclevel 5`. `spawn Greyling`. Hold block and let it hit the shield. You should get stamina back. Riposte is not on the bar yet.
 4. **War Cry (Aura), level 13.** `vclevel 13`. `vcalle`. `spawn Greyling`. `vcswing ally` and note the number. Hold block until the greyling hits your shield, then `vcswing ally` again within a few seconds. That swing should be harder.

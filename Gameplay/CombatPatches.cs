@@ -1184,6 +1184,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
+            __result = SentinelBulwark.Apply(player, __result);
             if (__result < 0f)
             {
                 __result = 0f;
