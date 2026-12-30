@@ -24,7 +24,7 @@ Open that file and find the line `Valheim Classes <version> loaded.` Put that ve
 
 ## What to send
 
-Post in the Valheim Classes Test Server on Discord. Use the channel named for the class you played: `warrior`, `monk`, `rogue`, `berserker`, `cleric`, `druid`, `shaman`, `wizard`, `magician`, `enchanter`, `necromancer`, `paladin`, `shadowknight`, `ranger`, `bard`, or `beastlord`. Install problems that are not about one class go in `general`. One note per problem. Include:
+Post in the Valheim Classes Test Server on Discord. Use the channel named for the class you played: `sentinel`, `monk`, `rogue`, `berserker`, `cleric`, `druid`, `shaman`, `wizard`, `magician`, `enchanter`, `necromancer`, `paladin`, `shadowknight`, `ranger`, `bard`, or `beastlord`. Install problems that are not about one class go in `general`. One note per problem. Include:
 
 - The version line from the log
 - The class and the skill
@@ -63,7 +63,7 @@ Pick one class sheet below. Test the skills in level order. Run the commands on 
 
 Wear armor of the weight named on the class sheet. Other weights penalize you, and that can look like a skill is weak.
 
-- [Warrior](warrior.md)
+- [Sentinel](warrior.md)
 - [Monk](monk.md)
 - [Rogue](rogue.md)
 - [Berserker](berserker.md)

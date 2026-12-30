@@ -1,8 +1,8 @@
-# Warrior
+# Sentinel
 
 Heavy armor. Strength. These skills spend stamina.
 
-`devcommands` once. F8 and pick Warrior. `vcarmor heavy`. Warrior is heavy. `spawn ShieldWood` and equip it in the left hand.
+`devcommands` once. F8 and pick Sentinel. `vcarmor heavy`. Sentinel is heavy. `spawn ShieldWood` and equip it in the left hand.
 
 Test in level order. (P) skills stay off the bar.
 

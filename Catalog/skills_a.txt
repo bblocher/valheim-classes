@@ -1,5 +1,5 @@
 # class|level|name|kind|text|button|op|a|b|c|arg|bar
-# Warrior
+# Sentinel
 warrior|1|Bulwark|Passive|You have more health, and a raised shield covers more of each blow.|bulwark|stats|0|0|0|health=20;block=0.10|0
 warrior|2|Bash|Active|You slam your shield into your target.|bash|warbash|10|0|8|blunt:sta|1
 warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0|0|0|brace=8|0

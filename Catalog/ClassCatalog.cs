@@ -7,7 +7,7 @@ namespace ValheimClasses.Catalog
     {
         private static readonly GameClass[] Classes =
         {
-            New("warrior", "Warrior", ArmorWeight.Heavy, "Strength", "You were made for the hour the line fails. Steel answers when you call it, the ground takes your weight, and every foe learns that the way forward runs through you."),
+            New("warrior", "Sentinel", ArmorWeight.Heavy, "Strength", "You were made for the hour the line fails. Steel answers when you call it, the ground takes your weight, and every foe learns that the way forward runs through you."),
             New("monk", "Monk", ArmorWeight.Leather, "Dexterity", "Breath and bone keep a secret the armed world has forgotten. Stillness gathers until it breaks, and the strike that follows was already finished in the quiet."),
             New("rogue", "Rogue", ArmorWeight.Medium, "Dexterity", "You walk where lanterns fail and names are not spoken. The night holds your shape, and by the time the pain finds its owner, only a rumor remains."),
             New("berserker", "Berserker", ArmorWeight.Leather, "Strength", "A drum under the ribs does not know the word stop. When it takes you, wounds become a hymn, and whatever stands before the rage is already coming apart."),
