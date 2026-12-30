@@ -614,10 +614,6 @@ namespace ValheimClasses.Gameplay
         public override void ModifySpeed(float baseSpeed, ref float speed, Character character, Vector3 dir)
         {
             speed *= SpeedMul;
-            if (Token == "attr")
-            {
-                BardKit.StatusSpeed(this, character, ref speed);
-            }
         }
 
         public override void ModifyArmorMods(ref float armor)

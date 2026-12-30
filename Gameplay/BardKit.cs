@@ -723,14 +723,6 @@ namespace ValheimClasses.Gameplay
 
         // ---- Status hooks ----
 
-        internal static void StatusSpeed(ClassStatus s, Character c, ref float speed)
-        {
-            if (s.name == "vc_song_" + Swim && c != null && c.IsSwimming())
-            {
-                speed *= 1f + s.Power;
-            }
-        }
-
         internal static void StatusHurt(ClassStatus s, HitData hit)
         {
             if (s.name != "vc_song_" + Ward)
@@ -857,6 +849,44 @@ namespace ValheimClasses.Gameplay
                             break;
                         }
                     }
+                }
+            }
+        }
+
+        // Vanilla swimming starts from m_swimSpeed and then runs SEMan.ApplyStatusEffectSpeedMods,
+        // which calls each status effect's ModifySpeed. The song status is not a reliable place for
+        // this bonus, so the swim song scales the finished swim speed here, on the client that moves
+        // the swimmer, from the songs that client hears.
+        [HarmonyPatch(typeof(SEMan), "ApplyStatusEffectSpeedMods")]
+        private static class SwimSpeedPatch
+        {
+            /// <summary>
+            /// Raises a swimming player's speed while Tidewater Shanty covers them.
+            /// </summary>
+            /// <param name="___m_character">The creature whose speed is being calculated.</param>
+            /// <param name="speed">The speed after status effects.</param>
+            private static void Postfix(Character ___m_character, ref float speed)
+            {
+                if (heard.Count == 0 || speed <= 0f)
+                {
+                    return;
+                }
+
+                Player player = ___m_character as Player;
+                if (player == null || !player.IsSwimming())
+                {
+                    return;
+                }
+
+                if (player != Player.m_localPlayer && !(player.IsOwner() && player.GetComponent<PracticeAlly>() != null))
+                {
+                    return;
+                }
+
+                float bonus = Amount(player, Swim);
+                if (bonus > 0f)
+                {
+                    speed *= 1f + Mathf.Min(0.8f, bonus);
                 }
             }
         }
