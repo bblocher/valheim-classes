@@ -70,6 +70,7 @@ namespace ValheimClasses.Gameplay
         private static readonly List<BardCalm> calmNow = new List<BardCalm>();
         private static float nextScan;
         private static float nextPulse;
+        private static float trainWait;
         private static int dirgeTick;
         private static bool warned;
         private static Player owner;
@@ -176,6 +177,7 @@ namespace ValheimClasses.Gameplay
             return Brief(song) ? song.C : 0f;
         }
 
+        // Instruments strengthens held songs before each song's cap. Length and wait never read it.
         internal static float Value(Player bard, SkillDef song, float speedCurve)
         {
             if (Brief(song))
@@ -184,7 +186,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float power = SkillMath.Power(bard);
-            float boost = (1f + (Progress.AttributePoints(bard, "cha") * 0.003f)) * (1f + SkillMath.Stat(bard, "bardMastery"));
+            float boost = (1f + (Progress.AttributePoints(bard, "cha") * 0.003f)) * (1f + SkillMath.Stat(bard, "bardMastery")) * InstrumentsSkill.Factor(bard);
             float mild = song.A * power * boost * SkillMath.GrowthMild(bard);
             switch (song.Button)
             {
@@ -454,6 +456,7 @@ namespace ValheimClasses.Gameplay
                 {
                     owner = Player.m_localPlayer;
                     mine.Clear();
+                    trainWait = 0f;
                     if (owner != null)
                     {
                         SkillCast.ForgetSongs(owner);
@@ -473,6 +476,8 @@ namespace ValheimClasses.Gameplay
                     nextPulse = Time.time + 1f;
                     Pulse();
                 }
+
+                Train();
             }
             catch (Exception ex)
             {
@@ -481,6 +486,38 @@ namespace ValheimClasses.Gameplay
                     warned = true;
                     Debug.LogWarning("Valheim Classes bard songs: " + ex);
                 }
+            }
+        }
+
+        // One Instruments grant per second of playing, for each held song the local bard has up.
+        private static void Train()
+        {
+            Player bard = Player.m_localPlayer;
+            if (mine.Count == 0 || bard == null || bard.IsDead() || DownedBody.Active(bard))
+            {
+                return;
+            }
+
+            double now = Now;
+            int playing = 0;
+            for (int i = 0; i < mine.Count; i++)
+            {
+                if (mine[i].Bard == bard && mine[i].Ends > now && !Brief(mine[i].Song))
+                {
+                    playing++;
+                }
+            }
+
+            if (playing == 0)
+            {
+                return;
+            }
+
+            trainWait += Time.deltaTime;
+            while (trainWait >= InstrumentsSkill.ExperienceInterval)
+            {
+                trainWait -= InstrumentsSkill.ExperienceInterval;
+                InstrumentsSkill.GrantSecond(bard, playing);
             }
         }
 

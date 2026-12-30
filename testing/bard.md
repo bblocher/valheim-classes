@@ -6,6 +6,8 @@ Heavy armor. Charisma. Songs cost no stamina or eitr.
 
 You can keep up to three songs playing. A fourth replaces the oldest. Each song lasts 30 seconds, plus a second for every five levels past it (up to 12), and reaches 20 meters. The next song waits about 14 seconds at first, and that wait grows with the song's length. Before Lingering Notes you can keep two songs going. With Lingering Notes and Quick Refrain you can keep two going and a third for part of the time. Woven Melodies raises that to three and a fourth for part of the time. Drowsy Lullaby and Vanishing Verse are short songs with their own cooldowns, and they do not take one of the three places. Every song plays its own short melody and shows its own effect around you. Allies in range show a smaller copy of that effect.
 
+Playing songs trains the Instruments skill, 0.5 experience a second for each song playing, so two songs train twice as fast. Instruments makes songs up to 50% stronger at 100, within each song's limit. It does not change how long songs last or the wait between them. Drowsy Lullaby and Vanishing Verse neither train it nor get stronger. Instruments shows in the Skills panel once you have played a song, and the numbers on each song's hover include it.
+
 The bar holds ten songs, so every song fits.
 
 Test in level order. (P) skills stay off the bar.

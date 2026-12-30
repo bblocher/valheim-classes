@@ -68,6 +68,15 @@ namespace ValheimClasses.UI
             return sprite;
         }
 
+        // The Instruments skill has its own picture, which no ability uses.
+        internal static Sprite InstrumentsSprite()
+        {
+            Texture2D texture = Cached("skill_instruments");
+            return texture != null
+                ? Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f)
+                : null;
+        }
+
         internal static Sprite OriginalDivinitySprite()
         {
             Texture2D texture = Cached("lantern");
