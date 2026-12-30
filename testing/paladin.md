@@ -8,7 +8,7 @@ Test in level order. (P) skills stay off the bar.
 
 1. **Oath Of Divinity (P), level 1.** `vclevel 1`. `spawn Skeleton` and hit it, then `spawn Boar` and hit that. You should hit the skeleton harder. Hold block against `spawn Greyling`. You should block more, gain a little stamina when you block, and have no eitr yet.
 2. **Swing, level 2.** `vclevel 2`. `spawn Greyling`. Stand in melee and use Swing. It spends stamina. Step back and it should say the target is too far.
-3. **Lesser Restoration, level 5.** `vclevel 5`. Look at a friendly player within 16 m and use Lesser Restoration. That player should heal for (20% + 10% x Divinity/100) of your current health, with a soft golden glow and a heal sound. Look away and use it again to heal yourself. It costs 8 eitr and has an 8 second cooldown.
+3. **Lesser Restoration, level 5.** `vclevel 5`. Look at a friendly player, the practice ally, or a tamed creature within 16 m and use Lesser Restoration. That target should heal for (20% + 10% x Divinity/100) of its own current health, with a green heal number, a soft golden glow and a heal sound. Look away and use it again to heal yourself. It costs 8 eitr and has an 8 second cooldown.
 4. **Yaulp, level 8.** `vclevel 8`. `spawn Greyling`. Use Yaulp. A short burst of damage. It spends stamina.
 5. **Bash, level 13.** `vclevel 13`. `spawn Greyling`. Use Bash with no shield. It should refuse. `spawn ShieldWood`, equip it, stand in melee, and use Bash. A short stun. It spends stamina. Step back and it should say the target is too far.
 6. **Divine Smite, level 18.** `vclevel 18`. `spawn Draugr` and use Divine Smite. `spawn Boar` and use it again. It should hit the draugr harder. Your eitr should cover one Divine Smite. Before this level the class gives none.

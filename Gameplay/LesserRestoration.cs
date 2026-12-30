@@ -8,7 +8,8 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Paladin Lesser Restoration, the level 5 heal that replaced Sacred Light on button id light.
-    /// It heals for (20% + 10% x Divinity / 100) of the paladin's current health.
+    /// It heals for (20% + 10% x Divinity / 100) of the target's current health.
+    /// The target is any friendly unit under the crosshair: another player, the practice ally, a tamed creature, or a companion.
     /// </summary>
     internal static class LesserRestoration
     {
@@ -21,7 +22,7 @@ namespace ValheimClasses.Gameplay
             return skill != null && skill.ClassId == "paladin" && skill.Button == "light" && skill.Op == "heal";
         }
 
-        /// <summary>Share of the paladin's current health restored.</summary>
+        /// <summary>Share of the target's current health restored.</summary>
         /// <param name="player">The paladin casting. Null reads as Divinity 0.</param>
         /// <returns>The share, from 0.20 to 0.30.</returns>
         internal static float Share(Player player)
@@ -29,28 +30,117 @@ namespace ValheimClasses.Gameplay
             return 0.20f + (0.10f * DivinitySkill.Level(player) / 100f);
         }
 
-        /// <summary>Healing based on the paladin's current health.</summary>
+        /// <summary>Healing based on the paladin's own current health.</summary>
         /// <param name="player">The paladin casting.</param>
         /// <returns>The healing amount.</returns>
         internal static float Healing(Player player)
         {
-            return player != null ? Mathf.Max(0f, player.GetHealth()) * Share(player) : 0f;
+            return Healing(player, player);
         }
 
-        /// <summary>The friendly player under the crosshair, or the caster when there is none.</summary>
+        /// <summary>Healing based on the target's current health and the caster's Divinity.</summary>
         /// <param name="player">The paladin casting.</param>
-        /// <param name="range">Normal heal range in meters.</param>
-        /// <returns>The player to heal.</returns>
-        internal static Player Target(Player player, float range)
+        /// <param name="target">The friendly unit being healed.</param>
+        /// <returns>The healing amount.</returns>
+        internal static float Healing(Player player, Character target)
         {
-            Player ally = SkillCast.LookedCharacter(player, range) as Player;
-            if (ally != null && ally != player && !ally.IsDead() && !Rescue.IsDowned(ally)
-                && SkillCast.FriendlyTo(player, ally))
+            return player != null && target != null ? Mathf.Max(0f, target.GetHealth()) * Share(player) : 0f;
+        }
+
+        /// <summary>Heals the target and always floats the green heal number on every nearby client.</summary>
+        /// <param name="target">The friendly unit being healed.</param>
+        /// <param name="healing">The healing amount.</param>
+        internal static void Apply(Character target, float healing)
+        {
+            if (target == null || healing <= 0f)
             {
-                return ally;
+                return;
             }
 
-            return player;
+            // Character.Heal reaches the target's owner and shows the number, but only when health actually rose.
+            // showText stays true because Dark Arts reads it to tell a spell heal from regeneration.
+            bool full = target.GetHealth() >= target.GetMaxHealth();
+            target.Heal(healing, true);
+            if (full && !Infect.BlocksHeal(target) && DamageText.instance != null && ZRoutedRpc.instance != null)
+            {
+                DamageText.instance.ShowText(DamageText.TextType.Heal, target.GetTopPoint(), healing, target.IsPlayer());
+            }
+        }
+
+        /// <summary>The friendly unit under the crosshair, or the caster when there is none.</summary>
+        /// <param name="player">The paladin casting.</param>
+        /// <param name="range">Normal heal range in meters.</param>
+        /// <returns>The player, practice ally, tamed creature, or companion to heal.</returns>
+        internal static Character Target(Player player, float range)
+        {
+            Character looked = SkillCast.LookedCharacter(player, range);
+            if (CanHeal(player, looked))
+            {
+                return looked;
+            }
+
+            if (looked != null)
+            {
+                return player;
+            }
+
+            Character hovered = player.GetHoverCreature();
+            if (CanHeal(player, hovered) && Vector3.Distance(player.transform.position, hovered.transform.position) <= range + 2.25f)
+            {
+                return hovered;
+            }
+
+            // A little aim help for small creatures and bodies the cast ray slipped past.
+            Vector3 eye = player.GetEyePoint();
+            Vector3 look = player.GetLookDir().normalized;
+            Character best = null;
+            float bestAlong = range;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character other = all[i];
+                if (!CanHeal(player, other))
+                {
+                    continue;
+                }
+
+                Vector3 to = other.GetCenterPoint() - eye;
+                float along = Vector3.Dot(to, look);
+                if (along <= 0f || along > bestAlong)
+                {
+                    continue;
+                }
+
+                float off = (to - (look * along)).magnitude;
+                if (off <= other.GetRadius() + 0.6f + (along * 0.04f))
+                {
+                    best = other;
+                    bestAlong = along;
+                }
+            }
+
+            return best != null ? best : player;
+        }
+
+        private static bool CanHeal(Player player, Character other)
+        {
+            if (other == null || other == player || other.IsDead() || other.GetHealth() <= 0f)
+            {
+                return false;
+            }
+
+            Player ally = other as Player;
+            if (ally != null)
+            {
+                return !Rescue.IsDowned(ally) && !GameRefs.IsDummy(ally) && SkillCast.FriendlyTo(player, ally);
+            }
+
+            if (GameRefs.IsTrainingDummy(other))
+            {
+                return false;
+            }
+
+            return SkillCast.FriendlyTo(player, other) || other.GetComponent<PetMark>() != null;
         }
 
         internal static void Register()
@@ -65,8 +155,8 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>Shows the golden heal glow and plays the vanilla heal sound on the recipient for every client.</summary>
-        /// <param name="target">The player who was healed.</param>
-        internal static void Show(Player target)
+        /// <param name="target">The unit that was healed.</param>
+        internal static void Show(Character target)
         {
             if (target == null)
             {
@@ -99,14 +189,14 @@ namespace ValheimClasses.Gameplay
             }
 
             GameObject go = ZNetScene.instance.FindInstance(id);
-            Player player = go != null ? go.GetComponent<Player>() : null;
+            Character player = go != null ? go.GetComponent<Character>() : null;
             if (player != null)
             {
                 Draw(player);
             }
         }
 
-        private static void Draw(Player player)
+        private static void Draw(Character player)
         {
             if (player == null || player.IsDead())
             {
@@ -131,7 +221,7 @@ namespace ValheimClasses.Gameplay
             active[key] = root;
 
             Vector3 at = player.transform.position + (Vector3.up * 1.1f);
-            WildSounds.GameFor(at, 1f, 0.8f, ClassAudio.IsLocalPlayer(player), "sfx_Potion_health_Start", "sfx_staff_elder_cast");
+            WildSounds.GameFor(at, 1f, 0.8f, ClassAudio.IsLocalPlayer(player as Player), "sfx_Potion_health_Start", "sfx_staff_elder_cast");
         }
     }
 
@@ -139,14 +229,14 @@ namespace ValheimClasses.Gameplay
     internal sealed class LesserRestorationGlow : MonoBehaviour
     {
         private const float Seconds = 1.6f;
-        private Player player;
+        private Character player;
         private Light glow;
         private ParticleSystem core;
         private ParticleSystem motes;
         private float age;
         private float carry;
 
-        internal void Begin(Player owner)
+        internal void Begin(Character owner)
         {
             player = owner;
             transform.position = owner.transform.position + (Vector3.up * 1.05f);

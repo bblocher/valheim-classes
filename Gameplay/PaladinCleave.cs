@@ -7,7 +7,8 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Paladin Cleave, the level 8 melee swing that replaced Yaulp on button id yaulp.
     /// It swings the equipped weapon in a 180 degree arc in front of the paladin and hits every enemy within weapon reach plus a small margin,
-    /// dealing the equipped weapon's own damage. The swing plays the vanilla one-handed axe combo's second hit (swing_axe1), or the battleaxe primary (battleaxe_attack0) for two-handed weapons, both horizontal sweeps across the front.
+    /// dealing the equipped weapon's own damage. A one-handed sword sweeps a flat 180 degrees driven by CleaveSweep.
+    /// Other one-handed weapons play the vanilla one-handed axe combo's second hit (swing_axe1), and two-handed weapons the battleaxe primary (battleaxe_attack0).
     /// </summary>
     internal static class PaladinCleave
     {
@@ -95,7 +96,10 @@ namespace ValheimClasses.Gameplay
             player.transform.rotation = player.GetLookYaw();
             ZSyncAnimation anim = player.GetZAnim();
             ItemDrop.ItemData weapon = Weapon(player);
-            if (anim != null)
+            bool sword = weapon != null && weapon.m_shared != null
+                && weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon
+                && weapon.m_shared.m_skillType == Skills.SkillType.Swords;
+            if (anim != null && !sword)
             {
                 bool two = weapon != null && weapon.m_shared != null && DivineSmiteStrike.IsTwoHanded(weapon);
                 // Both clips are sideways sweeps. Their Hit events would also run the player's last vanilla attack,
@@ -112,6 +116,20 @@ namespace ValheimClasses.Gameplay
             }
 
             forward.Normalize();
+            if (sword)
+            {
+                CleaveSweep.Play(player, delegate { Strike(player, weapon, forward); });
+            }
+            else
+            {
+                Strike(player, weapon, forward);
+            }
+
+            SkillCast.AcceptCleave();
+        }
+
+        private static void Strike(Player player, ItemDrop.ItemData weapon, Vector3 forward)
+        {
             float reach = Reach(player);
             Vector3 origin = player.transform.position;
             int hits = 0;
@@ -150,7 +168,6 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillAudit.Detail("cleave hit " + hits + " within " + reach.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m");
-            SkillCast.AcceptCleave();
         }
 
         private static HitData WeaponHit(Player player, ItemDrop.ItemData weapon, Character foe)

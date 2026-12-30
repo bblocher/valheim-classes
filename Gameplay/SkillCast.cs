@@ -3491,12 +3491,14 @@ namespace ValheimClasses.Gameplay
             if (!petOnly && LesserRestoration.Is(skill))
             {
                 ClearOldPaladinLight(player);
-                Player recipient = LesserRestoration.Target(player, Reach(player, skill));
-                float healing = LesserRestoration.Healing(player);
+                Character recipient = LesserRestoration.Target(player, Reach(player, skill));
+                float healing = LesserRestoration.Healing(player, recipient);
                 if (healing > 0f)
                 {
-                    recipient.Heal(healing, true);
-                    DivinitySkill.NoteFormulaHeal(player, healing);
+                    LesserRestoration.Apply(recipient, healing);
+                    // A high-health creature such as a lox trains Divinity no faster than healing yourself would.
+                    float trained = recipient is Player ? healing : Mathf.Min(healing, LesserRestoration.Healing(player));
+                    DivinitySkill.NoteFormulaHeal(player, trained);
                 }
 
                 LesserRestoration.Show(recipient);
