@@ -7,14 +7,11 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Cleric Smite (level 2): a small white-gold holy bolt that flies from the cleric's hand to the target,
-    /// with a short bright chime on cast and a soft holy flash and bell on impact.
+    /// with a vanilla staff casting sound and a soft holy flash and silver-weapon hit on impact.
     /// Level 62 Wrath keeps the spirit bolt.
     /// </summary>
     internal static class SmiteVfx
     {
-        private static AudioClip castClip;
-        private static AudioClip impactClip;
-
         internal static bool Is(SkillDef skill)
         {
             return skill != null && skill.ClassId == "cleric" && skill.Button == "smite";
@@ -71,10 +68,12 @@ namespace ValheimClasses.Gameplay
             bolt.Target = target;
             bolt.To = to;
             bolt.Speed = Mathf.Max(14f, dir.magnitude / 0.3f);
-            Play(CastClip(), from, 0.7f, 25f, ClassAudio.IsLocalPlayer(player));
+            bool local = ClassAudio.IsLocalPlayer(player);
+            bolt.Local = local;
+            PlayVanilla(from, local, "sfx_staff_elder_cast");
         }
 
-        internal static void Impact(Vector3 at)
+        internal static void Impact(Vector3 at, bool local)
         {
             EffectVisuals.Flash(at, "gold", 1.6f);
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -98,82 +97,41 @@ namespace ValheimClasses.Gameplay
 
             SmiteFlash flash = go.AddComponent<SmiteFlash>();
             flash.Rend = rend;
-            Play(ImpactClip(), at, 0.75f, 25f, true);
+            PlayVanilla(at, local, "sfx_silvermace_hit", "sfx_sledge_hit");
         }
 
-        private static void Play(AudioClip clip, Vector3 at, float volume, float range, bool local)
+        // Same creation and volume path as SkillCast.PlayCast, so Smite matches the other spells.
+        private static void PlayVanilla(Vector3 at, bool local, params string[] names)
         {
-            if (clip == null)
+            if (ZNetScene.instance == null)
             {
                 return;
             }
 
-            GameObject root = new GameObject("vc_smite_sfx");
-            root.transform.position = at;
-            AudioSource source = root.AddComponent<AudioSource>();
-            source.clip = clip;
-            source.playOnAwake = false;
-            source.spatialBlend = 1f;
-            source.dopplerLevel = 0f;
-            source.rolloffMode = AudioRolloffMode.Linear;
-            source.minDistance = 2f;
-            source.maxDistance = range;
-            ClassAudio.RouteSfxMixer(source);
-            ClassAudio.Apply(source, volume, local);
-            source.Play();
-            UnityEngine.Object.Destroy(root, clip.length + 0.2f);
-        }
-
-        // Short rising bright chime: two high partials with a quick attack.
-        private static AudioClip CastClip()
-        {
-            if (castClip != null)
+            GameObject prefab = null;
+            for (int i = 0; i < names.Length && prefab == null; i++)
             {
-                return castClip;
+                prefab = ZNetScene.instance.GetPrefab(names[i]);
             }
 
-            int rate = 22050;
-            int n = (int)(rate * 0.35f);
-            float[] data = new float[n];
-            for (int i = 0; i < n; i++)
+            if (prefab == null)
             {
-                float t = i / (float)rate;
-                float env = Mathf.Min(1f, t / 0.008f) * Mathf.Exp(-t * 11f);
-                float f = 1320f + (440f * Mathf.Clamp01(t / 0.12f));
-                data[i] = env * (0.55f * Mathf.Sin(2f * Mathf.PI * f * t) + 0.25f * Mathf.Sin(2f * Mathf.PI * f * 2f * t));
+                return;
             }
 
-            castClip = GroveCastVfx.Clip("vc_smite_cast", data, rate);
-            return castClip;
-        }
-
-        // Soft holy bell on impact: lower fundamental with a gentle shimmer and short decay.
-        private static AudioClip ImpactClip()
-        {
-            if (impactClip != null)
-            {
-                return impactClip;
-            }
-
-            int rate = 22050;
-            int n = (int)(rate * 0.6f);
-            float[] data = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                float t = i / (float)rate;
-                float env = Mathf.Min(1f, t / 0.004f) * Mathf.Exp(-t * 6f);
-                float v = 0.6f * Mathf.Sin(2f * Mathf.PI * 660f * t) + 0.25f * Mathf.Sin(2f * Mathf.PI * 990f * t) + 0.12f * Mathf.Sin(2f * Mathf.PI * 1760f * t);
-                data[i] = env * v;
-            }
-
-            impactClip = GroveCastVfx.Clip("vc_smite_impact", data, rate);
-            return impactClip;
+            EffectList list = new EffectList();
+            EffectList.EffectData data = new EffectList.EffectData();
+            data.m_prefab = prefab;
+            data.m_enabled = true;
+            list.m_effectPrefabs = new EffectList.EffectData[] { data };
+            ClassAudio.ScaleCreated(list.Create(at, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, local);
         }
     }
 
     internal class SmiteBolt : MonoBehaviour
     {
         internal Character Target;
+        internal bool Local;
         internal Vector3 To;
         internal float Speed = 16f;
         private float life;
@@ -197,7 +155,7 @@ namespace ValheimClasses.Gameplay
             transform.position = next;
             if ((next - To).sqrMagnitude < 0.04f || life > 2f)
             {
-                SmiteVfx.Impact(next);
+                SmiteVfx.Impact(next, Local);
                 TrailRenderer trail = GetComponent<TrailRenderer>();
                 if (trail != null)
                 {

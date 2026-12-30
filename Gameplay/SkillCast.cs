@@ -13475,7 +13475,7 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
-            // Cleric Smite plays its own chime and impact bell.
+            // Cleric Smite plays its own vanilla cast and impact sounds.
             if (SmiteVfx.Is(skill))
             {
                 return null;
