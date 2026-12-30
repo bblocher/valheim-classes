@@ -9305,7 +9305,7 @@ namespace ValheimClasses.Gameplay
 
                     break;
                 case "warriposte":
-                    lines.Add("Absorb: " + Percent(RetaliateEffect.AbsorbFraction(player)) + " of incoming hits for 5 s (10%-80% by level)");
+                    lines.Add("Absorb: " + Percent(RetaliateEffect.AbsorbFraction(player)) + " of incoming hits for up to 5 s while blocking (10%-80% by level)");
                     lines.Add("Release: all stored damage as blunt within " + Number(RetaliateEffect.Radius) + " m");
                     break;
                 case "clehammer":

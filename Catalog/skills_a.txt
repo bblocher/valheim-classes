@@ -6,7 +6,7 @@ warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0
 warrior|13|Turtle King|Passive|Hold a second shield in your main hand while one is in your off hand. Two shields add their block armor together, but you can't parry.|warcry|stats|0|0|0|turtleKing=1|0
 warrior|17|Shielding Gong|Active|Strike your shield to sound a metallic gong, taunting foes and raising nearby allies' armor.|challenge|wargong|3|16|12|sta|1
 warrior|21|Intercept|Active|You dash to a nearby ally. While dashing and for a short time beside them, damage they would take is redirected to you. With no ally in reach you dash forward.|intercept|intercept|18|4|14|sta|1
-warrior|25|Retaliate|Active|For 5 s, absorb part of incoming hits before they touch you or your shield, then release all stored damage onto nearby foes.|riposte|warriposte|10|5|300|blunt:sta|1
+warrior|25|Retaliate|Active|For up to 5 s while blocking with a shield, absorb part of incoming hits before they touch you or your shield, then release all stored damage onto nearby foes.|riposte|warriposte|10|5|300|blunt:sta|1
 warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Retaliate releases harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|29|Shield Oath|Aura|While you hold block, you and nearby allies gain armor.|shieldoath|stats|0|0|0|blockArmor=10|0
 warrior|33|Living Shield|Passive|While Shielding Gong is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0

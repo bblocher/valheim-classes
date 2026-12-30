@@ -99,6 +99,18 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            if (!HasShield(player))
+            {
+                EffectVisuals.Say(player, "You need a shield equipped.");
+                return false;
+            }
+
+            if (!player.IsBlocking())
+            {
+                EffectVisuals.Say(player, "You need to be blocking.");
+                return false;
+            }
+
             Register();
             RetaliateEffect fx = player.GetComponent<RetaliateEffect>();
             if (fx == null)
@@ -107,6 +119,35 @@ namespace ValheimClasses.Gameplay
             }
 
             fx.StartRetaliate(player, skill);
+            return true;
+        }
+
+        private static bool HasShield(Player owner)
+        {
+            return owner != null && (TurtleKing.IsShield(owner.LeftItem) || TurtleKing.IsShield(owner.RightItem));
+        }
+
+        // Ends as soon as the Sentinel stops blocking or no longer holds a shield.
+        // An early end releases all absorbed damage, so the burst matches what was stored.
+        internal bool CheckRequirements()
+        {
+            if (!active)
+            {
+                return false;
+            }
+
+            if (player == null || player.IsDead() || DownedBody.IsDowned(player))
+            {
+                End(false);
+                return false;
+            }
+
+            if (!HasShield(player) || !player.IsBlocking())
+            {
+                End(true);
+                return false;
+            }
+
             return true;
         }
 
@@ -133,6 +174,11 @@ namespace ValheimClasses.Gameplay
         internal void AbsorbHit(HitData hit)
         {
             if (!active || player == null || hit == null || player.IsDead())
+            {
+                return;
+            }
+
+            if (!CheckRequirements())
             {
                 return;
             }
@@ -169,9 +215,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (player == null || player.IsDead() || DownedBody.IsDowned(player))
+            if (!CheckRequirements())
             {
-                End(false);
                 return;
             }
 
@@ -181,6 +226,14 @@ namespace ValheimClasses.Gameplay
             if (elapsed >= Duration)
             {
                 End(true);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (active)
+            {
+                CheckRequirements();
             }
         }
 
@@ -661,6 +714,52 @@ namespace ValheimClasses.Gameplay
             {
                 fx.AbsorbHit(hit);
             }
+        }
+    }
+
+    internal static class RetaliateRequirementCheck
+    {
+        internal static void Check(Humanoid human)
+        {
+            Player player = human as Player;
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            RetaliateEffect fx = player.GetComponent<RetaliateEffect>();
+            if (fx != null)
+            {
+                fx.CheckRequirements();
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), nameof(Player.SetControls))]
+    internal static class RetaliateControlsPatch
+    {
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(Player __instance)
+        {
+            RetaliateRequirementCheck.Check(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(Humanoid))]
+    internal static class RetaliateEquipmentPatch
+    {
+        private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Humanoid), nameof(Humanoid.UnequipItem));
+            yield return AccessTools.Method(typeof(Humanoid), nameof(Humanoid.UnequipAllItems));
+            yield return AccessTools.Method(typeof(Humanoid), nameof(Humanoid.HideHandItems));
+            yield return AccessTools.Method(typeof(Humanoid), nameof(Humanoid.EquipItem));
+        }
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(Humanoid __instance)
+        {
+            RetaliateRequirementCheck.Check(__instance);
         }
     }
 }
