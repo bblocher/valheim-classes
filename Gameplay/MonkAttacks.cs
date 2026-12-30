@@ -203,9 +203,9 @@ namespace ValheimClasses.Gameplay
             float damage = SkillCast.MonkHitDamage(player, skill);
             float radius = skill.B > 1f ? skill.B : 3.8f;
 
-            // Play the vanilla unarmed kick clip and spin the model 360 degrees while sweeping hits at each foe's bearing.
+            // Play the vanilla unarmed kick clip and spin only the visual model 360 degrees while sweeping hits at each foe's bearing.
             PaladinSwing.Begin(player, "unarmed_kick", "unarmed_kick", 1.15f, 0.35f, 0.5f, null, null);
-            MonkSpinSweep.Begin(player, radius, 0.42f, delegate (Character foe)
+            MonkSpinSweep.Begin(player, radius, MonkSpinSweep.Seconds, delegate (Character foe)
             {
                 if (player == null || player.IsDead() || foe == null || foe.IsDead())
                 {
@@ -306,18 +306,66 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Spins the Monk 360 degrees for Round Kick and delivers each enemy's hit at the moment the kick sweeps past them.
+    /// Spins the Monk's visual model 360 degrees for Round Kick and delivers each enemy's hit at the moment the kick sweeps past them.
+    /// Only the Visual child turns, so the player root, look direction, and camera stay put. Other clients play the same visual spin from an RPC.
     /// </summary>
     internal sealed class MonkSpinSweep : MonoBehaviour
     {
+        /// <summary>Total seconds of the spin, from the first turn to the settled stance.</summary>
+        internal const float Seconds = 0.72f;
+
+        private const float WindupEnd = 0.30f;
+        private const float StrikeEnd = 0.74f;
+        private const float WindupAngle = 75f;
+        private const float StrikeAngle = 315f;
+        private const string Rpc = "VC_MonkRoundSpin";
+        private static ZRoutedRpc listening;
+
         private Player player;
         private float radius;
         private float duration;
         private float elapsed;
-        private Quaternion startRot;
         private Vector3 startForward;
         private Action<Character> onHit;
+        private bool dealsHits;
+        private Transform visual;
+        private Quaternion visualBase;
+        private bool holding;
         private readonly HashSet<Character> struck = new HashSet<Character>();
+
+        /// <summary>
+        /// Registers the RPC that plays the Round Kick spin on other clients.
+        /// </summary>
+        internal static void Register()
+        {
+            if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
+            {
+                return;
+            }
+
+            listening = ZRoutedRpc.instance;
+            listening.Register<ZDOID>(Rpc, OnRemote);
+        }
+
+        private static void OnRemote(long sender, ZDOID id)
+        {
+            if (ZNet.instance != null && (sender == ZNet.GetUID() || ZNet.instance.IsDedicated()))
+            {
+                return;
+            }
+
+            if (ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            GameObject go = ZNetScene.instance.FindInstance(id);
+            Player remote = go != null ? go.GetComponent<Player>() : null;
+            if (remote != null && remote != Player.m_localPlayer)
+            {
+                Start(remote, 0f, Seconds, null, false);
+            }
+        }
 
         internal static void Begin(Player player, float radius, float duration, Action<Character> onHit)
         {
@@ -326,69 +374,146 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            Start(player, radius, duration, onHit, true);
+            Register();
+            ZNetView view = State.GameRefs.View(player);
+            if (ZRoutedRpc.instance != null && view != null && view.IsValid())
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, player.GetZDOID());
+            }
+        }
+
+        private static void Start(Player player, float radius, float duration, Action<Character> onHit, bool dealsHits)
+        {
             MonkSpinSweep sweep = player.GetComponent<MonkSpinSweep>();
             if (sweep == null)
             {
                 sweep = player.gameObject.AddComponent<MonkSpinSweep>();
             }
 
+            sweep.Restore();
             sweep.player = player;
             sweep.radius = radius;
             sweep.duration = Mathf.Max(0.15f, duration);
             sweep.elapsed = 0f;
-            sweep.startRot = player.transform.rotation;
             Vector3 fwd = player.transform.forward;
             fwd.y = 0f;
             sweep.startForward = fwd.sqrMagnitude > 0.001f ? fwd.normalized : Vector3.forward;
             sweep.onHit = onHit;
+            sweep.dealsHits = dealsHits;
             sweep.struck.Clear();
+            GameObject vis = player.GetVisual();
+            sweep.visual = vis != null ? vis.transform : null;
+            if (sweep.visual != null)
+            {
+                sweep.visualBase = sweep.visual.localRotation;
+                sweep.holding = true;
+            }
+
+            sweep.enabled = true;
+        }
+
+        /// <summary>
+        /// Body yaw at a point through the spin: a slow windup turn to 75 degrees, a fast strike rotation to 315 degrees,
+        /// and a settle from 315 to 360 degrees back to the original facing.
+        /// </summary>
+        /// <param name="t">Progress through the spin, from 0 to 1.</param>
+        /// <returns>Yaw offset in degrees, from 0 to 360.</returns>
+        internal static float SpinAngle(float t)
+        {
+            t = Mathf.Clamp01(t);
+            if (t <= WindupEnd)
+            {
+                float u = t / WindupEnd;
+                return WindupAngle * u * u;
+            }
+
+            if (t <= StrikeEnd)
+            {
+                float u = (t - WindupEnd) / (StrikeEnd - WindupEnd);
+                return WindupAngle + ((StrikeAngle - WindupAngle) * u);
+            }
+
+            float v = (t - StrikeEnd) / (1f - StrikeEnd);
+            float eased = 1f - ((1f - v) * (1f - v));
+            return StrikeAngle + ((360f - StrikeAngle) * eased);
         }
 
         private void LateUpdate()
         {
-            if (player == null || player.IsDead())
+            if (player == null || player.IsDead() || visual == null)
             {
+                Restore();
                 Destroy(this);
                 return;
             }
 
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
-            float swept = t * 360f;
-            player.transform.rotation = startRot * Quaternion.Euler(0f, swept, 0f);
+            float swept = SpinAngle(t);
+            visual.localRotation = Quaternion.Euler(0f, swept, 0f) * visualBase;
 
             Vector3 origin = player.transform.position;
-            SkillCast.MonkEachEnemy(origin, radius, player, delegate (Character foe)
+            if (dealsHits)
             {
-                if (struck.Contains(foe))
+                SkillCast.MonkEachEnemy(origin, radius, player, delegate (Character foe)
                 {
-                    return;
-                }
-
-                Vector3 to = foe.transform.position - origin;
-                to.y = 0f;
-                float bearing = to.sqrMagnitude > 0.01f ? Vector3.SignedAngle(startForward, to, Vector3.up) : 0f;
-                if (bearing < 0f)
-                {
-                    bearing += 360f;
-                }
-
-                if (bearing <= swept + 20f || t >= 0.99f)
-                {
-                    struck.Add(foe);
-                    if (onHit != null)
+                    if (struck.Contains(foe))
                     {
-                        onHit(foe);
+                        return;
                     }
-                }
-            });
+
+                    Vector3 to = foe.transform.position - origin;
+                    to.y = 0f;
+                    float bearing = to.sqrMagnitude > 0.01f ? Vector3.SignedAngle(startForward, to, Vector3.up) : 0f;
+                    if (bearing < 0f)
+                    {
+                        bearing += 360f;
+                    }
+
+                    // Foes inside the windup arc are passed before the leg extends, so they are hit as the body comes back around.
+                    float pass = bearing < WindupAngle ? bearing + 360f : bearing;
+                    if ((swept >= WindupAngle && swept + 8f >= pass) || t >= 0.99f)
+                    {
+                        struck.Add(foe);
+                        if (onHit != null)
+                        {
+                            onHit(foe);
+                        }
+                    }
+                });
+            }
 
             if (t >= 1f)
             {
-                player.transform.rotation = startRot;
-                EffectVisuals.Flash(origin + (Vector3.up * 0.6f), "blunt", radius);
+                Restore();
+                if (dealsHits)
+                {
+                    EffectVisuals.Flash(origin + (Vector3.up * 0.6f), "blunt", radius);
+                }
+
                 Destroy(this);
             }
+        }
+
+        private void Restore()
+        {
+            if (holding && visual != null)
+            {
+                visual.localRotation = visualBase;
+            }
+
+            holding = false;
+        }
+
+        private void OnDisable()
+        {
+            Restore();
+        }
+
+        private void OnDestroy()
+        {
+            Restore();
         }
     }
 

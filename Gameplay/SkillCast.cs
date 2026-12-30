@@ -12773,6 +12773,18 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "monk" && (skill.Button == "kick" || skill.Button == "flykick"))
+            {
+                // Kick and Flying Kick play the vanilla unarmed kick, not the unarmed punch.
+                if (anim != null)
+                {
+                    player.transform.rotation = player.GetLookYaw();
+                    anim.SetTrigger("unarmed_kick");
+                }
+
+                return;
+            }
+
             Attack attack = SwingAttack(player, skill);
             if (anim == null || attack == null || string.IsNullOrEmpty(attack.m_attackAnimation))
             {
