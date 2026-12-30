@@ -643,11 +643,6 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (Token == "attr")
-            {
-                BardKit.StatusHurt(this, hit);
-            }
-
             // Thorns answers the physical damage that arrived, before a ward or a shared hit reduces it.
             float physical = hit.m_damage.m_blunt + hit.m_damage.m_slash + hit.m_damage.m_pierce;
 

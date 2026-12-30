@@ -321,11 +321,6 @@ namespace ValheimClasses.Gameplay
         private LineRenderer ring;
         private readonly Vector3[] points = new Vector3[72];
 
-        private static readonly Color[] Elements =
-        {
-            new Color(1f, 0.45f, 0.15f), new Color(0.55f, 0.85f, 1f), new Color(0.5f, 0.9f, 0.3f), new Color(1f, 0.95f, 0.5f)
-        };
-
         internal static BardAura Make(Character who, string id, float strength, int layer)
         {
             GameObject go = new GameObject("vc-bard-" + id);
@@ -367,7 +362,6 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Heal: a = new Color(0.45f, 1f, 0.55f); b = new Color(0.8f, 1f, 0.8f); break;
                 case BardKit.Swim: a = new Color(0.25f, 0.85f, 0.85f); b = new Color(0.6f, 0.95f, 1f); break;
                 case BardKit.Calm: a = new Color(0.75f, 0.6f, 1f); b = new Color(0.92f, 0.85f, 1f); break;
-                case BardKit.Ward: a = Elements[0]; b = Elements[1]; break;
                 case BardKit.Eitr: a = new Color(0.3f, 0.5f, 1f); b = new Color(0.65f, 0.8f, 1f); break;
                 case BardKit.Glide: a = new Color(0.9f, 0.97f, 1f); b = new Color(0.65f, 0.85f, 1f); break;
                 case BardKit.Work: a = new Color(0.95f, 0.62f, 0.22f); b = new Color(1f, 0.82f, 0.5f); break;
@@ -434,7 +428,7 @@ namespace ValheimClasses.Gameplay
                 float top = Calm != null ? who.GetHeight() : 1.3f;
                 bool down = id == BardKit.Calm || id == BardKit.Hide;
                 StormArt.Emit(notes, transform.position + Around(angle, radius, top + (down ? 0.8f : 0f)),
-                    new Vector3(0f, down ? -0.3f : 0.45f, 0f), 0.26f, 1.8f, Tint(id == BardKit.Ward ? Elements[count % 4] : b, 0.75f));
+                    new Vector3(0f, down ? -0.3f : 0.45f, 0f), 0.26f, 1.8f, Tint(b, 0.75f));
             }
         }
 
@@ -497,10 +491,6 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Calm: // motes drifting down from above
                     StormArt.Emit(motes, at + Around(angle, Random.Range(0.2f, 0.9f), who.GetHeight() + 0.8f), Vector3.down * 0.35f, 0.13f, 2.2f, c);
                     break;
-                case BardKit.Ward: // four elemental points circling the waist
-                    angle = (age * 1.5f) + ((n % 4) * Mathf.PI * 0.5f);
-                    StormArt.Emit(motes, at + Around(angle, 0.85f, 1f), Vector3.zero, 0.2f, 0.7f, Tint(Elements[n % 4], 0.8f));
-                    break;
                 case BardKit.Eitr: // sparks drawn inward to the chest
                     Vector3 from = Around(angle, 1.3f, Random.Range(0.5f, 2f));
                     StormArt.Emit(motes, at + from, (new Vector3(0f, 1.2f, 0f) - from) * 0.9f, 0.1f, 1f, c);
@@ -530,7 +520,6 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Heal: waves = 2f; lift = 0.12f; y = 0.3f; break;
                 case BardKit.Swim: waves = 6f; lift = 0.08f; y = 0.5f; spin = 2f; break;
                 case BardKit.Calm: r = 0.4f; y = (who != null ? who.GetHeight() : 1.8f) + 0.3f; waves = 1f; lift = 0.1f; break;
-                case BardKit.Ward: r = 0.85f; y = 1f; alpha = 0.2f; break;
                 case BardKit.Eitr: waves = 5f; depth = 0.18f; spin = -0.8f; break;
                 case BardKit.Glide: r = 1.1f; waves = 4f; lift = 0.06f; spin = 3f; alpha = 0.25f; break;
                 case BardKit.Hide: alpha = 0.12f; y = 0.9f; break;
@@ -580,8 +569,7 @@ namespace ValheimClasses.Gameplay
             }
 
             ring.SetPositions(points);
-            Color c = id == BardKit.Ward ? Color.Lerp(Elements[(int)age % 4], Elements[((int)age + 1) % 4], age % 1f) : a;
-            ring.startColor = ring.endColor = Tint(c, alpha);
+            ring.startColor = ring.endColor = Tint(a, alpha);
         }
     }
 }

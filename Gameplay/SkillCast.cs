@@ -6748,19 +6748,6 @@ namespace ValheimClasses.Gameplay
                 SkillMath.NoteSong(player, skill.Id, true);
             }
 
-            // Woven Melodies refreshes every held song. Order and melody keys stay, so the oldest is still replaced first.
-            if (BardKit.Weaving(player))
-            {
-                for (int i = 0; i < list.Count; i++)
-                {
-                    SkillDef other = list[i].Brief || list[i].SkillId == skill.Id ? null : SongById(player, list[i].SkillId);
-                    if (other != null)
-                    {
-                        list[i].EndsAt = Mathf.Max(list[i].EndsAt, now + SkillMath.SongSeconds(player, other));
-                    }
-                }
-            }
-
             float wait = SkillMath.SongWait(player, skill);
             singReady[id] = now + wait;
             singWait[id] = wait;

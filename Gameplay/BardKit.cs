@@ -18,7 +18,6 @@ namespace ValheimClasses.Gameplay
         internal const string Heal = "mending";
         internal const string Swim = "tideshanty";
         internal const string Calm = "lullaby";
-        internal const string Ward = "seasons";
         internal const string Eitr = "runesong";
         internal const string Glide = "skyair";
         internal const string Hide = "vanish";
@@ -26,7 +25,7 @@ namespace ValheimClasses.Gameplay
         internal const string Work = "toilchant";
         internal const string Carry = "haulmarch";
 
-        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge, Work, Carry };
+        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Eitr, Glide, Hide, Dirge, Work, Carry };
 
         internal const float BaseRadius = 20f;
         internal const float FoeRadius = 14f;
@@ -35,7 +34,11 @@ namespace ValheimClasses.Gameplay
         internal const float DirgeSlow = 0.2f;
         internal const int DirgeEvery = 3;
         internal const float MaxCarry = 150f;
-        internal const float WeaveWait = 0.25f;
+        // The shared wait as a share of a song's base length. With both passives this holds about 2.6 songs,
+        // and Woven Melodies raises that to about 3.5.
+        internal const float WaitShare = 0.47f;
+        internal const float QuickWait = 0.9f;
+        internal const float WeaveWait = 0.75f;
         private const string StateKey = "vc_bard_songs";
         private const string RevealKey = "vc_bard_reveal";
         private const string CalmStatus = "vc_bardcalm";
@@ -125,7 +128,7 @@ namespace ValheimClasses.Gameplay
             return OnFoes(id) ? radius - (BaseRadius - FoeRadius) : radius;
         }
 
-        // Woven Melodies: a fourth song, every song played refreshes the held ones, and a much shorter wait.
+        // Woven Melodies: a fourth song and a shorter wait between songs.
         internal static bool Weaving(Player bard)
         {
             return bard != null && SkillMath.Stat(bard, "bardWeave") >= 1f;
@@ -189,7 +192,6 @@ namespace ValheimClasses.Gameplay
                 case Heal:
                 case Dirge: return song.A * power * boost * SkillMath.Growth(bard);
                 case Swim: return Mathf.Min(0.8f, mild);
-                case Ward: return Mathf.Min(0.5f, mild);
                 case Eitr: return Mathf.Min(0.01f, mild);
                 case Glide: return Mathf.Min(0.9f, mild);
                 case Work: return Mathf.Min(BardWork.MaxSpeed, mild);
@@ -225,7 +227,6 @@ namespace ValheimClasses.Gameplay
                     break;
                 case Carry: lines.Add("Carry weight +" + Num(Mathf.Round(v))); break;
                 case Calm: lines.Add("Nearby creatures stop fighting."); break;
-                case Ward: lines.Add("Fire, frost, poison, and lightning damage -" + Pct(v)); break;
                 case Eitr: lines.Add("Eitr +" + (v * 100f).ToString("0.0#", CultureInfo.InvariantCulture) + "% of max/s"); break;
                 case Glide:
                     lines.Add("Falling is slower.");
@@ -253,7 +254,7 @@ namespace ValheimClasses.Gameplay
             {
                 case "bardLinger": lines.Add("Song duration +" + Pct(v)); return true;
                 case "bardReach": lines.Add("Song range +" + Num(v) + " m"); return true;
-                case "bardQuick": lines.Add("Wait between songs -25%"); return true;
+                case "bardQuick": lines.Add("Wait between songs -" + Pct(1f - QuickWait)); return true;
                 case "bardTempo": lines.Add("Stamina cost -" + Pct(v)); return true;
                 case "bardMastery": lines.Add("Song strength +" + Pct(v)); return true;
                 case "bardWeave":
@@ -763,20 +764,6 @@ namespace ValheimClasses.Gameplay
         }
 
         // ---- Status hooks ----
-
-        internal static void StatusHurt(ClassStatus s, HitData hit)
-        {
-            if (s.name != "vc_song_" + Ward)
-            {
-                return;
-            }
-
-            float keep = 1f - Mathf.Clamp(s.Power, 0f, 0.5f);
-            hit.m_damage.m_fire *= keep;
-            hit.m_damage.m_frost *= keep;
-            hit.m_damage.m_poison *= keep;
-            hit.m_damage.m_lightning *= keep;
-        }
 
         internal static bool StatusLines(ClassStatus s, StringBuilder text)
         {

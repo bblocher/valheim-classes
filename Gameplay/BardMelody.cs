@@ -68,8 +68,6 @@ namespace ValheimClasses.Gameplay
                     return new Tune { Root = 55, Beat = 0.25f, Lead = Chant, Notes = new float[] { 0, 2, 0, 1, 3, 1, 5, 2, 99, 2, 7, 2, 5, 1, 3, 1, 0, 3 }, Under = Mallet, Bass = new float[] { -12, 2, -5, 2, -12, 2, -5, 2, -7, 2, 0, 2, -12, 3 }, UnderGain = 0.5f, Drum = 0.55f, DrumEvery = 2f, Cutoff = 1600f };
                 case "lullaby": // E flat major slow waltz on soft bells
                     return new Tune { Root = 63, Beat = 0.36f, Lead = Bell, Notes = new float[] { 4, 1, 4, 1, 7, 2, 4, 1, 2, 1, 0, 4 }, Under = Harp, Bass = new float[] { -12, 3, -5, 3, -12, 4 }, UnderGain = 0.35f, Cutoff = 2000f };
-                case "seasons": // C lydian horn call
-                    return new Tune { Root = 60, Beat = 0.3f, Lead = Horn, Notes = new float[] { 0, 1, 7, 1, 6, 1, 7, 2, 11, 1, 12, 4 }, Under = Horn, Bass = new float[] { -12, 5, -5, 5 }, UnderGain = 0.4f, Cutoff = 1600f };
                 case "haulmarch": // B flat mixolydian march on a plucked lyre, lifting at the end
                     return new Tune { Root = 58, Beat = 0.27f, Lead = Lyre, Notes = new float[] { 0, 1.5f, 0, 0.5f, 4, 1, 7, 1, 5, 1.5f, 4, 0.5f, 2, 2, 4, 1, 7, 1, 10, 1, 12, 3 }, Under = Horn, Bass = new float[] { -12, 4, -14, 4, -7, 3, -12, 3 }, UnderGain = 0.35f, Drum = 0.4f, DrumEvery = 2f, Cutoff = 1800f };
                 case "runesong": // B flat minor pentatonic, glassy bells

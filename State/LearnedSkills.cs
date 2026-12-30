@@ -325,10 +325,10 @@ namespace ValheimClasses.State
                 ShiftBard(ids);
                 MigrateBard(ids);
 
-                // Toil Chant was added after the kit. A Bard who knows the later skill of its volume studied it past 16.
-                if (ids.Contains("bard.20.lingernotes"))
+                // Toil Chant was added after the kit. A Bard who knows Lingering Notes, which followed it in 0.3.319, gets it too.
+                if (ids.Contains("bard.22.lingernotes"))
                 {
-                    ids.Add("bard.16.toilchant");
+                    ids.Add("bard.17.toilchant");
                 }
             }
 
@@ -344,17 +344,45 @@ namespace ValheimClasses.State
             "bard.52.skyair", "bard.58.weave", "bard.63.vanish", "bard.69.skaldpack", "bard.75.dirge"
         };
 
-        // Each skill learned at an old level stays learned at its new level, even when that level is still ahead.
-        // Skald's Pack becomes Hauler's March. The book-volume rule then fills in anything new in a studied volume.
-        private static void ShiftBard(HashSet<string> ids)
+        // The Bard levels used in 0.3.319, before Seasons' Round was removed.
+        private static readonly string[] SpreadBardIds =
         {
-            bool shifted = false;
-            for (int i = 0; i < ShiftedBardIds.Length && !shifted; i++)
+            "bard.1.deepbreath", "bard.2.wayfarer", "bard.7.hearthjig", "bard.11.mending", "bard.16.toilchant", "bard.20.lingernotes", "bard.25.tideshanty",
+            "bard.30.lullaby", "bard.34.farvoice", "bard.39.seasons", "bard.43.quickrefrain", "bard.48.haulmarch", "bard.52.easytempo",
+            "bard.57.runesong", "bard.62.skyair", "bard.66.mastery", "bard.71.vanish", "bard.75.dirge", "bard.80.weave"
+        };
+
+        private static bool HasShifted(HashSet<string> ids, string[] layout)
+        {
+            for (int i = 0; i < layout.Length; i++)
             {
-                shifted = ids.Contains(ShiftedBardIds[i]) && SkillCatalog.Find(ShiftedBardIds[i]) == null;
+                if (ids.Contains(layout[i]) && SkillCatalog.Find(layout[i]) == null)
+                {
+                    return true;
+                }
             }
 
-            if (!shifted)
+            return false;
+        }
+
+        // Each skill learned at an old level stays learned at its new level, even when that level is still ahead.
+        // Skald's Pack becomes Hauler's March, and Seasons' Round is dropped. The book-volume rule then fills in
+        // anything new in a studied volume.
+        private static void ShiftBard(HashSet<string> ids)
+        {
+            string[] layout;
+            bool beforeToil;
+            if (HasShifted(ids, ShiftedBardIds))
+            {
+                layout = ShiftedBardIds;
+                beforeToil = true;
+            }
+            else if (HasShifted(ids, SpreadBardIds))
+            {
+                layout = SpreadBardIds;
+                beforeToil = false;
+            }
+            else
             {
                 return;
             }
@@ -369,15 +397,15 @@ namespace ValheimClasses.State
             int[] reached = new int[9];
             int[] had = new int[9];
             int[] total = new int[9];
-            for (int i = 0; i < ShiftedBardIds.Length; i++)
+            for (int i = 0; i < layout.Length; i++)
             {
-                string old = ShiftedBardIds[i];
+                string old = layout[i];
                 string[] parts = old.Split('.');
                 int level = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
                 string button = parts[2];
                 int volume = VolumeForLevel(level);
                 // Toil Chant came later, so a volume studied before it still counts as complete.
-                bool counted = button != BardKit.Work;
+                bool counted = !beforeToil || button != BardKit.Work;
                 if (counted)
                 {
                     total[volume]++;

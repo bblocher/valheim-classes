@@ -119,7 +119,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// How long before another song can start. About two fifths of that song, and sooner with Reprise.
+        /// How long before another song can start. Just under half of that song's base length, and sooner with Quick Refrain and Woven Melodies.
         /// </summary>
         /// <param name="player">The bard.</param>
         /// <param name="song">The song that was just started.</param>
@@ -127,10 +127,14 @@ namespace ValheimClasses.Gameplay
         public static float SongWait(Player player, SkillDef song)
         {
             // The wait follows the base length, so longer songs do not slow the next one down.
-            float wait = (SongBaseSeconds + DurationBonus(player, song)) * 0.4f;
-            if (player != null && (Stat(player, "reprise") >= 1f || Stat(player, "bardQuick") >= 1f))
+            float wait = (SongBaseSeconds + DurationBonus(player, song)) * BardKit.WaitShare;
+            if (player != null && Stat(player, "reprise") >= 1f)
             {
                 wait *= 0.75f;
+            }
+            else if (player != null && Stat(player, "bardQuick") >= 1f)
+            {
+                wait *= BardKit.QuickWait;
             }
 
             if (BardKit.Weaving(player))

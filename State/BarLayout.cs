@@ -52,6 +52,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, BardKey, "1");
                     SaveSync.Write(player, ToilKey, "1");
                     SaveSync.Write(player, HaulKey, "1");
+                    SaveSync.Write(player, SpreadKey, "1");
                 }
                 return;
             }
@@ -77,6 +78,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, BardKey, "1");
                     SaveSync.Write(player, ToilKey, "1");
                     SaveSync.Write(player, HaulKey, "1");
+                    SaveSync.Write(player, SpreadKey, "1");
                 }
                 return;
             }
@@ -176,6 +178,12 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Seasons' Round was removed. Its slot is freed before any other song is placed.
+            if (classId == "bard" && DropMissing(classId, slots))
+            {
+                dirty = true;
+            }
+
             // The Bard kit was replaced, so an old Bard bar is cleared and filled once with the new songs.
             if (classId == "bard" && SaveSync.Read(player, BardKey) != "1")
             {
@@ -199,6 +207,24 @@ namespace ValheimClasses.State
             {
                 Fill(player, classId, slots, BardKit.Carry, level);
                 SaveSync.Write(player, HaulKey, "1");
+                dirty = true;
+            }
+
+            // Bard levels were spread again. Songs that moved down past this bar, and the song that waited off a full bar, are placed once.
+            if (classId == "bard" && SaveSync.Read(player, SpreadKey) != "1")
+            {
+                if (seen >= 70)
+                {
+                    Fill(player, classId, slots, 0, level, false);
+                }
+                else
+                {
+                    if (seen >= 46 && seen < 48) Fill(player, classId, slots, BardKit.Carry, level);
+                    if (seen == 56) Fill(player, classId, slots, BardKit.Eitr, level);
+                    if (seen == 61) Fill(player, classId, slots, BardKit.Glide, level);
+                }
+
+                SaveSync.Write(player, SpreadKey, "1");
                 dirty = true;
             }
 
@@ -243,6 +269,7 @@ namespace ValheimClasses.State
         private const string BardKey = "ValheimClasses.BarBardSongs";
         private const string ToilKey = "ValheimClasses.BarToilChant";
         private const string HaulKey = "ValheimClasses.BarHaulMarch";
+        private const string SpreadKey = "ValheimClasses.BarBardSpread";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)

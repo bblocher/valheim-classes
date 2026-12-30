@@ -310,7 +310,6 @@ bard|lingernotes|bard_lingernotes
 bard|tideshanty|bard_tideshanty
 bard|lullaby|bard_lullaby
 bard|farvoice|bard_farvoice
-bard|seasons|bard_seasons
 bard|quickrefrain|bard_quickrefrain
 bard|haulmarch|bard_haulmarch
 bard|easytempo|bard_easytempo
