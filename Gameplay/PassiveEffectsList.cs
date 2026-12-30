@@ -50,6 +50,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (skill.ClassId == "ranger" && skill.Button == "arrowrecovery")
+            {
+                float chance = player != null ? RangerShots.BowLevel(player) / 100f : 0f;
+                lines.Add("Arrow recovery chance " + Percent(chance));
+                return;
+            }
+
             AddStatLines(lines, player, skill);
         }
     }
@@ -81,18 +88,26 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            List<SkillDef> passives = new List<SkillDef>();
+            Dictionary<string, SkillDef> bestByButton = new Dictionary<string, SkillDef>();
             IReadOnlyList<SkillDef> all = SkillCatalog.All;
             for (int i = 0; i < all.Count; i++)
             {
                 SkillDef skill = all[i];
-                if (skill.ClassId != classId || (skill.Kind != "Passive" && skill.Kind != "Aura") || !SkillMath.Unlocked(player, skill))
+                bool passiveRow = skill.Kind == "Passive" || skill.Kind == "Aura" || (skill.Kind == "Upgrade" && skill.Op == "stats");
+                if (skill.ClassId != classId || !passiveRow || !SkillMath.Unlocked(player, skill))
                 {
                     continue;
                 }
 
-                passives.Add(skill);
+                string key = string.IsNullOrEmpty(skill.Button) ? skill.Name : skill.Button;
+                SkillDef current;
+                if (!bestByButton.TryGetValue(key, out current) || skill.Level > current.Level)
+                {
+                    bestByButton[key] = skill;
+                }
             }
+
+            List<SkillDef> passives = new List<SkillDef>(bestByButton.Values);
 
             if (passives.Count == 0)
             {

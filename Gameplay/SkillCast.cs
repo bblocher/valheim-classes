@@ -8639,15 +8639,20 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
+                if (key == "attackSpeed" && arg.IndexOf("hasteAura=") >= 0)
+                {
+                    continue;
+                }
+
                 if (key == "rogueBleed")
                 {
-                    AddPair(lines, "Damage", value, SkillMath.Scale(player, key, value));
+                    lines.Add("Bleed damage (10% proc) " + Percent(SkillMath.Scale(player, key, value)));
                     continue;
                 }
 
                 if (key == "assassinate")
                 {
-                    AddPair(lines, "Chance", value, value);
+                    lines.Add("Backstab instant-kill chance (non-boss) " + Percent(value));
                     continue;
                 }
 
@@ -8670,6 +8675,15 @@ namespace ValheimClasses.Gameplay
                 }
 
                 float scaled = SkillMath.Scale(player, key, value) * MonkFists.Passive(player, skill, key);
+                if (player != null && skill.ClassId == "beastlord" && skill.Button == "pack" && key == "damageAura")
+                {
+                    int wolves = PetService.LivingWolves(player.GetPlayerID());
+                    if (wolves > 1)
+                    {
+                        scaled *= 1f + ((Mathf.Min(wolves, 5) - 1) * 0.375f);
+                    }
+                }
+
                 if (AddClassStatLine(lines, player, key, value, scaled))
                 {
                     continue;
@@ -8729,19 +8743,175 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Riposte damage +" + Percent(scaled));
                     return true;
                 case "warshare":
-                    lines.Add("Ally damage absorbed +" + Percent(scaled));
+                    lines.Add("While Challenge is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
                     return true;
                 case "warbash":
                     lines.Add("Bash damage +" + Percent(scaled));
                     return true;
                 case "warally":
-                    lines.Add("Block heals nearby ally");
+                    lines.Add("On block: heal nearby allies +" + Number(8f * (player == null ? 1f : SkillMath.GrowthMild(player))) + " (8 m, 4 s cd)");
                     return true;
                 case "waranchor":
-                    lines.Add("Blocked hit reduction +" + Percent(scaled));
+                    lines.Add("While blocking: incoming damage -" + Percent(Mathf.Min(0.3f, scaled)));
                     return true;
                 case "warunyield":
-                    lines.Add("Stagger resist and cleave");
+                    lines.Add("While blocking, challenged, or holding line: stagger -80%, cleave 40% (3.2 m)");
+                    return true;
+                case "ambush":
+                    lines.Add("Stealth opener damage +" + Percent(scaled));
+                    return true;
+                case "armor":
+                    lines.Add("Armor +" + Number(scaled));
+                    return true;
+                case "armorAura":
+                    lines.Add("Ally armor (20 m) +" + Number(scaled));
+                    return true;
+                case "attackCut":
+                    lines.Add("Malaise foe damage cut -" + Percent(scaled));
+                    return true;
+                case "attackSpeed":
+                    lines.Add("Attack speed +" + Percent(scaled));
+                    return true;
+                case "backstabMark":
+                    lines.Add("Damage from behind vs marked +" + Percent(scaled));
+                    return true;
+                case "bleed":
+                    lines.Add("Companion bleed +" + Number(scaled) + "/s");
+                    return true;
+                case "block":
+                    lines.Add("Blocked damage reduction +" + Percent(Mathf.Min(0.5f, scaled)));
+                    return true;
+                case "blockArmor":
+                    lines.Add("While blocking: ally armor (20 m) +" + Number(scaled));
+                    return true;
+                case "bow":
+                    lines.Add("Bow damage +" + Percent(scaled));
+                    return true;
+                case "brace":
+                    lines.Add("Stamina on block +" + Number(scaled));
+                    return true;
+                case "burden":
+                    lines.Add("Slowed foes deal less damage -" + Percent(scaled));
+                    return true;
+                case "challengeArmor":
+                    lines.Add("While Challenge is up: armor +" + Number(scaled));
+                    return true;
+                case "cheatDeath":
+                    lines.Add("Prevents death once: restores 35% max health (" + (player != null && SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1" ? "spent" : "ready") + ")");
+                    return true;
+                case "damageAura":
+                    lines.Add("Ally damage (with pet, 20 m) +" + Percent(scaled));
+                    return true;
+                case "dodge":
+                    lines.Add("Dodge chance +" + Percent(scaled));
+                    return true;
+                case "eitrAura":
+                    lines.Add("Ally eitr regen (20 m) +" + Percent(scaled));
+                    return true;
+                case "eitrRegen":
+                    lines.Add("Eitr regen +" + Percent(scaled));
+                    return true;
+                case "execute":
+                    lines.Add("Slash damage under 20% target health +" + Percent(scaled));
+                    return true;
+                case "fire":
+                    lines.Add("Fire resist +" + Percent(scaled));
+                    return true;
+                case "focus":
+                    lines.Add("Damage vs companion's target +" + Percent(scaled));
+                    return true;
+                case "food":
+                    lines.Add("Food duration +" + Percent(scaled));
+                    return true;
+                case "formSpeed":
+                    lines.Add("Shapeshift move speed +" + Percent(scaled));
+                    return true;
+                case "frost":
+                    lines.Add("Frost resist +" + Percent(scaled));
+                    return true;
+                case "hasteAura":
+                    lines.Add("Ally attack speed (20 m) +" + Percent(scaled));
+                    return true;
+                case "health":
+                    lines.Add("Max health +" + Number(scaled));
+                    return true;
+                case "hitLeech":
+                    lines.Add("Health on melee hit +" + Number(scaled));
+                    return true;
+                case "killHeal":
+                    lines.Add("Health on kill +" + Number(scaled));
+                    return true;
+                case "killSta":
+                    lines.Add("Stamina on kill +" + Number(scaled));
+                    return true;
+                case "lastStand":
+                    lines.Add("Under 30% health: armor +" + Number(scaled));
+                    return true;
+                case "lightning":
+                    lines.Add("Lightning resist +" + Percent(scaled));
+                    return true;
+                case "lowRegen":
+                    lines.Add("Under 30% health: health regen +" + Number(scaled) + "/s");
+                    return true;
+                case "markDamage":
+                    lines.Add("Damage vs marked +" + Percent(scaled));
+                    return true;
+                case "penetrate":
+                    lines.Add("Spell resist penetration " + Percent(scaled));
+                    return true;
+                case "petDeath":
+                    lines.Add("Heal when companion dies +" + Number(scaled));
+                    return true;
+                case "petSave":
+                    lines.Add("Under 30% health: companion taunts foes (10 m)");
+                    return true;
+                case "pierce":
+                    lines.Add("Pierce resist +" + Percent(scaled));
+                    return true;
+                case "poison":
+                    lines.Add("Poison resist +" + Percent(scaled));
+                    return true;
+                case "poisonAura":
+                    lines.Add("Ally poison resist (20 m) +" + Percent(scaled));
+                    return true;
+                case "pulseHeal":
+                    lines.Add("Totem heal bonus +" + Number(scaled));
+                    return true;
+                case "regen":
+                    lines.Add("Health regen +" + Number(scaled) + "/s");
+                    return true;
+                case "sacrifice":
+                    lines.Add("On fatal hit: sacrifices an active summon/tether to survive");
+                    return true;
+                case "shock":
+                    lines.Add("On block: 60 blunt shock (4.5 m), ally heal 2% blocked (10 m)");
+                    return true;
+                case "skillKeep":
+                    lines.Add("Death skill loss reduced -" + Percent(scaled));
+                    return true;
+                case "slowFrost":
+                    lines.Add("Frost damage vs slowed foes +" + Number(scaled));
+                    return true;
+                case "sneak":
+                    lines.Add("Stealth detection reduction -" + Percent(scaled));
+                    return true;
+                case "speed":
+                    lines.Add("Move speed +" + Percent(scaled));
+                    return true;
+                case "spell":
+                    lines.Add("Spell damage +" + Percent(scaled));
+                    return true;
+                case "staminaAuraPool":
+                    lines.Add("Ally max stamina (20 m) +" + Number(scaled));
+                    return true;
+                case "staminaRegen":
+                    lines.Add("Stamina regen +" + Percent(scaled));
+                    return true;
+                case "unarmed":
+                    lines.Add("Unarmed damage +" + Percent(scaled));
+                    return true;
+                case "undead":
+                    lines.Add("Damage vs undead +" + Percent(scaled));
                     return true;
                 default:
                     return false;
@@ -8750,8 +8920,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool SkipStat(string key, float value)
         {
-            // Sacrificial Rites keeps sacrifice=1, but the hover should not show the scaled flag.
-            if (key == "sacrifice")
+            if (key == "ping" || key == "need")
             {
                 return true;
             }
@@ -8761,7 +8930,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            return key == "need" || key == "reprise" || key == "petSave" || key == "cheatDeath" || key == "mist" || key == "leechTwo" || key == "clarityDrain" || key == "lowAt";
+            return key == "reprise" || key == "mist" || key == "leechTwo" || key == "clarityDrain" || key == "lowAt";
         }
 
         private static void AddEffectLines(List<string> lines, Player player, SkillDef skill)

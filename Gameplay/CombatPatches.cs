@@ -691,6 +691,30 @@ namespace ValheimClasses.Gameplay
             }
 
             hit.ApplyModifier(1f + SkillMath.Stat(attacker, "markDamage"));
+            float backstabMark = SkillMath.Stat(attacker, "backstabMark");
+            if (backstabMark > 0f && IsBehind(attacker, victim))
+            {
+                hit.ApplyModifier(1f + backstabMark);
+            }
+        }
+
+        private static bool IsBehind(Player attacker, Character victim)
+        {
+            if (attacker == null || victim == null)
+            {
+                return false;
+            }
+
+            Vector3 toAttacker = attacker.transform.position - victim.transform.position;
+            toAttacker.y = 0f;
+            Vector3 forward = victim.transform.forward;
+            forward.y = 0f;
+            if (toAttacker.sqrMagnitude < 0.0001f || forward.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            return Vector3.Dot(forward.normalized, toAttacker.normalized) < -0.25f;
         }
 
         private static void ApplyExecute(Player attacker, Character victim, HitData hit)
@@ -701,12 +725,16 @@ namespace ValheimClasses.Gameplay
             }
 
             float execute = SkillMath.Stat(attacker, "execute");
-            if (execute <= 0f || victim.GetHealth() / Mathf.Max(1f, victim.GetMaxHealth()) >= 0.2f)
+            if (execute > 0f && victim.GetHealth() / Mathf.Max(1f, victim.GetMaxHealth()) < 0.2f)
             {
-                return;
+                hit.m_damage.m_slash *= 1f + execute;
             }
 
-            hit.m_damage.m_slash *= 1f + execute;
+            float assassinate = SkillMath.Stat(attacker, "assassinate");
+            if (assassinate > 0f && !SkillCast.Boss(victim) && !(victim is Player) && IsBehind(attacker, victim) && Random.value < assassinate)
+            {
+                hit.m_damage.m_damage += victim.GetHealth() + victim.GetMaxHealth();
+            }
         }
 
         private static void ApplyAuras(Player attacker, Character victim, HitData hit)
@@ -1137,47 +1165,38 @@ namespace ValheimClasses.Gameplay
         }
     }
 
-    [HarmonyPatch(typeof(Character), nameof(Character.GetBodyArmor))]
+    // Player.GetBodyArmor overrides Character.GetBodyArmor without calling base, so passive armor
+    // bonuses must patch Player.GetBodyArmor. Status ArmorAdd already applies via ClassStatus.ModifyArmorMods,
+    // and SentinelBulwarkArmorPatch runs at Priority.Last so Bulwark is never double-counted.
+    [HarmonyPatch(typeof(Player), nameof(Player.GetBodyArmor))]
     public static class ArmorPatch
     {
-        public static void Postfix(Character __instance, ref float __result)
+        public static void Postfix(Player __instance, ref float __result)
         {
-            Player player = __instance as Player;
-            if (player == null || GameRefs.IsDummy(player))
+            if (__instance == null || GameRefs.IsDummy(__instance))
             {
                 return;
             }
 
-            __result += SkillMath.Stat(player, "armor");
-            __result += SkillMath.Aura(player, "armorAura");
-            __result += BlockArmor(player);
-            if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
+            __result += SkillMath.Stat(__instance, "armor");
+            __result += SkillMath.Aura(__instance, "armorAura");
+            __result += BlockArmor(__instance);
+            if (__instance.GetHealth() / Mathf.Max(1f, __instance.GetMaxHealth()) < 0.3f)
             {
-                __result += SkillMath.Stat(player, "lastStand");
+                __result += SkillMath.Stat(__instance, "lastStand");
             }
 
-            if (Statuses.Has(player, "vc_challenge"))
+            if (Statuses.Has(__instance, "vc_challenge"))
             {
-                __result += SkillMath.Stat(player, "challengeArmor");
+                __result += SkillMath.Stat(__instance, "challengeArmor");
             }
 
-            ClassStatus shape = Statuses.Find(player, "vc_shape");
-            if (shape != null)
+            ClassStatus buff = Statuses.Find(__instance, "vc_buff");
+            if (buff != null && buff.ArmorPercent > 0f)
             {
-                __result += shape.ArmorAdd;
+                __result *= 1f + buff.ArmorPercent;
             }
 
-            ClassStatus buff = Statuses.Find(player, "vc_buff");
-            if (buff != null)
-            {
-                __result += buff.ArmorAdd;
-                if (buff.ArmorPercent > 0f)
-                {
-                    __result *= 1f + buff.ArmorPercent;
-                }
-            }
-
-            __result = SentinelBulwark.Apply(player, __result);
             if (__result < 0f)
             {
                 __result = 0f;
