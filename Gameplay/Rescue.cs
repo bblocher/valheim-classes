@@ -83,6 +83,29 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
+            // A practice ally goes down like a real player. Vanilla Player.OnDeath would change the
+            // local player's death statistics and request a respawn.
+            if (PracticeAllyBehavior.IsAlly(player) && Player.m_localPlayer != null)
+            {
+                if (DownedBody.BeginPractice(player, Player.m_localPlayer))
+                {
+                    DownedBody.ClearDeadFlag(player);
+                    return true;
+                }
+
+                // No ragdoll could be made. Remove only the practice ally.
+                if (ZNetScene.instance != null)
+                {
+                    ZNetScene.instance.Destroy(player.gameObject);
+                }
+                else
+                {
+                    UnityEngine.Object.Destroy(player.gameObject);
+                }
+
+                return true;
+            }
+
             return false;
         }
 

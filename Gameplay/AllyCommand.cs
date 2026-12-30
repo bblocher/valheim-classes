@@ -12,7 +12,7 @@ namespace ValheimClasses.Gameplay
         private static bool added;
 
         /// <summary>
-        /// Registers vcalle once. vcalle spawns a practice ally in front of you, vcalle down spawns one that is downed, and vcalle clear removes it.
+        /// Registers vcalle once. vcalle spawns a practice ally in front of you, vcalle down spawns one that is downed, vcalle follow toggles mirroring, and vcalle clear removes it.
         /// </summary>
         public static void Postfix()
         {
@@ -24,7 +24,7 @@ namespace ValheimClasses.Gameplay
             added = true;
             new Terminal.ConsoleCommand(
                 "vcalle",
-                "Spawn a practice ally. vcalle. vcalle down (spawn a downed ally to test revives). vcalle clear.",
+                "Spawn a practice ally. vcalle. vcalle down (spawn a downed ally to test revives). vcalle follow (toggle mirroring your movement, off by default). vcalle clear.",
                 delegate (Terminal.ConsoleEventArgs args)
                 {
                     Run(args);
@@ -38,6 +38,16 @@ namespace ValheimClasses.Gameplay
             if (player == null)
             {
                 args.Context.AddString("No player.");
+                return;
+            }
+
+            if (args.Length >= 2 && string.Equals(args[1], "follow", System.StringComparison.OrdinalIgnoreCase))
+            {
+                PracticeAllyBehavior.Mirroring = !PracticeAllyBehavior.Mirroring;
+                PracticeAllyBehavior.StopAll();
+                args.Context.AddString(PracticeAllyBehavior.Mirroring
+                    ? "Ally mirroring is on: the ally copies your movement."
+                    : "Ally mirroring is off: the ally stands still.");
                 return;
             }
 
@@ -93,6 +103,7 @@ namespace ValheimClasses.Gameplay
                 body.AddComponent<PracticeAlly>();
             }
 
+            PracticeAllyBehavior.Setup(ally, local);
             ally.SetHealth(Mathf.Max(25f, ally.GetMaxHealth()));
             if (down)
             {

@@ -168,6 +168,24 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public class PracticeAlly : MonoBehaviour
     {
+        private Player player;
+
+        private void FixedUpdate()
+        {
+            if (player == null)
+            {
+                player = GetComponent<Player>();
+            }
+
+            if (player == null)
+            {
+                return;
+            }
+
+            PracticeAllyBehavior.KeepTargetable(player);
+            PracticeAllyBehavior.Drive(player);
+        }
+
         private void OnDestroy()
         {
             DownedBody.RemovePracticeFor(GetComponent<Player>());
