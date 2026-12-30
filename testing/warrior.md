@@ -6,7 +6,7 @@ Heavy armor. Strength. These skills spend stamina.
 
 Test in level order. (P) skills stay off the bar.
 
-1. **Bulwark (P), level 1.** Your armor should be 1% higher than without the passive. At level 34 it should be 34% higher, and the skill tooltip and Active effects should say Armor bonus: +34%. At level 80 it is 80% higher.
+1. **Bulwark (P), level 1.** Your armor should be 0.625% higher than without the passive. At level 34 it should be 21.25% higher, and the skill tooltip and Active effects should say Armor bonus: +21.25%. At level 80 it is 50% higher.
 2. **Bash, level 2.** `vclevel 2`. Use Bash with no shield. It should refuse. Equip the wood shield, `spawn Greyling`, stand in melee, and use Bash. A blunt hit on your target. It spends stamina. One hit should not kill the greyling. Step back and use it again. It should say the target is too far.
 3. **Brace (P), level 5.** `vclevel 5`. `spawn Greyling`. Hold block and let it hit the shield. You should get stamina back. Riposte is not on the bar yet.
 4. **Turtle King (P), level 13.** `vclevel 13`. `spawn ShieldWood 2`. Equip one shield (goes to off hand), then equip the second shield (goes to main hand). Both shields should be held and visible. Hold block against a foe: block armor should be the sum of both shields, and timed blocks should never parry. Normal weapon attacks should not fire while dual-shielding. Unequip the off-hand shield: the main-hand shield should also unequip.

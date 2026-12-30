@@ -311,11 +311,26 @@ namespace ValheimClasses.UI
 
         private void Show()
         {
+            // Keep interior gaps; hide only empty slots after the last ability.
+            // The Class Book has its own always-visible row of ten slots for dragging skills.
+            int visible = 0;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(buttons[i]))
+                {
+                    visible = i + 1;
+                }
+            }
+
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i] != null)
                 {
-                    slots[i].SetActive(true);
+                    bool show = i < visible;
+                    if (slots[i].activeSelf != show)
+                    {
+                        slots[i].SetActive(show);
+                    }
                 }
             }
         }
@@ -381,6 +396,8 @@ namespace ValheimClasses.UI
                 icons.Add(icon);
                 sweeps.Add(sweep);
             }
+
+            Show();
         }
 
         private void RefreshReadiness(Player player)
