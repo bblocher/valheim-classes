@@ -320,6 +320,38 @@ namespace ValheimClasses.State
                 ids.Add("ranger.11.poison");
             }
 
+            if (classId == "monk")
+            {
+                // Light Feet moved from level 46 to level 3. A Monk who learned it keeps it.
+                if (ids.Remove("monk.46.lightfeet"))
+                {
+                    ids.Add("monk.3.lightfeet");
+                }
+
+                // Wholeness was removed. A Monk loses it without losing any other skill.
+                List<string> removed = null;
+                foreach (string id in ids)
+                {
+                    if (IsRetiredMonkSkill(id))
+                    {
+                        if (removed == null)
+                        {
+                            removed = new List<string>();
+                        }
+
+                        removed.Add(id);
+                    }
+                }
+
+                if (removed != null)
+                {
+                    for (int i = 0; i < removed.Count; i++)
+                    {
+                        ids.Remove(removed[i]);
+                    }
+                }
+            }
+
             if (classId == "bard")
             {
                 ShiftBard(ids);
@@ -335,6 +367,37 @@ namespace ValheimClasses.State
 
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
+        }
+
+        private static bool IsRetiredMonkSkill(string id)
+        {
+            string[] parts = id.Split('.');
+            return parts.Length == 3 && parts[0] == "monk" && parts[2] == "whole";
+        }
+
+        // Saves the migrated Monk skills for the owning player, so retired skills leave the saved data.
+        internal static void PersistMonkMigration(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            string raw = SaveSync.Read(player, Key("monk"));
+            if (string.IsNullOrEmpty(raw))
+            {
+                return;
+            }
+
+            string[] parts = raw.Split('|');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] == "monk.46.lightfeet" || IsRetiredMonkSkill(parts[i]))
+                {
+                    WriteSet(player, "monk", new HashSet<string>(ReadSet(player, "monk"), StringComparer.Ordinal));
+                    return;
+                }
+            }
         }
 
         // The Bard levels used from 0.3.316 to 0.3.318, before the kit was spread evenly over levels 1 to 80.

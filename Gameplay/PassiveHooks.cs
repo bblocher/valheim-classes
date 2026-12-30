@@ -258,7 +258,7 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                staminaMultiplier *= 1f + SkillMath.Aura(player, "staminaRegen");
+                staminaMultiplier *= 1f + Mathf.Max(SkillMath.Aura(player, "staminaRegen"), SkillMath.Stat(player, "mnkCadence"));
                 if (Cold(__instance))
                 {
                     staminaMultiplier *= 1f + SkillMath.Stat(player, "coldSta");

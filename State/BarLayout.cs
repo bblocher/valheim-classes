@@ -31,6 +31,7 @@ namespace ValheimClasses.State
                 return;
             }
 
+            LearnedSkills.PersistMonkMigration(player);
             int level = Progress.GetLevel(player);
             string raw = SaveSync.Read(player, Key(classId));
             if (string.IsNullOrEmpty(raw))
@@ -88,6 +89,12 @@ namespace ValheimClasses.State
             }
 
             bool dirty = false;
+            // Wholeness was removed. Free its slot before any other skill is placed.
+            if (classId == "monk" && DropMissing(classId, slots))
+            {
+                dirty = true;
+            }
+
             // Shaggy Companion replaced a passive, so a Beastlord already past it gets it once.
             if (classId == "beastlord" && SaveSync.Read(player, BeastKey) != "1")
             {

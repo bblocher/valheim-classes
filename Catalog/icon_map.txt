@@ -213,7 +213,6 @@ monk|still|moon
 monk|palm|palm
 monk|stone|armor
 monk|flykick|leap
-monk|whole|leaf
 monk|jab|strike
 cleric|favor|chalice
 cleric|light|nimbus

@@ -908,6 +908,12 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         private static string Remap(SkillDef skill, string key)
         {
+            // Monk Cadence restores only the Monk's own stamina.
+            if (skill.ClassId == "monk" && skill.Button == "cadence" && key == "staminaRegen")
+            {
+                return "mnkCadence";
+            }
+
             if (skill.Button == "winter" && key == "eitrRegen")
             {
                 return "coldEitr";
