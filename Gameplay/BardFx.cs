@@ -348,6 +348,7 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Ward: a = Elements[0]; b = Elements[1]; break;
                 case BardKit.Eitr: a = new Color(0.3f, 0.5f, 1f); b = new Color(0.65f, 0.8f, 1f); break;
                 case BardKit.Glide: a = new Color(0.9f, 0.97f, 1f); b = new Color(0.65f, 0.85f, 1f); break;
+                case BardKit.Work: a = new Color(0.95f, 0.62f, 0.22f); b = new Color(1f, 0.82f, 0.5f); break;
                 case BardKit.Hide: a = new Color(0.5f, 0.5f, 0.7f); b = new Color(0.7f, 0.7f, 0.85f); break;
                 default: a = new Color(1f, 0.2f, 0.25f); b = new Color(0.7f, 0.1f, 0.3f); break;
             }
@@ -424,6 +425,7 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Hide: return 6f;
                 case BardKit.Calm: return 6f;
                 case BardKit.Dirge: return 14f;
+                case BardKit.Work: return 2f;
                 default: return 10f;
             }
         }
@@ -449,6 +451,20 @@ namespace ValheimClasses.Gameplay
                     break;
                 case BardKit.Swim: // rising bubbles
                     StormArt.Emit(motes, at + Around(angle, Random.Range(0.3f, 0.8f), 0.6f), Vector3.up * Random.Range(0.4f, 0.8f), Random.Range(0.08f, 0.16f), 1.5f, c);
+                    break;
+                case BardKit.Work: // each beat strikes a small spray of sparks and a puff of dust, stepping around the body
+                    angle = n * 2.4f;
+                    out1 = Around(angle, 1f, 0f);
+                    side = new Vector3(-out1.z, 0f, out1.x);
+                    Vector3 strike = at + Around(angle, radius, 0.35f);
+                    int sparks = strength < 1f ? 3 : 5;
+                    for (int i = 0; i < sparks; i++)
+                    {
+                        Vector3 fly = (out1 * Random.Range(0.4f, 1f)) + (side * Random.Range(-0.8f, 0.8f)) + (Vector3.up * Random.Range(0.5f, 1.3f));
+                        StormArt.Emit(motes, strike, fly, 0.07f, 0.45f, Tint(b, 0.8f));
+                    }
+
+                    StormArt.Emit(motes, strike, (out1 * 0.2f) + (Vector3.up * 0.15f), 0.45f, 1.2f, Tint(a, 0.2f));
                     break;
                 case BardKit.Calm: // motes drifting down from above
                     StormArt.Emit(motes, at + Around(angle, Random.Range(0.2f, 0.9f), who.GetHeight() + 0.8f), Vector3.down * 0.35f, 0.13f, 2.2f, c);
@@ -490,6 +506,12 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Eitr: waves = 5f; depth = 0.18f; spin = -0.8f; break;
                 case BardKit.Glide: r = 1.1f; waves = 4f; lift = 0.06f; spin = 3f; alpha = 0.25f; break;
                 case BardKit.Hide: alpha = 0.12f; y = 0.9f; break;
+                case BardKit.Work: // a low octagon that thumps on the beat
+                    float thump = Mathf.Exp(-6f * Mathf.Repeat(age, 0.5f));
+                    r += 0.1f * thump;
+                    alpha = 0.15f + (0.2f * thump);
+                    y = 0.08f;
+                    break;
                 default:
                     float t = Mathf.Repeat(age, BardKit.DirgeEvery) / 1.2f;
                     r = Mathf.Lerp(0.6f, 5f, Mathf.Clamp01(t));
@@ -507,7 +529,14 @@ namespace ValheimClasses.Gameplay
                     w = (i % 2 == 0) ? 1f : -1f;
                 }
 
-                points[i] = Around(angle, r + (w * depth), y + (w * lift));
+                float edge = r + (w * depth);
+                if (id == BardKit.Work)
+                {
+                    float facet = Mathf.PI / 4f;
+                    edge = r * Mathf.Cos(facet * 0.5f) / Mathf.Cos(Mathf.Repeat(angle, facet) - (facet * 0.5f));
+                }
+
+                points[i] = Around(angle, edge, y + (w * lift));
             }
 
             ring.SetPositions(points);

@@ -23,8 +23,9 @@ namespace ValheimClasses.Gameplay
         internal const string Glide = "skyair";
         internal const string Hide = "vanish";
         internal const string Dirge = "dirge";
+        internal const string Work = "toilchant";
 
-        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge };
+        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge, Work };
 
         internal const float BaseRadius = 20f;
         internal const float FoeRadius = 14f;
@@ -160,6 +161,7 @@ namespace ValheimClasses.Gameplay
                 case Ward: return Mathf.Min(0.5f, mild);
                 case Eitr: return Mathf.Min(0.01f, mild);
                 case Glide: return Mathf.Min(0.9f, mild);
+                case Work: return Mathf.Min(BardWork.MaxSpeed, mild);
                 default: return mild;
             }
         }
@@ -184,6 +186,10 @@ namespace ValheimClasses.Gameplay
                 case Swim:
                     lines.Add("Swim speed +" + Pct(v));
                     lines.Add("Swim stamina cost -" + Pct(SwimStaminaCut));
+                    break;
+                case Work:
+                    lines.Add("Work speed +" + Pct(v));
+                    lines.Add("Work stamina cost -" + Pct(BardWork.Cut(v)));
                     break;
                 case Calm: lines.Add("Nearby creatures stop fighting."); break;
                 case Ward: lines.Add("Fire, frost, poison, and lightning damage -" + Pct(v)); break;

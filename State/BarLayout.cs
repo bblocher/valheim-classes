@@ -50,6 +50,7 @@ namespace ValheimClasses.State
                 if (classId == "bard")
                 {
                     SaveSync.Write(player, BardKey, "1");
+                    SaveSync.Write(player, ToilKey, "1");
                 }
                 return;
             }
@@ -73,6 +74,7 @@ namespace ValheimClasses.State
                 if (classId == "bard")
                 {
                     SaveSync.Write(player, BardKey, "1");
+                    SaveSync.Write(player, ToilKey, "1");
                 }
                 return;
             }
@@ -182,6 +184,14 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Toil Chant is new at 8, so a Bard already past it gets it once when a slot is free.
+            if (classId == "bard" && SaveSync.Read(player, ToilKey) != "1")
+            {
+                Fill(player, classId, slots, BardKit.Work, level);
+                SaveSync.Write(player, ToilKey, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(player, classId, slots, level);
@@ -221,6 +231,7 @@ namespace ValheimClasses.State
         private const string TreeKey = "ValheimClasses.BarTree";
         private const string ArcaneKey = "ValheimClasses.BarArcaneShield";
         private const string BardKey = "ValheimClasses.BarBardSongs";
+        private const string ToilKey = "ValheimClasses.BarToilChant";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)

@@ -48,6 +48,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Voice Choir = V(0.22f, 0.8f, 0.85f, 0.45f, 0.003f, 0f, 1f, 0.45f, 0.3f, 0.1f);
         private static readonly Voice Mallet = V(0.006f, 8f, 0f, 0.15f, 0f, 3f, 1f, 0.1f, 0.05f, 0.25f);
         private static readonly Voice Cello = V(0.1f, 1f, 0.85f, 0.25f, 0.003f, 0f, 1f, 0.65f, 0.4f, 0.22f, 0.1f);
+        private static readonly Voice Chant = V(0.04f, 3f, 0.6f, 0.12f, 0f, 0f, 1f, 0.6f, 0.35f, 0.15f, 0.05f);
         private static readonly Voice Pad = V(0.25f, 0.6f, 0.9f, 0.5f, 0f, 0f, 1f, 0.3f, 0.1f);
 
         private static Tune For(string id)
@@ -62,6 +63,8 @@ namespace ValheimClasses.Gameplay
                     return new Tune { Root = 65, Beat = 0.3f, Lead = Harp, Notes = new float[] { 0, 1, 4, 1, 7, 1, 12, 1, 11, 1, 7, 1, 9, 2, 7, 3 }, Under = Pad, Bass = new float[] { -12, 6, -7, 5 }, UnderGain = 0.3f };
                 case "tideshanty": // A dorian shanty on a reed
                     return new Tune { Root = 57, Beat = 0.24f, Lead = Reed, Notes = new float[] { 0, 2, 3, 1, 7, 2, 9, 1, 7, 2, 5, 1, 3, 2, 2, 1, 0, 3 }, Under = Cello, Bass = new float[] { -12, 6, -7, 6, -12, 3 }, UnderGain = 0.35f, Cutoff = 1800f };
+                case "toilchant": // G dorian work chant, a call and answer over a steady drum
+                    return new Tune { Root = 55, Beat = 0.25f, Lead = Chant, Notes = new float[] { 0, 2, 0, 1, 3, 1, 5, 2, 99, 2, 7, 2, 5, 1, 3, 1, 0, 3 }, Under = Mallet, Bass = new float[] { -12, 2, -5, 2, -12, 2, -5, 2, -7, 2, 0, 2, -12, 3 }, UnderGain = 0.5f, Drum = 0.55f, DrumEvery = 2f, Cutoff = 1600f };
                 case "lullaby": // E flat major slow waltz on soft bells
                     return new Tune { Root = 63, Beat = 0.36f, Lead = Bell, Notes = new float[] { 4, 1, 4, 1, 7, 2, 4, 1, 2, 1, 0, 4 }, Under = Harp, Bass = new float[] { -12, 3, -5, 3, -12, 4 }, UnderGain = 0.35f, Cutoff = 2000f };
                 case "seasons": // C lydian horn call

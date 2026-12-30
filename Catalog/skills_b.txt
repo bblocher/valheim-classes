@@ -175,6 +175,7 @@ ranger|80|Shared Quarry|Active|The next arrow marks every foe along its path, in
 bard|1|Deep Breath|Passive|You recover stamina faster.|deepbreath|stats|0|0|0|staminaRegen=0.1|0
 bard|2|Wayfarer's Reel|Song|You and nearby allies move faster.|wayfarer|song|0.1|0|0|speed|1
 bard|6|Hearthside Jig|Song|You and nearby allies regain stamina over time.|hearthjig|song|3|0|0|stamina|1
+bard|8|Toil Chant|Song|You and nearby allies work faster and spend less stamina on work. Covers mining, chopping, harvesting, building, hoeing, planting, fishing, and crafting.|toilchant|song|0.2|0|0|toil|1
 bard|10|Mending Ballad|Song|You and nearby allies heal over time.|mending|song|2|0|0|regen|1
 bard|13|Lingering Notes|Passive|Your songs last 25% longer. Drowsy Lullaby and Vanishing Verse are unchanged.|lingernotes|stats|0|0|0|bardLinger=0.25|0
 bard|17|Tidewater Shanty|Song|You and nearby allies swim faster, and swimming costs half as much stamina.|tideshanty|song|0.4|0|0|swim|1

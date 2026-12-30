@@ -323,6 +323,12 @@ namespace ValheimClasses.State
             if (classId == "bard")
             {
                 MigrateBard(ids);
+
+                // Toil Chant was added at level 8. A Bard who already knows the later skill of that volume studied it past 8.
+                if (ids.Contains("bard.10.mending"))
+                {
+                    ids.Add("bard.8.toilchant");
+                }
             }
 
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };

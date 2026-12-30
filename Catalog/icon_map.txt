@@ -304,6 +304,7 @@ ranger|evasion|dash
 bard|deepbreath|bard_deepbreath
 bard|wayfarer|bard_wayfarer
 bard|hearthjig|bard_hearthjig
+bard|toilchant|bard_toilchant
 bard|mending|bard_mending
 bard|lingernotes|bard_lingernotes
 bard|tideshanty|bard_tideshanty
