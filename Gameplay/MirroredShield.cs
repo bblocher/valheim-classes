@@ -14,12 +14,26 @@ namespace ValheimClasses.Gameplay
         private GameObject wrapper;
         private Transform[] left;
         private Transform[] right;
+        private Transform[] bones;
         private Quaternion[] saved;
         private Quaternion[] applied;
         private bool captured;
         private float weight;
         private int leftHash;
         private bool leftIsShield;
+        private float spread;
+        private Transform leftAttach;
+        private Transform rightAttach;
+        private Vector3 savedLeftAttach;
+        private Vector3 savedRightAttach;
+        private Vector3 appliedLeftAttach;
+        private Vector3 appliedRightAttach;
+
+        private const float UpperArmSpread = 10f;
+        private const float ForearmSpread = 6f;
+        private const float HandSpread = 4f;
+        private const float ShieldOutward = 0.05f;
+        private const float IdleSpread = 0.5f;
 
         internal void Setup(VisEquipment equipment, GameObject item)
         {
@@ -57,8 +71,11 @@ namespace ValheimClasses.Gameplay
                 anim.GetBoneTransform(HumanBodyBones.RightLowerArm),
                 anim.GetBoneTransform(HumanBodyBones.RightHand)
             };
-            saved = new Quaternion[right.Length];
-            applied = new Quaternion[right.Length];
+            bones = new Transform[left.Length + right.Length];
+            System.Array.Copy(left, 0, bones, 0, left.Length);
+            System.Array.Copy(right, 0, bones, left.Length, right.Length);
+            saved = new Quaternion[bones.Length];
+            applied = new Quaternion[bones.Length];
         }
 
         internal static bool Attach(VisEquipment vis, GameObject item)
@@ -139,57 +156,136 @@ namespace ValheimClasses.Gameplay
             if (player == null || vis == null || left == null || player.IsDead())
             {
                 weight = 0f;
+                spread = 0f;
                 return;
             }
 
-            bool blocking = gameObject.activeInHierarchy && player.IsBlocking() && HasLeftShield()
-                && !ShieldBashSwing.IsPlaying(player) && !ShieldingGongEffect.IsPlaying(player);
-            float transition = Mathf.MoveTowards(weight, blocking ? 1f : 0f, Time.deltaTime / 0.12f);
             if (ShieldBashSwing.IsPlaying(player) || ShieldingGongEffect.IsPlaying(player))
             {
                 weight = 0f;
+                spread = 0f;
                 return;
             }
 
-            weight = transition;
-            if (weight <= 0f)
+            bool dual = gameObject.activeInHierarchy && HasLeftShield();
+            bool blocking = dual && player.IsBlocking();
+            weight = Mathf.MoveTowards(weight, blocking ? 1f : 0f, Time.deltaTime / 0.12f);
+            float desiredSpread = dual ? (blocking ? 1f : IdleSpread) : 0f;
+            spread = Mathf.MoveTowards(spread, desiredSpread, Time.deltaTime / 0.12f);
+            if (weight <= 0f && spread <= 0f)
             {
                 return;
             }
 
-            for (int i = 0; i < right.Length; i++)
+            for (int i = 0; i < bones.Length; i++)
             {
-                if (right[i] != null)
+                if (bones[i] != null)
                 {
-                    saved[i] = right[i].localRotation;
+                    saved[i] = bones[i].localRotation;
                 }
+            }
+
+            leftAttach = vis.m_leftHand;
+            rightAttach = vis.m_rightHand;
+            if (leftAttach != null)
+            {
+                savedLeftAttach = leftAttach.localPosition;
+            }
+
+            if (rightAttach != null)
+            {
+                savedRightAttach = rightAttach.localPosition;
             }
 
             Vector3 normal = vis.transform.right.normalized;
-            for (int i = 0; i < right.Length; i++)
+            if (weight > 0f)
             {
-                if (left[i] == null || right[i] == null)
+                for (int i = 0; i < right.Length; i++)
                 {
-                    continue;
-                }
+                    if (left[i] == null || right[i] == null)
+                    {
+                        continue;
+                    }
 
-                // Reflect the left bone's Y and Z axes. Reconstructing the rotation reverses
-                // its X axis, matching the right arm's bone convention in the Player prefab.
-                Vector3 forward = Reflect(left[i].forward, normal);
-                Vector3 up = Reflect(left[i].up, normal);
-                Quaternion desired = Quaternion.LookRotation(forward, up);
-                right[i].rotation = Quaternion.Slerp(right[i].rotation, desired, weight);
+                    // Reflect the left bone's Y and Z axes. Reconstructing the rotation reverses
+                    // its X axis, matching the right arm's bone convention in the Player prefab.
+                    Vector3 forward = Reflect(left[i].forward, normal);
+                    Vector3 up = Reflect(left[i].up, normal);
+                    Quaternion desired = Quaternion.LookRotation(forward, up);
+                    right[i].rotation = Quaternion.Slerp(right[i].rotation, desired, weight);
+                }
             }
 
-            for (int i = 0; i < right.Length; i++)
+            // Separate the arms and shields after mirroring, so both sides stay symmetric.
+            if (spread > 0f)
             {
-                if (right[i] != null)
+                SpreadArm(left, -normal, leftAttach, spread);
+                SpreadArm(right, normal, rightAttach, spread);
+            }
+
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] != null)
                 {
-                    applied[i] = right[i].localRotation;
+                    applied[i] = bones[i].localRotation;
                 }
+            }
+
+            if (leftAttach != null)
+            {
+                appliedLeftAttach = leftAttach.localPosition;
+            }
+
+            if (rightAttach != null)
+            {
+                appliedRightAttach = rightAttach.localPosition;
             }
 
             captured = true;
+        }
+
+        private void SpreadArm(Transform[] arm, Vector3 outward, Transform attach, float amount)
+        {
+            TurnOutward(arm[1], arm[3], outward, UpperArmSpread * amount);
+            TurnOutward(arm[2], arm[3], outward, ForearmSpread * amount);
+            if (arm[3] != null)
+            {
+                Vector3 forward = vis.transform.forward;
+                Vector3 turned = (forward + (outward * Mathf.Tan(HandSpread * amount * Mathf.Deg2Rad))).normalized;
+                arm[3].rotation = Quaternion.FromToRotation(forward, turned) * arm[3].rotation;
+            }
+
+            if (attach != null)
+            {
+                float scale = Mathf.Abs(vis.transform.lossyScale.x);
+                attach.position += outward * (ShieldOutward * amount * (scale > 0.001f ? scale : 1f));
+            }
+        }
+
+        private static void TurnOutward(Transform bone, Transform end, Vector3 outward, float degrees)
+        {
+            if (bone == null || end == null || degrees <= 0f)
+            {
+                return;
+            }
+
+            Vector3 direction = end.position - bone.position;
+            if (direction.sqrMagnitude < 0.000001f)
+            {
+                return;
+            }
+
+            direction.Normalize();
+            Vector3 tangent = outward - (direction * Vector3.Dot(outward, direction));
+            if (tangent.sqrMagnitude < 0.000001f)
+            {
+                return;
+            }
+
+            tangent.Normalize();
+            float radians = degrees * Mathf.Deg2Rad;
+            Vector3 desired = (direction * Mathf.Cos(radians)) + (tangent * Mathf.Sin(radians));
+            bone.rotation = Quaternion.FromToRotation(direction, desired) * bone.rotation;
         }
 
         private static Vector3 Reflect(Vector3 v, Vector3 normal)
@@ -242,12 +338,22 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            for (int i = 0; i < right.Length; i++)
+            for (int i = 0; i < bones.Length; i++)
             {
-                if (right[i] != null && Quaternion.Angle(right[i].localRotation, applied[i]) < 0.01f)
+                if (bones[i] != null && Quaternion.Angle(bones[i].localRotation, applied[i]) < 0.01f)
                 {
-                    right[i].localRotation = saved[i];
+                    bones[i].localRotation = saved[i];
                 }
+            }
+
+            if (leftAttach != null && (leftAttach.localPosition - appliedLeftAttach).sqrMagnitude < 0.00000001f)
+            {
+                leftAttach.localPosition = savedLeftAttach;
+            }
+
+            if (rightAttach != null && (rightAttach.localPosition - appliedRightAttach).sqrMagnitude < 0.00000001f)
+            {
+                rightAttach.localPosition = savedRightAttach;
             }
 
             captured = false;
@@ -257,6 +363,7 @@ namespace ValheimClasses.Gameplay
         {
             Restore();
             weight = 0f;
+            spread = 0f;
         }
 
         private void OnDestroy()

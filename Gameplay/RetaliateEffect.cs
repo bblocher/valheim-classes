@@ -167,7 +167,6 @@ namespace ValheimClasses.Gameplay
                 st.IconText = "5s 0";
             });
 
-            BroadcastGlow(0.15f);
             PlaySound(owner.GetCenterPoint(), ClassAudio.IsLocalPlayer(owner), "sfx_metal_shield_blocked", "sfx_perfectblock");
         }
 
@@ -262,8 +261,11 @@ namespace ValheimClasses.Gameplay
 
         private float GlowLevel()
         {
-            float refDamage = player != null ? Mathf.Max(40f, player.GetMaxHealth() * 0.75f) : 100f;
-            return Mathf.Clamp(0.15f + (0.85f * (stored / refDamage)), 0.15f, 1f);
+            float cap = player != null ? Mathf.Max(40f, player.GetMaxHealth() * 0.75f) : 100f;
+            float share = Mathf.Clamp01(stored / cap);
+            // Starts at the normal shield and builds slowly: 12.5% white at 25% of the cap,
+            // about 35% at half, and fully white at the cap.
+            return share * Mathf.Sqrt(share);
         }
 
         private void End(bool release)
@@ -295,11 +297,6 @@ namespace ValheimClasses.Gameplay
         private void BroadcastGlow(float glow)
         {
             if (player == null)
-            {
-                return;
-            }
-
-            if (Mathf.Abs(glow - lastSentGlow) < 0.02f && glow > 0f)
             {
                 return;
             }
@@ -469,6 +466,8 @@ namespace ValheimClasses.Gameplay
 
         private Player target;
         private float glow;
+        private float targetGlow;
+        private const float GlowPerSecond = 0.6f;
         private readonly List<GameObject> shields = new List<GameObject>();
         private readonly List<SavedMat> saved = new List<SavedMat>();
         private readonly List<Light> lights = new List<Light>();
@@ -476,18 +475,59 @@ namespace ValheimClasses.Gameplay
         internal void SetGlow(Player owner, float level)
         {
             target = owner;
-            glow = Mathf.Clamp01(level);
-            Refresh();
+            targetGlow = Mathf.Clamp01(level);
         }
 
         internal void Clear()
         {
+            targetGlow = 0f;
             glow = 0f;
             Restore();
         }
 
         private void LateUpdate()
         {
+            if (target != null && !target.IsDead() && glow < targetGlow)
+            {
+                glow = Mathf.MoveTowards(glow, targetGlow, GlowPerSecond * Time.deltaTime);
+                if (saved.Count == 0 && lights.Count == 0)
+                {
+                    Refresh();
+                }
+                else
+                {
+                    Color whiteTint = Color.white * (1f + (glow * 1.4f));
+                    Color emission = Color.white * (glow * 2.4f);
+                    for (int i = 0; i < saved.Count; i++)
+                    {
+                        SavedMat entry = saved[i];
+                        if (entry.Mat == null)
+                        {
+                            continue;
+                        }
+
+                        if (entry.HadColor)
+                        {
+                            entry.Mat.SetColor("_Color", Color.Lerp(entry.OrigColor, whiteTint, glow * 0.85f));
+                        }
+
+                        if (entry.HadEmission)
+                        {
+                            entry.Mat.SetColor("_EmissionColor", entry.OrigEmission + emission);
+                        }
+                    }
+
+                    for (int i = 0; i < lights.Count; i++)
+                    {
+                        if (lights[i] != null)
+                        {
+                            lights[i].intensity = 3.3f * glow;
+                            lights[i].range = 1.6f + (glow * 2.4f);
+                        }
+                    }
+                }
+            }
+
             if (glow <= 0.001f || target == null || target.IsDead())
             {
                 if (saved.Count > 0 || lights.Count > 0)
@@ -579,7 +619,7 @@ namespace ValheimClasses.Gameplay
                 Light light = lightGo.AddComponent<Light>();
                 light.type = LightType.Point;
                 light.color = Color.white;
-                light.intensity = 0.5f + (glow * 2.8f);
+                light.intensity = 3.3f * glow;
                 light.range = 1.6f + (glow * 2.4f);
                 lights.Add(light);
             }
