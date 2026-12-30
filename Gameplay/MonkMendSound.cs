@@ -8,7 +8,7 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Dry cloth bandage sound for Monk Mend, heard by the caster and nearby players.
+    /// A short cloth rip, then a grab of cloth, for Monk Mend. Heard by the caster and nearby players.
     /// </summary>
     internal static class MonkMendSound
     {
