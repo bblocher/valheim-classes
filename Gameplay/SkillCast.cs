@@ -8070,7 +8070,16 @@ namespace ValheimClasses.Gameplay
 
             float baseTime = 0.8f + (learnedAt * 0.04f);
             float past = Mathf.Max(0f, level - learnedAt);
-            return Mathf.Max(0.35f, baseTime - (past * 0.03f));
+            float seconds = Mathf.Max(0.35f, baseTime - (past * 0.03f));
+            if (LayOnHands.Is(skill))
+            {
+                return seconds * 8f;
+            }
+            if (LesserRestoration.Is(skill))
+            {
+                return seconds * 2f;
+            }
+            return seconds;
         }
 
         private static bool BeastlordClaw(SkillDef skill)
@@ -9942,6 +9951,33 @@ namespace ValheimClasses.Gameplay
         }
 
         private static float CooldownOf(Player player, SkillDef skill)
+        {
+            if (skill != null && skill.ClassId == "paladin")
+            {
+                int level = player != null ? Progress.GetLevel(player) : skill.Level;
+                float span = skill.Level < 80 ? Mathf.Clamp01((level - skill.Level) / (float)(80 - skill.Level)) : 1f;
+                // Specific healing and Resurrection cooldowns are final and do not also get the general increase.
+                if (LayOnHands.Is(skill))
+                {
+                    return skill.C * 8f * Mathf.Lerp(1f, 0.8f, span);
+                }
+                if (LesserRestoration.Is(skill))
+                {
+                    return skill.C * 4f * Mathf.Lerp(1f, 0.8f, span);
+                }
+                if (skill.Op == "raise" && skill.Button == "raise")
+                {
+                    return Mathf.Lerp(600f, 480f, span);
+                }
+
+                float cd = BaseCooldownOf(player, skill);
+                return cd > 0f ? cd * 1.5f : cd;
+            }
+
+            return BaseCooldownOf(player, skill);
+        }
+
+        private static float BaseCooldownOf(Player player, SkillDef skill)
         {
             if (RecklessAttack.Is(skill))
             {
@@ -13311,7 +13347,7 @@ namespace ValheimClasses.Gameplay
             {
                 lines.Add("Seconds " + HolyWeapon.Duration(player, skill).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
                 lines.Add("Bonus damage " + (HolyWeapon.BonusShare(player) * 100f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%");
-                lines.Add("Cooldown " + HolyWeapon.Cooldown(player, skill).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
+                lines.Add("Cooldown " + CooldownOf(player, skill).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
             }
             else if (ChannelDivinityUndead.Is(skill))
             {

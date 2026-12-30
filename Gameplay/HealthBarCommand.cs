@@ -93,7 +93,9 @@ namespace ValheimClasses.Gameplay
                 float max = Mathf.Max(1f, character.GetMaxHealth());
                 float hp = Mathf.Clamp(character.GetHealth(), 0f, max);
                 float ratio = hp / max;
-                bar.Root.transform.position = character.transform.position + (Vector3.up * (character.GetHeight() + 0.45f));
+                bar.Root.transform.position = (character is Player && DownedBody.IsDowned((Player)character)
+                    ? DownedBody.HealthBarBase(character) + (Vector3.up * 0.7f)
+                    : character.transform.position + (Vector3.up * (character.GetHeight() + 0.45f)));
                 if (cam != null)
                 {
                     bar.Root.transform.rotation = Quaternion.LookRotation(bar.Root.transform.position - cam.transform.position);
