@@ -74,6 +74,7 @@ namespace ValheimClasses.Gameplay
             }
 
             swing.End(!swing.struck);
+            CleaveTracker.Cancel(player);
             swing.player = player;
             swing.events = player.GetComponentInChildren<CharacterAnimEvent>();
             swing.animator = swing.events != null ? swing.events.GetComponent<Animator>() : State.GameRefs.AnimatorOf(player);

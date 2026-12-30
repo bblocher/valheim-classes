@@ -82,7 +82,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Plays the wide swing and damages every enemy in the frontal 180 degree arc within reach.
+        /// Plays the wide swing and damages each enemy in the frontal 180 degree arc within reach as the weapon sweeps past it.
         /// </summary>
         /// <param name="player">The paladin using Cleave.</param>
         /// <param name="skill">The Cleave skill row.</param>
@@ -99,15 +99,7 @@ namespace ValheimClasses.Gameplay
             bool sword = weapon != null && weapon.m_shared != null
                 && weapon.m_shared.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon
                 && weapon.m_shared.m_skillType == Skills.SkillType.Swords;
-            if (anim != null && !sword)
-            {
-                bool two = weapon != null && weapon.m_shared != null && DivineSmiteStrike.IsTwoHanded(weapon);
-                // Both clips are sideways sweeps. Their Hit events would also run the player's last vanilla attack,
-                // so that attack is marked to skip its hit while this swing plays.
-                CleaveSwingGuard.Begin(player, two ? TwoHandSeconds : OneHandSeconds);
-                anim.SetTrigger(two ? "battleaxe_attack0" : "swing_axe1");
-            }
-
+            bool two = weapon != null && weapon.m_shared != null && DivineSmiteStrike.IsTwoHanded(weapon);
             Vector3 forward = player.transform.forward;
             forward.y = 0f;
             if (forward.sqrMagnitude < 0.001f)
@@ -116,20 +108,56 @@ namespace ValheimClasses.Gameplay
             }
 
             forward.Normalize();
+            CleaveTracker.Cancel(player);
             if (sword)
             {
-                CleaveSweep.Play(player, delegate (float angle, HashSet<Character> struck) { Sweep(player, weapon, forward, angle, struck); });
+                CleaveSweep visual = CleaveSweep.Play(player);
+                CleaveTracker.Begin(player, CleaveTracker.Kind.Sword, weapon, forward,
+                    delegate (float along, float direction, HashSet<Character> struck)
+                    {
+                        if (visual != null)
+                        {
+                            visual.Follow(along, false);
+                        }
+
+                        Sweep(player, weapon, forward, along, direction, struck);
+                    },
+                    delegate (HashSet<Character> struck)
+                    {
+                        if (visual != null)
+                        {
+                            visual.Follow(0f, true);
+                        }
+                    });
             }
             else
             {
-                Strike(player, weapon, forward);
+                CleaveTracker.Begin(player, two ? CleaveTracker.Kind.Battleaxe : CleaveTracker.Kind.Axe, weapon, forward,
+                    delegate (float along, float direction, HashSet<Character> struck)
+                    {
+                        Sweep(player, weapon, forward, along, direction, struck);
+                    },
+                    delegate (HashSet<Character> struck)
+                    {
+                        if (player != null)
+                        {
+                            SkillAudit.Detail("cleave hit " + struck.Count + " within " + Reach(player).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m");
+                        }
+                    });
+                if (anim != null)
+                {
+                    // Both clips are sideways sweeps. Their Hit events would also run the player's last vanilla attack,
+                    // so that attack is marked to skip its hit while this swing plays.
+                    CleaveSwingGuard.Begin(player, two ? TwoHandSeconds : OneHandSeconds);
+                    anim.SetTrigger(two ? "battleaxe_attack0" : "swing_axe1");
+                }
             }
 
             SkillCast.AcceptCleave();
         }
 
-        // Hits each enemy in the frontal 180 degree arc once, when the blade sweeping left to right has passed it.
-        private static void Sweep(Player player, ItemDrop.ItemData weapon, Vector3 forward, float angle, HashSet<Character> struck)
+        // Hits each enemy in the frontal 180 degree arc once, when the weapon has swept past it.
+        private static void Sweep(Player player, ItemDrop.ItemData weapon, Vector3 forward, float angle, float direction, HashSet<Character> struck)
         {
             float reach = Reach(player);
             Vector3 origin = player.transform.position;
@@ -156,7 +184,8 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (Vector3.SignedAngle(forward, to, Vector3.up) > angle && angle < 90f)
+                float bearing = Vector3.SignedAngle(forward, to, Vector3.up) * direction;
+                if (bearing > angle && angle < 90f)
                 {
                     continue;
                 }
@@ -169,48 +198,6 @@ namespace ValheimClasses.Gameplay
                 struck.Add(foe);
                 foe.Damage(WeaponHit(player, weapon, foe));
             }
-        }
-
-        private static void Strike(Player player, ItemDrop.ItemData weapon, Vector3 forward)
-        {
-            float reach = Reach(player);
-            Vector3 origin = player.transform.position;
-            int hits = 0;
-            Character[] all = Object.FindObjectsOfType<Character>();
-            HashSet<Character> seen = new HashSet<Character>();
-            for (int i = 0; i < all.Length; i++)
-            {
-                Character foe = all[i];
-                if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed() || !seen.Add(foe))
-                {
-                    continue;
-                }
-
-                if (!BaseAI.IsEnemy(player, foe) && (foe.GetBaseAI() == null || !foe.GetBaseAI().IsAggravatable()))
-                {
-                    continue;
-                }
-
-                Vector3 to = foe.GetCenterPoint() - origin;
-                float vertical = Mathf.Abs(to.y);
-                to.y = 0f;
-                float distance = to.magnitude;
-                if (distance > reach + foe.GetRadius() || vertical > 4f)
-                {
-                    continue;
-                }
-
-                if (distance > 0.3f && Vector3.Dot(to / distance, forward) < 0f)
-                {
-                    continue;
-                }
-
-                HitData hit = WeaponHit(player, weapon, foe);
-                foe.Damage(hit);
-                hits++;
-            }
-
-            SkillAudit.Detail("cleave hit " + hits + " within " + reach.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m");
         }
 
         private static HitData WeaponHit(Player player, ItemDrop.ItemData weapon, Character foe)

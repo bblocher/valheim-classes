@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -6,11 +7,15 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Paladin Divine Light fires a beam from the paladin's hand into one foe and clears all of its aggression for the blind's duration.
+    /// Paladin Divine Light fires a beam from the paladin's hand into one foe and clears all aggression of that foe and nearby enemies for the blind's duration.
     /// </summary>
     internal static class DivineLightBeam
     {
         private const string Rpc = "VC_DivineLight";
+        private const string SpreadRpc = "VC_DivineLightSpread";
+
+        /// <summary>Meters around the struck target within which other enemies are also affected.</summary>
+        internal const float SpreadRadius = 3.5f;
         private const string UntilKey = "vc_divine_light_until";
         private static readonly int UntilHash = UntilKey.GetStableHashCode();
         private static ZRoutedRpc listening;
@@ -60,6 +65,106 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZPackage>(Rpc, OnReceive);
+            listening.Register<ZPackage>(SpreadRpc, OnSpread);
+        }
+
+        /// <summary>Blinds the adjacent enemies of a Divine Light hit on every client, without drawing extra beams.</summary>
+        internal static void Spread(Player caster, List<Character> foes, float seconds)
+        {
+            if (foes == null || foes.Count == 0)
+            {
+                return;
+            }
+
+            Register();
+            if (ZRoutedRpc.instance == null)
+            {
+                foreach (Character foe in foes)
+                {
+                    if (CanSpread(caster, foe))
+                    {
+                        Blind(foe, seconds);
+                    }
+                }
+
+                return;
+            }
+
+            ZPackage package = new ZPackage();
+            package.Write(seconds);
+            package.Write(foes.Count);
+            foreach (Character foe in foes)
+            {
+                package.Write(foe.GetZDOID());
+            }
+
+            ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, SpreadRpc, package);
+        }
+
+        /// <summary>True for a living enemy that Divine Light may spread to.</summary>
+        internal static bool CanSpread(Player caster, Character foe)
+        {
+            if (foe == null || foe == caster || foe.IsDead() || foe is Player || foe.IsTamed()
+                || foe.GetFaction() == Character.Faction.Players)
+            {
+                return false;
+            }
+
+            BaseAI ai = foe.GetBaseAI();
+            if (ai == null)
+            {
+                return false;
+            }
+
+            return caster == null || BaseAI.IsEnemy(caster, foe) || ai.IsAggravatable();
+        }
+
+        private static void OnSpread(long sender, ZPackage package)
+        {
+            float seconds = package.ReadSingle();
+            int count = package.ReadInt();
+            if (!Finite(seconds) || seconds <= 0f || ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            HashSet<Character> done = new HashSet<Character>();
+            for (int i = 0; i < count; i++)
+            {
+                ZDOID id = package.ReadZDOID();
+                GameObject go = !id.IsNone() ? ZNetScene.instance.FindInstance(id) : null;
+                Character foe = go != null ? go.GetComponent<Character>() : null;
+                if (CanSpread(null, foe) && done.Add(foe))
+                {
+                    Blind(foe, seconds);
+                }
+            }
+        }
+
+        private static void Blind(Character target, float seconds)
+        {
+            if (!Finite(seconds) || seconds <= 0f)
+            {
+                return;
+            }
+
+            if (target != null && !target.IsDead())
+            {
+                DivineLightCalm calm = target.GetComponent<DivineLightCalm>();
+                if (calm == null)
+                {
+                    calm = target.gameObject.AddComponent<DivineLightCalm>();
+                }
+
+                calm.Until = Time.time + seconds;
+                ZNetView view = State.GameRefs.View(target);
+                if (view != null && view.IsValid() && view.IsOwner() && ZNet.instance != null)
+                {
+                    view.GetZDO().Set(UntilHash, (float)(ZNet.instance.GetTimeSeconds() + seconds));
+                }
+
+                Clear(target.GetComponent<BaseAI>(), true);
+            }
         }
 
         internal static void Cast(Player caster, Character target, float seconds)
@@ -120,23 +225,7 @@ namespace ValheimClasses.Gameplay
             }
 
             size = Finite(size) ? Mathf.Clamp(size, 1f, 2.5f) : 1f;
-            if (target != null && !target.IsDead())
-            {
-                DivineLightCalm calm = target.GetComponent<DivineLightCalm>();
-                if (calm == null)
-                {
-                    calm = target.gameObject.AddComponent<DivineLightCalm>();
-                }
-
-                calm.Until = Time.time + seconds;
-                ZNetView view = State.GameRefs.View(target);
-                if (view != null && view.IsValid() && view.IsOwner() && ZNet.instance != null)
-                {
-                    view.GetZDO().Set(UntilHash, (float)(ZNet.instance.GetTimeSeconds() + seconds));
-                }
-
-                Clear(target.GetComponent<BaseAI>(), true);
-            }
+            Blind(target, seconds);
 
             if (!visible || !Finite(point.x) || !Finite(point.y) || !Finite(point.z))
             {

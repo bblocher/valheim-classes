@@ -4710,19 +4710,60 @@ namespace ValheimClasses.Gameplay
 
             long id = player.GetPlayerID();
             float seconds = skill.B + 2f;
+            float damage = HitAmount(player, skill, 8f);
+            Vector3 center = target.transform.position;
+            HashSet<Character> seen = new HashSet<Character>();
+            seen.Add(target);
+            List<Character> nearby = new List<Character>();
+            foreach (Character foe in Character.GetAllCharacters())
+            {
+                if (foe == null || !seen.Add(foe) || IsFriendly(player, foe) || !DivineLightBeam.CanSpread(player, foe))
+                {
+                    continue;
+                }
+
+                if (Vector3.Distance(center, foe.transform.position) <= DivineLightBeam.SpreadRadius)
+                {
+                    nearby.Add(foe);
+                }
+            }
+
+            DivineLightStatus(target, id, seconds, skill);
+            DivineLightBeam.Cast(player, target, seconds);
+            DivineLightBeam.Spread(player, nearby, seconds);
+            foreach (Character foe in nearby)
+            {
+                if (DivineLightBeam.CanSpread(player, foe))
+                {
+                    DivineLightStatus(foe, id, seconds, skill);
+                }
+            }
+
+            if (IsUndead(target))
+            {
+                EffectVisuals.Hit(target, player, "spirit", damage, false);
+            }
+
+            foreach (Character foe in nearby)
+            {
+                if (DivineLightBeam.CanSpread(player, foe) && IsUndead(foe))
+                {
+                    EffectVisuals.Hit(foe, player, "spirit", damage, false);
+                }
+            }
+
+            EffectVisuals.Say(player, skill.Name + ".");
+            Accept();
+        }
+
+        private static void DivineLightStatus(Character target, long id, float seconds, SkillDef skill)
+        {
             Statuses.FromSkill(target, "vc_forget", "slow", seconds, 1f, skill, true, delegate (ClassStatus status)
             {
                 status.ForgetId = id;
                 status.SpeedMul = 1f;
                 status.DamageCut = 0.25f;
             });
-            DivineLightBeam.Cast(player, target, seconds);
-            if (IsUndead(target))
-            {
-                EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), false);
-            }
-            EffectVisuals.Say(player, skill.Name + ".");
-            Accept();
         }
 
         // Creeping Vines and Entangle grow where the Druid is looking, and need no foe under the crosshair.

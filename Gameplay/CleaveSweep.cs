@@ -24,18 +24,14 @@ namespace ValheimClasses.Gameplay
         private const int ArcPoints = 32;
         private const string Rpc = "VC_CleaveSweep";
 
-        // Where the blade points through the clip, measured from the game's animation: clip time, then degrees from straight ahead.
-        private static readonly float[] Times = { 0.258f, 0.269f, 0.303f, 0.336f, 0.370f, 0.403f, 0.437f, 0.48f };
-        private static readonly float[] Angles = { -90f, -78f, -41f, -7f, 24f, 51f, 74f, 90f };
 
         private static ZRoutedRpc listening;
 
-        private readonly HashSet<Character> struck = new HashSet<Character>();
         private Player player;
         private Animator animator;
         private PaladinSwing swing;
         private Quaternion facing;
-        private Action<float, HashSet<Character>> onSweep;
+        private bool local;
         private float angle = -90f;
         private float elapsed;
         private float fadeAge = -1f;
@@ -66,22 +62,22 @@ namespace ValheimClasses.Gameplay
             Player remote = go != null ? go.GetComponent<Player>() : null;
             if (remote != null)
             {
-                Begin(remote, yaw, null);
+                Begin(remote, yaw, false);
             }
         }
 
         /// <summary>Starts the sweep here and on every other client.</summary>
         /// <param name="player">The paladin using Cleave.</param>
-        /// <param name="onSweep">Called as the blade moves, with the degrees it has reached (-90 left to 90 right) and the enemies already hit.</param>
-        internal static void Play(Player player, Action<float, HashSet<Character>> onSweep)
+        /// <returns>The sweep that draws this swing.</returns>
+        internal static CleaveSweep Play(Player player)
         {
             if (player == null)
             {
-                return;
+                return null;
             }
 
             float yaw = player.transform.eulerAngles.y;
-            CleaveSweep sweep = Begin(player, yaw, onSweep);
+            CleaveSweep sweep = Begin(player, yaw, true);
             sweep.swing = PaladinSwing.Begin(player, Trigger, StateName, Speed, HitSeconds, HitPoint, null, sweep.Ended);
             Register();
             ZDOID id = player.GetZDOID();
@@ -89,9 +85,11 @@ namespace ValheimClasses.Gameplay
             {
                 ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, id, yaw);
             }
+
+            return sweep;
         }
 
-        private static CleaveSweep Begin(Player player, float yaw, Action<float, HashSet<Character>> onSweep)
+        private static CleaveSweep Begin(Player player, float yaw, bool local)
         {
             CleaveSweep sweep = player.GetComponent<CleaveSweep>();
             if (sweep == null)
@@ -107,8 +105,7 @@ namespace ValheimClasses.Gameplay
             sweep.animator = GameRefs.AnimatorOf(player);
             sweep.swing = null;
             sweep.facing = Quaternion.Euler(0f, yaw, 0f);
-            sweep.onSweep = onSweep;
-            sweep.struck.Clear();
+            sweep.local = local;
             sweep.angle = -90f;
             sweep.elapsed = 0f;
             sweep.fadeAge = -1f;
@@ -119,54 +116,29 @@ namespace ValheimClasses.Gameplay
             return sweep;
         }
 
-        private static float AngleAt(float time)
-        {
-            if (time <= Times[0])
-            {
-                return -90f;
-            }
-
-            for (int i = 1; i < Times.Length; i++)
-            {
-                if (time <= Times[i])
-                {
-                    return Mathf.Lerp(Angles[i - 1], Angles[i], Mathf.InverseLerp(Times[i - 1], Times[i], time));
-                }
-            }
-
-            return 90f;
-        }
-
         private void Ended(bool cutShort)
         {
-            if (!cutShort && player != null && !player.IsDead())
-            {
-                Advance(90f);
-            }
-
-            onSweep = null;
             if (fadeAge < 0f)
             {
                 fadeAge = 0f;
             }
         }
 
-        private void Advance(float to)
+        /// <summary>Draws the local sword's slash up to where its blade is now, or ends it.</summary>
+        internal void Follow(float to, bool end)
         {
-            angle = Mathf.Max(angle, to);
-            if (onSweep != null)
+            if (!enabled || !local || fadeAge >= 0f)
             {
-                onSweep(angle, struck);
+                return;
             }
 
-            if (angle >= 90f)
+            if (end)
             {
-                onSweep = null;
-                if (fadeAge < 0f)
-                {
-                    fadeAge = 0f;
-                }
+                fadeAge = 0f;
+                return;
             }
+
+            angle = Mathf.Max(angle, to);
         }
 
         private void LateUpdate()
@@ -211,14 +183,18 @@ namespace ValheimClasses.Gameplay
                     }
                 }
 
-                if (time >= Times[0])
+                if (!local && time >= 0f)
                 {
-                    Advance(AngleAt(time));
+                    angle = Mathf.Max(angle, CleaveTracker.SwordAngle(time));
+                    if (angle >= 90f)
+                    {
+                        fadeAge = 0f;
+                    }
                 }
 
                 if (elapsed > 4f && fadeAge < 0f)
                 {
-                    Ended(false);
+                    Ended(true);
                 }
             }
             else
@@ -311,7 +287,6 @@ namespace ValheimClasses.Gameplay
 
         private void Finish()
         {
-            onSweep = null;
             DropArc();
             enabled = false;
         }
