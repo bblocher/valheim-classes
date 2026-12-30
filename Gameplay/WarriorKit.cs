@@ -105,6 +105,60 @@ namespace ValheimClasses.Gameplay
             return 0.03f + (0.01f * Mathf.Max(0, level - 29));
         }
 
+        /// <summary>
+        /// Hardened Valor (L33, button living): chance to negate damage and stagger from an incoming enemy hit,
+        /// scaling linearly from 0.05% at level 33 to 10% at level 80.
+        /// </summary>
+        internal static float HardenedValorChance(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 33;
+            float t = Mathf.Clamp01((level - 33f) / (80f - 33f));
+            return Mathf.Lerp(0.0005f, 0.10f, t);
+        }
+
+        private static int valorFrame = -1;
+        private static Player valorPlayer;
+        private static bool valorResult;
+
+        internal static bool TryHardenedValor(Character victim, HitData hit)
+        {
+            Player player = victim as Player;
+            if (player == null || hit == null || player != Player.m_localPlayer || player.IsDead())
+            {
+                return false;
+            }
+
+            if (valorFrame == Time.frameCount && valorPlayer == player)
+            {
+                return valorResult;
+            }
+
+            if (hit.GetTotalDamage() <= 0f || SkillMath.Stat(player, "hardenedValor") <= 0f)
+            {
+                return false;
+            }
+
+            Character attacker = hit.GetAttacker();
+            bool enemyAttack = (attacker != null && attacker != player && !(attacker is Player))
+                || hit.m_hitType == HitData.HitType.EnemyHit;
+            if (!enemyAttack)
+            {
+                return false;
+            }
+
+            bool negated = UnityEngine.Random.value < HardenedValorChance(player);
+            valorFrame = Time.frameCount;
+            valorPlayer = player;
+            valorResult = negated;
+            if (negated)
+            {
+                hit.m_staggerMultiplier = 0f;
+                EffectVisuals.Flash(player.GetCenterPoint(), "gold", 2.4f);
+            }
+
+            return negated;
+        }
+
         [System.ThreadStatic]
         private static Player activeImpactBlocker;
 
@@ -1117,6 +1171,16 @@ namespace ValheimClasses.Gameplay
         private static bool Prefix(Character __instance, ref float pushForce)
         {
             return WarriorKit.FilterPushbackForce(__instance, ref pushForce);
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+    internal static class WarriorHardenedValorPatch
+    {
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(Character __instance, HitData hit)
+        {
+            return !WarriorKit.TryHardenedValor(__instance, hit);
         }
     }
 

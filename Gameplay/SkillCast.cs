@@ -8836,6 +8836,9 @@ namespace ValheimClasses.Gameplay
                 case "trueTenacity":
                     lines.Add("Stagger limit +" + Percent(WarriorKit.TrueTenacityBonus(player)));
                     return true;
+                case "hardenedValor":
+                    lines.Add("Negate enemy hit & stagger chance " + (WarriorKit.HardenedValorChance(player) * 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%");
+                    return true;
                 case "warshare":
                     lines.Add("While Shielding Gong is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
                     return true;

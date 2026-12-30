@@ -9,7 +9,7 @@ warrior|21|Intercept|Active|You dash to a nearby ally. While dashing and for a s
 warrior|25|Retaliate|Active|For up to 5 s while blocking with a shield, absorb part of incoming hits before they touch you or your shield, then release all stored damage onto nearby foes.|riposte|warriposte|10|5|300|blunt:sta|1
 warrior|27|Impact Reduction|Passive|Reduces the knockback enemies take when they hit your blocking shield.|shieldwall|stats|0|0|0|impactReduction=1|0
 warrior|29|True Tenacity|Passive|Increases your stagger limit.|shieldoath|stats|0|0|0|trueTenacity=1|0
-warrior|33|Living Shield|Passive|While Shielding Gong is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0
+warrior|33|Hardened Valor|Passive|A chance to take no damage or stagger from an enemy attack.|living|stats|0|0|0|hardenedValor=1|0
 warrior|37|Slam|Active|You hit the ground. Foes around you take a blunt hit and move slower. A boss only slows.|slam|warslam|22|5|16|blunt:sta|1
 warrior|41|Hold the Line|Active|You plant your feet. For a short time you take less damage and your shield covers more.|line|warline|0.2|8|16|sta|1
 warrior|46|Phalanx|Passive|While Shielding Gong is up, you take part of a hit aimed at a nearby ally.|phalanx|stats|0|0|0|warshare=0.22|0
