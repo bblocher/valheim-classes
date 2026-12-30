@@ -53,6 +53,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, ToilKey, "1");
                     SaveSync.Write(player, HaulKey, "1");
                     SaveSync.Write(player, SpreadKey, "1");
+                    SaveSync.Write(player, SwapKey, "1");
                 }
                 return;
             }
@@ -79,6 +80,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, ToilKey, "1");
                     SaveSync.Write(player, HaulKey, "1");
                     SaveSync.Write(player, SpreadKey, "1");
+                    SaveSync.Write(player, SwapKey, "1");
                 }
                 return;
             }
@@ -228,6 +230,15 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Toil Chant and Hauler's March moved down a few levels. A Bard who already passed the new level and learned the song gets it on the bar once.
+            if (classId == "bard" && SaveSync.Read(player, SwapKey) != "1")
+            {
+                Fill(player, classId, slots, BardKit.Work, level);
+                Fill(player, classId, slots, BardKit.Carry, level);
+                SaveSync.Write(player, SwapKey, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(player, classId, slots, level);
@@ -270,6 +281,7 @@ namespace ValheimClasses.State
         private const string ToilKey = "ValheimClasses.BarToilChant";
         private const string HaulKey = "ValheimClasses.BarHaulMarch";
         private const string SpreadKey = "ValheimClasses.BarBardSpread";
+        private const string SwapKey = "ValheimClasses.BarBardSwap";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)

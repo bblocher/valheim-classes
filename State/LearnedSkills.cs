@@ -325,10 +325,11 @@ namespace ValheimClasses.State
                 ShiftBard(ids);
                 MigrateBard(ids);
 
-                // Toil Chant was added after the kit. A Bard who knows Lingering Notes, which followed it in 0.3.319, gets it too.
-                if (ids.Contains("bard.22.lingernotes"))
+                // Toil Chant was added after the kit, and since the level swap it comes before Mending Ballad.
+                // A Bard who knows Mending Ballad or Lingering Notes gets it too.
+                if (ids.Contains("bard.17.mending") || ids.Contains("bard.22.lingernotes"))
                 {
-                    ids.Add("bard.17.toilchant");
+                    ids.Add("bard.12.toilchant");
                 }
             }
 
@@ -350,6 +351,15 @@ namespace ValheimClasses.State
             "bard.1.deepbreath", "bard.2.wayfarer", "bard.7.hearthjig", "bard.11.mending", "bard.16.toilchant", "bard.20.lingernotes", "bard.25.tideshanty",
             "bard.30.lullaby", "bard.34.farvoice", "bard.39.seasons", "bard.43.quickrefrain", "bard.48.haulmarch", "bard.52.easytempo",
             "bard.57.runesong", "bard.62.skyair", "bard.66.mastery", "bard.71.vanish", "bard.75.dirge", "bard.80.weave"
+        };
+
+        // The Bard levels used in 0.3.320 and 0.3.321, before Mending Ballad swapped with Toil Chant
+        // and Carrying Voice swapped with Hauler's March.
+        private static readonly string[] EvenBardIds =
+        {
+            "bard.1.deepbreath", "bard.2.wayfarer", "bard.7.hearthjig", "bard.12.mending", "bard.17.toilchant", "bard.22.lingernotes", "bard.26.tideshanty",
+            "bard.31.lullaby", "bard.36.farvoice", "bard.41.quickrefrain", "bard.46.haulmarch", "bard.51.easytempo",
+            "bard.56.runesong", "bard.61.skyair", "bard.65.mastery", "bard.70.vanish", "bard.75.dirge", "bard.80.weave"
         };
 
         private static bool HasShifted(HashSet<string> ids, string[] layout)
@@ -380,6 +390,11 @@ namespace ValheimClasses.State
             else if (HasShifted(ids, SpreadBardIds))
             {
                 layout = SpreadBardIds;
+                beforeToil = false;
+            }
+            else if (HasShifted(ids, EvenBardIds))
+            {
+                layout = EvenBardIds;
                 beforeToil = false;
             }
             else

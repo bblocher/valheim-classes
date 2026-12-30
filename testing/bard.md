@@ -15,14 +15,14 @@ Test in level order. (P) skills stay off the bar.
 1. **Deep Breath (P), level 1.** `vclevel 1`. The skill book lists Deep Breath. You recover stamina faster.
 2. **Wayfarer's Reel, level 2.** `vclevel 2`. `vcalle`. Play it. You move faster, and golden streaks trail behind you.
 3. **Hearthside Jig, level 7.** `vclevel 7`. Spend some stamina, then play it. Stamina comes back faster.
-4. **Mending Ballad, level 12.** `vclevel 12`. `vchp 80`. `vchp ally 80`. Play it. Both of you heal slowly.
-5. **Toil Chant, level 17.** `vclevel 17`. `spawn PickaxeAntler`. `spawn AxeBronze`. `spawn Hammer`. Play it. Mining and chopping trees go faster and cost less stamina. Swinging the axe at a creature does not. Building, hoeing, and planting cost less stamina, and crafting is quicker.
+4. **Toil Chant, level 12.** `vclevel 12`. `spawn PickaxeAntler`. `spawn AxeBronze`. `spawn Hammer`. Play it. Mining and chopping trees go faster and cost less stamina. Swinging the axe at a creature does not. Building, hoeing, and planting cost less stamina, and crafting is quicker.
+5. **Mending Ballad, level 17.** `vclevel 17`. `vchp 80`. `vchp ally 80`. Play it. Both of you heal slowly.
 6. **Lingering Notes (P), level 22.** `vclevel 22`. Wayfarer's Reel now lasts about 37 seconds.
 7. **Tidewater Shanty, level 26.** `vclevel 26`. Play it and swim. You swim faster and spend less stamina.
 8. **Drowsy Lullaby, level 31.** `vclevel 31`. `spawn Greyling 3`. Let them chase you, then play it. They stop for 10 seconds. Hit one and it fights again. A boss is only slowed for 3 seconds.
-9. **Carrying Voice (P), level 36.** `vclevel 36`. The hover shows a range of 28 m.
+9. **Hauler's March, level 36.** `vclevel 36`. Play it. Your carry limit goes up by at least 75, and your ally gets the song too.
 10. **Quick Refrain (P), level 41.** `vclevel 41`. The wait between songs is shorter, and a song is at full strength at once.
-11. **Hauler's March, level 46.** `vclevel 46`. Play it. Your carry limit goes up by at least 75, and your ally gets the song too.
+11. **Carrying Voice (P), level 46.** `vclevel 46`. The hover shows a range of 28 m.
 12. **Easy Tempo (P), level 51.** `vclevel 51`. With a song playing, running and swinging cost less stamina.
 13. **Runesong, level 56.** `vclevel 56`. With an eitr pool from food or wisdom, spend some eitr and play it. Eitr comes back faster.
 14. **Drifting Air, level 61.** `vclevel 61`. Play it and jump from a height. You fall slowly. `vchit fall 40` hurts less.
