@@ -453,7 +453,7 @@ namespace ValheimClasses.Gameplay
             waive = false;
             if (!delivering)
             {
-                if (RevivalCast(skill) || IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill) || NatureCallSummon(skill) || FieldDress(skill))
+                if (RevivalCast(skill) || IsSpell(skill) || FormEntry(player, skill) || WarderSummon(skill) || NatureCallSummon(skill) || FieldDress(skill) || BindWoundsSkill.Is(skill))
                 {
                     if (BeginCast(player, skill, keepArg))
                     {
@@ -1168,7 +1168,8 @@ namespace ValheimClasses.Gameplay
             foreach (KeyValuePair<long, PendingCast> pair in casts)
             {
                 Player player = PlayerById(pair.Key);
-                if (player == null || player.IsDead() || pair.Value.Skill == null)
+                if (player == null || player.IsDead() || pair.Value.Skill == null
+                    || (BindWoundsSkill.Is(pair.Value.Skill) && DownedBody.Active(player)))
                 {
                     castDropped.Add(pair.Key);
                     continue;
@@ -1351,6 +1352,10 @@ namespace ValheimClasses.Gameplay
             }
 
             casts[id] = cast;
+            if (BindWoundsSkill.Is(skill))
+            {
+                MonkMendSound.Play(player);
+            }
             SkillAudit.Channel(player, skill, time);
             ArmSummonSound(player, id, skill);
             // After the line above, which clears the last cast and would send the runners away.
@@ -8240,6 +8245,12 @@ namespace ValheimClasses.Gameplay
 
         private static float CastSeconds(int level, SkillDef skill)
         {
+            // Bind Wounds always takes 5 seconds to apply, for Monk, Beastlord, and Ranger.
+            if (BindWoundsSkill.Is(skill))
+            {
+                return 5f;
+            }
+
             // Rebirth takes exactly the catalog time, with no level shave.
             if (RevivalCast(skill))
             {
@@ -10332,6 +10343,11 @@ namespace ValheimClasses.Gameplay
 
         private static float CooldownOf(Player player, SkillDef skill)
         {
+            if (BindWoundsSkill.Is(skill))
+            {
+                return 60f;
+            }
+
             if (skill != null && skill.ClassId == "paladin")
             {
                 int level = player != null ? Progress.GetLevel(player) : skill.Level;
@@ -13137,7 +13153,7 @@ namespace ValheimClasses.Gameplay
 
             if (MonkMendSound.Is(skill))
             {
-                MonkMendSound.Play(player);
+                // The bandage sound already played when the cast started.
                 return;
             }
 
