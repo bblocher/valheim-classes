@@ -10,6 +10,8 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal static class MonkFists
     {
+        internal const string CelestialButton = "celestialfists";
+        internal const string CelestialStatus = "vc_mnk_celestial";
         private const string LevelKey = "vc_mnk_fists";
         private const float StrikeK = 0.20f;
         private const float PassiveK = 0.30f;
@@ -68,16 +70,26 @@ namespace ValheimClasses.Gameplay
             return Factor(player, StunK);
         }
 
+        internal static bool IsCelestial(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "monk" && skill.Button == CelestialButton;
+        }
+
+        internal static bool IsFlurry(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "monk" && skill.Button == "flurry";
+        }
+
         internal static float Speed(Player player, SkillDef skill)
         {
-            return player != null && skill != null && skill.ClassId == "monk" && skill.Button == "flurry"
+            return player != null && (IsFlurry(skill) || IsCelestial(skill))
                 ? Factor(player, SpeedK)
                 : 1f;
         }
 
         internal static float Duration(Player player, SkillDef skill)
         {
-            return player != null && skill != null && skill.ClassId == "monk" && skill.Button == "flurry" && skill.Level >= 80
+            return player != null && IsCelestial(skill)
                 ? Factor(player, CelestialDurationK)
                 : 1f;
         }

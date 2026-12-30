@@ -195,7 +195,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string button = skill.Button ?? string.Empty;
-            return button != "evade" && button != "evasion" && button != "yaulp" && button != "flurry" && button != "haste" && button != "fleet" && button != "poison" && button != "rage";
+            return button != "evade" && button != "evasion" && button != "yaulp" && button != "flurry" && button != "celestialfists" && button != "haste" && button != "fleet" && button != "poison" && button != "rage";
         }
 
         /// <summary>

@@ -1361,6 +1361,11 @@ namespace ValheimClasses.Gameplay
 
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
+            ClassStatus celestialBuff = Statuses.Find(player, MonkFists.CelestialStatus);
+            if (celestialBuff != null && celestialBuff.Power > flurry)
+            {
+                flurry = celestialBuff.Power;
+            }
             float bonus = haste + dex + form + flurry + BardWork.HasteBonus(player) + BardWork.SwingBonus(player);
             float lowAt = SkillMath.Stat(player, "lowAt");
             if (lowAt <= 0f)

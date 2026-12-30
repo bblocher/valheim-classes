@@ -48,6 +48,10 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, SpiritKey, "1");
                 SaveSync.Write(player, TreeKey, "1");
                 SaveSync.Write(player, ArcaneKey, "1");
+                if (classId == "monk" && player == Player.m_localPlayer)
+                {
+                    SaveSync.Write(player, CelestialKey, "1");
+                }
                 if (classId == "bard")
                 {
                     SaveSync.Write(player, BardKey, "1");
@@ -76,6 +80,10 @@ namespace ValheimClasses.State
                 SaveSync.Write(player, SpiritKey, "1");
                 SaveSync.Write(player, TreeKey, "1");
                 SaveSync.Write(player, ArcaneKey, "1");
+                if (classId == "monk" && player == Player.m_localPlayer)
+                {
+                    SaveSync.Write(player, CelestialKey, "1");
+                }
                 if (classId == "bard")
                 {
                     SaveSync.Write(player, BardKey, "1");
@@ -93,6 +101,31 @@ namespace ValheimClasses.State
             if (classId == "monk" && DropMissing(classId, slots))
             {
                 dirty = true;
+            }
+
+            // Celestial Fists left Flurry's button. Keep the button the player had, and place Flurry beside it once.
+            if (classId == "monk" && player == Player.m_localPlayer && SaveSync.Read(player, CelestialKey) != "1")
+            {
+                if (LearnedSkills.IsLearned(player, "monk", "monk.80.celestialfists"))
+                {
+                    bool moved = false;
+                    for (int i = 0; i < slots.Length; i++)
+                    {
+                        if (slots[i] == "flurry")
+                        {
+                            slots[i] = Holds(slots, "celestialfists") ? string.Empty : "celestialfists";
+                            moved = true;
+                            dirty = true;
+                        }
+                    }
+
+                    if (moved)
+                    {
+                        Fill(player, classId, slots, "flurry", level);
+                    }
+                }
+
+                SaveSync.Write(player, CelestialKey, "1");
             }
 
             // Shaggy Companion replaced a passive, so a Beastlord already past it gets it once.
@@ -313,6 +346,7 @@ namespace ValheimClasses.State
         private const string SwapKey = "ValheimClasses.BarBardSwap";
         private const string CadenceKey = "ValheimClasses.BarWarbandCadence";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
+        private const string CelestialKey = "ValheimClasses.BarCelestialFists";
 
         private static bool IsCaster(string classId)
         {

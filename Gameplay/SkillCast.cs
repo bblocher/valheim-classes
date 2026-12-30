@@ -4389,6 +4389,30 @@ namespace ValheimClasses.Gameplay
             }
 
             float lasting = SkillMath.Lasting(player, skill);
+            if (MonkFists.IsCelestial(skill))
+            {
+                // The newest fast-fist buff replaces the other one. The two never stack.
+                ClassStatus shared = Statuses.Find(player, "vc_buff");
+                if (shared != null && shared.Token == "haste")
+                {
+                    Statuses.Clear(player, "vc_buff");
+                }
+
+                Statuses.FromSkill(player, MonkFists.CelestialStatus, "haste", lasting, skill.A, skill, true, delegate (ClassStatus status)
+                {
+                    ConfigureBuff(status, player, skill, arg);
+                });
+                EffectVisuals.Flash(player.transform.position, BuffToken(arg), 3f);
+                EffectVisuals.Say(player, skill.Name + ".");
+                Accept();
+                return;
+            }
+
+            if (MonkFists.IsFlurry(skill))
+            {
+                Statuses.Clear(player, MonkFists.CelestialStatus);
+            }
+
             Statuses.FromSkill(player, "vc_buff", "buff", lasting, skill.A, skill, true, delegate (ClassStatus status)
             {
                 ConfigureBuff(status, player, skill, arg);

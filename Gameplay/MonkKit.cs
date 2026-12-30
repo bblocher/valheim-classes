@@ -51,7 +51,8 @@ namespace ValheimClasses.Gameplay
                 riseUntil[id] = now + 8f;
             }
 
-            SkillDef flurry = SkillMath.Best(player, "flurry");
+            // Standing up still uses Celestial Fists when the Monk knows it, otherwise Flurry.
+            SkillDef flurry = SkillMath.Best(player, MonkFists.CelestialButton) ?? SkillMath.Best(player, "flurry");
             float applied = HastePower(player, flurry);
             float seconds = RiseBaseSeconds + SkillMath.Stat(player, "mnkRise");
             SkillDef shown = flurry != null ? flurry : SkillMath.Best(player, "feign");
@@ -76,13 +77,13 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            SkillDef flurry = SkillMath.Best(player, "flurry");
-            if (flurry == null || flurry.Level < 80)
+            SkillDef celestial = SkillMath.Best(player, MonkFists.CelestialButton);
+            if (celestial == null)
             {
                 return false;
             }
 
-            ClassStatus buff = Statuses.Find(player, "vc_buff");
+            ClassStatus buff = Statuses.Find(player, MonkFists.CelestialStatus);
             if (buff != null && buff.Token == "haste")
             {
                 return true;
