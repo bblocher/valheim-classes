@@ -4251,12 +4251,14 @@ namespace ValheimClasses.Gameplay
             Aim aim = FoeAim(player, range);
             if (aim.Target != null)
             {
-                if (!aim.TooFar && FlyingKickValid(player, aim.Target, range))
+                if (MonkFlyingKick.InReach(player, aim.Target, skill) && FlyingKickFacing(player, aim.Target))
                 {
                     return aim.Target;
                 }
 
-                tooFar = aim.TooFar || Vector3.Distance(player.transform.position, aim.Target.transform.position) > range;
+                // The aimed enemy is the target. If it is out of reach, refuse instead of flying untargeted.
+                tooFar = true;
+                return null;
             }
 
             Vector3 forward = player.GetLookDir();
@@ -4272,7 +4274,7 @@ namespace ValheimClasses.Gameplay
             float bestScore = float.MinValue;
             foreach (Character foe in Character.GetAllCharacters())
             {
-                if (!FlyingKickValid(player, foe, range) || WallBetween(player, foe))
+                if (!FlyingKickValid(player, foe, range) || !MonkFlyingKick.InReach(player, foe, skill) || WallBetween(player, foe))
                 {
                     continue;
                 }
@@ -4305,11 +4307,26 @@ namespace ValheimClasses.Gameplay
             }
 
             Vector3 way = foe.transform.position - player.transform.position;
-            if (way.magnitude > range)
+            Vector3 forward = player.GetLookDir();
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                forward = player.transform.forward;
+                forward.y = 0f;
+            }
+
+            way.y = 0f;
+            return way.sqrMagnitude <= 0.04f || Vector3.Dot(forward.normalized, way.normalized) > 0f;
+        }
+
+        private static bool FlyingKickFacing(Player player, Character foe)
+        {
+            if (foe == null || foe == player || foe.IsDead() || IsFriendly(player, foe))
             {
                 return false;
             }
 
+            Vector3 way = foe.transform.position - player.transform.position;
             Vector3 forward = player.GetLookDir();
             forward.y = 0f;
             if (forward.sqrMagnitude < 0.001f)
@@ -4341,6 +4358,13 @@ namespace ValheimClasses.Gameplay
             {
                 bool tooFar;
                 Character foe = FlyingKickTarget(player, skill, out tooFar);
+                if (tooFar)
+                {
+                    EffectVisuals.Say(player, "Target too far.");
+                    MonkFlyingKick.LogRefusal("target too far");
+                    return;
+                }
+
                 if (MonkFlyingKick.Begin(player, foe, skill))
                 {
                     Accept();

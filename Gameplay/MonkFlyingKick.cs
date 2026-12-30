@@ -50,6 +50,8 @@ namespace ValheimClasses.Gameplay
         private bool resolved;
         private float peakHeight;
         private float flierCap;
+        private bool wasKinematic;
+        private bool heldBody;
 
         /// <summary>
         /// Registers the RPCs that play the Flying Kick flip and lean on other clients.
@@ -67,6 +69,51 @@ namespace ValheimClasses.Gameplay
         internal static float Range(SkillDef s)
         {
             return Mathf.Clamp(s.B * 2f, 8f, 10f);
+        }
+
+        /// <summary>
+        /// True when the enemy is within the 10 m horizontal range and no higher than the Fists-scaled height cap.
+        /// </summary>
+        /// <param name="player">The monk. Null is out of reach.</param>
+        /// <param name="foe">The enemy being checked. Null is out of reach.</param>
+        /// <param name="skill">The Flying Kick skill, used for the horizontal range.</param>
+        /// <returns>True when Flying Kick can reach this enemy.</returns>
+        internal static bool InReach(Player player, Character foe, SkillDef skill)
+        {
+            if (player == null || foe == null || skill == null)
+            {
+                return false;
+            }
+
+            Vector3 way = foe.transform.position - player.transform.position;
+            float horizontal = new Vector3(way.x, 0f, way.z).magnitude;
+            if (horizontal > Range(skill))
+            {
+                return false;
+            }
+
+            float cap = 5f + (3f * MonkFists.Unarmed(player) / 100f);
+            float rise = foe.GetCenterPoint().y - player.transform.position.y;
+            if (rise > cap)
+            {
+                return false;
+            }
+
+            if (-way.y > Range(skill))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the one-line Flying Kick log for a cast that was refused before it started.
+        /// </summary>
+        /// <param name="reason">Why the kick did not start.</param>
+        internal static void LogRefusal(string reason)
+        {
+            Debug.Log("Valheim Classes Flying Kick skipped: " + reason + ".");
         }
 
         internal static bool Begin(Player who, Character foe, SkillDef s)
@@ -134,7 +181,10 @@ namespace ValheimClasses.Gameplay
             }
 
             move.Face();
-            who.ForceJump(Vector3.up * move.JumpLaunch(), true);
+            move.wasKinematic = rb.isKinematic;
+            rb.isKinematic = true;
+            move.heldBody = true;
+            rb.linearVelocity = Vector3.zero;
             return true;
         }
 
@@ -268,11 +318,13 @@ namespace ValheimClasses.Gameplay
 
             Vector3 fromStart = pos - start;
             fromStart.y = 0f;
-            if (elapsed > MaxSeconds || traveled >= maxDistance + 1.5f || fromStart.magnitude >= maxDistance)
+            bool targetedLimit = !untargeted && elapsed > MaxSeconds;
+            bool untargetedLimit = untargeted && (elapsed > MaxSeconds || traveled >= maxDistance + 1.5f || fromStart.magnitude >= maxDistance);
+            if (targetedLimit || untargetedLimit)
             {
                 if (!untargeted)
                 {
-                    FinishAtTarget();
+                    FinishAtTarget("flight time ended");
                 }
                 else
                 {
@@ -286,10 +338,11 @@ namespace ValheimClasses.Gameplay
 
             if (elapsed <= JumpSeconds)
             {
-                float launch = JumpLaunch();
-                float up = Mathf.Lerp(launch, launch * 0.55f, elapsed / JumpSeconds);
+                float riseT = Mathf.Clamp01(elapsed / JumpSeconds);
+                Vector3 next = start;
+                next.y = start.y + (JumpRise() * Mathf.SmoothStep(0f, 1f, riseT));
+                Place(next);
                 lastHorizontalSpeed = 0f;
-                Drive(Vector3.up * up, dt);
                 return;
             }
 
@@ -319,48 +372,17 @@ namespace ValheimClasses.Gameplay
                 Kick();
             }
 
-            if (flightTime >= flightDuration || Touching(0.15f))
+            if (flightTime >= flightDuration || NearCenter(1.5f))
             {
-                FinishAtTarget();
+                FinishAtTarget(flightTime >= flightDuration ? "flight time ended" : "contact");
                 return;
             }
 
-            Vector3 direction = toward.sqrMagnitude > 0.001f ? toward.normalized : player.transform.forward;
-            Vector3 velocity;
-            if (flightTime <= flightDuration)
-            {
-                float t = Mathf.Clamp01(flightTime / flightDuration);
-                Vector3 endWay = target.transform.position - flightStart;
-                endWay.y = 0f;
-                Vector3 endDir = endWay.sqrMagnitude > 0.001f ? endWay.normalized : direction;
-                Vector3 end = target.transform.position - endDir * Mathf.Min(endWay.magnitude, ContactDistance() - 0.2f);
-                end.y = AimHeight(target);
-
-                Vector3 desired = Vector3.Lerp(flightStart, end, t);
-                desired.y += 4f * ArcHeight() * t * (1f - t);
-                velocity = (desired - pos) / dt;
-            }
-            else
-            {
-                // The target moved away. Keep pursuing within the distance and time limits.
-                float lift = Mathf.Clamp((target.transform.position.y + 0.2f - pos.y) / 0.15f, -8f, 8f);
-                velocity = direction * 14f + Vector3.up * lift;
-            }
-
-            velocity = Vector3.ClampMagnitude(velocity, 28f + (4f * peakHeight));
-
-            Vector3 flat = velocity;
-            flat.y = 0f;
-            float left = Mathf.Max(0f, maxDistance - fromStart.magnitude);
-            if (flat.magnitude * dt > left)
-            {
-                flat = flat.normalized * (left / dt);
-                velocity.x = flat.x;
-                velocity.z = flat.z;
-            }
-
-            lastHorizontalSpeed = flat.magnitude;
-            Drive(velocity, dt);
+            float t = Mathf.Clamp01(flightTime / flightDuration);
+            Vector3 end = MeetPoint(target);
+            Vector3 desired = Vector3.Lerp(flightStart, end, t);
+            desired.y += 4f * ArcHeight() * t * (1f - t);
+            Place(desired);
         }
 
         // With no enemy chosen, fly straight ahead for the whole range and kick at the end.
@@ -405,7 +427,7 @@ namespace ValheimClasses.Gameplay
             if (contacted || reachedForwardEnd)
             {
                 contactTime += dt;
-                Drive(Vector3.zero, dt);
+                Place(player.transform.position);
                 if (KickExtended() || contactTime > 0.5f)
                 {
                     FinishForward("forward end");
@@ -437,16 +459,15 @@ namespace ValheimClasses.Gameplay
             float t = Mathf.Clamp01(flightTime / flightDuration);
             Vector3 desired = Vector3.Lerp(flightStart, end, t);
             desired.y = Mathf.Lerp(flightStart.y, end.y, t) + (4f * ArcHeight() * t * (1f - t));
-            Vector3 velocity = Vector3.ClampMagnitude((desired - pos) / dt, 28f + (4f * peakHeight));
-            Vector3 flat = velocity;
+            Vector3 flat = desired - pos;
             flat.y = 0f;
-            lastHorizontalSpeed = flat.magnitude;
+            lastHorizontalSpeed = dt > 0f ? flat.magnitude / dt : 0f;
             if (flightTime >= flightDuration)
             {
                 reachedForwardEnd = true;
             }
 
-            Drive(velocity, dt);
+            Place(desired);
         }
 
         private float forwardEndHeight;
@@ -565,16 +586,49 @@ if (delta.sqrMagnitude < bestDistance)
             return Mathf.Max(0.7f, peakHeight - risen);
         }
 
-        // Low fliers above the starting height are met at their own height, up to a cap that grows with Fists from 5 m to 8 m.
-        private float AimHeight(Character foe)
+        // Meet the target at its live center, so a flier is kicked in the air at its own height.
+        private Vector3 MeetPoint(Character foe)
         {
-            float rise = foe.transform.position.y - start.y;
-            if (rise > 0.35f)
+            Vector3 center = foe.GetCenterPoint();
+            Vector3 dest = foe.transform.position;
+            Vector3 away = player.transform.position - dest;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f)
             {
-                return start.y + Mathf.Min(rise, flierCap);
+                away = -forwardDir;
             }
 
-            return foe.transform.position.y;
+            away.Normalize();
+            float stand = Mathf.Min(0.8f, Mathf.Max(0.35f, player.GetRadius() * 0.5f));
+            Vector3 land = dest + (away * stand);
+            float body = player.GetCenterPoint().y - player.transform.position.y;
+            land.y = center.y - body;
+            return land;
+        }
+
+        private bool NearCenter(float radius)
+        {
+            if (target == null || player == null)
+            {
+                return false;
+            }
+
+            return Vector3.Distance(player.GetCenterPoint(), target.GetCenterPoint()) <= radius;
+        }
+
+        private void Place(Vector3 next)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            player.transform.position = next;
+            if (body != null)
+            {
+                body.position = next;
+                body.linearVelocity = Vector3.zero;
+            }
         }
 
         private Vector3 LandingPoint(Character foe)
@@ -589,9 +643,7 @@ if (delta.sqrMagnitude < bestDistance)
 
             away.Normalize();
             float stand = Mathf.Max(0.55f, player.GetRadius() + (foe.GetRadius() * 0.35f));
-            Vector3 land = dest + (away * stand);
-            land.y = AimHeight(foe);
-            return land;
+            return MeetPoint(foe);
         }
 
         private void FinishAtTarget()
@@ -723,10 +775,15 @@ if (delta.sqrMagnitude < bestDistance)
             endedAt = Time.time;
             target = null;
 
-            if (halt && body != null && player != null && !player.IsDead())
+            if (heldBody && body != null)
             {
-                Vector3 v = body.linearVelocity;
-                body.linearVelocity = new Vector3(0f, Mathf.Min(v.y, 0f), 0f);
+                body.isKinematic = wasKinematic;
+                heldBody = false;
+            }
+
+            if (body != null && player != null && !player.IsDead())
+            {
+                body.linearVelocity = Vector3.zero;
             }
         }
 
@@ -737,6 +794,12 @@ if (delta.sqrMagnitude < bestDistance)
 
         private void OnDestroy()
         {
+            if (heldBody && body != null)
+            {
+                body.isKinematic = wasKinematic;
+                heldBody = false;
+            }
+
             active = false;
             landing = false;
             target = null;
