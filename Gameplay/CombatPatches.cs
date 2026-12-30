@@ -1182,14 +1182,14 @@ namespace ValheimClasses.Gameplay
             __result += SkillMath.Stat(__instance, "armor");
             __result += SkillMath.Aura(__instance, "armorAura");
             __result += BlockArmor(__instance);
-            if (__instance.GetHealth() / Mathf.Max(1f, __instance.GetMaxHealth()) < 0.3f)
-            {
-                __result += SkillMath.Stat(__instance, "lastStand");
-            }
-
             if (Statuses.Has(__instance, "vc_challenge"))
             {
                 __result += SkillMath.Stat(__instance, "challengeArmor");
+            }
+
+            if (SkillMath.Stat(__instance, "lastStand") > 0f && SentinelLastStand.Below(__instance))
+            {
+                __result *= 1f + SentinelLastStand.ArmorBonus(__instance);
             }
 
             ClassStatus buff = Statuses.Find(__instance, "vc_buff");

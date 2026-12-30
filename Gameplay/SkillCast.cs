@@ -8942,13 +8942,13 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Stamina on kill +" + Number(scaled));
                     return true;
                 case "lastStand":
-                    lines.Add("Under 30% health: armor +" + Number(scaled));
+                    lines.Add("Under " + Percent(SentinelLastStand.Threshold(player)) + " health: armor +" + FinePercent(SentinelLastStand.ArmorBonus(player)));
                     return true;
                 case "lightning":
                     lines.Add("Lightning resist +" + Percent(scaled));
                     return true;
                 case "lowRegen":
-                    lines.Add("Under 30% health: health regen +" + Number(scaled) + "/s");
+                    lines.Add("Under " + Percent(SentinelLastStand.Threshold(player)) + " health: health regen +" + Number(SentinelLastStand.Regen(player)) + "/s");
                     return true;
                 case "markDamage":
                     lines.Add("Damage vs marked +" + Percent(scaled));

@@ -1060,14 +1060,13 @@ namespace ValheimClasses.Gameplay
                         player.Heal(SkillMath.Stat(player, "regen") + SkillMath.Aura(player, "regenAura"), false);
                     }
 
+                    if (!waiting && SentinelLastStand.Below(player) && SkillMath.Stat(player, "lowRegen") > 0f)
+                    {
+                        player.Heal(SentinelLastStand.Regen(player), false);
+                    }
+
                     if (!waiting && player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
                     {
-                        float low = SkillMath.Stat(player, "lowRegen");
-                        if (low > 0f)
-                        {
-                            player.Heal(low, false);
-                        }
-
                         if (SkillMath.Stat(player, "petSave") > 0f && PassiveHooks.TauntDue(player))
                         {
                             Character pet = PetService.Pet(player, 0);

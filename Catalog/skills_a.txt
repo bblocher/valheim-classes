@@ -15,7 +15,7 @@ warrior|41|Hold the Line|Active|You plant your feet. For a short time you take l
 warrior|46|Phalanx|Passive|While Shielding Gong is up, you take part of a hit aimed at a nearby ally.|phalanx|stats|0|0|0|warshare=0.22|0
 warrior|50|Punish|Passive|Bash hits harder, and it staggers your target. A boss only slows.|punish|stats|0|0|0|warbash=0.35|0
 warrior|55|Rally|Passive|When you block, a nearby ally regains a little health.|rally|stats|0|0|0|warally=1|0
-warrior|60|Last Stand|Passive|Under 30% health your armor rises and you slowly heal.|laststand|stats|0|0|0|lastStand=18;lowRegen=1|0
+warrior|60|Last Stand|Passive|Under 10-30% health your armor rises and you slowly heal.|laststand|stats|0|0|0|lastStand=0.05;lowRegen=1|0
 warrior|66|Fortress|Active|You and nearby allies gain armor for a long time.|fortress|buff|12|30|22|armor:ally:sta|1
 warrior|72|Anchor|Passive|While you are blocking, a hit that gets through hurts less.|anchor|stats|0|0|0|waranchor=0.16|0
 warrior|76|To the Front|Active|You cross to a downed ally and stand in front of them. Foes turn on you.|front|warfront|18|8|18|sta|1
