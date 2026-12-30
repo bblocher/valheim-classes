@@ -202,7 +202,9 @@ namespace ValheimClasses.Gameplay
             { Menagerie.LoxSlot, new Dictionary<long, PetMark>() },
             { Menagerie.AsksvinSlot, new Dictionary<long, PetMark>() },
             { Menagerie.FusedSlot, new Dictionary<long, PetMark>() },
-            { BeastCompanions.CrocodileSlot, new Dictionary<long, PetMark>() }
+            { BeastCompanions.CrocodileSlot, new Dictionary<long, PetMark>() },
+            { ClericSummons.HammerSlot, new Dictionary<long, PetMark>() },
+            { ClericSummons.KnightSlot, new Dictionary<long, PetMark>() }
         };
 
         private static Dictionary<long, PetMark> MapFor(int slot)

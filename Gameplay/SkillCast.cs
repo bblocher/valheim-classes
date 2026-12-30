@@ -487,6 +487,18 @@ namespace ValheimClasses.Gameplay
                     BlessedHammer.Cast(player, skill);
                     Accept();
                     break;
+                case "clesense":
+                    SenseUndead.Cast(player, skill);
+                    Accept();
+                    break;
+                case "clewrathhammer":
+                    ClericSummons.CastHammer(player, skill);
+                    Accept();
+                    break;
+                case "cleknight":
+                    ClericSummons.CastKnight(player, skill);
+                    Accept();
+                    break;
                 case "burst":
                     if (DivineSmite(skill))
                     {
@@ -9299,6 +9311,18 @@ namespace ValheimClasses.Gameplay
                     lines.Add("1h/2h blunt weapon damage +" + Percent(BlessedHammer.BonusShare(player)) + " (scales with Divinity)");
                     lines.Add("Seconds " + Number(skill.B > 0f ? skill.B : BlessedHammer.Duration));
                     break;
+                case "clesense":
+                    lines.Add("Radius " + Number(SenseUndead.Radius(player)) + " m (scales with Divinity)");
+                    lines.Add("Seconds " + Number(SenseUndead.Duration(player)));
+                    break;
+                case "clewrathhammer":
+                    lines.Add("Bonus spirit damage " + Number(ClericSummons.HammerDamage(player)) + " (scales with Divinity)");
+                    lines.Add("Seconds " + Number(ClericSummons.HammerDuration(player)));
+                    break;
+                case "cleknight":
+                    lines.Add("Bonus spirit damage " + Number(ClericSummons.KnightDamage(player)) + " (taunts 12 m)");
+                    lines.Add("Seconds " + Number(ClericSummons.KnightDuration(player)) + " (10-60 s by Divinity)");
+                    break;
                 case "wargong":
                     lines.Add("Range: " + Number(WarriorKit.GongRange(player)) + " m (3-20 m by level)");
                     lines.Add("Ally armor: +" + Percent(WarriorKit.GongArmorRatio(player)) + " of your armor (12 s)");
@@ -13565,9 +13589,14 @@ namespace ValheimClasses.Gameplay
                 return "sfx_staff_elder_cast";
             }
 
-            if (op == "light" || op == "clehammer")
+            if (op == "light" || op == "clehammer" || op == "clesense")
             {
                 return "sfx_demister_start";
+            }
+
+            if (op == "clewrathhammer" || op == "cleknight")
+            {
+                return "sfx_staff_elder_cast";
             }
 
             if (op == "pet" || op == "pet2" || op == "tiny" || op == "shaggy" || op == "leopard" || op == "crocodile" || op == "menagerie")

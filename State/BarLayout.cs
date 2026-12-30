@@ -386,6 +386,30 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "cleric" && player == Player.m_localPlayer && SaveSync.Read(player, ClericNewSpellsKey) != "1")
+            {
+                string[] ids = { "cleric.18.senseundead", "cleric.56.hammerwrath", "cleric.66.celestialknight" };
+                string[] btns = { "senseundead", "hammerwrath", "celestialknight" };
+                bool anyLearned = false;
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    if (LearnedSkills.IsLearned(player, "cleric", ids[i]))
+                    {
+                        anyLearned = true;
+                        if (!Holds(slots, btns[i]))
+                        {
+                            Fill(player, classId, slots, btns[i], level);
+                            dirty = true;
+                        }
+                    }
+                }
+
+                if (anyLearned || level >= 66)
+                {
+                    SaveSync.Write(player, ClericNewSpellsKey, "1");
+                }
+            }
+
             if (DropMissing(classId, slots))
             {
                 dirty = true;
@@ -416,6 +440,7 @@ namespace ValheimClasses.State
         private const string CelestialKey = "ValheimClasses.BarCelestialFists";
         private const string SmiteKey = "ValheimClasses.BarClericSmite";
         private const string BlessedHammerKey = "ValheimClasses.BarClericBlessedHammer";
+        private const string ClericNewSpellsKey = "ValheimClasses.BarClericNewSpells366";
         private const string TigerKey = "ValheimClasses.BarTigerClaw";
 
         private static bool IsCaster(string classId)

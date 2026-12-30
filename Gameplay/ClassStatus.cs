@@ -793,6 +793,21 @@ namespace ValheimClasses.Gameplay
                 Line(text, "1h/2h blunt weapon damage " + SignedPercent(Power));
             }
 
+            if (name == SenseUndead.Status && Power > 0.001f)
+            {
+                Line(text, "Undead shown on minimap and map within " + Whole(Power) + " m");
+            }
+
+            if (name == ClericSummons.HammerStatus)
+            {
+                Line(text, "Floating spirit hammer active (+" + Whole(Power) + " spirit damage)");
+            }
+
+            if (name == ClericSummons.KnightStatus)
+            {
+                Line(text, "Celestial Knight active (taunts 12 m, +" + Whole(Power) + " spirit damage)");
+            }
+
             if (name == "vc_mark" && Power > 0.001f)
             {
                 float taken = Token == "dot" ? Power * 0.5f : Power;

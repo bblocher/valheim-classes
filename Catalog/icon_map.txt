@@ -223,7 +223,10 @@ cleric|favor|chalice
 cleric|light|nimbus
 cleric|heal|heart
 cleric|blessing|shield
+cleric|senseundead|cleric_senseundead
 cleric|blessedhammer|cleric_blessedhammer
+cleric|hammerwrath|cleric_hammerwrath
+cleric|celestialknight|cleric_celestialknight
 cleric|turn|cleric_wordofspirit
 cleric|bane|skull
 cleric|antidote|vial
