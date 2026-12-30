@@ -49,6 +49,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Voice Mallet = V(0.006f, 8f, 0f, 0.15f, 0f, 3f, 1f, 0.1f, 0.05f, 0.25f);
         private static readonly Voice Cello = V(0.1f, 1f, 0.85f, 0.25f, 0.003f, 0f, 1f, 0.65f, 0.4f, 0.22f, 0.1f);
         private static readonly Voice Chant = V(0.04f, 3f, 0.6f, 0.12f, 0f, 0f, 1f, 0.6f, 0.35f, 0.15f, 0.05f);
+        private static readonly Voice Lyre = V(0.01f, 4f, 0f, 0.35f, 0f, 1.8f, 1f, 0.5f, 0.22f, 0.1f, 0.04f);
         private static readonly Voice Pad = V(0.25f, 0.6f, 0.9f, 0.5f, 0f, 0f, 1f, 0.3f, 0.1f);
 
         private static Tune For(string id)
@@ -69,6 +70,8 @@ namespace ValheimClasses.Gameplay
                     return new Tune { Root = 63, Beat = 0.36f, Lead = Bell, Notes = new float[] { 4, 1, 4, 1, 7, 2, 4, 1, 2, 1, 0, 4 }, Under = Harp, Bass = new float[] { -12, 3, -5, 3, -12, 4 }, UnderGain = 0.35f, Cutoff = 2000f };
                 case "seasons": // C lydian horn call
                     return new Tune { Root = 60, Beat = 0.3f, Lead = Horn, Notes = new float[] { 0, 1, 7, 1, 6, 1, 7, 2, 11, 1, 12, 4 }, Under = Horn, Bass = new float[] { -12, 5, -5, 5 }, UnderGain = 0.4f, Cutoff = 1600f };
+                case "haulmarch": // B flat mixolydian march on a plucked lyre, lifting at the end
+                    return new Tune { Root = 58, Beat = 0.27f, Lead = Lyre, Notes = new float[] { 0, 1.5f, 0, 0.5f, 4, 1, 7, 1, 5, 1.5f, 4, 0.5f, 2, 2, 4, 1, 7, 1, 10, 1, 12, 3 }, Under = Horn, Bass = new float[] { -12, 4, -14, 4, -7, 3, -12, 3 }, UnderGain = 0.35f, Drum = 0.4f, DrumEvery = 2f, Cutoff = 1800f };
                 case "runesong": // B flat minor pentatonic, glassy bells
                     return new Tune { Root = 70, Beat = 0.26f, Lead = Bell, Notes = new float[] { 0, 1, 7, 1, 3, 1, 10, 1, 5, 1, 12, 2, 7, 1, 10, 4 }, Under = Pad, Bass = new float[] { -24, 7, -17, 5 }, UnderGain = 0.35f, Cutoff = 2600f };
                 case "skyair": // E major pentatonic flute

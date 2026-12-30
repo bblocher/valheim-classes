@@ -133,6 +133,11 @@ namespace ValheimClasses.Gameplay
                 wait *= 0.75f;
             }
 
+            if (BardKit.Weaving(player))
+            {
+                wait *= BardKit.WeaveWait;
+            }
+
             return wait;
         }
 

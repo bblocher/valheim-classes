@@ -322,17 +322,98 @@ namespace ValheimClasses.State
 
             if (classId == "bard")
             {
+                ShiftBard(ids);
                 MigrateBard(ids);
 
-                // Toil Chant was added at level 8. A Bard who already knows the later skill of that volume studied it past 8.
-                if (ids.Contains("bard.10.mending"))
+                // Toil Chant was added after the kit. A Bard who knows the later skill of its volume studied it past 16.
+                if (ids.Contains("bard.20.lingernotes"))
                 {
-                    ids.Add("bard.8.toilchant");
+                    ids.Add("bard.16.toilchant");
                 }
             }
 
             cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
+        }
+
+        // The Bard levels used from 0.3.316 to 0.3.318, before the kit was spread evenly over levels 1 to 80.
+        private static readonly string[] ShiftedBardIds =
+        {
+            "bard.1.deepbreath", "bard.2.wayfarer", "bard.6.hearthjig", "bard.8.toilchant", "bard.10.mending", "bard.13.lingernotes", "bard.17.tideshanty",
+            "bard.21.farvoice", "bard.25.lullaby", "bard.29.quickrefrain", "bard.33.seasons", "bard.37.easytempo", "bard.42.runesong", "bard.47.mastery",
+            "bard.52.skyair", "bard.58.weave", "bard.63.vanish", "bard.69.skaldpack", "bard.75.dirge"
+        };
+
+        // Each skill learned at an old level stays learned at its new level, even when that level is still ahead.
+        // Skald's Pack becomes Hauler's March. The book-volume rule then fills in anything new in a studied volume.
+        private static void ShiftBard(HashSet<string> ids)
+        {
+            bool shifted = false;
+            for (int i = 0; i < ShiftedBardIds.Length && !shifted; i++)
+            {
+                shifted = ids.Contains(ShiftedBardIds[i]) && SkillCatalog.Find(ShiftedBardIds[i]) == null;
+            }
+
+            if (!shifted)
+            {
+                return;
+            }
+
+            List<SkillDef> all = SkillCatalog.ForClass("bard");
+            Dictionary<string, SkillDef> now = new Dictionary<string, SkillDef>(StringComparer.Ordinal);
+            for (int i = 0; i < all.Count; i++)
+            {
+                now[all[i].Button] = all[i];
+            }
+
+            int[] reached = new int[9];
+            int[] had = new int[9];
+            int[] total = new int[9];
+            for (int i = 0; i < ShiftedBardIds.Length; i++)
+            {
+                string old = ShiftedBardIds[i];
+                string[] parts = old.Split('.');
+                int level = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                string button = parts[2];
+                int volume = VolumeForLevel(level);
+                // Toil Chant came later, so a volume studied before it still counts as complete.
+                bool counted = button != BardKit.Work;
+                if (counted)
+                {
+                    total[volume]++;
+                }
+
+                if (!ids.Remove(old))
+                {
+                    continue;
+                }
+
+                reached[volume] = Mathf.Max(reached[volume], level);
+                if (counted)
+                {
+                    had[volume]++;
+                }
+
+                SkillDef moved;
+                if (now.TryGetValue(button == "skaldpack" ? BardKit.Carry : button, out moved))
+                {
+                    ids.Add(moved.Id);
+                }
+
+                if (old == "bard.10.mending" && now.TryGetValue(BardKit.Work, out moved))
+                {
+                    ids.Add(moved.Id);
+                }
+            }
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                int volume = VolumeForLevel(all[i].Level);
+                if (reached[volume] > 0 && (all[i].Level <= reached[volume] || had[volume] >= total[volume]))
+                {
+                    ids.Add(all[i].Id);
+                }
+            }
         }
 
         // The Bard kit was replaced. Each retired skill a Bard had learned grants the new skills in the same

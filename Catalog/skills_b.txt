@@ -174,23 +174,23 @@ ranger|80|Shared Quarry|Active|The next arrow marks every foe along its path, in
 # Bard
 bard|1|Deep Breath|Passive|You recover stamina faster.|deepbreath|stats|0|0|0|staminaRegen=0.1|0
 bard|2|Wayfarer's Reel|Song|You and nearby allies move faster.|wayfarer|song|0.1|0|0|speed|1
-bard|6|Hearthside Jig|Song|You and nearby allies regain stamina over time.|hearthjig|song|3|0|0|stamina|1
-bard|8|Toil Chant|Song|You and nearby allies work faster and spend less stamina on work. Covers mining, chopping, harvesting, building, hoeing, planting, fishing, and crafting.|toilchant|song|0.2|0|0|toil|1
-bard|10|Mending Ballad|Song|You and nearby allies heal over time.|mending|song|2|0|0|regen|1
-bard|13|Lingering Notes|Passive|Your songs last 25% longer. Drowsy Lullaby and Vanishing Verse are unchanged.|lingernotes|stats|0|0|0|bardLinger=0.25|0
-bard|17|Tidewater Shanty|Song|You and nearby allies swim faster, and swimming costs half as much stamina.|tideshanty|song|0.4|0|0|swim|1
-bard|21|Carrying Voice|Passive|Your songs reach 8 meters farther.|farvoice|stats|0|0|0|bardReach=8|0
-bard|25|Drowsy Lullaby|Song|Nearby creatures stop fighting until they take damage or the song ends. A boss is only slowed briefly.|lullaby|song|1|10|45|calm|1
-bard|29|Quick Refrain|Passive|The wait between songs is 25% shorter, and songs start at full strength.|quickrefrain|stats|0|0|0|bardQuick=1|0
-bard|33|Seasons' Round|Song|You and nearby allies take less fire, frost, poison, and lightning damage.|seasons|song|0.2|0|0|resist|1
-bard|37|Easy Tempo|Passive|You spend 15% less stamina while one of your songs is playing.|easytempo|stats|0|0|0|bardTempo=0.15|0
-bard|42|Runesong|Song|You and nearby allies regain eitr over time.|runesong|song|0.005|0|0|mana|1
-bard|47|Practiced Hands|Passive|Your songs are 15% stronger. Drowsy Lullaby and Vanishing Verse are unchanged.|mastery|stats|0|0|0|bardMastery=0.15|0
-bard|52|Drifting Air|Song|You and nearby allies fall more slowly and take less fall damage.|skyair|song|0.6|0|0|glide|1
-bard|58|Woven Melodies|Passive|You can keep four songs playing at once instead of three.|weave|stats|0|0|0|bardWeave=1|0
-bard|63|Vanishing Verse|Song|Nearby creatures lose track of you and nearby allies. Dealing or taking damage reveals that player. Bosses are not fooled.|vanish|song|1|8|60|hide|1
-bard|69|Skald's Pack|Passive|You can carry 75 more weight.|skaldpack|stats|0|0|0|bardCarry=75|0
+bard|7|Hearthside Jig|Song|You and nearby allies regain stamina over time.|hearthjig|song|3|0|0|stamina|1
+bard|11|Mending Ballad|Song|You and nearby allies heal over time.|mending|song|2|0|0|regen|1
+bard|16|Toil Chant|Song|You and nearby allies work faster and spend less stamina on work. Covers mining, chopping, harvesting, building, hoeing, planting, fishing, and crafting.|toilchant|song|0.2|0|0|toil|1
+bard|20|Lingering Notes|Passive|Your songs last 25% longer. Drowsy Lullaby and Vanishing Verse are unchanged.|lingernotes|stats|0|0|0|bardLinger=0.25|0
+bard|25|Tidewater Shanty|Song|You and nearby allies swim faster, and swimming costs half as much stamina.|tideshanty|song|0.4|0|0|swim|1
+bard|30|Drowsy Lullaby|Song|Nearby creatures stop fighting until they take damage or the song ends. A boss is only slowed briefly.|lullaby|song|1|10|45|calm|1
+bard|34|Carrying Voice|Passive|Your songs reach 8 meters farther.|farvoice|stats|0|0|0|bardReach=8|0
+bard|39|Seasons' Round|Song|You and nearby allies take less fire, frost, poison, and lightning damage.|seasons|song|0.2|0|0|resist|1
+bard|43|Quick Refrain|Passive|The wait between songs is 25% shorter, and songs start at full strength.|quickrefrain|stats|0|0|0|bardQuick=1|0
+bard|48|Hauler's March|Song|You and nearby allies can carry more weight.|haulmarch|song|75|0|0|carry|1
+bard|52|Easy Tempo|Passive|You spend 15% less stamina while one of your songs is playing.|easytempo|stats|0|0|0|bardTempo=0.15|0
+bard|57|Runesong|Song|You and nearby allies regain eitr over time.|runesong|song|0.005|0|0|mana|1
+bard|62|Drifting Air|Song|You and nearby allies fall more slowly and take less fall damage.|skyair|song|0.6|0|0|glide|1
+bard|66|Practiced Hands|Passive|Your songs are 15% stronger. Drowsy Lullaby and Vanishing Verse are unchanged.|mastery|stats|0|0|0|bardMastery=0.15|0
+bard|71|Vanishing Verse|Song|Nearby creatures lose track of you and nearby allies. Dealing or taking damage reveals that player. Bosses are not fooled.|vanish|song|1|8|60|hide|1
 bard|75|Discordant Dirge|Song|Nearby foes take light damage every 3 seconds and move more slowly.|dirge|song|6|0|0|dirge|1
+bard|80|Woven Melodies|Passive|You can keep four songs playing at once. Each song you play refreshes all your other songs, and the wait between songs is 75% shorter. Drowsy Lullaby and Vanishing Verse are not refreshed.|weave|stats|0|0|0|bardWeave=1|0
 # Beastlord
 beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|84|7|8|Wolf:sta|1
 beastlord|2|Slash|Active|A short slash.|claw|bolt|20|0|8|slash:sta|1

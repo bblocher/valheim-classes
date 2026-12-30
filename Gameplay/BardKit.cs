@@ -24,8 +24,9 @@ namespace ValheimClasses.Gameplay
         internal const string Hide = "vanish";
         internal const string Dirge = "dirge";
         internal const string Work = "toilchant";
+        internal const string Carry = "haulmarch";
 
-        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge, Work };
+        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Ward, Eitr, Glide, Hide, Dirge, Work, Carry };
 
         internal const float BaseRadius = 20f;
         internal const float FoeRadius = 14f;
@@ -33,6 +34,8 @@ namespace ValheimClasses.Gameplay
         internal const float GlideFallSpeed = 5f;
         internal const float DirgeSlow = 0.2f;
         internal const int DirgeEvery = 3;
+        internal const float MaxCarry = 150f;
+        internal const float WeaveWait = 0.25f;
         private const string StateKey = "vc_bard_songs";
         private const string RevealKey = "vc_bard_reveal";
         private const string CalmStatus = "vc_bardcalm";
@@ -122,9 +125,37 @@ namespace ValheimClasses.Gameplay
             return OnFoes(id) ? radius - (BaseRadius - FoeRadius) : radius;
         }
 
+        // Woven Melodies: a fourth song, every song played refreshes the held ones, and a much shorter wait.
+        internal static bool Weaving(Player bard)
+        {
+            return bard != null && SkillMath.Stat(bard, "bardWeave") >= 1f;
+        }
+
         internal static int Cap(Player bard, int basis)
         {
-            return basis + (bard != null && SkillMath.Stat(bard, "bardWeave") >= 1f ? 1 : 0);
+            return basis + (Weaving(bard) ? 1 : 0);
+        }
+
+        // The carry bonus grows evenly from the catalog value at the song's level to the cap at level 80.
+        private static float CarryCurve(Player bard, SkillDef song)
+        {
+            float span = Mathf.Max(1f, 80f - song.Level);
+            return Mathf.Lerp(song.A, MaxCarry, Mathf.Clamp01((Progress.GetLevel(bard) - song.Level) / span));
+        }
+
+        internal static float CarryBonus(Player who)
+        {
+            if (heard.Count == 0 || who == null)
+            {
+                return 0f;
+            }
+
+            if (who != Player.m_localPlayer && !(who.IsOwner() && who.GetComponent<PracticeAlly>() != null))
+            {
+                return 0f;
+            }
+
+            return Mathf.Round(Mathf.Clamp(Amount(who, Carry), 0f, MaxCarry));
         }
 
         internal static float Seconds(Player bard, SkillDef song, float basis)
@@ -162,6 +193,7 @@ namespace ValheimClasses.Gameplay
                 case Eitr: return Mathf.Min(0.01f, mild);
                 case Glide: return Mathf.Min(0.9f, mild);
                 case Work: return Mathf.Min(BardWork.MaxSpeed, mild);
+                case Carry: return Mathf.Round(Mathf.Min(MaxCarry, CarryCurve(bard, song) * power * boost));
                 default: return mild;
             }
         }
@@ -191,6 +223,7 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Work speed +" + Pct(v));
                     lines.Add("Work stamina cost -" + Pct(BardWork.Cut(v)));
                     break;
+                case Carry: lines.Add("Carry weight +" + Num(Mathf.Round(v))); break;
                 case Calm: lines.Add("Nearby creatures stop fighting."); break;
                 case Ward: lines.Add("Fire, frost, poison, and lightning damage -" + Pct(v)); break;
                 case Eitr: lines.Add("Eitr +" + (v * 100f).ToString("0.0#", CultureInfo.InvariantCulture) + "% of max/s"); break;
@@ -223,8 +256,10 @@ namespace ValheimClasses.Gameplay
                 case "bardQuick": lines.Add("Wait between songs -25%"); return true;
                 case "bardTempo": lines.Add("Stamina cost -" + Pct(v)); return true;
                 case "bardMastery": lines.Add("Song strength +" + Pct(v)); return true;
-                case "bardWeave": lines.Add("Songs at once 4"); return true;
-                case "bardCarry": lines.Add("Carry +" + Num(v)); return true;
+                case "bardWeave":
+                    lines.Add("Songs at once 4");
+                    lines.Add("Wait between songs -" + Pct(1f - WeaveWait));
+                    return true;
                 default: return false;
             }
         }

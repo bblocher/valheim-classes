@@ -27,6 +27,7 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         private static Material noteMaterial;
         private static Material bubbleMaterial;
+        private static Material chevronMaterial;
         private static int warmed;
 
         private static bool Visible
@@ -252,6 +253,22 @@ namespace ValheimClasses.Gameplay
             return noteMaterial;
         }
 
+        internal static Material Chevron()
+        {
+            if (chevronMaterial == null)
+            {
+                chevronMaterial = Paint(delegate (float x, float y)
+                {
+                    // An upward chevron, like a load being lifted.
+                    float dx = Mathf.Abs(x - 0.5f);
+                    float edge = Mathf.Abs(y - (0.72f - dx));
+                    return dx > 0.4f ? 0f : Mathf.Clamp01((0.13f - edge) * 14f) * Mathf.Clamp01((0.4f - dx) * 20f);
+                });
+            }
+
+            return chevronMaterial;
+        }
+
         internal static Material Bubble()
         {
             if (bubbleMaterial == null)
@@ -327,6 +344,11 @@ namespace ValheimClasses.Gameplay
                 aura.motes.GetComponent<ParticleSystemRenderer>().sharedMaterial = BardFx.Bubble();
             }
 
+            if (id == BardKit.Carry)
+            {
+                aura.motes.GetComponent<ParticleSystemRenderer>().sharedMaterial = BardFx.Chevron();
+            }
+
             aura.ring = NecroVfx.Line(go.transform, StormArt.Plain());
             aura.ring.useWorldSpace = false;
             aura.ring.loop = true;
@@ -349,6 +371,7 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Eitr: a = new Color(0.3f, 0.5f, 1f); b = new Color(0.65f, 0.8f, 1f); break;
                 case BardKit.Glide: a = new Color(0.9f, 0.97f, 1f); b = new Color(0.65f, 0.85f, 1f); break;
                 case BardKit.Work: a = new Color(0.95f, 0.62f, 0.22f); b = new Color(1f, 0.82f, 0.5f); break;
+                case BardKit.Carry: a = new Color(1f, 0.5f, 0.5f); b = new Color(1f, 0.78f, 0.7f); break;
                 case BardKit.Hide: a = new Color(0.5f, 0.5f, 0.7f); b = new Color(0.7f, 0.7f, 0.85f); break;
                 default: a = new Color(1f, 0.2f, 0.25f); b = new Color(0.7f, 0.1f, 0.3f); break;
             }
@@ -426,6 +449,7 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Calm: return 6f;
                 case BardKit.Dirge: return 14f;
                 case BardKit.Work: return 2f;
+                case BardKit.Carry: return 3f;
                 default: return 10f;
             }
         }
@@ -465,6 +489,10 @@ namespace ValheimClasses.Gameplay
                     }
 
                     StormArt.Emit(motes, strike, (out1 * 0.2f) + (Vector3.up * 0.15f), 0.45f, 1.2f, Tint(a, 0.2f));
+                    break;
+                case BardKit.Carry: // chevrons lifting in turn on either side of the shoulders
+                    side = who.transform.right * (n % 2 == 0 ? 1f : -1f);
+                    StormArt.Emit(motes, at + (side * radius) + (who.transform.forward * Random.Range(-0.3f, 0.3f)) + (Vector3.up * 0.5f), Vector3.up * 0.7f, 0.3f, 1.4f, c);
                     break;
                 case BardKit.Calm: // motes drifting down from above
                     StormArt.Emit(motes, at + Around(angle, Random.Range(0.2f, 0.9f), who.GetHeight() + 0.8f), Vector3.down * 0.35f, 0.13f, 2.2f, c);
@@ -506,6 +534,12 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Eitr: waves = 5f; depth = 0.18f; spin = -0.8f; break;
                 case BardKit.Glide: r = 1.1f; waves = 4f; lift = 0.06f; spin = 3f; alpha = 0.25f; break;
                 case BardKit.Hide: alpha = 0.12f; y = 0.9f; break;
+                case BardKit.Carry: // a slowly turning square that rises and fades
+                    float rise = Mathf.Repeat(age, 2.4f) / 2.4f;
+                    y = Mathf.Lerp(0.1f, 1.5f, rise);
+                    r *= Mathf.Lerp(1.15f, 0.85f, rise);
+                    alpha = 0.35f * Mathf.Sin(rise * Mathf.PI);
+                    break;
                 case BardKit.Work: // a low octagon that thumps on the beat
                     float thump = Mathf.Exp(-6f * Mathf.Repeat(age, 0.5f));
                     r += 0.1f * thump;
@@ -534,6 +568,12 @@ namespace ValheimClasses.Gameplay
                 {
                     float facet = Mathf.PI / 4f;
                     edge = r * Mathf.Cos(facet * 0.5f) / Mathf.Cos(Mathf.Repeat(angle, facet) - (facet * 0.5f));
+                }
+
+                if (id == BardKit.Carry)
+                {
+                    float facet = Mathf.PI / 2f;
+                    edge = r * 1.2f * Mathf.Cos(facet * 0.5f) / Mathf.Cos(Mathf.Repeat(angle + (age * 0.6f), facet) - (facet * 0.5f));
                 }
 
                 points[i] = Around(angle, edge, y + (w * lift));
