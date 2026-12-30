@@ -269,7 +269,7 @@ namespace ValheimClasses.Gameplay
 
             SaveSync.Write(player, "ValheimClasses.CheatDeath", "1");
             player.SetHealth(1f);
-            player.Heal(player.GetMaxHealth() * 0.35f, true);
+            DivineInterventionEffect.StartOn(player);
             EffectVisuals.Say(player, "Divine Intervention.");
             EffectVisuals.Flash(player.transform.position, "gold", 7f);
             return true;

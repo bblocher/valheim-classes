@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.359</Version>
+    <Version>0.3.360</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -33,6 +33,7 @@
     <EmbeddedResource Include="Catalog\leopard_normal.png" LogicalName="ValheimClasses.Catalog.leopard_normal.png" />
     <EmbeddedResource Include="Catalog\scroll_felt.wav" LogicalName="ValheimClasses.Catalog.scroll_felt.wav" />
     <EmbeddedResource Include="Catalog\mend_bandage.wav" LogicalName="ValheimClasses.Catalog.mend_bandage.wav" />
+    <EmbeddedResource Include="Catalog\shielding_gong.wav" LogicalName="ValheimClasses.Catalog.shielding_gong.wav" />
     <!-- Never embed loose portraits/, icons/, or textures/ image assets as <EmbeddedResource>. They are loaded from disk, and embedding them duplicates megabytes into ValheimClasses.dll and the release zip. Only Catalog/ assets that have no loose copy (such as the croc and leopard models and skins) belong in the DLL. -->
     <None Include="portraits\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="icons\*.png" CopyToOutputDirectory="PreserveNewest" />

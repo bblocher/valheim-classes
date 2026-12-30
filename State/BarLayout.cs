@@ -32,6 +32,7 @@ namespace ValheimClasses.State
             }
 
             LearnedSkills.PersistMonkMigration(player);
+            LearnedSkills.PersistClericMigration(player);
             int level = Progress.GetLevel(player);
             string raw = SaveSync.Read(player, Key(classId));
             if (string.IsNullOrEmpty(raw))

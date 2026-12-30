@@ -368,6 +368,18 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "cleric")
+            {
+                // Mercy moved from level 8 to level 30 as a single passive.
+                MoveMonkSkill(ids, "cleric.8.mercy", "cleric.30.mercy");
+                // Renewal (L32) was replaced by Greater Healing (L32), and Benediction (L70) by Complete Healing (L70).
+                MoveMonkSkill(ids, "cleric.32.renewal", "cleric.32.greaterheal");
+                MoveMonkSkill(ids, "cleric.70.heal", "cleric.70.completeheal");
+                // Sanctuary (L56) and Solace (L66) were removed.
+                ids.Remove("cleric.56.sanctuary");
+                ids.Remove("cleric.66.solace");
+            }
+
             if (classId == "bard")
             {
                 ShiftBard(ids);
@@ -397,6 +409,31 @@ namespace ValheimClasses.State
             if (ids.Remove(from))
             {
                 ids.Add(to);
+            }
+        }
+
+        // Saves the migrated Cleric skills for the owning player, so moved and retired ids update cleanly.
+        internal static void PersistClericMigration(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            string raw = SaveSync.Read(player, Key("cleric"));
+            if (string.IsNullOrEmpty(raw))
+            {
+                return;
+            }
+
+            string[] parts = raw.Split('|');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] == "cleric.8.mercy" || parts[i] == "cleric.32.renewal" || parts[i] == "cleric.70.heal" || parts[i] == "cleric.56.sanctuary" || parts[i] == "cleric.66.solace")
+                {
+                    WriteSet(player, "cleric", new HashSet<string>(ReadSet(player, "cleric"), StringComparer.Ordinal));
+                    return;
+                }
             }
         }
 

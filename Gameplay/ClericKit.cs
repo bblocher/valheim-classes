@@ -38,8 +38,42 @@ namespace ValheimClasses.Gameplay
             float amount = Amount(player, skill.A);
             target.Heal(amount, true);
             DivinitySkill.NoteHeal(player, amount);
-            EffectVisuals.Flash(target.transform.position, "heal", 3f);
+            if (skill.Button == "greaterheal")
+            {
+                EffectVisuals.Flash(target.transform.position, "heal", 4.5f);
+                EffectVisuals.Flash(target.transform.position, "gold", 3.5f);
+                HolyPaladinEffects.Cleanse(target, 4f);
+            }
+            else
+            {
+                EffectVisuals.Flash(target.transform.position, "heal", 3f);
+            }
+
             Wash(player, target, amount * Share(player));
+            return true;
+        }
+
+        /// <summary>
+        /// Fully restores health on the friend you are looking at, or on you, and washes a share over allies beside them.
+        /// </summary>
+        [ClassCast("clefullheal")]
+        public static bool CompleteHeal(Player player, SkillDef skill)
+        {
+            if (!Ready(player, skill))
+            {
+                return false;
+            }
+
+            Player target = Friend(player);
+            float maxHp = target.GetMaxHealth();
+            float missing = Mathf.Max(0f, maxHp - target.GetHealth());
+            float healAmount = missing > 0.5f ? missing : maxHp;
+            target.Heal(healAmount, true);
+            DivinitySkill.NoteHeal(player, healAmount);
+            EffectVisuals.Flash(target.transform.position, "gold", 6.5f);
+            EffectVisuals.Flash(target.transform.position, "heal", 5.5f);
+            HolyPaladinEffects.ChannelDivinity(target);
+            Wash(player, target, maxHp * Share(player));
             return true;
         }
 
@@ -143,9 +177,7 @@ namespace ValheimClasses.Gameplay
 
             SkillDef skill = SkillMath.Best(player, "intervention");
             float hot = max * 0.28f;
-            ApplyHot(player, skill, hot, SaveSeconds);
             float instant = max * 0.22f;
-            DivinitySkill.NoteHeal(player, hot + instant);
             EffectVisuals.Flash(player.transform.position, "heal", 4f);
             EachNear(player.transform.position, SaveRadius, player, delegate (Player ally)
             {

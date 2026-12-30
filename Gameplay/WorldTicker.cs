@@ -51,6 +51,8 @@ namespace ValheimClasses.Gameplay
             HolyWeapon.Register();
             AuraProtectionStatus.Tick();
             ShieldBashSwing.Register();
+            ShieldingGongEffect.Register();
+            DivineInterventionEffect.Register();
             ShieldBashKnockback.Register();
             MonkMendSound.Register();
             MonkFear.Register();

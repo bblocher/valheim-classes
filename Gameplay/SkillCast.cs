@@ -8334,6 +8334,21 @@ namespace ValheimClasses.Gameplay
                 return 0f;
             }
 
+            if (skill != null && skill.Op == "wargong")
+            {
+                return 0f;
+            }
+
+            if (skill != null && skill.ClassId == "cleric" && skill.Button == "greaterheal")
+            {
+                return 2f;
+            }
+
+            if (skill != null && skill.Op == "clefullheal")
+            {
+                return 3.5f;
+            }
+
             if (!IsSpell(skill) && !FormCast(skill))
             {
                 return 0f;
@@ -8743,7 +8758,7 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Riposte damage +" + Percent(scaled));
                     return true;
                 case "warshare":
-                    lines.Add("While Challenge is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
+                    lines.Add("While Shielding Gong is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
                     return true;
                 case "warbash":
                     lines.Add("Bash damage +" + Percent(scaled));
@@ -8794,10 +8809,10 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Slowed foes deal less damage -" + Percent(scaled));
                     return true;
                 case "challengeArmor":
-                    lines.Add("While Challenge is up: armor +" + Number(scaled));
+                    lines.Add("While Shielding Gong is up: armor +" + Number(scaled));
                     return true;
                 case "cheatDeath":
-                    lines.Add("Prevents death once: restores 35% max health (" + (player != null && SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1" ? "spent" : "ready") + ")");
+                    lines.Add("Prevents death once: 5 s pillar of light, full health (" + (player != null && SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1" ? "spent" : "ready") + ")");
                     return true;
                 case "damageAura":
                     lines.Add("Ally damage (with pet, 20 m) +" + Percent(scaled));
@@ -9189,6 +9204,18 @@ namespace ValheimClasses.Gameplay
                     if (GroveZones.Is(skill))
                     {
                         AddPair(lines, "Radius", GroveZones.Radius(null, skill), GroveZones.Radius(player, skill));
+                    }
+
+                    break;
+                case "clefullheal":
+                    lines.Add("Restores full health (100%)");
+                    break;
+                case "wargong":
+                    lines.Add("Range: " + Number(WarriorKit.GongRange(player)) + " m (3-20 m by level)");
+                    lines.Add("Ally armor: +" + Percent(WarriorKit.GongArmorRatio(player)) + " of your armor (12 s)");
+                    if (skill.B > 0f)
+                    {
+                        AddPair(lines, "Taunt seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
                     }
 
                     break;
@@ -13256,6 +13283,11 @@ namespace ValheimClasses.Gameplay
             }
 
             player.transform.rotation = player.GetLookYaw();
+            if (skill.Op == "warbash" || skill.Op == "wargong")
+            {
+                return;
+            }
+
             if (skill.ClassId == "paladin" && skill.Button == "bash")
             {
                 ShieldBashSwing.Play(player);

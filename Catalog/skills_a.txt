@@ -4,15 +4,15 @@ warrior|1|Bulwark|Passive|Gain increased defense based off your armor.|bulwark|s
 warrior|2|Bash|Active|You slam your shield into your target.|bash|warbash|10|0|8|blunt:sta|1
 warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0|0|0|brace=8|0
 warrior|13|Turtle King|Passive|Hold a second shield in your main hand while one is in your off hand. Two shields add their block armor together, but you can't parry.|warcry|stats|0|0|0|turtleKing=1|0
-warrior|17|Challenge|Active|Nearby foes turn on you and keep turning until the call ends.|challenge|taunt|12|16|12|sta|1
+warrior|17|Shielding Gong|Active|Strike your shield to sound a metallic gong, taunting foes and raising nearby allies' armor.|challenge|wargong|3|16|12|sta|1
 warrior|21|Intercept|Active|You cross to a nearby ally and your armor rises. With no ally in reach you step forward.|intercept|intercept|18|8|14|sta|1
 warrior|25|Riposte|Active|Right after a block, you slam the foes around you. A boss only slows.|riposte|warriposte|16|4.5|12|blunt:sta|1
 warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Riposte hits harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|29|Shield Oath|Aura|While you hold block, you and nearby allies gain armor.|shieldoath|stats|0|0|0|blockArmor=10|0
-warrior|33|Living Shield|Passive|While Challenge is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0
+warrior|33|Living Shield|Passive|While Shielding Gong is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0
 warrior|37|Slam|Active|You hit the ground. Foes around you take a blunt hit and move slower. A boss only slows.|slam|warslam|22|5|16|blunt:sta|1
 warrior|41|Hold the Line|Active|You plant your feet. For a short time you take less damage and your shield covers more.|line|warline|0.2|8|16|sta|1
-warrior|46|Phalanx|Passive|While Challenge is up, you take part of a hit aimed at a nearby ally.|phalanx|stats|0|0|0|warshare=0.22|0
+warrior|46|Phalanx|Passive|While Shielding Gong is up, you take part of a hit aimed at a nearby ally.|phalanx|stats|0|0|0|warshare=0.22|0
 warrior|50|Punish|Passive|Bash hits harder, and it staggers your target. A boss only slows.|punish|stats|0|0|0|warbash=0.35|0
 warrior|55|Rally|Passive|When you block, a nearby ally regains a little health.|rally|stats|0|0|0|warally=1|0
 warrior|60|Last Stand|Passive|Under 30% health your armor rises and you slowly heal.|laststand|stats|0|0|0|lastStand=18;lowRegen=1|0
@@ -87,24 +87,21 @@ berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self
 cleric|1|Congregation|Passive|You have more health.|favor|stats|0|0|0|health=12|0
 cleric|2|Wrath|Active|A spirit bolt strikes your target.|wrath|bolt|10|0|8|spirit:eitr|1|8
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
-cleric|8|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you mend.|mercy|stats|0|0|0|cleMend=0.25;cleWash=0.4|0
-cleric|8|Mend|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
+cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
-cleric|15|Halt|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
+cleric|15|Stun|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
 cleric|20|Revive|Active|Revive a fallen ally with 35% of their lost skill experience back.|revive|raise|0.4|3|20|eitr|1|18
 cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|0|0|0|armorAura=8|0
-cleric|26|Turn|Active|Spirit damage hits the foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
-cleric|30|Mercy|Upgrade|Your heals are stronger still, and a larger share reaches everyone beside your target.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
-cleric|32|Renewal|Active|Health returns over time on your target, or on you. A smaller share ticks on everyone beside them.|renewal|clehot|40|12|14|eitr|1|16
+cleric|26|Word of Spirit|Active|Spirit damage hits the foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
+cleric|30|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you heal.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
+cleric|32|Greater Healing|Active|A strong heal returns health to your target, or to you, and washes over nearby allies.|greaterheal|cleheal|65|0|14|eitr|1|22
 cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons, wraiths, and other undead more.|bane|stats|0|0|0|undead=0.25|0
-cleric|44|Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22
-cleric|50|Antidote|Active|Poison clears on you and allies near you, and poison hurts less for a short time.|antidote|cleanse|0.45|12|16|eitr:poison:group|1|18
-cleric|56|Sanctuary|Aura|Allies near you lose less skill if they die.|sanctuary|stats|0|0|0|skillKeep=0.35|0
-cleric|62|Condemn|Upgrade|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|0|28
-cleric|66|Solace|Passive|While Barrier is up, the one holding it regains a little health.|solace|stats|0|0|0|cleWard=3|0
-cleric|70|Benediction|Upgrade|A large return of health on your target, or on you. The wash still reaches everyone beside them.|heal|cleheal|60|0|16|eitr|0|30
+cleric|44|Holy Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22
+cleric|50|Cure Poison|Active|Poison clears on you and allies near you, and poison hurts less for a short time.|antidote|cleanse|0.45|12|16|eitr:poison:group|1|18
 cleric|50|Resurrection|Active|Hold it on a fallen ally. They stand up with most of their health.|raise|raise|0.75|4|30|eitr|1|35
-cleric|80|Divine Intervention|Passive|Once each rest, a killing blow leaves you at 1 health and a heal washes over you and allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
+cleric|62|Wrath|Upgrade|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|0|28
+cleric|70|Complete Healing|Active|Fully restores your target's health, or your own, and washes a share over nearby allies.|completeheal|clefullheal|100|0|28|eitr|1|40
+cleric|80|Divine Intervention|Passive|Once each rest, a killing blow lifts you in a pillar of light for 5 seconds, restoring full health while a heal washes over allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
 druid|1|Nature's Blessing|Passive|Feel the power of Mother Nature running through your veins.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1

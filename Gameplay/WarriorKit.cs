@@ -30,7 +30,10 @@ namespace ValheimClasses.Gameplay
         public const string HoldStatus = "vc_warhold";
 
         private const string ChallengeStatus = "vc_challenge";
-        private const float BashReach = 4.5f;
+        private const float BashReach = 2.1f;
+        private const float BashConeDot = 0.72f;
+        private const string GongArmorStatus = "vc_gong_armor";
+        private const float GongArmorDuration = 12f;
         private const float BlockWindow = 5f;
         private const float TauntPulse = 1.25f;
         private const float RallyGap = 4f;
@@ -43,6 +46,81 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, float> nextTaunt = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> nextRally = new Dictionary<long, float>();
         private static int splashDepth;
+
+        /// <summary>
+        /// Shielding Gong range: 3 m at level 17, scaling linearly to 20 m at level 80.
+        /// </summary>
+        public static float GongRange(Player player)
+        {
+            int level = player == null ? 17 : Progress.GetLevel(player);
+            float t = Mathf.Clamp01((level - 17f) / (80f - 17f));
+            return Mathf.Lerp(3f, 20f, t);
+        }
+
+        /// <summary>
+        /// Shielding Gong ally armor share: 15% of Sentinel's armor at level 17, scaling linearly to 65% at level 80.
+        /// </summary>
+        public static float GongArmorRatio(Player player)
+        {
+            int level = player == null ? 17 : Progress.GetLevel(player);
+            float t = Mathf.Clamp01((level - 17f) / (80f - 17f));
+            return Mathf.Lerp(0.15f, 0.65f, t);
+        }
+
+        /// <summary>
+        /// Strikes the shield (or claps dual shields together) to sound a metallic gong, taunting
+        /// foes in range and granting nearby allies a temporary armor bonus based on the Sentinel's armor.
+        /// </summary>
+        [ClassCast("wargong")]
+        public static bool WarGong(Player player, SkillDef skill)
+        {
+            if (!IsWarrior(player) || skill == null)
+            {
+                return false;
+            }
+
+            if (!HoldingShield(player))
+            {
+                EffectVisuals.Say(player, "You need a shield.");
+                return false;
+            }
+
+            float range = GongRange(player);
+            float tauntSeconds = SkillMath.Lasting(player, skill);
+            ShieldingGongEffect.Play(player, range);
+
+            SkillCast.Taunt(player, range, player);
+            Statuses.FromSkill(player, ChallengeStatus, "armor", tauntSeconds, 1f, skill, true);
+            nextTaunt[player.GetPlayerID()] = Time.time + TauntPulse;
+
+            float sentinelArmor = player.GetBodyArmor();
+            float ratio = GongArmorRatio(player);
+            float allyArmor = Mathf.Max(0f, sentinelArmor * ratio);
+            if (allyArmor > 0.1f && GameRefs.Players != null)
+            {
+                for (int i = 0; i < GameRefs.Players.Count; i++)
+                {
+                    Player ally = GameRefs.Players[i];
+                    if (ally == null || ally == player || ally.IsDead() || DownedBody.IsDowned(ally) || GameRefs.IsDummy(ally))
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Distance(ally.transform.position, player.transform.position) > range)
+                    {
+                        continue;
+                    }
+
+                    Statuses.FromSkill(ally, GongArmorStatus, "armor", GongArmorDuration, allyArmor, skill, true, delegate (ClassStatus status)
+                    {
+                        status.ArmorAdd = allyArmor;
+                    });
+                    EffectVisuals.Flash(ally.transform.position, "gold", 2.2f);
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>
         /// Slams the shield into the foe you are looking at. Punish makes that hit harder and staggers.
@@ -64,8 +142,10 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            ShieldBashSwing.Play(player);
+
             Character target;
-            if (!LookFoe(player, BashReach, out target))
+            if (!LookBashFoe(player, BashReach, out target))
             {
                 EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.2f) + (player.GetLookDir() * 1.2f), "blunt", 1.5f);
                 return SkillCast.MissClassAttack(player, skill, "blunt");
@@ -253,7 +333,7 @@ namespace ValheimClasses.Gameplay
 
             SkillDef call = SkillMath.Best(player, "challenge");
             Statuses.FromSkill(player, ChallengeStatus, "armor", seconds, 1f, call != null ? call : skill, true);
-            float radius = call != null && call.A > 0f ? call.A : 12f;
+            float radius = call != null && call.Op == "wargong" ? GongRange(player) : (call != null && call.A > 0f ? call.A : 12f);
             SkillCast.Taunt(player, radius, player);
             nextTaunt[player.GetPlayerID()] = Time.time + TauntPulse;
             EffectVisuals.Flash(dest, "gold", 3f);
@@ -381,7 +461,7 @@ namespace ValheimClasses.Gameplay
 
             nextTaunt[id] = Time.time + TauntPulse;
             SkillDef call = SkillMath.Best(player, "challenge");
-            float radius = call != null && call.A > 0f ? call.A : 12f;
+            float radius = call != null && call.Op == "wargong" ? GongRange(player) : (call != null && call.A > 0f ? call.A : 12f);
             // A monster target scan replaces a one-shot taunt, so the call is applied again while it lasts.
             SkillCast.Taunt(player, radius, player);
         }
@@ -589,7 +669,70 @@ namespace ValheimClasses.Gameplay
         private static bool HoldingShield(Player player)
         {
             ItemDrop.ItemData left = player.LeftItem;
-            return left != null && left.m_shared != null && left.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
+            if (left != null && left.m_shared != null && left.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield)
+            {
+                return true;
+            }
+
+            ItemDrop.ItemData right = player.RightItem;
+            return right != null && right.m_shared != null && right.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
+        }
+
+        private static bool LookBashFoe(Player player, float range, out Character target)
+        {
+            target = null;
+            List<Character> all = Character.GetAllCharacters();
+            if (all == null)
+            {
+                return false;
+            }
+
+            Vector3 origin = player.transform.position;
+            Vector3 look = player.GetLookDir();
+            Vector3 flatFwd = new Vector3(look.x, 0f, look.z);
+            if (flatFwd.sqrMagnitude < 0.001f)
+            {
+                flatFwd = player.transform.forward;
+                flatFwd.y = 0f;
+            }
+
+            flatFwd.Normalize();
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character c = all[i];
+                if (c == null || c == player || c.IsDead() || SkillCast.FriendlyTo(player, c))
+                {
+                    continue;
+                }
+
+                Vector3 delta = c.transform.position - origin;
+                float dist = delta.magnitude;
+                if (dist > range)
+                {
+                    continue;
+                }
+
+                Vector3 flatDelta = new Vector3(delta.x, 0f, delta.z);
+                float flatDist = flatDelta.magnitude;
+                if (flatDist > 0.15f)
+                {
+                    float dot = Vector3.Dot(flatFwd, flatDelta / flatDist);
+                    if (dot < BashConeDot)
+                    {
+                        continue;
+                    }
+                }
+
+                float score = dist;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    target = c;
+                }
+            }
+
+            return target != null;
         }
 
         private static bool LookFoe(Player player, float range, out Character target)
