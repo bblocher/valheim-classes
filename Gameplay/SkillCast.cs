@@ -467,6 +467,9 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillAudit.Open();
+            Player previousDivinityCast = DivinitySkill.BeginClericCast(player, skill);
+            try
+            {
             switch (skill.Op)
             {
                 case "light":
@@ -911,6 +914,12 @@ namespace ValheimClasses.Gameplay
                     EffectVisuals.Say(player, skill.Name + ".");
                     Accept();
                     break;
+            }
+
+            }
+            finally
+            {
+                DivinitySkill.EndClericCast(previousDivinityCast);
             }
 
             Finish(player, skill);
@@ -7544,6 +7553,12 @@ namespace ValheimClasses.Gameplay
                 eitr = eitrBefore - player.GetEitr();
             }
 
+            // Revives train Divinity when their channel completes.
+            if (ok && skill.Op != "raise" && DivinitySkill.IsClericDivinitySpell(player, skill))
+            {
+                DivinitySkill.NoteClericCast(player);
+            }
+
             float cooldown = ok ? CooldownOf(player, skill) : 0f;
             accepted = false;
             waive = false;
@@ -8130,6 +8145,12 @@ namespace ValheimClasses.Gameplay
                 AddEffectLines(lines, player, skill);
             }
 
+            if (DivinitySkill.IsClericDivinitySpell(player, skill) && skill.Op != "stun")
+            {
+                string label = skill.Op == "clefullheal" ? "Divinity splash healing bonus +" : "Divinity bonus +";
+                lines.Add(label + FinePercent(DivinitySkill.ClericFactor(player) - 1f));
+            }
+
             AddPaladinDamageLines(lines, player, skill);
             AddPaladinBuffLines(lines, player, skill);
 
@@ -8701,6 +8722,23 @@ namespace ValheimClasses.Gameplay
 
                 if (AddClassStatLine(lines, player, key, value, scaled))
                 {
+                    if (player != null && skill.ClassId == "cleric")
+                    {
+                        float divinity = DivinitySkill.ClericFactor(player);
+                        if (key == "cleMend")
+                        {
+                            lines.Add("Divinity heal power +" + FinePercent(divinity - 1f));
+                        }
+                        else if (key == "undead")
+                        {
+                            lines.Add("Divinity spell damage +" + FinePercent(divinity - 1f));
+                        }
+                        else if (key == "cheatDeath")
+                        {
+                            lines.Add("Allies: heal " + FinePercent(0.22f * divinity) + " of your max health, then " + FinePercent(0.28f * divinity) + " over 8 s");
+                        }
+                    }
+
                     continue;
                 }
 
@@ -9207,8 +9245,28 @@ namespace ValheimClasses.Gameplay
                     }
 
                     break;
+                case "cleheal":
+                case "clehot":
+                    float clericHeal = ClericKit.HealPreview(player, skill.A);
+                    AddPair(lines, "Heal", skill.A, clericHeal);
+                    if (ClericKit.WashShare(player) > 0f)
+                    {
+                        AddPair(lines, "Splash heal", 0f, clericHeal * ClericKit.WashShare(player));
+                    }
+
+                    if (skill.Op == "clehot")
+                    {
+                        AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    }
+
+                    break;
                 case "clefullheal":
                     lines.Add("Restores full health (100%)");
+                    if (ClericKit.WashShare(player) > 0f)
+                    {
+                        lines.Add("Splash heal " + Percent(ClericKit.WashShare(player) * DivinitySkill.ClericFactor(player)) + " of target max health");
+                    }
+
                     break;
                 case "wargong":
                     lines.Add("Range: " + Number(WarriorKit.GongRange(player)) + " m (3-20 m by level)");
@@ -9319,7 +9377,7 @@ namespace ValheimClasses.Gameplay
                 case ScrollOfRevival.Op:
                     break;
                 case "raise":
-                    AddPair(lines, "Health", skill.A, skill.A);
+                    AddPair(lines, "Health", skill.A, skill.ClassId == "cleric" ? DivinitySkill.ClericReviveFraction(player, skill.A) : skill.A);
                     AddPair(lines, "Seconds", skill.B, skill.B);
                     lines.Add("Skill experience restored " + Mathf.RoundToInt(ReviveSkills.RestoreFor(skill) * 100f) + "%");
                     lines.Add("Range " + (skill.Button == "revive" ? "3.5" : "5") + " m");
@@ -9692,7 +9750,7 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
-            return SpellAmount(player, amount) * ElementalSkill.For(player, skill);
+            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill);
         }
 
         private static float NowHeal(Player player, float amount)
@@ -10873,7 +10931,7 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
-            return SpellAmount(player, amount) * ElementalSkill.For(player, skill);
+            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill);
         }
 
         /// <summary>

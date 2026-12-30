@@ -226,8 +226,85 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>Cleric healing and damage bonus at Divinity 100, matching Paladin Lesser Restoration.</summary>
+        private const float ClericBonus = 0.5f;
+
+        // One experience per successful Cleric cast, like one hit for Elemental Magic or Nature.
+        private const float ClericCastExperience = 1f;
+        private static Player clericCast;
+
+        internal static float ClericFactor(Player player)
+        {
+            return 1f + (ClericBonus * Level(player) / 100f);
+        }
+
+        internal static float ClericSpellFactor(Player player, SkillDef skill)
+        {
+            if (skill != null && skill.ClassId == "cleric" && (skill.Op == "bolt" || skill.Op == "burst"))
+            {
+                return ClericFactor(player);
+            }
+
+            return 1f;
+        }
+
+        internal static float ClericReviveFraction(Player player, float fraction)
+        {
+            return Mathf.Min(1f, fraction * ClericFactor(player));
+        }
+
+        internal static bool IsClericDivinitySpell(Player player, SkillDef skill)
+        {
+            if (player == null || skill == null || skill.ClassId != "cleric" || ClassSave.GetClassId(player) != "cleric")
+            {
+                return false;
+            }
+
+            switch (skill.Op)
+            {
+                case "cleheal":
+                case "clefullheal":
+                case "clehot":
+                case "raise":
+                case "bolt":
+                case "burst":
+                case "stun":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // Suppresses the per-target experience while a Cleric spell resolves, so each cast trains once.
+        internal static Player BeginClericCast(Player player, SkillDef skill)
+        {
+            Player previous = clericCast;
+            clericCast = IsClericDivinitySpell(player, skill) ? player : null;
+            return previous;
+        }
+
+        internal static void EndClericCast(Player previous)
+        {
+            clericCast = previous;
+        }
+
+        internal static void NoteClericCast(Player player)
+        {
+            if (player == null || ClassSave.GetClassId(player) != "cleric" || type == Skills.SkillType.None || player != Player.m_localPlayer || player.IsDead())
+            {
+                return;
+            }
+
+            player.RaiseSkill(type, ClericCastExperience);
+        }
+
         private static void Grant(Player player, float amount)
         {
+            if (clericCast != null && clericCast == player)
+            {
+                return;
+            }
+
             if (type == Skills.SkillType.None || amount <= 0f || player != Player.m_localPlayer || player.IsDead())
             {
                 return;

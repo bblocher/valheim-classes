@@ -73,7 +73,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Flash(target.transform.position, "gold", 6.5f);
             EffectVisuals.Flash(target.transform.position, "heal", 5.5f);
             HolyPaladinEffects.ChannelDivinity(target);
-            Wash(player, target, maxHp * Share(player));
+            Wash(player, target, maxHp * Share(player) * DivinitySkill.ClericFactor(player));
             return true;
         }
 
@@ -176,13 +176,14 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillDef skill = SkillMath.Best(player, "intervention");
-            float hot = max * 0.28f;
-            float instant = max * 0.22f;
+            float divinity = DivinitySkill.ClericFactor(player);
+            float hot = max * 0.28f * divinity;
+            float instant = max * 0.22f * divinity;
+            DivinitySkill.NoteClericCast(player);
             EffectVisuals.Flash(player.transform.position, "heal", 4f);
             EachNear(player.transform.position, SaveRadius, player, delegate (Player ally)
             {
                 ally.Heal(instant, true);
-                DivinitySkill.NoteHeal(player, instant + hot);
                 ApplyHot(ally, skill, hot, SaveSeconds);
                 EffectVisuals.Flash(ally.transform.position, "heal", 3f);
             });
@@ -193,7 +194,17 @@ namespace ValheimClasses.Gameplay
         private static float Amount(Player player, float baseAmount)
         {
             float mend = 1f + Mathf.Max(0f, SkillMath.Stat(player, "cleMend"));
-            return baseAmount * SkillMath.Power(player) * SkillMath.Growth(player) * mend;
+            return baseAmount * SkillMath.Power(player) * SkillMath.Growth(player) * mend * DivinitySkill.ClericFactor(player);
+        }
+
+        internal static float HealPreview(Player player, float baseAmount)
+        {
+            return player == null ? baseAmount : Amount(player, baseAmount);
+        }
+
+        internal static float WashShare(Player player)
+        {
+            return player == null ? 0f : Share(player);
         }
 
         private static float Share(Player player)

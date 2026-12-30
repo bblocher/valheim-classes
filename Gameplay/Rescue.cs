@@ -19,6 +19,7 @@ namespace ValheimClasses.Gameplay
         private static float channelStart;
         private static float channelEnd;
         private static float channelHeal;
+        private static bool channelCleric;
         private static float channelRestore;
         private static float channelRange = 5f;
         private static bool allowDeath;
@@ -146,7 +147,8 @@ namespace ValheimClasses.Gameplay
             channelName = skill != null && !string.IsNullOrEmpty(skill.Name) ? skill.Name : "Resurrection";
             channelStart = Time.time;
             channelEnd = channelStart + Mathf.Max(1f, skill.B);
-            channelHeal = skill.A;
+            channelCleric = skill.ClassId == "cleric" && ClassSave.GetClassId(caster) == "cleric";
+            channelHeal = channelCleric ? DivinitySkill.ClericReviveFraction(caster, skill.A) : skill.A;
             EffectVisuals.Say(caster, "Raising " + target.GetPlayerName() + ".");
             return true;
         }
@@ -232,6 +234,12 @@ namespace ValheimClasses.Gameplay
             {
                 DownedBody.RequestRevive(target.GetPlayerID(), casterName, channelHeal, channelRestore);
             }
+            if (channelCleric && caster != null)
+            {
+                DivinitySkill.NoteClericCast(caster);
+            }
+
+            channelCleric = false;
             EffectVisuals.Flash(DownedBody.BodyPosition(target), "gold", 6f);
         }
 
