@@ -140,14 +140,8 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            ShieldBashSwing.Play(player);
-
-            Character target;
-            if (!LookBashFoe(player, BashReach, out target))
-            {
-                EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.2f) + (player.GetLookDir() * 1.2f), "blunt", 1.5f);
-                return SkillCast.MissClassAttack(player, skill, "blunt");
-            }
+            Character initialTarget;
+            LookBashFoe(player, BashReach, out initialTarget);
 
             float damage = Strike(player, skill.A > 0f ? skill.A : 10f);
             float punish = SkillMath.Stat(player, "warbash");
@@ -156,11 +150,36 @@ namespace ValheimClasses.Gameplay
                 damage *= 1f + punish;
             }
 
-            EffectVisuals.Hit(target, player, "blunt", damage, true);
-            if (punish > 0f && target != null && !target.IsDead())
+            ShieldBashSwing.Play(player, delegate ()
             {
-                Shove(player, target, skill);
-            }
+                if (player == null || player.IsDead())
+                {
+                    return;
+                }
+
+                Character target;
+                if (!LookBashFoe(player, BashReach, out target))
+                {
+                    if (initialTarget != null && !initialTarget.IsDead()
+                        && Vector3.Distance(player.transform.position, initialTarget.transform.position) <= BashReach + 1.0f)
+                    {
+                        target = initialTarget;
+                    }
+                }
+
+                if (target == null)
+                {
+                    EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.2f) + (player.GetLookDir() * 1.2f), "blunt", 1.5f);
+                    return;
+                }
+
+                EffectVisuals.Hit(target, player, "blunt", damage, true);
+                ShieldClang.Play(target.GetCenterPoint(), ClassAudio.IsLocalPlayer(player));
+                if (punish > 0f && !target.IsDead())
+                {
+                    Shove(player, target, skill);
+                }
+            });
 
             return true;
         }

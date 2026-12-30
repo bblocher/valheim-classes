@@ -87,7 +87,7 @@ berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self
 cleric|1|Congregation|Passive|You have more health.|favor|stats|0|0|0|health=12|0
 cleric|2|Smite|Active|A small bolt of holy light strikes your target.|smite|bolt|10|0|8|spirit:eitr|1|8
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
-cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
+cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|15|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 cleric|15|Stun|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
 cleric|18|Sense Undead|Active|Marks nearby undead on your minimap and world map for 30 s, scaling with Divinity.|senseundead|clesense|80|30|25|eitr:spirit|1|12
@@ -96,7 +96,7 @@ cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|
 cleric|24|Blessed Hammer|Active|Blesses your one- or two-handed blunt weapons for 30 s, adding damage scaled by Divinity.|blessedhammer|clehammer|20|30|20|eitr:spirit|1|16
 cleric|26|Word of Spirit|Active|Spirit damage pulses on foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
 cleric|30|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you heal.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
-cleric|32|Greater Healing|Active|A strong heal returns health to your target, or to you, and washes over nearby allies.|greaterheal|cleheal|65|0|14|eitr|1|22
+cleric|32|Greater Healing|Active|A strong heal returns health to your target, or to you, and washes over nearby allies.|greaterheal|cleheal|32.5|0|14|eitr|1|22
 cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons, wraiths, and other undead more.|bane|stats|0|0|0|undead=0.25|0
 cleric|44|Holy Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22
 cleric|50|Cure Poison|Active|Poison clears on you and allies near you, and poison hurts less for a short time.|antidote|cleanse|0.45|12|16|eitr:poison:group|1|18

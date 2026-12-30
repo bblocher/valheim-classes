@@ -1,34 +1,42 @@
-using System.Collections.Generic;
+using System;
 using UnityEngine;
 
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Thrusts the shield arm forward during Bash (or both shield arms with Turtle King dual shields)
-    /// and lunges the torso into the hit, synced to all clients.
+    /// Thrusts the shield arm forward during Bash (or both shield arms symmetrically with
+    /// Turtle King dual shields) and lunges the torso into the hit, synced to all clients.
     /// </summary>
     public class ShieldBashSwing : MonoBehaviour
     {
         private const string SyncRpc = "VC_ShieldBashLunge";
-        private const float TotalDuration = 0.42f;
-        private const float WindupEnd = 0.08f;
-        private const float PushEnd = 0.24f;
+        private const float TotalDuration = 0.84f;
+        private const float WindupEnd = 0.16f;
+        private const float PushEnd = 0.48f;
         private const float PushDistance = 0.72f;
         private const float BodyLeanDegrees = 18f;
         private const float BodyTwistDegrees = 20f;
         private const float LungeDistance = 0.28f;
 
+        private const float UpperArmSpread = 10f;
+        private const float ForearmSpread = 6f;
+        private const float HandSpread = 4f;
+        private const float ShieldOutward = 0.05f;
+
         private static ZRoutedRpc listening;
         private static bool rpcReady;
 
         private Player player;
+        private VisEquipment vis;
         private Animator anim;
         private Transform hips;
         private Transform spine;
         private Transform chest;
+        private Transform leftShoulder;
         private Transform leftUpper;
         private Transform leftLower;
         private Transform leftHand;
+        private Transform rightShoulder;
         private Transform rightUpper;
         private Transform rightLower;
         private Transform rightHand;
@@ -36,15 +44,23 @@ namespace ValheimClasses.Gameplay
         private float elapsed;
         private bool active;
         private bool dualShields;
+        private Action pendingImpact;
+        private bool impactFired;
 
         private bool captured;
         private Vector3 savedHipsPos;
         private Quaternion savedSpineRot;
         private Quaternion savedChestRot;
+        private Quaternion savedLeftShoulderRot;
         private Quaternion savedLeftUpperRot;
         private Quaternion savedLeftLowerRot;
+        private Quaternion savedLeftHandRot;
+        private Quaternion savedRightShoulderRot;
         private Quaternion savedRightUpperRot;
         private Quaternion savedRightLowerRot;
+        private Quaternion savedRightHandRot;
+        private Vector3 savedLeftAttach;
+        private Vector3 savedRightAttach;
 
         internal static void Register()
         {
@@ -65,8 +81,12 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Starts the shield bash thrust on this player and mirrors it to every other client.
+        /// When <paramref name="onImpact"/> is provided, it runs on the local player at the frame
+        /// where the shield reaches full extension.
         /// </summary>
-        public static void Play(Player player)
+        /// <param name="player">The player performing Bash.</param>
+        /// <param name="onImpact">Optional callback run at full shield extension.</param>
+        public static void Play(Player player, Action onImpact = null)
         {
             if (player == null)
             {
@@ -75,6 +95,15 @@ namespace ValheimClasses.Gameplay
 
             bool dual = TurtleKing.DualShielding(player);
             Register();
+
+            // Arm the impact callback on the local player before broadcasting.
+            ShieldBashSwing localSwing = EnsureComponent(player);
+            if (localSwing != null)
+            {
+                localSwing.pendingImpact = onImpact;
+                localSwing.impactFired = false;
+            }
+
             ZDOID id = player.GetZDOID();
             if (ZRoutedRpc.instance != null && !id.IsNone())
             {
@@ -83,6 +112,22 @@ namespace ValheimClasses.Gameplay
             }
 
             PlayLocal(player, dual);
+        }
+
+        private static ShieldBashSwing EnsureComponent(Player player)
+        {
+            if (player == null || player.IsDead())
+            {
+                return null;
+            }
+
+            ShieldBashSwing swing = player.GetComponent<ShieldBashSwing>();
+            if (swing == null)
+            {
+                swing = player.gameObject.AddComponent<ShieldBashSwing>();
+            }
+
+            return swing;
         }
 
         private static void OnSync(long sender, ZDOID id, bool dual)
@@ -108,35 +153,32 @@ namespace ValheimClasses.Gameplay
 
         private static void PlayLocal(Player player, bool dual)
         {
-            if (player == null || player.IsDead())
+            ShieldBashSwing swing = EnsureComponent(player);
+            if (swing != null)
             {
-                return;
+                swing.Begin(player, dual);
             }
-
-            ShieldBashSwing swing = player.GetComponent<ShieldBashSwing>();
-            if (swing == null)
-            {
-                swing = player.gameObject.AddComponent<ShieldBashSwing>();
-            }
-
-            swing.Begin(player, dual);
         }
 
         private void Begin(Player target, bool dual)
         {
             player = target;
+            vis = target.GetComponent<VisEquipment>();
             anim = target.GetComponentInChildren<Animator>();
             if (anim == null)
             {
+                FireImpact();
                 return;
             }
 
             hips = anim.GetBoneTransform(HumanBodyBones.Hips);
             spine = anim.GetBoneTransform(HumanBodyBones.Spine);
             chest = anim.GetBoneTransform(HumanBodyBones.Chest);
+            leftShoulder = anim.GetBoneTransform(HumanBodyBones.LeftShoulder);
             leftUpper = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             leftLower = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             leftHand = anim.GetBoneTransform(HumanBodyBones.LeftHand);
+            rightShoulder = anim.GetBoneTransform(HumanBodyBones.RightShoulder);
             rightUpper = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
             rightLower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
             rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
@@ -145,6 +187,23 @@ namespace ValheimClasses.Gameplay
             elapsed = 0f;
             active = true;
             captured = false;
+            impactFired = false;
+        }
+
+        private void FireImpact()
+        {
+            if (impactFired)
+            {
+                return;
+            }
+
+            impactFired = true;
+            Action callback = pendingImpact;
+            pendingImpact = null;
+            if (callback != null)
+            {
+                callback();
+            }
         }
 
         private void Update()
@@ -157,11 +216,17 @@ namespace ValheimClasses.Gameplay
             if (player == null || player.IsDead())
             {
                 Restore();
+                pendingImpact = null;
                 active = false;
                 return;
             }
 
             elapsed += Time.deltaTime;
+            if (!impactFired && elapsed >= PushEnd)
+            {
+                FireImpact();
+            }
+
             if (elapsed >= TotalDuration)
             {
                 Restore();
@@ -193,11 +258,71 @@ namespace ValheimClasses.Gameplay
                 SolveArm(leftUpper, leftLower, leftHand, target, -player.transform.right * 0.4f - Vector3.up * 0.3f);
             }
 
-            if (dualShields && rightUpper != null && rightLower != null && rightHand != null)
+            if (dualShields)
             {
-                Vector3 target = rightHand.position + forward * (PushDistance * push);
-                SolveArm(rightUpper, rightLower, rightHand, target, player.transform.right * 0.4f - Vector3.up * 0.3f);
+                // Mirror the right arm symmetrically from the left arm so both shields move
+                // in the exact same forward direction and preserve the 0.3.369 outward spread.
+                Vector3 normal = player.transform.right.normalized;
+                MirrorBone(leftShoulder, rightShoulder, normal);
+                MirrorBone(leftUpper, rightUpper, normal);
+                MirrorBone(leftLower, rightLower, normal);
+                MirrorBone(leftHand, rightHand, normal);
+
+                SpreadArm(leftUpper, leftLower, leftHand, vis != null ? vis.m_leftHand : null, -normal);
+                SpreadArm(rightUpper, rightLower, rightHand, vis != null ? vis.m_rightHand : null, normal);
             }
+        }
+
+        private static void MirrorBone(Transform src, Transform dst, Vector3 normal)
+        {
+            if (src == null || dst == null)
+            {
+                return;
+            }
+
+            Vector3 fwd = src.forward - (2f * Vector3.Dot(src.forward, normal) * normal);
+            Vector3 up = src.up - (2f * Vector3.Dot(src.up, normal) * normal);
+            dst.rotation = Quaternion.LookRotation(fwd, up);
+        }
+
+        private void SpreadArm(Transform upper, Transform lower, Transform hand, Transform attach, Vector3 outward)
+        {
+            TurnOutward(upper, hand, outward, UpperArmSpread);
+            TurnOutward(lower, hand, outward, ForearmSpread);
+            if (hand != null)
+            {
+                Vector3 forward = player.transform.forward;
+                Vector3 turned = (forward + (outward * Mathf.Tan(HandSpread * Mathf.Deg2Rad))).normalized;
+                hand.rotation = Quaternion.FromToRotation(forward, turned) * hand.rotation;
+            }
+
+            if (attach != null)
+            {
+                float scale = Mathf.Abs(player.transform.lossyScale.x);
+                attach.position += outward * (ShieldOutward * (scale > 0.001f ? scale : 1f));
+            }
+        }
+
+        private static void TurnOutward(Transform joint, Transform hand, Vector3 outward, float degrees)
+        {
+            if (joint == null || hand == null || degrees <= 0.001f)
+            {
+                return;
+            }
+
+            Vector3 limb = hand.position - joint.position;
+            if (limb.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            Vector3 axis = Vector3.Cross(limb.normalized, outward);
+            if (axis.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            joint.rotation = Quaternion.AngleAxis(degrees, axis.normalized) * joint.rotation;
         }
 
         private static float PushCurve(float t)
@@ -244,7 +369,6 @@ namespace ValheimClasses.Gameplay
                 chest.rotation = delta * chest.rotation;
             }
 
-            // Single shield swings the weapon arm back to balance; dual shields thrust both arms forward instead.
             if (!dualShields && rightUpper != null)
             {
                 Quaternion back = Quaternion.AngleAxis(-24f * push, right) * Quaternion.AngleAxis(14f * push, up);
@@ -310,10 +434,16 @@ namespace ValheimClasses.Gameplay
             if (hips != null) savedHipsPos = hips.position;
             if (spine != null) savedSpineRot = spine.rotation;
             if (chest != null) savedChestRot = chest.rotation;
+            if (leftShoulder != null) savedLeftShoulderRot = leftShoulder.rotation;
             if (leftUpper != null) savedLeftUpperRot = leftUpper.rotation;
             if (leftLower != null) savedLeftLowerRot = leftLower.rotation;
+            if (leftHand != null) savedLeftHandRot = leftHand.rotation;
+            if (rightShoulder != null) savedRightShoulderRot = rightShoulder.rotation;
             if (rightUpper != null) savedRightUpperRot = rightUpper.rotation;
             if (rightLower != null) savedRightLowerRot = rightLower.rotation;
+            if (rightHand != null) savedRightHandRot = rightHand.rotation;
+            if (vis != null && vis.m_leftHand != null) savedLeftAttach = vis.m_leftHand.localPosition;
+            if (vis != null && vis.m_rightHand != null) savedRightAttach = vis.m_rightHand.localPosition;
             captured = true;
         }
 
@@ -327,16 +457,23 @@ namespace ValheimClasses.Gameplay
             if (hips != null) hips.position = savedHipsPos;
             if (spine != null) spine.rotation = savedSpineRot;
             if (chest != null) chest.rotation = savedChestRot;
+            if (leftShoulder != null) leftShoulder.rotation = savedLeftShoulderRot;
             if (leftUpper != null) leftUpper.rotation = savedLeftUpperRot;
             if (leftLower != null) leftLower.rotation = savedLeftLowerRot;
+            if (leftHand != null) leftHand.rotation = savedLeftHandRot;
+            if (rightShoulder != null) rightShoulder.rotation = savedRightShoulderRot;
             if (rightUpper != null) rightUpper.rotation = savedRightUpperRot;
             if (rightLower != null) rightLower.rotation = savedRightLowerRot;
+            if (rightHand != null) rightHand.rotation = savedRightHandRot;
+            if (vis != null && vis.m_leftHand != null) vis.m_leftHand.localPosition = savedLeftAttach;
+            if (vis != null && vis.m_rightHand != null) vis.m_rightHand.localPosition = savedRightAttach;
             captured = false;
         }
 
         private void OnDisable()
         {
             Restore();
+            pendingImpact = null;
             active = false;
         }
     }

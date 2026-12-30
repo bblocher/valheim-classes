@@ -121,6 +121,18 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            bool knight = mark != null && mark.Look == ClericSummons.KnightLook;
+            if (!knight && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetString("vc_pet", string.Empty) == ClericSummons.KnightLook)
+            {
+                knight = true;
+            }
+
+            if (knight)
+            {
+                PetService.TinyBonesSword(__instance.gameObject);
+                return false;
+            }
+
             bool big = mark != null && mark.Look == BigBones.Look;
             if (!big && view != null && view.IsValid() && view.GetZDO() != null && view.GetZDO().GetBool(BigBones.Key, false))
             {
