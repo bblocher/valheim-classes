@@ -13049,6 +13049,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            if (MonkMendSound.Is(skill))
+            {
+                MonkMendSound.Play(player);
+                return;
+            }
+
             string sound = SoundFor(skill);
             if (string.IsNullOrEmpty(sound))
             {
