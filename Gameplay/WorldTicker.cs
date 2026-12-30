@@ -104,6 +104,7 @@ namespace ValheimClasses.Gameplay
 
             ElementalSkill.Publish(Player.m_localPlayer);
             NatureSkill.Publish(Player.m_localPlayer);
+            MonkFists.Publish(Player.m_localPlayer);
             NecroFormula.Publish(Player.m_localPlayer);
             BloodSavage.PublishHaste(Player.m_localPlayer);
             BloodSavage.Tick(Player.m_localPlayer);

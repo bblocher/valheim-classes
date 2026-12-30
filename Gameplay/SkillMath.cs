@@ -853,6 +853,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     value = Scale(player, key, value);
+                    value *= MonkFists.Passive(player, skill, key);
                     if (pack && wolves > 1)
                     {
                         value *= 1f + ((Mathf.Min(wolves, 5) - 1) * 0.375f);

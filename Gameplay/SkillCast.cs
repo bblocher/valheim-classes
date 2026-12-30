@@ -4298,14 +4298,15 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            float fists = MonkFists.Stun(player, skill);
             if (Boss(foe))
             {
-                ApplySlow(foe, 0.7f, seconds + 2f, 0f, skill);
+                ApplySlow(foe, 0.7f, (seconds + 2f) * fists, 0f, skill);
                 return;
             }
 
             foe.Stagger(Push(player, foe));
-            ApplySlow(foe, 0f, Mathf.Max(0.4f, seconds), 0f, skill);
+            ApplySlow(foe, 0f, Mathf.Max(0.4f, seconds) * fists, 0f, skill);
         }
 
         private static void StrikeStun(Player player, Character foe, SkillDef skill)
@@ -4315,7 +4316,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float damage = PhysicalAmount(player, StunHit);
+            float damage = PhysicalAmount(player, StunHit) * MonkFists.Strike(player, skill);
             if (skill.ClassId == "paladin" && skill.Button == "bash")
             {
                 damage = HolyWeapon.MeleeAbilityDamage(player, foe, damage);
@@ -4408,7 +4409,7 @@ namespace ValheimClasses.Gameplay
             if (arg.IndexOf("attackSpeed") >= 0)
             {
                 status.Token = "haste";
-                status.Power = skill.A * SkillMath.GrowthMild(player);
+                status.Power = skill.A * SkillMath.GrowthMild(player) * MonkFists.Speed(player, skill);
             }
 
             if (arg.IndexOf("armor") >= 0)
@@ -8383,7 +8384,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                AddPair(lines, Words(key), value, SkillMath.Scale(player, key, value));
+                AddPair(lines, Words(key), value, SkillMath.Scale(player, key, value) * MonkFists.Passive(player, skill, key));
             }
         }
 
@@ -8576,7 +8577,7 @@ namespace ValheimClasses.Gameplay
                 case "stun":
                     if (MeleeStun(skill))
                     {
-                        AddPair(lines, "Damage", StunHit, player == null ? StunHit : PhysicalAmount(player, StunHit));
+                        AddPair(lines, "Damage", StunHit, player == null ? StunHit : PhysicalAmount(player, StunHit) * MonkFists.Strike(player, skill));
                     }
 
                     if (MeleeWeaponSkill(skill))
@@ -8825,7 +8826,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("attackSpeed") >= 0)
             {
-                AddPair(lines, "Attack speed", skill.A, skill.A * mild);
+                AddPair(lines, "Attack speed", skill.A, skill.A * mild * MonkFists.Speed(player, skill));
             }
 
             if (arg.IndexOf("resist") >= 0)
@@ -9086,7 +9087,7 @@ namespace ValheimClasses.Gameplay
 
             if (!UsesEitr(skill) && IsPhysicalElement(FirstElement(skill)))
             {
-                return PhysicalDrain(player, skill, amount);
+                return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
             return SpellAmount(player, amount) * ElementalSkill.For(player, skill);
@@ -10257,7 +10258,7 @@ namespace ValheimClasses.Gameplay
 
             if (!UsesEitr(skill) && IsPhysicalElement(ElementOf(player, skill)))
             {
-                return PhysicalDrain(player, skill, amount);
+                return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
             return SpellAmount(player, amount) * ElementalSkill.For(player, skill);

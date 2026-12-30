@@ -106,7 +106,7 @@ namespace ValheimClasses.Gameplay
         private static float HastePower(Player player, SkillDef flurry)
         {
             float amount = flurry != null && flurry.A > 0.05f ? flurry.A : BareHaste;
-            return amount * SkillMath.GrowthMild(player);
+            return amount * SkillMath.GrowthMild(player) * MonkFists.Speed(player, flurry);
         }
 
         private static void ApplyRiseHit(Player player, HitData hit)
@@ -184,7 +184,7 @@ namespace ValheimClasses.Gameplay
             splashing = true;
             try
             {
-                EffectVisuals.Hit(second, attacker, "blunt", amount * SplashShare, false);
+                EffectVisuals.Hit(second, attacker, "blunt", amount * SplashShare * MonkFists.Celestial(attacker), false);
                 EffectVisuals.Flash(second.transform.position + Vector3.up, "blunt", 2.5f);
             }
             finally
@@ -290,7 +290,7 @@ namespace ValheimClasses.Gameplay
                     float armor = __instance.GetBodyArmor();
                     if (armor > 0f)
                     {
-                        hit.m_damage.m_blunt += armor * ArmorShare;
+                        hit.m_damage.m_blunt += armor * ArmorShare * MonkFists.Celestial(attacker);
                     }
 
                     splashFrom = hit.m_damage.m_blunt;
