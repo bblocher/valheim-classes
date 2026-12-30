@@ -17,9 +17,10 @@ namespace ValheimClasses.Gameplay
         internal const string Status = "vc_retaliate";
         internal const float Duration = 5f;
         internal const float Radius = 5f;
+        internal const int MaxBurstHits = 5;
 
         private const string GlowRpc = "VC_RetaliateGlow";
-        private const string BurstRpc = "VC_RetaliateBurst";
+        private const string BurstRpc = "VC_RetaliateBurstScaled";
 
         private static readonly AccessTools.FieldRef<VisEquipment, GameObject> LeftItemObj =
             AccessTools.FieldRefAccess<VisEquipment, GameObject>("m_leftItemInstance");
@@ -36,6 +37,7 @@ namespace ValheimClasses.Gameplay
         private bool active;
         private float elapsed;
         private float stored;
+        private int absorbedHits;
         private float absorbFraction;
         private float lastSentGlow;
 
@@ -48,7 +50,7 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZDOID, float>(GlowRpc, OnGlowRpc);
-            listening.Register<Vector3, float, bool>(BurstRpc, OnBurstRpc);
+            listening.Register<Vector3, float, float>(BurstRpc, OnBurstRpc);
         }
 
         internal static bool Is(SkillDef skill)
@@ -157,6 +159,7 @@ namespace ValheimClasses.Gameplay
             active = true;
             elapsed = 0f;
             stored = 0f;
+            absorbedHits = 0;
             absorbFraction = AbsorbFraction(owner);
             lastSentGlow = -1f;
 
@@ -196,6 +199,10 @@ namespace ValheimClasses.Gameplay
             float fraction = Mathf.Clamp(absorbFraction, 0.05f, 0.95f);
             float taken = total * fraction;
             stored += taken;
+            if (absorbedHits < MaxBurstHits)
+            {
+                absorbedHits++;
+            }
 
             // Reduce the hit before BlockAttack and ApplyDamage run so the absorbed portion
             // never hits the player, never costs block stamina, and never damages the shield.
@@ -272,7 +279,9 @@ namespace ValheimClasses.Gameplay
         {
             active = false;
             float amount = stored;
+            float intensity = Mathf.Clamp01((absorbedHits - 1f) / (MaxBurstHits - 1f));
             stored = 0f;
+            absorbedHits = 0;
 
             if (player != null)
             {
@@ -289,7 +298,7 @@ namespace ValheimClasses.Gameplay
                         EffectVisuals.Hit(foe, player, "blunt", dealt, false);
                     });
 
-                    BroadcastBurst(center, Radius, ClassAudio.IsLocalPlayer(player));
+                    BroadcastBurst(center, Radius, intensity, ClassAudio.IsLocalPlayer(player));
                 }
             }
         }
@@ -349,39 +358,61 @@ namespace ValheimClasses.Gameplay
             comp.SetGlow(target, glow);
         }
 
-        private static void BroadcastBurst(Vector3 pos, float radius, bool local)
+        private static void BroadcastBurst(Vector3 pos, float radius, float intensity, bool local)
         {
             Register();
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, BurstRpc, pos, radius, local);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, BurstRpc, pos, radius, intensity);
                 return;
             }
 
-            DrawBurst(pos, radius, local);
+            DrawBurst(pos, radius, intensity, local);
         }
 
-        private static void OnBurstRpc(long sender, Vector3 pos, float radius, bool local)
+        private static void OnBurstRpc(long sender, Vector3 pos, float radius, float intensity)
         {
             if (ZNet.instance != null && ZNet.instance.IsDedicated())
             {
                 return;
             }
 
-            DrawBurst(pos, radius, State.ClassAudio.IsLocalSender(sender));
+            DrawBurst(pos, radius, intensity, State.ClassAudio.IsLocalSender(sender));
         }
 
-        private static void DrawBurst(Vector3 pos, float radius, bool local)
+        private static void DrawBurst(Vector3 pos, float radius, float intensity, bool local)
         {
-            EffectVisuals.Flash(pos + Vector3.up, "gold", radius + 1.5f);
+            intensity = Mathf.Clamp01(intensity);
+            EffectVisuals.Flash(pos + Vector3.up, "gold", Mathf.Lerp(4.5f, 12f, intensity), Mathf.Lerp(2.5f, 8f, intensity));
             GameObject ringGo = new GameObject("vc_retaliate_burst");
             ringGo.transform.position = pos + (Vector3.up * 0.9f);
             RetaliateShockwave wave = ringGo.AddComponent<RetaliateShockwave>();
             wave.MaxRadius = radius;
-            PlaySound(pos + Vector3.up, local, "sfx_sledge_hit", "sfx_metal_shield_blocked");
+            wave.Intensity = intensity;
+            wave.AddSparks(intensity);
+
+            if (intensity > 0f)
+            {
+                GameObject innerGo = new GameObject("vc_retaliate_inner_burst");
+                innerGo.transform.position = pos + (Vector3.up * Mathf.Lerp(0.4f, 1.4f, intensity));
+                RetaliateShockwave inner = innerGo.AddComponent<RetaliateShockwave>();
+                inner.MaxRadius = radius * Mathf.Lerp(0.4f, 0.8f, intensity);
+                inner.Intensity = intensity;
+            }
+
+            PlaySoundVolume(pos + Vector3.up, local, Mathf.Lerp(0.6f, 1.7f, intensity), "sfx_sledge_hit", "sfx_metal_shield_blocked");
+            if (local && GameCamera.instance != null)
+            {
+                GameCamera.instance.AddShake(pos, radius * 2f, Mathf.Lerp(0.1f, 0.7f, intensity), false);
+            }
         }
 
         private static void PlaySound(Vector3 at, bool local, params string[] names)
+        {
+            PlaySoundVolume(at, local, 1f, names);
+        }
+
+        private static void PlaySoundVolume(Vector3 at, bool local, float volume, params string[] names)
         {
             if (ZNetScene.instance == null)
             {
@@ -404,7 +435,7 @@ namespace ValheimClasses.Gameplay
             data.m_prefab = prefab;
             data.m_enabled = true;
             list.m_effectPrefabs = new EffectList.EffectData[] { data };
-            ClassAudio.ScaleCreated(list.Create(at, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, local);
+            ClassAudio.ScaleCreated(list.Create(at, Quaternion.identity, null, 1f, -1, ZDOID.None), volume, local);
         }
 
         // VisEquipment stores the equipped item as an integer prefab hash.
@@ -676,6 +707,7 @@ namespace ValheimClasses.Gameplay
     internal class RetaliateShockwave : MonoBehaviour
     {
         internal float MaxRadius = 5f;
+        internal float Intensity;
         private const float Life = 0.45f;
         private const int Segments = 36;
         private LineRenderer line;
@@ -698,12 +730,67 @@ namespace ValheimClasses.Gameplay
             UpdateRing(0.4f, 0.95f);
         }
 
+        private Material sparkMaterial;
+
+        internal void AddSparks(float intensity)
+        {
+            GameObject go = new GameObject("sparks");
+            go.transform.SetParent(transform, false);
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            int count = Mathf.RoundToInt(Mathf.Lerp(12f, 80f, intensity));
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = 0.5f;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = 0.45f;
+            // Keep the sparks within the unchanged damage radius.
+            main.startSpeed = new ParticleSystem.MinMaxCurve(Mathf.Lerp(3f, 6f, intensity), Mathf.Lerp(5f, 10f, intensity));
+            main.startSize = new ParticleSystem.MinMaxCurve(Mathf.Lerp(0.08f, 0.16f, intensity), Mathf.Lerp(0.14f, 0.30f, intensity));
+            main.startColor = Color.Lerp(new Color(1f, 0.82f, 0.45f, 0.75f), Color.white, intensity);
+            main.maxParticles = count;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.rateOverTime = 0f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.3f;
+
+            ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+            Material shared = ArrowFx.TrailMaterial();
+            if (shared != null)
+            {
+                renderer.sharedMaterial = shared;
+            }
+            else
+            {
+                Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+                if (shader != null)
+                {
+                    sparkMaterial = new Material(shader);
+                    renderer.sharedMaterial = sparkMaterial;
+                }
+            }
+
+            ps.Play();
+            ps.Emit(count);
+        }
+
+        private void OnDestroy()
+        {
+            if (sparkMaterial != null)
+            {
+                Object.Destroy(sparkMaterial);
+            }
+        }
+
         private void Update()
         {
             age += Time.deltaTime;
             float t = Mathf.Clamp01(age / Life);
             float radius = Mathf.Lerp(0.5f, MaxRadius, 1f - ((1f - t) * (1f - t)));
-            float alpha = 0.95f * (1f - t);
+            float alpha = Mathf.Lerp(0.65f, 1f, Intensity) * (1f - t);
             UpdateRing(radius, alpha);
             if (t >= 1f)
             {
@@ -721,7 +808,7 @@ namespace ValheimClasses.Gameplay
             Color c = new Color(1f, 0.98f, 0.92f, alpha);
             line.startColor = c;
             line.endColor = c;
-            line.startWidth = Mathf.Lerp(0.32f, 0.06f, Mathf.Clamp01(age / Life));
+            line.startWidth = Mathf.Lerp(Mathf.Lerp(0.20f, 0.60f, Intensity), 0.06f, Mathf.Clamp01(age / Life));
             line.endWidth = line.startWidth;
             for (int i = 0; i < Segments; i++)
             {
