@@ -132,7 +132,7 @@ namespace ValheimClasses.Gameplay
             Character foe = Foe(player, TouchReach, out miss);
             if (foe == null)
             {
-                return Fail(player, miss);
+                return SkillCast.MissClassAttack(player, skill, "poison");
             }
 
             float bonus = skill.A > 0f ? skill.A : 0.5f;
@@ -194,7 +194,8 @@ namespace ValheimClasses.Gameplay
 
             if (hits == 0)
             {
-                return Fail(player, "No foe in reach.");
+                EffectVisuals.Flash(player.transform.position, "blunt", radius);
+                return true;
             }
 
             SkillCast.Taunt(player, radius, player);

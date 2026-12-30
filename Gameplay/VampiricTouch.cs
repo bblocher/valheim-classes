@@ -88,6 +88,27 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.HitHalfSpirit(target, player, Damage(player), HitMark);
         }
 
+        // A thrust forward that touches nobody: no damage, healing, or blood siphon.
+        internal static void CastMiss(Player player)
+        {
+            Register();
+            if (!player.IsAttached() && !player.IsRiding())
+            {
+                player.transform.rotation = player.GetLookYaw();
+            }
+
+            if (ZNetScene.instance != null && ZNetScene.instance.FindInstance(player.GetZDOID()) != null)
+            {
+                if (ZRoutedRpc.instance != null)
+                {
+                    ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, VfxRpc, player.GetZDOID(), player.GetZDOID());
+                    return;
+                }
+            }
+
+            VampiricThrust.Play(player, player.GetEyePoint() + (player.transform.forward * 1.5f) - (Vector3.up * 0.3f));
+        }
+
         private static void OnVfx(long sender, ZDOID casterId, ZDOID targetId)
         {
             if (ZNetScene.instance == null || (ZNet.instance != null && ZNet.instance.IsDedicated()))
@@ -101,6 +122,13 @@ namespace ValheimClasses.Gameplay
             Character foe = to != null ? to.GetComponent<Character>() : null;
             if (caster == null || foe == null)
             {
+                return;
+            }
+
+            if (casterId == targetId)
+            {
+                VampiricThrust.Play(caster, caster.GetEyePoint() + (caster.transform.forward * 1.5f) - (Vector3.up * 0.3f));
+                NecromancerSounds.PlayLocal(NecromancerSounds.KindVampiricCast, caster.GetEyePoint(), 0.80f, 30f, ClassAudio.IsLocalSender(sender));
                 return;
             }
 

@@ -68,10 +68,6 @@ namespace ValheimClasses.Gameplay
                 slowed++;
             }
 
-            if (slowed == 0)
-            {
-                return Miss(player, "Nothing is close enough to slow.");
-            }
 
             EffectVisuals.Flash(player.transform.position, "slow", WeightRadius);
             EffectVisuals.Say(player, skill.Name + ".");
@@ -96,7 +92,7 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player, EchoReach, out tooFar);
             if (target == null)
             {
-                return Miss(player, tooFar ? "Target too far." : "No target.");
+                return SkillCast.MissClassAttack(player, skill, "spirit");
             }
 
             float amount = Spell(player, skill.A > 0f ? skill.A : 24f);
@@ -130,7 +126,7 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player, CharmReach, out tooFar);
             if (target == null)
             {
-                return Miss(player, tooFar ? "Target too far." : "No target.");
+                return SkillCast.MissClassAttack(player, skill, "spirit");
             }
 
             // The upgrade row is the only one that holds and slows longer.

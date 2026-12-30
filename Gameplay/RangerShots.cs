@@ -272,8 +272,31 @@ namespace ValheimClasses.Gameplay
                 Vector3 normal;
                 if (!GroundPoint(player, out point, out normal))
                 {
-                    EffectVisuals.Say(player, "Aim at the ground within 40 m.");
-                    return;
+                    // Looking at the sky or beyond range sends the volley to the farthest point ahead.
+                    Vector3 forward = player.GetLookDir();
+                    forward.y = 0f;
+                    if (forward.sqrMagnitude < 0.001f)
+                    {
+                        forward = player.transform.forward;
+                        forward.y = 0f;
+                    }
+
+                    forward = forward.sqrMagnitude > 0.001f ? forward.normalized : Vector3.forward;
+                    point = player.transform.position + (forward * (VolleyReach - 1f));
+                    int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece", "Default_small", "vehicle");
+                    RaycastHit ground;
+                    if (Physics.Raycast(point + (Vector3.up * 30f), Vector3.down, out ground, 100f, mask, QueryTriggerInteraction.Ignore))
+                    {
+                        point.y = ground.point.y;
+                    }
+                    else
+                    {
+                        float terrain;
+                        if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(point, out terrain))
+                        {
+                            point.y = terrain;
+                        }
+                    }
                 }
             }
 

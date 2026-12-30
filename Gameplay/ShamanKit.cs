@@ -36,9 +36,7 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player);
             if (target == null)
             {
-                EffectVisuals.Say(player, "No target.");
-                ShamanRefuse.Mark();
-                return false;
+                return SkillCast.MissClassAttack(player, skill, "poison");
             }
 
             ShamanSickness sick = target.GetComponent<ShamanSickness>();
@@ -82,9 +80,7 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player);
             if (target == null)
             {
-                EffectVisuals.Say(player, "No target.");
-                ShamanRefuse.Mark();
-                return false;
+                return SkillCast.MissClassAttack(player, skill, "frost");
             }
 
             bool boss = SkillCast.Boss(target);

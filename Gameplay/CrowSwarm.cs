@@ -56,12 +56,6 @@ namespace ValheimClasses.Gameplay
             }
 
             List<Character> foes = Foes(player.transform.position);
-            if (foes.Count == 0)
-            {
-                EffectVisuals.Say(player, "No target.");
-                return false;
-            }
-
             GameObject prefab = ZNetScene.instance.GetPrefab("Bat");
             if (prefab == null)
             {
@@ -109,7 +103,7 @@ namespace ValheimClasses.Gameplay
                 Dress(crow);
                 Brain brain = go.AddComponent<Brain>();
                 brain.Caster = player;
-                brain.Target = foes[i % foes.Count];
+                brain.Target = foes.Count > 0 ? foes[i % foes.Count] : null;
                 brain.Damage = damage;
                 brain.Index = i;
                 flock.Add(brain);

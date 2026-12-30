@@ -267,9 +267,9 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            SkillAudit.Fail(player, skill, tooFar ? "target too far" : "no target");
-            EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
-            return false;
+            // Play the strike anyway. It lands only if an enemy is in reach at contact.
+            target = null;
+            return true;
         }
 
         private static Character LiveInRange(Player player, Character preferred, float maxRange)

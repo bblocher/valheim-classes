@@ -28,6 +28,9 @@ namespace ValheimClasses.Gameplay
         private bool kicked;
         private bool kickEntered;
         private bool contacted;
+        private bool untargeted;
+        private bool reachedForwardEnd;
+        private Vector3 forwardDir;
         private float elapsed;
         private float flightTime;
         private float flightDuration;
@@ -54,7 +57,7 @@ namespace ValheimClasses.Gameplay
 
         internal static bool Begin(Player who, Character foe, SkillDef s)
         {
-            if (who == null || foe == null || s == null)
+            if (who == null || s == null)
             {
                 return false;
             }
@@ -74,6 +77,17 @@ namespace ValheimClasses.Gameplay
             move.enabled = true;
             move.player = who;
             move.target = foe;
+            move.untargeted = foe == null;
+            move.reachedForwardEnd = false;
+            Vector3 look = who.GetLookDir();
+            look.y = 0f;
+            if (look.sqrMagnitude < 0.001f)
+            {
+                look = who.transform.forward;
+                look.y = 0f;
+            }
+
+            move.forwardDir = look.sqrMagnitude > 0.001f ? look.normalized : Vector3.forward;
             move.skill = s;
             move.body = rb;
             move.animator = GameRefs.AnimatorOf(who);
@@ -181,7 +195,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (target == null || target.IsDead() || SkillCast.FriendlyTo(player, target))
+            if (!untargeted && (target == null || target.IsDead() || SkillCast.FriendlyTo(player, target)))
             {
                 Stop(true);
                 return;
@@ -215,6 +229,12 @@ namespace ValheimClasses.Gameplay
                 float up = Mathf.Lerp(6f, 3.5f, elapsed / JumpSeconds);
                 lastHorizontalSpeed = 0f;
                 Drive(Vector3.up * up, dt);
+                return;
+            }
+
+            if (untargeted)
+            {
+                StepForward(pos, moved, dt);
                 return;
             }
 
@@ -326,6 +346,137 @@ namespace ValheimClasses.Gameplay
             Drive(velocity, dt);
         }
 
+        // With no enemy chosen, fly straight ahead for the whole range and kick at the end.
+        private void StepForward(Vector3 pos, Vector3 moved, float dt)
+        {
+            Vector3 end = start + (forwardDir * Range(skill));
+            if (!flying)
+            {
+                flying = true;
+                flightStart = pos;
+                flightDuration = 0.75f;
+                int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
+                RaycastHit ground;
+                if (Physics.Raycast(end + (Vector3.up * 1.5f), Vector3.down, out ground, 4f, mask, QueryTriggerInteraction.Ignore))
+                {
+                    forwardEndHeight = ground.point.y;
+                }
+                else
+                {
+                    forwardEndHeight = start.y + 0.2f;
+                }
+            }
+
+            end.y = forwardEndHeight;
+            flightTime += dt;
+            float remaining = Mathf.Max(0f, flightDuration - flightTime);
+            if (!kicked && remaining <= KickSeconds)
+            {
+                Kick();
+            }
+
+            Character touched = reachedForwardEnd ? ForwardVictim() : null;
+            if (!contacted && touched != null && (reachedForwardEnd || flightTime <= flightDuration))
+            {
+                contacted = true;
+                if (!kicked)
+                {
+                    Kick();
+                }
+            }
+
+            if (contacted || reachedForwardEnd)
+            {
+                contactTime += dt;
+                Drive(Vector3.zero, dt);
+                if (KickExtended() || contactTime > 0.5f)
+                {
+                    Character victim = ForwardVictim();
+                    SkillDef used = skill;
+                    Stop(true);
+                    if (victim != null)
+                    {
+                        SkillCast.FinishFlyingKick(player, victim, used);
+                    }
+                }
+
+                return;
+            }
+
+            if (flightTime > dt * 2f && lastHorizontalSpeed > 3f && moved.magnitude < lastHorizontalSpeed * dt * 0.15f)
+            {
+                stalled += dt;
+                if (stalled >= 0.14f)
+                {
+                    // An obstacle ended the flight. Still play the kick.
+                    if (!kicked)
+                    {
+                        Kick();
+                    }
+
+                    reachedForwardEnd = true;
+                    return;
+                }
+            }
+            else
+            {
+                stalled = 0f;
+            }
+
+            float t = Mathf.Clamp01(flightTime / flightDuration);
+            Vector3 desired = Vector3.Lerp(flightStart, end, t);
+            desired.y = Mathf.Lerp(flightStart.y, end.y, t) + (4f * 0.7f * t * (1f - t));
+            Vector3 velocity = Vector3.ClampMagnitude((desired - pos) / dt, 28f);
+            Vector3 flat = velocity;
+            flat.y = 0f;
+            lastHorizontalSpeed = flat.magnitude;
+            if (flightTime >= flightDuration)
+            {
+                reachedForwardEnd = true;
+            }
+
+            Drive(velocity, dt);
+        }
+
+        private float forwardEndHeight;
+
+        // The nearest enemy in front whose body is within reach of the final kick.
+        private Character ForwardVictim()
+        {
+            Character best = null;
+            float bestDistance = float.MaxValue;
+            foreach (Character foe in Character.GetAllCharacters())
+            {
+                if (foe == null || foe == player || foe.IsDead() || SkillCast.FriendlyTo(player, foe))
+                {
+                    continue;
+                }
+
+                Vector3 delta = foe.transform.position - player.transform.position;
+                delta.y = 0f;
+                if (delta.sqrMagnitude > 0.04f && Vector3.Dot(forwardDir, delta.normalized) < 0f)
+                {
+                    continue;
+                }
+
+                target = foe;
+                bool touching = Touching(0f);
+                target = null;
+                if (!touching)
+                {
+                    continue;
+                }
+
+if (delta.sqrMagnitude < bestDistance)
+                {
+                    best = foe;
+                    bestDistance = delta.sqrMagnitude;
+                }
+            }
+
+            return best;
+        }
+
         private void Drive(Vector3 velocity, float dt)
         {
             // Offset this physics step's gravity without changing the body's gravity setting.
@@ -334,6 +485,12 @@ namespace ValheimClasses.Gameplay
 
         private void Face()
         {
+            if (untargeted)
+            {
+                player.transform.rotation = Quaternion.LookRotation(forwardDir);
+                return;
+            }
+
             if (target == null)
             {
                 return;

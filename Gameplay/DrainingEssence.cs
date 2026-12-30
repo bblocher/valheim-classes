@@ -56,17 +56,18 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (target == null || target == player || target.IsDead() || SkillCast.FriendlyTo(player, target))
-            {
-                ShowMissPreview(player, skill);
-                EffectVisuals.Say(player, "Look at a foe.");
-                return false;
-            }
-
             if (Find(player) != null)
             {
                 EffectVisuals.Say(player, "Draining Essence already siphons a foe.");
                 return false;
+            }
+
+            if (target == null || target == player || target.IsDead() || SkillCast.FriendlyTo(player, target))
+            {
+                ShowMissPreview(player, skill);
+                NecromancerSounds.Broadcast(NecromancerSounds.KindDrainCast, player.GetEyePoint(), 0.78f, 30f);
+                SkillCast.StartDrainCooldown(player, skill);
+                return true;
             }
 
             Drain drain = new Drain();

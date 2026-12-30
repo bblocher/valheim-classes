@@ -67,7 +67,8 @@ namespace ValheimClasses.Gameplay
             Character target;
             if (!LookFoe(player, BashReach, out target))
             {
-                return false;
+                EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.2f) + (player.GetLookDir() * 1.2f), "blunt", 1.5f);
+                return SkillCast.MissClassAttack(player, skill, "blunt");
             }
 
             float damage = Strike(player, skill.A > 0f ? skill.A : 10f);
@@ -109,11 +110,6 @@ namespace ValheimClasses.Gameplay
 
             float radius = ClampRadius(skill.B, 4.5f);
             List<Character> foes = FoesAround(player, player.transform.position, radius);
-            if (foes.Count == 0)
-            {
-                EffectVisuals.Say(player, "No one in reach.");
-                return false;
-            }
 
             float damage = Strike(player, skill.A > 0f ? skill.A : 16f);
             float wall = SkillMath.Stat(player, "warwall");
@@ -642,14 +638,12 @@ namespace ValheimClasses.Gameplay
 
             if (foe == null || (wall >= 0f && wall + 1.25f < foeDist))
             {
-                EffectVisuals.Say(player, "No target.");
                 return false;
             }
 
             float body = Vector3.Distance(player.transform.position, foe.transform.position);
             if (foeDist > range || body > range + 2.25f)
             {
-                EffectVisuals.Say(player, "Target too far.");
                 return false;
             }
 

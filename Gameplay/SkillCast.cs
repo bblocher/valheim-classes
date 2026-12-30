@@ -251,17 +251,6 @@ namespace ValheimClasses.Gameplay
                 skill = SkillMath.Effective(player, skill);
             }
 
-            if (MonkFlyingKick.Is(skill))
-            {
-                bool tooFar;
-                if (FlyingKickTarget(player, skill, out tooFar) == null)
-                {
-                    SkillAudit.Fail(player, skill, tooFar ? "target too far" : "no target");
-                    EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
-                    return;
-                }
-            }
-
             if (BlockedByForm(player, skill))
             {
                 SkillAudit.Fail(player, skill, "in form");
@@ -393,11 +382,6 @@ namespace ValheimClasses.Gameplay
             {
                 SkillAudit.Fail(player, skill, "need a melee weapon");
                 EffectVisuals.Say(player, "You need a melee weapon in hand.");
-                return;
-            }
-
-            if (DivineSmite(skill) && !SmiteTarget(player, skill))
-            {
                 return;
             }
 
@@ -3717,8 +3701,9 @@ namespace ValheimClasses.Gameplay
 
             float damage = HitAmount(player, skill, skill.A);
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -3814,8 +3799,9 @@ namespace ValheimClasses.Gameplay
         private static void CastSacredFlame(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -3850,8 +3836,8 @@ namespace ValheimClasses.Gameplay
                 Character touched = TouchTarget(player, VampiricTouch.Reach);
                 if (touched == null)
                 {
-                    Aim seen = FoeAim(player, VampiricTouch.Reach);
-                    EffectVisuals.Say(player, seen.Target != null ? "Target too far." : "No target.");
+                    VampiricTouch.CastMiss(player);
+                    Accept();
                     return;
                 }
 
@@ -3891,8 +3877,14 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                if (necroTap)
+                {
+                    NecroVfx.Gesture(player, "staff_fireball0");
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindLifetapCast, player.GetEyePoint(), 0.78f, 30f);
+                }
+                MissAttack(player, skill);
                 return;
             }
 
@@ -4169,8 +4161,9 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -4339,12 +4332,6 @@ namespace ValheimClasses.Gameplay
             {
                 bool tooFar;
                 Character foe = FlyingKickTarget(player, skill, out tooFar);
-                if (foe == null)
-                {
-                    EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
-                    return;
-                }
-
                 if (MonkFlyingKick.Begin(player, foe, skill))
                 {
                     Accept();
@@ -4387,7 +4374,7 @@ namespace ValheimClasses.Gameplay
                     }
                     else
                     {
-                        EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
+                        MissAttack(player, skill);
                     }
 
                     return;
@@ -4917,8 +4904,9 @@ namespace ValheimClasses.Gameplay
         private static void DivineLight(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -4993,8 +4981,9 @@ namespace ValheimClasses.Gameplay
         private static void Grip(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -5119,8 +5108,9 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -5158,8 +5148,21 @@ namespace ValheimClasses.Gameplay
         private static void Mark(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                if (Curse.IsCurse(skill))
+                {
+                    float curseCost = Curse.HealthCost(player, 0);
+                    if (player.GetHealth() <= curseCost)
+                    {
+                        EffectVisuals.Say(player, "Not enough health.");
+                        return;
+                    }
+
+                    player.SetHealth(player.GetHealth() - curseCost);
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindCurseCast, player.GetEyePoint(), 0.76f, 28f);
+                }
+                MissAttack(player, skill);
                 return;
             }
 
@@ -5455,8 +5458,10 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                // With no enemy to send them at, the companions keep their current orders.
+                Accept();
                 return;
             }
 
@@ -5504,8 +5509,16 @@ namespace ValheimClasses.Gameplay
             }
 
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                if (pet.GetComponent<MonsterAI>() == null)
+                {
+                    EffectVisuals.Say(player, "You have no companion.");
+                    return;
+                }
+
+                // With no enemy to send them at, the companions keep their current orders.
+                Accept();
                 return;
             }
 
@@ -6455,8 +6468,9 @@ namespace ValheimClasses.Gameplay
         private static void Sleep(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -6514,7 +6528,17 @@ namespace ValheimClasses.Gameplay
         {
             float reach = Reach(player, skill);
             Character target;
-            if (Acquire(player, skill, out target) && ElementalBeam.Begin(player, skill, target, ElementOf(player, skill), reach + 6f))
+            if (!Acquire(player, skill, out target, true))
+            {
+                if (!FeignBody.Lying(player))
+                {
+                    MissAttack(player, skill);
+                }
+
+                return;
+            }
+
+            if (ElementalBeam.Begin(player, skill, target, ElementOf(player, skill), reach + 6f))
             {
                 Accept();
             }
@@ -6695,13 +6719,7 @@ namespace ValheimClasses.Gameplay
         private static void Triad(Player player, SkillDef skill)
         {
             Aim aim = FoeAim(player, Reach(player, skill));
-            if (aim.TooFar)
-            {
-                EffectVisuals.Say(player, "Target too far.");
-                return;
-            }
-
-            Vector3 pos = aim.Target != null ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
+            Vector3 pos = aim.Target != null && !aim.TooFar ? aim.Target.transform.position : player.transform.position + (player.GetLookDir() * 8f);
             // Fourfold Cataclysm is its own button; Elemental Triad rolls one of its three elements each cast.
             bool fourfold = skill.Button == "fourfold";
             float damage = SpellAmount(player, skill.A) * ElementalSkill.For(player, skill);
@@ -6766,8 +6784,30 @@ namespace ValheimClasses.Gameplay
         private static void Dot(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                if (skill.ClassId == "druid" && skill.Button == "spike")
+                {
+                    Vector3 dest = MissPoint(player, skill);
+                    Vector3 origin = player.transform.position + (Vector3.up * 1.2f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ang = i * 60f * Mathf.Deg2Rad;
+                        Vector3 from = origin + new Vector3(Mathf.Cos(ang) * 0.7f, 0.15f * (i % 3), Mathf.Sin(ang) * 0.7f);
+                        EffectVisuals.ShowShot(from, dest, "poison", false);
+                    }
+
+                    PlayNamed(player, player.GetEyePoint(), "sfx_blob_alerted");
+                    Accept();
+                    return;
+                }
+
+                if (Infect.IsInfect(skill))
+                {
+                    NecroVfx.Gesture(player, "throw_bomb");
+                    NecromancerSounds.Broadcast(NecromancerSounds.KindInfectCast, player.GetEyePoint(), 0.78f, 30f);
+                }
+                MissAttack(player, skill);
                 return;
             }
 
@@ -6903,8 +6943,9 @@ namespace ValheimClasses.Gameplay
         private static void Charm(Player player, SkillDef skill)
         {
             Character target;
-            if (!Acquire(player, skill, out target))
+            if (!Acquire(player, skill, out target, true))
             {
+                MissAttack(player, skill);
                 return;
             }
 
@@ -7343,7 +7384,6 @@ namespace ValheimClasses.Gameplay
             Aim aim = FoeAim(player, MeleeWeaponReach(player));
             if (aim.Target == null || aim.TooFar)
             {
-                EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
                 return false;
             }
 
@@ -7369,6 +7409,13 @@ namespace ValheimClasses.Gameplay
             Character target;
             if (!BehindTarget(player, out target) || target == null)
             {
+                Aim aim = FoeAim(player, MeleeWeaponReach(player));
+                if (aim.Target == null || aim.TooFar)
+                {
+                    // With no foe in reach the stab still plays and hits nothing.
+                    Accept();
+                }
+
                 return;
             }
 
@@ -7920,6 +7967,23 @@ namespace ValheimClasses.Gameplay
             if (player == null || skill == null || !NeedsAim(skill))
             {
                 return true;
+            }
+
+            // Offensive abilities can be used with no enemy in range.
+            switch (skill.Op)
+            {
+                case "bolt":
+                case "beam":
+                case "mark":
+                case "dot":
+                case "sleep":
+                case "charm":
+                case "command":
+                case "root":
+                case "lifetap":
+                case "slow":
+                case "stun":
+                    return true;
             }
 
             if (skill.Op == "healpet")
@@ -10737,8 +10801,9 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The player casting.</param>
         /// <param name="skill">The skill being aimed.</param>
         /// <param name="target">The foe in reach, when the cast can land.</param>
+        /// <param name="silent">True to suppress the missing-target message for an attack that can miss.</param>
         /// <returns>True when a foe is close enough to hit.</returns>
-        private static bool Acquire(Player player, SkillDef skill, out Character target)
+        private static bool Acquire(Player player, SkillDef skill, out Character target, bool silent = false)
         {
             Aim aim = FoeAim(player, Reach(player, skill));
             if (aim.Target != null && !aim.TooFar)
@@ -10748,6 +10813,11 @@ namespace ValheimClasses.Gameplay
             }
 
             target = null;
+            if (silent)
+            {
+                return false;
+            }
+
             EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
             return false;
         }
@@ -12694,26 +12764,6 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Divine Smite only starts when the crosshair is on an enemy within melee reach.
-        /// A miss says why, and the cast does not spend eitr or start a cooldown.
-        /// </summary>
-        /// <param name="player">The paladin casting Divine Smite.</param>
-        /// <param name="skill">The Divine Smite skill.</param>
-        /// <returns>True when an enemy is targeted within melee reach.</returns>
-        private static bool SmiteTarget(Player player, SkillDef skill)
-        {
-            Aim aim = FoeAim(player, MeleeWeaponReach(player));
-            if (aim.Target != null && !aim.TooFar)
-            {
-                return true;
-            }
-
-            SkillAudit.Fail(player, skill, aim.TooFar ? "target too far" : "no target");
-            EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
-            return false;
-        }
-
-        /// <summary>
         /// Swings at the targeted enemy. Damage and light land only on enemies the weapon touches when it comes down.
         /// </summary>
         /// <param name="player">The paladin casting Divine Smite.</param>
@@ -12729,15 +12779,11 @@ namespace ValheimClasses.Gameplay
             }
 
             Aim aim = FoeAim(player, MeleeWeaponReach(player));
-            if (aim.Target == null || aim.TooFar)
-            {
-                EffectVisuals.Say(player, aim.TooFar ? "Target too far." : "No target.");
-                return;
-            }
+            Character smiteTarget = aim.TooFar ? null : aim.Target;
 
             string element = ElementOf(player, skill);
             float damage = HitAmount(player, skill, skill.A);
-            DivineSmiteStrike.PlaySwing(player, weapon, aim.Target, MeleeWeaponReach(player),
+            DivineSmiteStrike.PlaySwing(player, weapon, smiteTarget, MeleeWeaponReach(player),
                 delegate (Character foe) { return !IsFriendly(player, foe); },
                 delegate (Character foe)
                 {
