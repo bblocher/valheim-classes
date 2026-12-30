@@ -1,58 +1,48 @@
 using System;
-using HarmonyLib;
+using System.Collections.Generic;
 using UnityEngine;
 using ValheimClasses.State;
 
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Drives a flat 180 degree sweep for Paladin Cleave with a one-handed sword.
-    /// The sword arm and blade travel level from the paladin's right side, across the front, to the left side,
-    /// with the torso turning along and a pale arc drawn behind the blade. Every client plays the same sweep.
+    /// The one-handed sword sweep for Paladin Cleave.
+    /// It plays the vanilla one-handed sword combo's second swing (swing_longsword1), the one clip in the game's
+    /// one-handed set whose blade stays level while it crosses the whole front, from the left side to the right.
+    /// The sweep is slowed a little so the arc reads, each enemy is hit once as the blade passes it,
+    /// and a steel-colored slash follows the blade on every client.
     /// </summary>
-    [DefaultExecutionOrder(1050)]
     internal sealed class CleaveSweep : MonoBehaviour
     {
-        private const float WindUp = 0.1f;
-        private const float Sweep = 0.3f;
-        private const float Hold = 0.08f;
-        private const float Recover = 0.22f;
-        private const float Total = WindUp + Sweep + Hold + Recover;
-        private const float HitAt = WindUp + (Sweep * 0.5f);
-        private const int ArcPoints = 28;
+        private const string Trigger = "swing_longsword1";
+        private const string StateName = "swing_sword 1";
+        private const float Speed = 0.7f;
+        private const float HitSeconds = 0.255f;
+        private const float HitPoint = 0.311f;
+        private const float FadeSeconds = 0.22f;
+        private const float Height = 1.15f;
+        private const int ArcPoints = 32;
         private const string Rpc = "VC_CleaveSweep";
 
-        private static readonly AccessTools.FieldRef<VisEquipment, GameObject> RightItem = AccessTools.FieldRefAccess<VisEquipment, GameObject>("m_rightItemInstance");
-        private static readonly HumanBodyBones[] Bones =
-        {
-            HumanBodyBones.Spine,
-            HumanBodyBones.Chest,
-            HumanBodyBones.UpperChest,
-            HumanBodyBones.Head,
-            HumanBodyBones.RightUpperArm,
-            HumanBodyBones.RightLowerArm,
-            HumanBodyBones.RightHand
-        };
+        // Where the blade points through the clip, measured from the game's animation: clip time, then degrees from straight ahead.
+        private static readonly float[] Times = { 0.258f, 0.269f, 0.303f, 0.336f, 0.370f, 0.403f, 0.437f, 0.48f };
+        private static readonly float[] Angles = { -90f, -78f, -41f, -7f, 24f, 51f, 74f, 90f };
 
         private static ZRoutedRpc listening;
 
-        private readonly Transform[] bones = new Transform[Bones.Length];
-        private readonly Quaternion[] before = new Quaternion[Bones.Length];
-        private readonly Quaternion[] written = new Quaternion[Bones.Length];
+        private readonly HashSet<Character> struck = new HashSet<Character>();
         private Player player;
         private Animator animator;
+        private PaladinSwing swing;
         private Quaternion facing;
+        private Action<float, HashSet<Character>> onSweep;
+        private float angle = -90f;
         private float elapsed;
-        private bool posed;
+        private float fadeAge = -1f;
+        private bool seen;
         private bool sounded;
-        private Action onHit;
-        private bool hasBlade;
-        private Quaternion bladeInHand;
-        private float bladeLength = 1f;
-        private float height = 1.25f;
         private GameObject arcRoot;
-        private LineRenderer arc;
-        private LineRenderer inner;
+        private HolyMesh mesh;
 
         internal static void Register()
         {
@@ -82,8 +72,8 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>Starts the sweep here and on every other client.</summary>
         /// <param name="player">The paladin using Cleave.</param>
-        /// <param name="onHit">Runs once, halfway through the sweep, on the caster's client.</param>
-        internal static void Play(Player player, Action onHit)
+        /// <param name="onSweep">Called as the blade moves, with the degrees it has reached (-90 left to 90 right) and the enemies already hit.</param>
+        internal static void Play(Player player, Action<float, HashSet<Character>> onSweep)
         {
             if (player == null)
             {
@@ -91,7 +81,8 @@ namespace ValheimClasses.Gameplay
             }
 
             float yaw = player.transform.eulerAngles.y;
-            Begin(player, yaw, onHit);
+            CleaveSweep sweep = Begin(player, yaw, onSweep);
+            sweep.swing = PaladinSwing.Begin(player, Trigger, StateName, Speed, HitSeconds, HitPoint, null, sweep.Ended);
             Register();
             ZDOID id = player.GetZDOID();
             if (ZRoutedRpc.instance != null && !id.IsNone())
@@ -100,95 +91,147 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void Begin(Player player, float yaw, Action onHit)
+        private static CleaveSweep Begin(Player player, float yaw, Action<float, HashSet<Character>> onSweep)
         {
             CleaveSweep sweep = player.GetComponent<CleaveSweep>();
             if (sweep == null)
             {
                 sweep = player.gameObject.AddComponent<CleaveSweep>();
             }
-
-            sweep.Restore();
-            sweep.Land();
-            sweep.player = player;
-            sweep.facing = Quaternion.Euler(0f, yaw, 0f);
-            sweep.elapsed = 0f;
-            sweep.sounded = false;
-            sweep.onHit = onHit;
-            sweep.animator = player.GetComponentInChildren<Animator>();
-            for (int i = 0; i < Bones.Length; i++)
+            else if (sweep.enabled)
             {
-                sweep.bones[i] = sweep.animator != null && sweep.animator.isHuman ? sweep.animator.GetBoneTransform(Bones[i]) : null;
+                sweep.Finish();
             }
 
-            sweep.MeasureBlade();
+            sweep.player = player;
+            sweep.animator = GameRefs.AnimatorOf(player);
+            sweep.swing = null;
+            sweep.facing = Quaternion.Euler(0f, yaw, 0f);
+            sweep.onSweep = onSweep;
+            sweep.struck.Clear();
+            sweep.angle = -90f;
+            sweep.elapsed = 0f;
+            sweep.fadeAge = -1f;
+            sweep.seen = false;
+            sweep.sounded = false;
             sweep.BuildArc();
             sweep.enabled = true;
+            return sweep;
         }
 
-        // Finds the blade's long axis and flat side from the held sword's largest mesh, in the hand's space.
-        private void MeasureBlade()
+        private static float AngleAt(float time)
         {
-            hasBlade = false;
-            bladeLength = 1f;
-            Transform hand = bones[6];
-            Transform shoulder = bones[4];
-            height = shoulder != null ? Mathf.Clamp(shoulder.position.y - player.transform.position.y - 0.12f, 0.9f, 1.6f) : 1.25f;
-            VisEquipment vis = player.GetComponent<VisEquipment>();
-            GameObject held = vis != null ? RightItem(vis) : null;
-            if (hand == null || held == null)
+            if (time <= Times[0])
             {
-                return;
+                return -90f;
             }
 
-            MeshFilter pick = null;
-            float pickSize = 0f;
-            foreach (MeshFilter filter in held.GetComponentsInChildren<MeshFilter>())
+            for (int i = 1; i < Times.Length; i++)
             {
-                if (filter.sharedMesh == null || filter.GetComponent<MeshRenderer>() == null)
+                if (time <= Times[i])
                 {
-                    continue;
-                }
-
-                Vector3 s = Vector3.Scale(filter.sharedMesh.bounds.size, filter.transform.lossyScale);
-                float size = Mathf.Max(Mathf.Abs(s.x), Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z)));
-                if (size > pickSize)
-                {
-                    pickSize = size;
-                    pick = filter;
+                    return Mathf.Lerp(Angles[i - 1], Angles[i], Mathf.InverseLerp(Times[i - 1], Times[i], time));
                 }
             }
 
-            if (pick == null)
+            return 90f;
+        }
+
+        private void Ended(bool cutShort)
+        {
+            if (!cutShort && player != null && !player.IsDead())
             {
+                Advance(90f);
+            }
+
+            onSweep = null;
+            if (fadeAge < 0f)
+            {
+                fadeAge = 0f;
+            }
+        }
+
+        private void Advance(float to)
+        {
+            angle = Mathf.Max(angle, to);
+            if (onSweep != null)
+            {
+                onSweep(angle, struck);
+            }
+
+            if (angle >= 90f)
+            {
+                onSweep = null;
+                if (fadeAge < 0f)
+                {
+                    fadeAge = 0f;
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (player == null || player.IsDead())
+            {
+                Finish();
                 return;
             }
 
-            Bounds b = pick.sharedMesh.bounds;
-            Transform t = pick.transform;
-            Vector3[] axes =
+            elapsed += Time.deltaTime;
+            if (!sounded && elapsed >= 0.15f)
             {
-                t.TransformVector(new Vector3(b.size.x, 0f, 0f)),
-                t.TransformVector(new Vector3(0f, b.size.y, 0f)),
-                t.TransformVector(new Vector3(0f, 0f, b.size.z))
-            };
-            Array.Sort(axes, (x, y) => x.sqrMagnitude.CompareTo(y.sqrMagnitude));
-            Vector3 flat = axes[0];
-            Vector3 along = axes[2];
-            if (along.sqrMagnitude < 0.0001f || Vector3.Cross(along, flat).sqrMagnitude < 1e-10f)
-            {
-                return;
+                sounded = true;
+                WildSounds.GameFor(player.transform.position + Vector3.up, 0.85f, 0.9f, ClassAudio.IsLocalPlayer(player), "sfx_sword_swing", "sfx_club_swing");
             }
 
-            // The tip is the end farther from the hand.
-            if (Vector3.Dot(along, t.TransformPoint(b.center) - hand.position) < 0f)
+            if (fadeAge < 0f)
             {
-                along = -along;
+                float time = -1f;
+                if (swing != null)
+                {
+                    time = swing.Progress;
+                }
+                else
+                {
+                    int state = Animator.StringToHash("Base Layer." + StateName);
+                    bool known = animator != null && animator.HasState(0, state);
+                    float clip;
+                    if (PaladinSwing.ClipTime(animator, state, known, out clip))
+                    {
+                        seen = true;
+                        time = clip;
+                    }
+                    else if (seen)
+                    {
+                        fadeAge = 0f;
+                    }
+                    else if (elapsed > 0.5f)
+                    {
+                        time = (elapsed - 0.3f) / (HitSeconds / Speed) * HitPoint;
+                    }
+                }
+
+                if (time >= Times[0])
+                {
+                    Advance(AngleAt(time));
+                }
+
+                if (elapsed > 4f && fadeAge < 0f)
+                {
+                    Ended(false);
+                }
+            }
+            else
+            {
+                fadeAge += Time.deltaTime;
+                if (fadeAge >= FadeSeconds)
+                {
+                    Finish();
+                    return;
+                }
             }
 
-            bladeLength = Mathf.Clamp(along.magnitude, 0.6f, 1.6f);
-            bladeInHand = Quaternion.Inverse(hand.rotation) * Quaternion.LookRotation(along.normalized, flat.normalized);
-            hasBlade = true;
+            DrawArc();
         }
 
         private void BuildArc()
@@ -200,219 +243,81 @@ namespace ValheimClasses.Gameplay
             }
 
             arcRoot = new GameObject("vc-cleave-arc");
-            arc = Line("vc-cleave-edge", 0.16f);
-            inner = Line("vc-cleave-inner", 0.07f);
+            mesh = new HolyMesh(arcRoot);
         }
 
-        private LineRenderer Line(string label, float width)
+        // A flat crescent slash: a crisp steel edge outside, fading inward, tapering to the tail.
+        private void DrawArc()
         {
-            GameObject go = new GameObject(label);
-            go.transform.SetParent(arcRoot.transform, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
-            line.useWorldSpace = true;
-            line.positionCount = 0;
-            line.startWidth = width * 0.25f;
-            line.endWidth = width;
-            line.numCapVertices = 2;
-            line.sharedMaterial = StormArt.Plain();
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            return line;
-        }
-
-        private void Land()
-        {
-            Action hit = onHit;
-            onHit = null;
-            if (hit != null && player != null && !player.IsDead())
-            {
-                hit();
-            }
-        }
-
-        private Vector3 Toward(float yaw)
-        {
-            return facing * Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-        }
-
-        private void LateUpdate()
-        {
-            Restore();
-            if (player == null || player.IsDead())
-            {
-                Finish();
-                return;
-            }
-
-            elapsed += Time.deltaTime;
-            if (!sounded && elapsed >= WindUp * 0.5f)
-            {
-                sounded = true;
-                WildSounds.GameFor(player.transform.position + Vector3.up, 0.9f, 0.9f, ClassAudio.IsLocalPlayer(player), "sfx_sword_swing", "sfx_club_swing");
-            }
-
-            if (elapsed >= HitAt)
-            {
-                Land();
-            }
-
-            if (elapsed >= Total)
-            {
-                Finish();
-                return;
-            }
-
-            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - WindUp) / Sweep));
-            float weight = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / WindUp))
-                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - WindUp - Sweep - Hold) / Recover)));
-            float yaw = Mathf.Lerp(90f, -90f, progress);
-            Pose(yaw, weight);
-            DrawArc(progress);
-        }
-
-        private void Pose(float yaw, float weight)
-        {
-            Transform upper = bones[4];
-            Transform lower = bones[5];
-            Transform hand = bones[6];
-            if (upper == null || lower == null || hand == null || weight <= 0f)
+            if (mesh == null)
             {
                 return;
             }
 
-            for (int i = 0; i < bones.Length; i++)
+            mesh.Clear();
+            float fade = fadeAge < 0f ? 1f : 1f - Mathf.Clamp01(fadeAge / FadeSeconds);
+            float span = angle + 90f;
+            if (span > 1f)
             {
-                if (bones[i] != null)
+                Vector3 center = player.transform.position + (Vector3.up * Height);
+                float tail = Mathf.Max(-90f, angle - 150f);
+                Vector3 lastOut = Vector3.zero, lastMid = Vector3.zero, lastIn = Vector3.zero;
+                float lastA = 0f;
+                for (int i = 0; i <= ArcPoints; i++)
                 {
-                    before[i] = bones[i].localRotation;
+                    float u = i / (float)ArcPoints;
+                    Vector3 dir = facing * Quaternion.Euler(0f, Mathf.Lerp(tail, angle, u), 0f) * Vector3.forward;
+                    float width = 0.75f * Mathf.Sin(Mathf.Min(1f, u * 1.05f) * Mathf.PI * 0.62f);
+                    Vector3 outer = center + (dir * 2.05f);
+                    Vector3 mid = center + (dir * (2.05f - (width * 0.18f)));
+                    Vector3 inner = center + (dir * (2.05f - width));
+                    float a = u * fade;
+                    if (i > 0)
+                    {
+                        mesh.Quad(lastOut, outer, mid, lastMid, Steel(0.95f * lastA), Steel(0.95f * a), Steel(0.6f * a), Steel(0.6f * lastA));
+                        mesh.Quad(lastMid, mid, inner, lastIn, Steel(0.6f * lastA), Steel(0.6f * a), Steel(0f), Steel(0f));
+                    }
+
+                    lastOut = outer;
+                    lastMid = mid;
+                    lastIn = inner;
+                    lastA = a;
                 }
             }
 
-            // The torso winds up to the right and follows the blade across; the head stays nearer the front.
-            float twist = yaw * 0.6f * weight;
-            int spine = (bones[0] != null ? 1 : 0) + (bones[1] != null ? 1 : 0) + (bones[2] != null ? 1 : 0);
-            for (int i = 0; i < 3; i++)
-            {
-                if (bones[i] != null)
-                {
-                    bones[i].rotation = Quaternion.AngleAxis(twist / spine, Vector3.up) * bones[i].rotation;
-                }
-            }
-
-            if (bones[3] != null)
-            {
-                bones[3].rotation = Quaternion.AngleAxis(-twist * 0.6f, Vector3.up) * bones[3].rotation;
-            }
-
-            Vector3 dir = Toward(yaw);
-            float reach = Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position);
-            Vector3 center = player.transform.position;
-            center.y = player.transform.position.y + height;
-            Vector3 toTarget = (center + (dir * (reach + 0.35f))) - upper.position;
-            toTarget.y = Mathf.Clamp(toTarget.y, -0.2f, 0.2f);
-            Vector3 arm = toTarget.normalized;
-            // A slight bend keeps the elbow natural, tucked below the line of the arm.
-            Vector3 bend = Vector3.down - (Toward(yaw - 90f) * 0.5f);
-            Aim(upper, lower, (arm + (bend * 0.12f)).normalized, weight);
-            Aim(lower, hand, (arm - (bend * 0.12f)).normalized, weight);
-
-            if (hasBlade)
-            {
-                // Blade level and pointing out along the arc, flat side up so the edge leads.
-                Quaternion wanted = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Inverse(bladeInHand);
-                hand.rotation = Quaternion.Slerp(hand.rotation, wanted, weight);
-            }
-
-            for (int i = 0; i < bones.Length; i++)
-            {
-                if (bones[i] != null)
-                {
-                    written[i] = bones[i].localRotation;
-                }
-            }
-
-            posed = true;
+            mesh.Apply();
         }
 
-        private static void Aim(Transform from, Transform to, Vector3 direction, float weight)
+        private static Color Steel(float alpha)
         {
-            Vector3 current = to.position - from.position;
-            if (current.sqrMagnitude < 0.000001f)
-            {
-                return;
-            }
-
-            from.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(current, direction), weight) * from.rotation;
-        }
-
-        private void DrawArc(float progress)
-        {
-            if (arc == null || progress <= 0f)
-            {
-                return;
-            }
-
-            float fade = 1f - Mathf.Clamp01((elapsed - WindUp - Sweep) / (Hold + Recover));
-            Vector3 center = player.transform.position + (Vector3.up * height);
-            float outer = 0.7f + bladeLength;
-            Fill(arc, center, outer, progress, fade);
-            Fill(inner, center, outer - (bladeLength * 0.45f), progress, fade * 0.5f);
-        }
-
-        private void Fill(LineRenderer line, Vector3 center, float radius, float progress, float fade)
-        {
-            int count = Mathf.Max(2, Mathf.CeilToInt(ArcPoints * progress) + 1);
-            line.positionCount = count;
-            for (int i = 0; i < count; i++)
-            {
-                float u = progress * i / (count - 1);
-                line.SetPosition(i, center + (Toward(Mathf.Lerp(90f, -90f, u)) * radius));
-            }
-
-            line.startColor = new Color(1f, 0.95f, 0.82f, 0.15f * fade);
-            line.endColor = new Color(1f, 0.97f, 0.88f, 0.8f * fade);
-        }
-
-        private void Restore()
-        {
-            if (!posed)
-            {
-                return;
-            }
-
-            // A bone still holding the rotation written here was not refreshed by the animator.
-            for (int i = 0; i < bones.Length; i++)
-            {
-                if (bones[i] != null && Mathf.Abs(Quaternion.Dot(bones[i].localRotation, written[i])) > 0.99999f)
-                {
-                    bones[i].localRotation = before[i];
-                }
-            }
-
-            posed = false;
+            return new Color(0.80f, 0.84f, 0.88f, alpha);
         }
 
         private void DropArc()
         {
+            if (mesh != null)
+            {
+                mesh.Dispose();
+                mesh = null;
+            }
+
             if (arcRoot != null)
             {
                 Destroy(arcRoot);
             }
 
             arcRoot = null;
-            arc = null;
-            inner = null;
         }
 
         private void Finish()
         {
-            onHit = null;
+            onSweep = null;
+            DropArc();
             enabled = false;
         }
 
-        private void OnDisable()
+        private void OnDestroy()
         {
-            Restore();
             DropArc();
         }
     }

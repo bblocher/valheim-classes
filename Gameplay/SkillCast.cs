@@ -4716,7 +4716,7 @@ namespace ValheimClasses.Gameplay
                 status.SpeedMul = 1f;
                 status.DamageCut = 0.25f;
             });
-            DivineLightBeam.Cast(target, seconds);
+            DivineLightBeam.Cast(player, target, seconds);
             if (IsUndead(target))
             {
                 EffectVisuals.Hit(target, player, "spirit", HitAmount(player, skill, 8f), false);
@@ -8373,7 +8373,8 @@ namespace ValheimClasses.Gameplay
                 case "burst":
                 case "explode":
                     AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
-                    if (skill.B > 0f)
+                    // Divine Smite hits only what the weapon touches, so it has no radius.
+                    if (skill.B > 0f && !DivineSmite(skill))
                     {
                         lines.Add("Radius " + Number(skill.B) + " m");
                     }
@@ -12299,7 +12300,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Hits around the targeted enemy and makes light erupt from that enemy.
+        /// Swings at the targeted enemy. Damage and light land only on enemies the weapon touches when it comes down.
         /// </summary>
         /// <param name="player">The paladin casting Divine Smite.</param>
         /// <param name="skill">The Divine Smite skill.</param>
@@ -12312,12 +12313,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            Character target = aim.Target;
-            DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon());
+            string element = ElementOf(player, skill);
+            float damage = HitAmount(player, skill, skill.A);
+            DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon(), aim.Target, MeleeWeaponReach(player),
+                delegate (Character foe) { return !IsFriendly(player, foe); },
+                delegate (Character foe)
+                {
+                    float dealt = IsUndead(foe) ? damage * 1.45f : damage;
+                    EffectVisuals.Hit(foe, player, element, dealt, false);
+                });
             Accept();
-            Vector3 point = target.transform.position;
-            DivineSmiteStrike.ShowBeam(point);
-            Burst(player, point, skill);
         }
 
         // The equipped weapon's own swing. Bows and very long attacks stay at a mace's reach.
@@ -12645,6 +12650,12 @@ namespace ValheimClasses.Gameplay
             if (skill.ClassId == "paladin" && skill.Op == "cleanse")
             {
                 return null;
+            }
+
+            // Divine Smite swings now and sounds its impact when the weapon connects.
+            if (DivineSmite(skill))
+            {
+                return "sfx_sword_swing";
             }
 
             // These make their own sounds. A shared game sound here would blur them together.

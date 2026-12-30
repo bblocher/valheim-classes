@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace ValheimClasses.Gameplay
 {
@@ -6,17 +9,22 @@ namespace ValheimClasses.Gameplay
     /// Paladin Divine Smite's overhead swing and the golden beam of light that crashes down on the target.
     /// The swing uses vanilla attack triggers: swing_longsword2 (the third sword, mace, and club combo hit, a downward strike)
     /// for one-handed weapons, torches, and knives, and swing_sledge (the sledge overhead slam) for two-handed weapons.
-    /// A shield in the other hand does not change the swing. The beam is sent to every client.
+    /// A shield in the other hand does not change the swing. The swing plays slower than the vanilla clip,
+    /// and damage lands only on enemies the weapon's path touches at the clip's own hit frame. The beam is sent to every client.
     /// </summary>
     internal static class DivineSmiteStrike
     {
         private const string Rpc = "VC_SmiteBeam";
 
-        /// <summary>Seconds from the one-handed swing start to its hit.</summary>
-        public const float OneHandImpact = 0.3f;
+        /// <summary>Seconds from the one-handed swing start to its hit at normal speed.</summary>
+        public const float OneHandImpact = 0.35f;
 
-        /// <summary>Seconds from the sledge slam start to its hit.</summary>
-        public const float TwoHandImpact = 1.25f;
+        /// <summary>Seconds from the sledge slam start to its hit at normal speed.</summary>
+        public const float TwoHandImpact = 1.16f;
+
+        private const float AxeImpact = 0.6f;
+        private const float OneHandSpeed = 0.7f;
+        private const float TwoHandSpeed = 0.8f;
 
         private const float BeamHeight = 14f;
         private static ZRoutedRpc listening;
@@ -85,41 +93,124 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Plays the overhead swing and returns the seconds until it lands.
+        /// Plays the slowed overhead swing and, at the frame the weapon comes down, reports the enemies it touches.
         /// </summary>
         /// <param name="player">The paladin using Divine Smite.</param>
         /// <param name="weapon">The melee weapon in hand.</param>
-        /// <returns>Seconds until the swing hits.</returns>
-        public static float PlaySwing(Player player, ItemDrop.ItemData weapon)
+        /// <param name="target">The enemy the swing is aimed at.</param>
+        /// <param name="reach">The weapon's melee reach in meters.</param>
+        /// <param name="canHit">True for a character the swing may damage.</param>
+        /// <param name="onHit">Runs for each enemy the weapon touches.</param>
+        internal static void PlaySwing(Player player, ItemDrop.ItemData weapon, Character target, float reach, Func<Character, bool> canHit, Action<Character> onHit)
         {
-            bool two = IsTwoHanded(weapon);
             if (player == null)
             {
-                return two ? TwoHandImpact : OneHandImpact;
+                return;
             }
 
-            ZSyncAnimation anim = player.GetZAnim();
-            if (anim != null)
+            bool two = IsTwoHanded(weapon);
+            player.transform.rotation = player.GetLookYaw();
+            if (target != null)
             {
-                player.transform.rotation = player.GetLookYaw();
-                string trigger;
-                if (two)
+                Vector3 to = target.transform.position - player.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
                 {
-                    trigger = "swing_sledge";
+                    player.transform.rotation = Quaternion.LookRotation(to);
                 }
-                else if (weapon != null && weapon.m_shared != null && weapon.m_shared.m_skillType == Skills.SkillType.Axes)
-                {
-                    trigger = "swing_axe2";
-                }
-                else
-                {
-                    trigger = "swing_longsword2";
-                }
-
-                anim.SetTrigger(trigger);
             }
 
-            return two ? TwoHandImpact : OneHandImpact;
+            string trigger = "swing_longsword2";
+            string state = "swing_sword 2";
+            float seconds = OneHandImpact;
+            float point = 0.334f;
+            if (two)
+            {
+                trigger = "swing_sledge";
+                state = "swing_sledge";
+                seconds = TwoHandImpact;
+                point = 0.778f;
+            }
+            else if (weapon != null && weapon.m_shared != null && weapon.m_shared.m_skillType == Skills.SkillType.Axes)
+            {
+                trigger = "swing_axe2";
+                state = "swing_axe 2";
+                seconds = AxeImpact;
+                point = 0.823f;
+            }
+
+            PaladinSwing.Begin(player, trigger, state, two ? TwoHandSpeed : OneHandSpeed, seconds, point, delegate
+            {
+                if (player == null || player.IsDead() || player.GetCurrentWeapon() != weapon)
+                {
+                    return;
+                }
+
+                List<Character> hits = Touched(player, reach, two ? 0.8f : 0.55f, canHit);
+                Vector3 shown = Vector3.zero;
+                bool any = false;
+                for (int i = 0; i < hits.Count; i++)
+                {
+                    if (!any || hits[i] == target)
+                    {
+                        shown = hits[i].transform.position;
+                        any = true;
+                    }
+
+                    onHit(hits[i]);
+                }
+
+                if (any)
+                {
+                    ShowBeam(shown);
+                }
+            }, null);
+        }
+
+        // Sweeps the overhead blow's path down through the space in front of the paladin, the way vanilla vertical melee does.
+        private static List<Character> Touched(Player player, float reach, float width, Func<Character, bool> canHit)
+        {
+            List<Character> found = new List<Character>();
+            int mask = LayerMask.GetMask("character", "character_net", "character_ghost", "hitbox", "character_noenv");
+            Vector3 forward = player.transform.forward;
+            forward.y = 0f;
+            forward = forward.sqrMagnitude > 0.001f ? forward.normalized : Vector3.forward;
+            Quaternion facing = Quaternion.LookRotation(forward);
+            Vector3 origin = player.transform.position + Vector3.up;
+            for (float pitch = -50f; pitch <= 50f; pitch += 10f)
+            {
+                Vector3 dir = facing * Quaternion.Euler(pitch, 0f, 0f) * Vector3.forward;
+                RaycastHit[] hits = Physics.SphereCastAll(origin, width, dir, reach, mask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    Collider collider = hits[i].collider;
+                    if (collider == null)
+                    {
+                        continue;
+                    }
+
+                    GameObject owner = Projectile.FindHitObject(collider);
+                    Character foe = owner != null ? owner.GetComponent<Character>() : null;
+                    if (foe == null)
+                    {
+                        foe = collider.GetComponentInParent<Character>();
+                    }
+
+                    if (foe == null || foe == player || foe.IsDead() || found.Contains(foe) || !canHit(foe))
+                    {
+                        continue;
+                    }
+
+                    if (Vector3.Dot(foe.transform.position - player.transform.position, forward) <= 0f)
+                    {
+                        continue;
+                    }
+
+                    found.Add(foe);
+                }
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -135,7 +226,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            DrawBeam(at);
+            DrawBeam(at, true);
         }
 
         private static void OnBeam(long sender, Vector3 at)
@@ -145,15 +236,16 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            DrawBeam(at);
+            DrawBeam(at, State.ClassAudio.IsLocalSender(sender));
         }
 
-        private static void DrawBeam(Vector3 at)
+        private static void DrawBeam(Vector3 at, bool local)
         {
             GameObject root = new GameObject("vc-smite-beam");
             root.transform.position = at;
             SmiteBeam beam = root.AddComponent<SmiteBeam>();
             beam.Build();
+            HolyBlast.Smite(at, local);
         }
 
         internal static Material GlowMaterial()
@@ -173,11 +265,7 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal sealed class SmiteBeam : MonoBehaviour
     {
-        private const float DefaultDuration = 1.25f;
-        private float Duration = DefaultDuration;
-        private bool divineLight;
-        private float widthScale = 1f;
-        private Character follow;
+        private const float Duration = 1.25f;
         private const int Rows = 32;
         private const int Columns = 9;
         private const int Ribbons = 6;
@@ -192,19 +280,6 @@ namespace ValheimClasses.Gameplay
         private ParticleSystem motes;
         private float age;
         private float moteCarry;
-
-        /// <summary>
-        /// Makes this a wider, paler Divine Light beam that stays on its target.
-        /// </summary>
-        /// <param name="target">The creature standing in the beam.</param>
-        /// <param name="size">Additional width for larger creatures.</param>
-        internal void ConfigureDivineLight(Character target, float size)
-        {
-            divineLight = true;
-            follow = target;
-            widthScale = 1.9f * size;
-            Duration = 2f;
-        }
 
         /// <summary>
         /// Builds the beam column and its particles at the strike point.
@@ -293,11 +368,6 @@ namespace ValheimClasses.Gameplay
         private void Update()
         {
             age += Time.deltaTime;
-            if (divineLight && follow != null && !follow.IsDead())
-            {
-                transform.position = follow.transform.position;
-            }
-
             if (age >= Duration || mesh == null)
             {
                 Destroy(gameObject);
@@ -343,7 +413,7 @@ namespace ValheimClasses.Gameplay
         private void Redraw()
         {
             float t = Mathf.Clamp01(age / Duration);
-            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(divineLight ? 0.55f : 0.28f, 1f, t));
+            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 1f, t));
             float impact = 1f - Mathf.Clamp01(age / 0.22f);
             impact *= impact;
             float pulse = 0.88f + (0.08f * Mathf.Sin(age * 15f)) + (0.04f * Mathf.Sin((age * 27f) + 1.3f));
@@ -424,13 +494,6 @@ namespace ValheimClasses.Gameplay
                         alpha *= Mathf.Clamp01(h / 0.3f);
                     }
 
-                    if (divineLight)
-                    {
-                        width *= widthScale;
-                        center *= 1.5f;
-                        tint = Color.Lerp(tint, new Color(1f, 0.98f, 0.88f), 0.45f);
-                    }
-
                     float vertical = lower * upper * strength * (r == 2 ? 0.9f + (0.1f * flow) : 0.76f + (0.16f * flow) + (0.08f * flow2));
                     for (int x = 0; x < Columns; x++)
                     {
@@ -438,7 +501,7 @@ namespace ValheimClasses.Gameplay
                         float edge = Mathf.Clamp01(1f - (u * u));
                         edge = edge * edge;
                         int index = (r * Rows * Columns) + (y * Columns) + x;
-                        vertices[index] = center + (side * (u * width));
+                        vertices[index] = center + (Vector3.up * h) + (side * (u * width));
                         Color c = Color.Lerp(tint, new Color(1f, 1f, 0.9f), 0.18f * impact * edge);
                         c.a = Mathf.Clamp01(alpha * edge * vertical * (1f + (0.35f * impact)));
                         colors[index] = c;
@@ -447,7 +510,7 @@ namespace ValheimClasses.Gameplay
             }
 
             int start = Ribbons * Rows * Columns;
-            float spread = (1.8f + (1.8f * (1f - ((1f - t) * (1f - t))))) * (divineLight ? 1.35f : 1f);
+            float spread = (1.8f + (1.8f * (1f - ((1f - t) * (1f - t)))));
             vertices[start] = Vector3.up * 0.06f;
             colors[start] = new Color(1f, 0.96f, 0.72f, Mathf.Clamp01((0.65f + (0.3f * impact)) * strength));
             for (int ring = 0; ring < GroundRings; ring++)

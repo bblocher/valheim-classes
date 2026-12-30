@@ -166,7 +166,7 @@ paladin|yaulp|cleave_arc
 paladin|rebuke|smite_flames
 paladin|symbol|aura
 paladin|guard|bubble
-paladin|root|sun
+paladin|root|divine_light_beam
 paladin|challenge|eye
 beastlord|claw|rapid
 beastlord|haste|runningwolf

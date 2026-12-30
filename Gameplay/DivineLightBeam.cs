@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Paladin Divine Light puts a large beam directly on one foe and clears all of its aggression for the blind's duration.
+    /// Paladin Divine Light fires a beam from the paladin's hand into one foe and clears all of its aggression for the blind's duration.
     /// </summary>
     internal static class DivineLightBeam
     {
@@ -62,7 +62,7 @@ namespace ValheimClasses.Gameplay
             listening.Register<ZPackage>(Rpc, OnReceive);
         }
 
-        internal static void Cast(Character target, float seconds)
+        internal static void Cast(Player caster, Character target, float seconds)
         {
             if (target == null)
             {
@@ -70,6 +70,8 @@ namespace ValheimClasses.Gameplay
             }
 
             Register();
+            ZDOID casterId = caster != null ? caster.GetZDOID() : ZDOID.None;
+            Vector3 from = caster != null ? caster.GetCenterPoint() + (caster.transform.forward * 0.5f) : target.GetCenterPoint() + (Vector3.up * 10f);
             ZDOID id = target.GetZDOID();
             Vector3 point = target.transform.position;
             float size = Mathf.Clamp(Mathf.Max(target.GetRadius(), target.GetHeight() * 0.35f) / 0.8f, 1f, 2.5f);
@@ -80,11 +82,13 @@ namespace ValheimClasses.Gameplay
                 package.Write(point);
                 package.Write(seconds);
                 package.Write(size);
+                package.Write(casterId);
+                package.Write(from);
                 ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, package);
                 return;
             }
 
-            Apply(target, point, seconds, size, ZNet.instance == null || !ZNet.instance.IsDedicated());
+            Apply(target, point, seconds, size, ZNet.instance == null || !ZNet.instance.IsDedicated(), caster, from, true);
         }
 
         private static void OnReceive(long sender, ZPackage package)
@@ -93,12 +97,22 @@ namespace ValheimClasses.Gameplay
             Vector3 point = package.ReadVector3();
             float seconds = package.ReadSingle();
             float size = package.ReadSingle();
+            Player caster = null;
+            Vector3 from = point + (Vector3.up * 12f);
+            if (package.GetPos() < package.Size())
+            {
+                ZDOID casterId = package.ReadZDOID();
+                from = package.ReadVector3();
+                GameObject source = ZNetScene.instance != null && !casterId.IsNone() ? ZNetScene.instance.FindInstance(casterId) : null;
+                caster = source != null ? source.GetComponent<Player>() : null;
+            }
+
             GameObject go = ZNetScene.instance != null && !id.IsNone() ? ZNetScene.instance.FindInstance(id) : null;
             Character target = go != null ? go.GetComponent<Character>() : null;
-            Apply(target, point, seconds, size, ZNet.instance == null || !ZNet.instance.IsDedicated());
+            Apply(target, point, seconds, size, ZNet.instance == null || !ZNet.instance.IsDedicated(), caster, from, State.ClassAudio.IsLocalSender(sender));
         }
 
-        private static void Apply(Character target, Vector3 point, float seconds, float size, bool visible)
+        private static void Apply(Character target, Vector3 point, float seconds, float size, bool visible, Player caster, Vector3 from, bool local)
         {
             if (!Finite(seconds) || seconds <= 0f)
             {
@@ -129,11 +143,12 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            GameObject root = new GameObject("vc-divine-light-beam");
-            root.transform.position = point;
-            SmiteBeam beam = root.AddComponent<SmiteBeam>();
-            beam.ConfigureDivineLight(target, size);
-            beam.Build();
+            if (!Finite(from.x) || !Finite(from.y) || !Finite(from.z))
+            {
+                from = point + (Vector3.up * 12f);
+            }
+
+            HolyBlast.DivineLight(caster, from, target, point, size, local);
         }
 
         internal static bool Active(BaseAI ai)

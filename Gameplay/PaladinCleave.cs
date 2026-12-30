@@ -7,7 +7,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Paladin Cleave, the level 8 melee swing that replaced Yaulp on button id yaulp.
     /// It swings the equipped weapon in a 180 degree arc in front of the paladin and hits every enemy within weapon reach plus a small margin,
-    /// dealing the equipped weapon's own damage. A one-handed sword sweeps a flat 180 degrees driven by CleaveSweep.
+    /// dealing the equipped weapon's own damage. A one-handed sword plays the level vanilla sword sweep through CleaveSweep.
     /// Other one-handed weapons play the vanilla one-handed axe combo's second hit (swing_axe1), and two-handed weapons the battleaxe primary (battleaxe_attack0).
     /// </summary>
     internal static class PaladinCleave
@@ -118,7 +118,7 @@ namespace ValheimClasses.Gameplay
             forward.Normalize();
             if (sword)
             {
-                CleaveSweep.Play(player, delegate { Strike(player, weapon, forward); });
+                CleaveSweep.Play(player, delegate (float angle, HashSet<Character> struck) { Sweep(player, weapon, forward, angle, struck); });
             }
             else
             {
@@ -126,6 +126,49 @@ namespace ValheimClasses.Gameplay
             }
 
             SkillCast.AcceptCleave();
+        }
+
+        // Hits each enemy in the frontal 180 degree arc once, when the blade sweeping left to right has passed it.
+        private static void Sweep(Player player, ItemDrop.ItemData weapon, Vector3 forward, float angle, HashSet<Character> struck)
+        {
+            float reach = Reach(player);
+            Vector3 origin = player.transform.position;
+            List<Character> all = new List<Character>(Character.GetAllCharacters());
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character foe = all[i];
+                if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed() || struck.Contains(foe))
+                {
+                    continue;
+                }
+
+                Vector3 to = foe.GetCenterPoint() - origin;
+                float vertical = Mathf.Abs(to.y);
+                to.y = 0f;
+                float distance = to.magnitude;
+                if (distance > reach + foe.GetRadius() || vertical > 4f)
+                {
+                    continue;
+                }
+
+                if (distance > 0.3f && Vector3.Dot(to / distance, forward) < 0f)
+                {
+                    continue;
+                }
+
+                if (Vector3.SignedAngle(forward, to, Vector3.up) > angle && angle < 90f)
+                {
+                    continue;
+                }
+
+                if (!BaseAI.IsEnemy(player, foe) && (foe.GetBaseAI() == null || !foe.GetBaseAI().IsAggravatable()))
+                {
+                    continue;
+                }
+
+                struck.Add(foe);
+                foe.Damage(WeaponHit(player, weapon, foe));
+            }
         }
 
         private static void Strike(Player player, ItemDrop.ItemData weapon, Vector3 forward)
