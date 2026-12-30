@@ -237,7 +237,26 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            WizardSounds.Play(clip, h.Bard.transform.position + (Vector3.up * 1.4f), fresh ? Volume : EchoVolume, 30f, ClassAudio.IsLocalPlayer(h.Bard));
+            bool local = ClassAudio.IsLocalPlayer(h.Bard);
+            if (ClassAudio.ScaleFor(local) <= 0.0001f)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("vc-bard-melody");
+            go.transform.position = h.Bard.transform.position + (Vector3.up * 1.4f);
+            AudioSource source = go.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.clip = clip;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 6f;
+            source.maxDistance = 30f;
+            ClassAudio.ApplyBardMusic(source, fresh ? Volume : EchoVolume, local);
+            ClassAudio.RouteSfxMixer(source);
+            source.Play();
+            UnityEngine.Object.Destroy(go, clip.length + 0.25f);
         }
 
         // ---- Art ----

@@ -2292,13 +2292,13 @@ namespace ValheimClasses.UI
         private void ShowSettings()
         {
             const float width = 940f;
-            const float height = 560f;
+            const float height = 600f;
             GameObject frame = GUIManager.Instance.CreateButton(
                 string.Empty,
                 panel.transform,
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -18f),
+                new Vector2(0f, -24f),
                 width,
                 height);
             frame.name = "vc-row";
@@ -2325,14 +2325,14 @@ namespace ValheimClasses.UI
 
             Transform t = frame.transform;
             float inner = width - 64f;
-            float top = 26f;
+            float top = 20f;
 
             AddPanelText(t, "Settings", 32f, top, inner, 34f, 24, GUIManager.Instance.ValheimOrange, TextAnchor.MiddleLeft, true);
             top += 36f;
             AddPanelText(t, "Adjust sound effect volume for class abilities and spells (0% - 200%).", 32f, top, inner, 24f, 15, SplitLabel, TextAnchor.MiddleLeft, false);
-            top += 30f;
-            AddPanelRule(t, top, inner);
             top += 28f;
+            AddPanelRule(t, top, inner);
+            top += 16f;
 
             AddVolumeSettingRow(
                 t,
@@ -2344,9 +2344,9 @@ namespace ValheimClasses.UI
                 ClassAudio.SelfVolumePercent,
                 value => ClassAudio.SelfVolumePercent = value);
 
-            top += 148f;
+            top += 128f;
             AddPanelRule(t, top, inner);
-            top += 28f;
+            top += 16f;
 
             AddVolumeSettingRow(
                 t,
@@ -2358,7 +2358,22 @@ namespace ValheimClasses.UI
                 ClassAudio.OthersVolumePercent,
                 value => ClassAudio.OthersVolumePercent = value);
 
-            top += 156f;
+            top += 128f;
+            AddPanelRule(t, top, inner);
+            top += 16f;
+
+            AddVolumeSettingRow(
+                t,
+                32f,
+                top,
+                inner,
+                "Bard Music Volume",
+                "Music from your own Bard songs and from other Bards (0% - 100%).",
+                Mathf.RoundToInt(ClassAudio.BardMusicVolume * 100f),
+                value => ClassAudio.BardMusicVolume = value / 100f,
+                100);
+
+            top += 136f;
             GameObject resetBtn = GUIManager.Instance.CreateButton(
                 "Reset to 100%",
                 t,
@@ -2373,6 +2388,7 @@ namespace ValheimClasses.UI
             {
                 ClassAudio.SelfVolumePercent = ClassAudio.DefaultPercent;
                 ClassAudio.OthersVolumePercent = ClassAudio.DefaultPercent;
+                ClassAudio.BardMusicVolume = 1f;
                 Refresh();
             });
         }
@@ -2385,21 +2401,22 @@ namespace ValheimClasses.UI
             string title,
             string subtitle,
             int initialValue,
-            Action<int> onChanged)
+            Action<int> onChanged,
+            int max = ClassAudio.MaxPercent)
         {
             AddPanelText(parent, title, left, top, width, 28f, 19, new Color(1f, 0.94f, 0.80f, 1f), TextAnchor.MiddleLeft, true);
             AddPanelText(parent, subtitle, left, top + 28f, width, 22f, 14, SplitLabel, TextAnchor.MiddleLeft, false);
 
             float controlTop = top + 64f;
             float sliderWidth = width - 160f;
-            Slider slider = MakeSettingsSlider(parent, left, controlTop, sliderWidth, 28f, ClassAudio.MinPercent, ClassAudio.MaxPercent, initialValue);
+            Slider slider = MakeSettingsSlider(parent, left, controlTop, sliderWidth, 28f, ClassAudio.MinPercent, max, initialValue);
             InputField input = MakeSettingsNumberInput(parent, left + sliderWidth + 24f, controlTop - 4f, 86f, 36f, initialValue.ToString());
             AddPanelText(parent, "%", left + sliderWidth + 116f, controlTop - 2f, 30f, 32f, 18, SplitGold, TextAnchor.MiddleLeft, true);
 
             // Range markers under the slider (0%, 100%, 200%).
             AddPanelText(parent, "0%", left, controlTop + 32f, 60f, 20f, 13, SplitMuted, TextAnchor.MiddleLeft, false);
-            AddPanelText(parent, "100%", left + (sliderWidth * 0.5f) - 35f, controlTop + 32f, 70f, 20f, 13, SplitLabel, TextAnchor.MiddleCenter, false);
-            AddPanelText(parent, "200%", left + sliderWidth - 60f, controlTop + 32f, 60f, 20f, 13, SplitMuted, TextAnchor.MiddleRight, false);
+            AddPanelText(parent, (max / 2) + "%", left + (sliderWidth * 0.5f) - 35f, controlTop + 32f, 70f, 20f, 13, SplitLabel, TextAnchor.MiddleCenter, false);
+            AddPanelText(parent, max + "%", left + sliderWidth - 60f, controlTop + 32f, 60f, 20f, 13, SplitMuted, TextAnchor.MiddleRight, false);
 
             settingsInputs.Add(input);
 
@@ -2412,7 +2429,7 @@ namespace ValheimClasses.UI
                 }
 
                 syncing = true;
-                int val = Mathf.Clamp(Mathf.RoundToInt(raw), ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                int val = Mathf.Clamp(Mathf.RoundToInt(raw), ClassAudio.MinPercent, max);
                 onChanged(val);
                 string text = val.ToString();
                 if (input.text != text)
@@ -2437,7 +2454,7 @@ namespace ValheimClasses.UI
                 }
 
                 syncing = true;
-                int val = Mathf.Clamp(parsed, ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                int val = Mathf.Clamp(parsed, ClassAudio.MinPercent, max);
                 onChanged(val);
                 if (Mathf.RoundToInt(slider.value) != val)
                 {
@@ -2457,8 +2474,8 @@ namespace ValheimClasses.UI
                 syncing = true;
                 int parsed;
                 int val = int.TryParse(raw, out parsed)
-                    ? Mathf.Clamp(parsed, ClassAudio.MinPercent, ClassAudio.MaxPercent)
-                    : Mathf.Clamp(Mathf.RoundToInt(slider.value), ClassAudio.MinPercent, ClassAudio.MaxPercent);
+                    ? Mathf.Clamp(parsed, ClassAudio.MinPercent, max)
+                    : Mathf.Clamp(Mathf.RoundToInt(slider.value), ClassAudio.MinPercent, max);
                 onChanged(val);
                 slider.value = val;
                 input.text = val.ToString();

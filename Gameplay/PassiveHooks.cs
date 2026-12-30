@@ -355,7 +355,7 @@ namespace ValheimClasses.Gameplay
                 {
                     damage = Mathf.Max(0f, damage - SafeFallSkill.FlatReduction(player));
                 }
-                damage *= 1f - Mathf.Clamp(BardKit.Amount(player, BardKit.Glide), 0f, 0.9f);
+                damage *= 1f - Mathf.Clamp(BardKit.Amount(player, BardKit.Glide), 0f, BardKit.MaxGlide);
                 float fall = SkillMath.Aura(player, "fall");
                 if (fall > 0f)
                 {

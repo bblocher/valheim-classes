@@ -175,10 +175,10 @@ ranger|80|Shared Quarry|Active|The next arrow marks every foe along its path, in
 bard|1|Deep Breath|Passive|You recover stamina faster.|deepbreath|stats|0|0|0|staminaRegen=0.1|0
 bard|2|Wayfarer's Reel|Song|You and nearby allies move faster.|wayfarer|song|0.1|0|0|speed|1
 bard|7|Hearthside Jig|Song|You and nearby allies regain stamina over time.|hearthjig|song|3|0|0|stamina|1
-bard|12|Toil Chant|Song|You and nearby allies work faster and spend less stamina on work. Covers mining, chopping, harvesting, building, hoeing, planting, fishing, and crafting.|toilchant|song|0.2|0|0|toil|1
+bard|12|Toil Chant|Song|You and nearby allies work faster and spend less stamina on work. Covers mining, chopping, harvesting, building, hoeing, planting, fishing, and crafting.|toilchant|song|0.18|0|0|toil|1
 bard|17|Mending Ballad|Song|You and nearby allies heal over time.|mending|song|2|0|0|regen|1
 bard|22|Lingering Notes|Passive|Your songs last 10% longer.|lingernotes|stats|0|0|0|bardLinger=0.1|0
-bard|26|Tidewater Shanty|Song|You and nearby allies swim faster, and swimming costs half as much stamina.|tideshanty|song|0.4|0|0|swim|1
+bard|26|Tidewater Shanty|Song|You and nearby allies swim faster, and swimming costs half as much stamina.|tideshanty|song|0.35|0|0|swim|1
 bard|31|Warband Cadence|Song|You and nearby allies attack faster.|warcadence|song|0.1|0|0|cadence|1
 bard|36|Hauler's March|Song|You and nearby allies can carry more weight.|haulmarch|song|75|0|0|carry|1
 bard|41|Quick Refrain|Passive|The wait between songs is 10% shorter, and songs start at full strength.|quickrefrain|stats|0|0|0|bardQuick=1|0
@@ -187,8 +187,8 @@ bard|51|Easy Tempo|Passive|You spend 15% less stamina while one of your songs is
 bard|56|Runesong|Song|You and nearby allies regain eitr over time.|runesong|song|0.005|0|0|mana|1
 bard|61|Drifting Air|Song|You and nearby allies fall more slowly and take less fall damage.|skyair|song|0.6|0|0|glide|1
 bard|65|Practiced Hands|Passive|Your songs are 15% stronger.|mastery|stats|0|0|0|bardMastery=0.15|0
-bard|70|Drowsy Lullaby|Song|Every 4 seconds, nearby foes may fall asleep and sleeping foes may wake early. Damage wakes them. Bosses are only slowed.|lullaby|song|0.25|0|0|calm|1
-bard|75|Discordant Dirge|Song|Nearby foes take light damage every 3 seconds and move more slowly.|dirge|song|6|0|0|dirge|1
+bard|70|Drowsy Lullaby|Song|Every 4 seconds, nearby foes may fall asleep and sleeping foes may wake early. Damage wakes them. Bosses are only slowed.|lullaby|song|0.2|0|0|calm|1
+bard|75|Discordant Dirge|Song|Nearby foes take light damage every 3 seconds and move more slowly.|dirge|song|18|0|0|dirge|1
 bard|80|Woven Melodies|Passive|You can keep four songs playing at once, and the wait between songs is 25% shorter.|weave|stats|0|0|0|bardWeave=1|0
 # Beastlord
 beastlord|1|Man's Best Friend|Pet|A permanent wolf. Recast replaces it.|warder|pet|84|7|8|Wolf:sta|1

@@ -29,25 +29,29 @@ namespace ValheimClasses.Gameplay
 
         internal const float BaseRadius = 20f;
         internal const float FoeRadius = 14f;
+        // The description promises half the stamina cost, so this part stays fixed.
         internal const float SwimStaminaCut = 0.5f;
-        internal const float GlideFallSpeed = 5f;
-        internal const float DirgeSlow = 0.2f;
         internal const int DirgeEvery = 3;
-        internal const float MaxCarry = 150f;
+        // Caps for the capped songs. Each is reached only at level 80 with Instruments 100, Charisma 100,
+        // and Practiced Hands, so every source keeps adding strength all the way up.
+        internal const float MaxCarry = 225f;
+        internal const float MaxSwim = 1f;
+        internal const float MaxEitr = 0.015f;
+        internal const float MaxGlide = 0.9f;
+        private const float ChaPerPoint = 0.003f;
+        private const float FullBoost = (1f + (100f * ChaPerPoint)) * 1.15f * (1f + InstrumentsSkill.StrengthAtMax);
+        // Discordant Dirge grows by this much from its level to 80 and has no cap.
+        private const float DirgeGrowth = 1.25f;
         // The shared wait as a share of a song's base length. With both passives this holds about 2.6 songs,
         // and Woven Melodies raises that to about 3.5.
         internal const float WaitShare = 0.47f;
         internal const float QuickWait = 0.9f;
         internal const float WeaveWait = 0.75f;
         private const string StateKey = "vc_bard_songs";
-        // Warband Cadence rises evenly from its catalog value to this at level 80, before other bonuses.
-        internal const float HasteAt80 = 0.15f;
-        internal const float MaxHaste = 0.25f;
+        internal const float MaxHaste = 0.3f;
         // Drowsy Lullaby rolls once per creature every CalmEvery seconds.
         internal const float CalmEvery = 4f;
-        internal const float MaxCalm = 0.4f;
-        internal const float WakeChance = 0.15f;
-        internal const float BossSlow = 0.15f;
+        internal const float MaxCalm = 0.55f;
         private const string SleepKey = "vc_bard_sleep";
         private const string CalmStatus = "vc_bardcalm";
         private const string SlowStatus = "vc_bardslow";
@@ -143,13 +147,6 @@ namespace ValheimClasses.Gameplay
             return basis + (Weaving(bard) ? 1 : 0);
         }
 
-        // The carry bonus grows evenly from the catalog value at the song's level to the cap at level 80.
-        private static float CarryCurve(Player bard, SkillDef song)
-        {
-            float span = Mathf.Max(1f, 80f - song.Level);
-            return Mathf.Lerp(song.A, MaxCarry, Mathf.Clamp01((Progress.GetLevel(bard) - song.Level) / span));
-        }
-
         internal static float CarryBonus(Player who)
         {
             if (heard.Count == 0 || who == null)
@@ -170,36 +167,76 @@ namespace ValheimClasses.Gameplay
             return basis * (1f + (bard == null ? 0f : SkillMath.Stat(bard, "bardLinger")));
         }
 
-        // Instruments strengthens held songs before each song's cap. Length and wait never read it.
+        private static float Limit(string id)
+        {
+            switch (id)
+            {
+                case Swim: return MaxSwim;
+                case Eitr: return MaxEitr;
+                case Glide: return MaxGlide;
+                case Work: return BardWork.MaxSpeed;
+                case Haste: return MaxHaste;
+                case Calm: return MaxCalm;
+                case Carry: return MaxCarry;
+                default: return 0f;
+            }
+        }
+
+        // How far a song's value sits between its starting value and its top. The second effects follow this,
+        // so they scale on every machine from the one number the bard publishes.
+        private static float Along(string id, float v)
+        {
+            SkillDef def = Def(id);
+            if (def == null)
+            {
+                return 0f;
+            }
+
+            float top = id == Dirge ? def.A * DirgeGrowth * FullBoost : Limit(id);
+            return Mathf.InverseLerp(def.A, top, v);
+        }
+
+        internal static float GlideFallSpeed(float v) { return Mathf.Lerp(7f, 4f, Along(Glide, v)); }
+        internal static float DirgeSlow(float v) { return Mathf.Lerp(0.15f, 0.3f, Along(Dirge, v)); }
+        internal static float WakeChance(float v) { return Mathf.Lerp(0.18f, 0.1f, Along(Calm, v)); }
+        internal static float BossSlow(float v) { return Mathf.Lerp(0.12f, 0.2f, Along(Calm, v)); }
+
+        // Level, Charisma, Practiced Hands, and Instruments all strengthen songs. Length and wait never read them.
         internal static float Value(Player bard, SkillDef song, float speedCurve)
         {
             float power = SkillMath.Power(bard);
-            float boost = (1f + (Progress.AttributePoints(bard, "cha") * 0.003f)) * (1f + SkillMath.Stat(bard, "bardMastery")) * InstrumentsSkill.Factor(bard);
-            float mild = song.A * power * boost * SkillMath.GrowthMild(bard);
+            float boost = (1f + (Progress.AttributePoints(bard, "cha") * ChaPerPoint)) * (1f + SkillMath.Stat(bard, "bardMastery")) * InstrumentsSkill.Factor(bard);
+            float grown = Mathf.Clamp01((Progress.GetLevel(bard) - song.Level) / Mathf.Max(1f, 80f - song.Level));
+            float limit = Limit(song.Button);
             switch (song.Button)
             {
                 case Speed: return speedCurve * power * boost;
-                case Heal:
-                case Dirge: return song.A * power * boost * SkillMath.Growth(bard);
-                case Swim: return Mathf.Min(0.8f, mild);
-                case Eitr: return Mathf.Min(0.01f, mild);
-                case Glide: return Mathf.Min(0.9f, mild);
-                case Work: return Mathf.Min(BardWork.MaxSpeed, mild);
-                case Haste: return Mathf.Min(MaxHaste, Mathf.Lerp(song.A, HasteAt80, Mathf.Clamp01((Progress.GetLevel(bard) - song.Level) / Mathf.Max(1f, 80f - song.Level))) * power * boost);
-                case Calm: return Mathf.Min(MaxCalm, song.A * power * boost);
-                case Carry: return Mathf.Round(Mathf.Min(MaxCarry, CarryCurve(bard, song) * power * boost));
-                default: return mild;
+                case Heal: return song.A * power * boost * SkillMath.Growth(bard);
+                case Dirge: return song.A * Mathf.Lerp(1f, DirgeGrowth, grown) * power * boost;
+                case Glide:
+                    // A damage cut cannot double from a useful start, so the same multipliers grow how much
+                    // fall damage the listener can take: 1 / (1 - cut).
+                    float tough = Mathf.Lerp(1f / (1f - song.A), 1f / (1f - MaxGlide) / FullBoost, grown) * boost;
+                    return Mathf.Min(MaxGlide, 1f - (1f / tough)) * power;
             }
+
+            if (limit <= 0f)
+            {
+                return song.A * power * boost * SkillMath.GrowthMild(bard);
+            }
+
+            float value = Mathf.Min(limit, Mathf.Lerp(song.A, limit / FullBoost, grown) * power * boost);
+            return song.Button == Carry ? Mathf.Round(value) : value;
         }
 
         private static string Num(float v)
         {
-            return v.ToString(v >= 10f ? "0" : "0.#", CultureInfo.InvariantCulture);
+            return v.ToString("0.#", CultureInfo.InvariantCulture);
         }
 
         private static string Pct(float v)
         {
-            return Mathf.RoundToInt(v * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            return (v * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%";
         }
 
         internal static void Lines(List<string> lines, string id, float v)
@@ -220,17 +257,17 @@ namespace ValheimClasses.Gameplay
                 case Carry: lines.Add("Carry weight +" + Num(Mathf.Round(v))); break;
                 case Calm:
                     lines.Add("Sleep chance " + Pct(v) + " every " + Num(CalmEvery) + "s");
-                    lines.Add("Early wake chance " + Pct(WakeChance) + " every " + Num(CalmEvery) + "s");
+                    lines.Add("Early wake chance " + Pct(WakeChance(v)) + " every " + Num(CalmEvery) + "s");
                     break;
                 case Haste: lines.Add("Attack speed +" + Pct(v)); break;
                 case Eitr: lines.Add("Eitr +" + (v * 100f).ToString("0.0#", CultureInfo.InvariantCulture) + "% of max/s"); break;
                 case Glide:
-                    lines.Add("Falling is slower.");
+                    lines.Add("Fall speed limit " + Num(GlideFallSpeed(v)) + " m/s");
                     lines.Add("Fall damage -" + Pct(v));
                     break;
                 case Dirge:
                     lines.Add("Damage " + Num(v) + " every " + DirgeEvery + "s");
-                    lines.Add("Foe speed " + Pct(1f - DirgeSlow));
+                    lines.Add("Foe speed " + Pct(1f - DirgeSlow(v)));
                     break;
             }
         }
@@ -588,7 +625,7 @@ namespace ValheimClasses.Gameplay
 
                     if (foe.IsOwner())
                     {
-                        float cut = Boss(foe) ? DirgeSlow * 0.5f : DirgeSlow;
+                        float cut = DirgeSlow(h.Value) * (Boss(foe) ? 0.5f : 1f);
                         Statuses.FromSkill(foe, SlowStatus, "attr", 1.6f, cut, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 1f - cut; });
                     }
 
@@ -704,7 +741,8 @@ namespace ValheimClasses.Gameplay
                     {
                         if (roll && foe.IsOwner())
                         {
-                            Statuses.FromSkill(foe, SlowStatus, "attr", CalmEvery + 0.5f, BossSlow, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 1f - BossSlow; });
+                            float slow = BossSlow(h.Value);
+                            Statuses.FromSkill(foe, SlowStatus, "attr", CalmEvery + 0.5f, slow, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 1f - slow; });
                         }
 
                         continue;
@@ -724,7 +762,7 @@ namespace ValheimClasses.Gameplay
                         {
                             asleep = true;
                         }
-                        else if (roll && asleep && UnityEngine.Random.value < WakeChance)
+                        else if (roll && asleep && UnityEngine.Random.value < WakeChance(h.Value))
                         {
                             asleep = false;
                             zdo.Set(SleepKey, 0L);
@@ -1007,7 +1045,7 @@ namespace ValheimClasses.Gameplay
                 float bonus = Amount(player, Swim);
                 if (bonus > 0f)
                 {
-                    speed *= 1f + Mathf.Min(0.8f, bonus);
+                    speed *= 1f + Mathf.Min(MaxSwim, bonus);
                 }
             }
         }
@@ -1028,7 +1066,8 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                if (Amount(p, Glide) <= 0f)
+                float glide = Amount(p, Glide);
+                if (glide <= 0f)
                 {
                     return;
                 }
@@ -1040,9 +1079,10 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Vector3 vel = body.linearVelocity;
-                if (vel.y < -GlideFallSpeed)
+                float fall = GlideFallSpeed(glide);
+                if (vel.y < -fall)
                 {
-                    vel.y = -GlideFallSpeed;
+                    vel.y = -fall;
                     body.linearVelocity = vel;
                 }
             }

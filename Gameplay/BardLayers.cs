@@ -137,7 +137,7 @@ namespace ValheimClasses.Gameplay
                 if (Mathf.Abs(volume - l.Applied) > 0.002f)
                 {
                     l.Applied = volume;
-                    ClassAudio.Apply(l.Source, volume, l.Local);
+                    ClassAudio.ApplyBardMusic(l.Source, volume, l.Local);
                 }            }
 
             for (int i = 0; i < drop.Count; i++)
@@ -193,7 +193,7 @@ namespace ValheimClasses.Gameplay
             source.minDistance = 6f;
             source.maxDistance = 30f;
             ClassAudio.RouteSfxMixer(source);
-            ClassAudio.Apply(source, 0f, l.Local);
+            ClassAudio.ApplyBardMusic(source, 0f, l.Local);
             l.Source = source;
             Schedule(l);
             return l;

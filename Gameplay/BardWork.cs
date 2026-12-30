@@ -8,9 +8,9 @@ namespace ValheimClasses.Gameplay
     // local player's own work. The song value is the speed bonus; the stamina cut follows from it.
     internal static class BardWork
     {
-        internal const float MaxSpeed = 0.4f;
-        internal const float CutPerSpeed = 1.5f;
-        internal const float MaxCut = 0.6f;
+        internal const float MaxSpeed = 0.55f;
+        internal const float CutPerSpeed = 1.2f;
+        internal const float MaxCut = MaxSpeed * CutPerSpeed;
         private const float HoldRepeat = 0.2f;
 
         private static readonly AccessTools.FieldRef<Humanoid, Attack> CurrentAttack = AccessTools.FieldRefAccess<Humanoid, Attack>("m_currentAttack");

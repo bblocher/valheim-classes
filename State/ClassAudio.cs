@@ -21,6 +21,8 @@ namespace ValheimClasses.State
 
         private static ConfigEntry<int> selfEntry;
         private static ConfigEntry<int> othersEntry;
+        private static ConfigEntry<float> bardEntry;
+        private static float bardVolume = 1f;
         private static int selfPercent = DefaultPercent;
         private static int othersPercent = DefaultPercent;
 
@@ -53,6 +55,16 @@ namespace ValheimClasses.State
                 new ConfigDescription(
                     "Volume percentage (0-200) for other players' class ability sound effects.",
                     new AcceptableValueRange<int>(MinPercent, MaxPercent)));
+
+            bardEntry = config.Bind(
+                "Bard",
+                "MusicVolume",
+                1f,
+                new ConfigDescription(
+                    "Volume (0-1) of Bard music you hear, from your own songs and other Bards'. It applies on top of the class SFX volumes.",
+                    new AcceptableValueRange<float>(0f, 1f)));
+            bardVolume = Mathf.Clamp01(bardEntry.Value);
+            bardEntry.SettingChanged += (sender, args) => NotifyChanged();
 
             selfPercent = Clamp(selfEntry.Value);
             othersPercent = Clamp(othersEntry.Value);
@@ -108,6 +120,55 @@ namespace ValheimClasses.State
                     NotifyChanged();
                 }
             }
+        }
+
+        /// <summary>
+        /// Volume (0 to 1) of all Bard music heard on this client, from any Bard. Other sounds ignore it.
+        /// </summary>
+        public static float BardMusicVolume
+        {
+            get
+            {
+                return Mathf.Clamp01(bardEntry != null ? bardEntry.Value : bardVolume);
+            }
+            set
+            {
+                float clamped = Mathf.Clamp01(value);
+                bardVolume = clamped;
+                if (bardEntry == null)
+                {
+                    NotifyChanged();
+                }
+                else if (bardEntry.Value != clamped)
+                {
+                    bardEntry.Value = clamped;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Applies the Bard music volume and the Self or Others class SFX volume to an AudioSource,
+        /// and keeps that source in step while either setting changes.
+        /// </summary>
+        /// <param name="source">The AudioSource playing Bard music.</param>
+        /// <param name="baseVolume">The music's unscaled baseline volume.</param>
+        /// <param name="isLocalPlayer">True when the music comes from the local player's own song.</param>
+        public static void ApplyBardMusic(AudioSource source, float baseVolume, bool isLocalPlayer)
+        {
+            if (source == null)
+            {
+                return;
+            }
+
+            ClassAudioChannel channel = source.GetComponent<ClassAudioChannel>();
+            if (channel == null)
+            {
+                channel = source.gameObject.AddComponent<ClassAudioChannel>();
+            }
+
+            channel.BardMusic = true;
+            channel.Configure(source, Mathf.Max(0f, baseVolume), isLocalPlayer);
+            channel.RefreshNow();
         }
 
         /// <summary>Linear volume multiplier (0.0 to 2.0) for the local player's own class ability SFX.</summary>
@@ -446,6 +507,8 @@ namespace ValheimClasses.State
         private float zsfxRelative = 1f;
         private bool configured;
 
+        internal bool BardMusic;
+
         internal bool Configured
         {
             get { return configured; }
@@ -525,7 +588,7 @@ namespace ValheimClasses.State
                 return;
             }
 
-            ClassAudio.ApplyScaled(source, baseVolume * ClassAudio.ScaleFor(isLocalPlayer));
+            ClassAudio.ApplyScaled(source, baseVolume * ClassAudio.ScaleFor(isLocalPlayer) * (BardMusic ? ClassAudio.BardMusicVolume : 1f));
         }
 
         private void OnDestroy()
