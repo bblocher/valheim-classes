@@ -16,8 +16,9 @@ namespace ValheimClasses.Gameplay
         private const float Seconds = 15f;
         private const float ShareAtZero = 0.10f;
         private const float ShareAtMax = 0.50f;
-        private const float BaseLevelSeconds = 34f;
-        private const float LevelGrowth = 1.01f;
+        // One use grants the experience needed to leave level 10, so levels 0 through 10 each take about one use.
+        // Later levels need more experience on the vanilla curve, so each use covers less of a level.
+        private const float UseExperience = 18.741436f;
 
         private static Skills.SkillType type = Skills.SkillType.None;
         private static bool registered;
@@ -113,7 +114,7 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Gives Bind Wounds experience for one use.
-        /// The first level takes about 34 uses at this rate, and each later level takes 1% more.
+        /// One use is about one level while the skill is 0 to 10. After that the vanilla curve makes each level take more uses.
         /// </summary>
         /// <param name="player">The player who used Bind Wounds. Null does nothing.</param>
         public static void GrantUse(Player player)
@@ -129,10 +130,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float step = Mathf.Floor(level + 1f);
-            float requirement = (Mathf.Pow(step, 1.5f) * 0.5f) + 0.5f;
-            float seconds = BaseLevelSeconds * Mathf.Pow(LevelGrowth, level);
-            player.RaiseSkill(type, requirement / seconds);
+            player.RaiseSkill(type, UseExperience);
         }
 
         private static SkillDef Row()
