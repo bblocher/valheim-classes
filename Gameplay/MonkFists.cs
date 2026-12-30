@@ -17,6 +17,7 @@ namespace ValheimClasses.Gameplay
         private const float StunK = 0.15f;
         private const float RiseTimeK = 0.20f;
         private const float CelestialK = 0.20f;
+        private const float CelestialDurationK = 0.25f;
 
         private static float Level(Player player)
         {
@@ -41,7 +42,7 @@ namespace ValheimClasses.Gameplay
             return 1f + (k * Level(player) / 100f);
         }
 
-        // Jab, Cross, Kick, Flying Kick, and Palm.
+        // Jab, Tiger Claw, Double Attack, Round Kick, Dragon Punch, Kick, and Flying Kick.
         internal static float Strike(Player player, SkillDef skill)
         {
             if (player == null || skill == null || skill.ClassId != "monk")
@@ -49,7 +50,8 @@ namespace ValheimClasses.Gameplay
                 return 1f;
             }
 
-            bool strike = (skill.Button == "jab" && skill.Op == "bolt")
+            bool strike = skill.Op == "monkstrike"
+                || (skill.Button == "jab" && skill.Op == "bolt")
                 || (skill.Button == "palm" && skill.Op == "burst")
                 || ((skill.Button == "kick" || skill.Button == "flykick") && skill.Op == "stun");
             return strike ? Factor(player, StrikeK) : 1f;
@@ -73,6 +75,13 @@ namespace ValheimClasses.Gameplay
                 : 1f;
         }
 
+        internal static float Duration(Player player, SkillDef skill)
+        {
+            return player != null && skill != null && skill.ClassId == "monk" && skill.Button == "flurry" && skill.Level >= 80
+                ? Factor(player, CelestialDurationK)
+                : 1f;
+        }
+
         internal static float Passive(Player player, SkillDef skill, string key)
         {
             if (player == null || skill == null || skill.ClassId != "monk")
@@ -80,7 +89,7 @@ namespace ValheimClasses.Gameplay
                 return 1f;
             }
 
-            if (skill.Button == "discipline" && (key == "unarmed" || key == "clubs"))
+            if (skill.Button == "discipline" && key == "unarmed")
             {
                 return Factor(player, PassiveK);
             }

@@ -270,13 +270,7 @@ namespace ValheimClasses.Gameplay
                 bool fists = UnarmedSwing(hit);
                 if (bluntSkill)
                 {
-                    float extra = SkillMath.Stat(attacker, "unarmed");
-                    if (HoldingClub(attacker))
-                    {
-                        extra += SkillMath.Stat(attacker, "clubs");
-                    }
-
-                    extra += SkillMath.Stat(attacker, "mnkFlow");
+                    float extra = SkillMath.Stat(attacker, "unarmed") + SkillMath.Stat(attacker, "mnkFlow");
                     if (extra > 0f)
                     {
                         hit.m_damage.m_blunt *= 1f + extra;

@@ -28,10 +28,15 @@ namespace ValheimClasses.Gameplay
             }
 
             listening = ZRoutedRpc.instance;
-            listening.Register<ZDOID, Vector3>(Rpc, OnKnockback);
+            listening.Register<ZDOID, Vector3, float>(Rpc, OnKnockback);
         }
 
         internal static void Send(Player player, Character target)
+        {
+            Send(player, target, Distance);
+        }
+
+        internal static void Send(Player player, Character target, float customDistance)
         {
             if (player == null || target == null || target.IsDead() || State.GameRefs.IsTrainingDummy(target))
             {
@@ -58,20 +63,21 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            float dist = customDistance > 0.1f ? customDistance : Distance;
             if (view.IsOwner())
             {
-                Begin(target, away);
+                Begin(target, away, dist);
                 return;
             }
 
             Register();
             if (ZRoutedRpc.instance != null)
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(view.GetZDO().GetOwner(), Rpc, target.GetZDOID(), away);
+                ZRoutedRpc.instance.InvokeRoutedRPC(view.GetZDO().GetOwner(), Rpc, target.GetZDOID(), away, dist);
             }
         }
 
-        private static void OnKnockback(long sender, ZDOID id, Vector3 away)
+        private static void OnKnockback(long sender, ZDOID id, Vector3 away, float dist)
         {
             if (ZNetScene.instance == null)
             {
@@ -85,12 +91,12 @@ namespace ValheimClasses.Gameplay
                 away.y = 0f;
                 if (away.sqrMagnitude > 0.0001f)
                 {
-                    Begin(target, away.normalized);
+                    Begin(target, away.normalized, dist);
                 }
             }
         }
 
-        private static void Begin(Character target, Vector3 away)
+        private static void Begin(Character target, Vector3 away, float dist)
         {
             ZNetView view = State.GameRefs.View(target);
             if (target.IsDead() || view == null || !view.IsValid() || !view.IsOwner() || target.IsAttached())
@@ -113,7 +119,7 @@ namespace ValheimClasses.Gameplay
             push.foe = target;
             push.body = rb;
             push.direction = away;
-            push.distance = target.IsBoss() || SkillCast.Boss(target) ? Distance * 0.35f : Distance;
+            push.distance = target.IsBoss() || SkillCast.Boss(target) ? dist * 0.35f : dist;
             push.age = 0f;
             push.moved = 0f;
         }

@@ -99,12 +99,8 @@ namespace ValheimClasses.Gameplay
                 return LongSeconds(player, skill) * nature;
             }
 
-            if (!DurationGrows(skill))
-            {
-                return skill.B;
-            }
-
-            return skill.B + DurationBonus(player, skill);
+            float seconds = DurationGrows(skill) ? skill.B + DurationBonus(player, skill) : skill.B;
+            return seconds * MonkFists.Duration(player, skill);
         }
 
         /// <summary>
@@ -893,6 +889,14 @@ namespace ValheimClasses.Gameplay
             {
                 int bleedLevel = Progress.GetLevel(player);
                 float along = Mathf.Clamp01((bleedLevel - 15f) / 65f);
+                return Mathf.Lerp(0.15f, 0.25f, along) * Power(player);
+            }
+
+            // Monk Still Mind is 15% dodge at level 67 and rises evenly to 25% at level 80.
+            if (key == "dodge")
+            {
+                int dodgeLevel = Progress.GetLevel(player);
+                float along = Mathf.Clamp01((dodgeLevel - 67f) / 13f);
                 return Mathf.Lerp(0.15f, 0.25f, along) * Power(player);
             }
 

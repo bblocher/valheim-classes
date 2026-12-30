@@ -204,16 +204,19 @@ monk|mend|heart
 monk|flurry|rapid
 monk|cadence|breath
 monk|kick|boot
-monk|lightfeet|light_feet
-monk|focus|rock
+monk|focus|monk_focus
 monk|evade|dash
 monk|flow|hand
 monk|rise|crouch
 monk|still|moon
-monk|palm|palm
+monk|palm|double_attack
 monk|stone|armor
 monk|flykick|leap
-monk|jab|strike
+monk|jab|monk_jab
+monk|Tiger Claw|tiger_claw
+monk|roundkick|round_kick
+monk|dragonpunch|dragon_punch
+monk|intimidate|intimidation
 cleric|favor|chalice
 cleric|light|nimbus
 cleric|heal|heart

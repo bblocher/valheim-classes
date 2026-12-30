@@ -52,6 +52,7 @@ namespace ValheimClasses.Gameplay
             AuraProtectionStatus.Tick();
             ShieldBashSwing.Register();
             ShieldBashKnockback.Register();
+            MonkFear.Register();
             RangerShots.Register();
             SacredBurn.Tick();
             Cremation.Register();

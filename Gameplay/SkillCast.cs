@@ -539,6 +539,12 @@ namespace ValheimClasses.Gameplay
 
                     Stun(player, skill);
                     break;
+                case "monkstrike":
+                    MonkAttacks.CastStrike(player, skill);
+                    break;
+                case "monkfear":
+                    MonkAttacks.CastFear(player, skill);
+                    break;
                 case "buff":
                     if (PaladinCleave.Is(skill))
                     {
@@ -8384,7 +8390,82 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                AddPair(lines, Words(key), value, SkillMath.Scale(player, key, value) * MonkFists.Passive(player, skill, key));
+                float scaled = SkillMath.Scale(player, key, value) * MonkFists.Passive(player, skill, key);
+                if (AddClassStatLine(lines, player, key, value, scaled))
+                {
+                    continue;
+                }
+
+                AddPair(lines, Words(key), value, scaled);
+            }
+        }
+
+        private static bool AddClassStatLine(List<string> lines, Player player, string key, float baseValue, float scaled)
+        {
+            switch (key)
+            {
+                case "mnkFlow":
+                    lines.Add("Jab and kick damage +" + Percent(scaled));
+                    return true;
+                case "mnkRise":
+                    lines.Add("Fast fists after Feign Death +" + Number(scaled) + " s");
+                    return true;
+                case "mnkRiseHit":
+                    lines.Add("First hit after Feign Death +" + Number(scaled));
+                    return true;
+                case "cleMend":
+                    lines.Add("Heal power +" + Percent(scaled));
+                    return true;
+                case "cleWash":
+                    lines.Add("Splash heal +" + Percent(scaled));
+                    return true;
+                case "cleWard":
+                    lines.Add("Barrier heal per second +" + Number(scaled));
+                    return true;
+                case "encRune":
+                    lines.Add("Rune charges +2");
+                    return true;
+                case "encSleep":
+                    lines.Add("Mesmerize duration +4 s");
+                    return true;
+                case "rngDraw":
+                    lines.Add("Standing Aimed Shot damage +" + Percent(RangerKit.StillDrawBonus(player)));
+                    return true;
+                case "skPact":
+                    lines.Add("Ally heal share +" + Percent(scaled));
+                    return true;
+                case "skTapHeal":
+                    lines.Add("Harm Touch life steal +" + Percent(scaled));
+                    return true;
+                case "skExecute":
+                    lines.Add("Low-health Harm Touch damage +" + Percent(scaled));
+                    return true;
+                case "skLink":
+                    lines.Add("Blood Link transfer +" + Percent(scaled));
+                    return true;
+                case "warcry":
+                    lines.Add("Post-block ally damage +" + Percent(scaled));
+                    return true;
+                case "warwall":
+                    lines.Add("Riposte damage +" + Percent(scaled));
+                    return true;
+                case "warshare":
+                    lines.Add("Ally damage absorbed +" + Percent(scaled));
+                    return true;
+                case "warbash":
+                    lines.Add("Bash damage +" + Percent(scaled));
+                    return true;
+                case "warally":
+                    lines.Add("Block heals nearby ally");
+                    return true;
+                case "waranchor":
+                    lines.Add("Blocked hit reduction +" + Percent(scaled));
+                    return true;
+                case "warunyield":
+                    lines.Add("Stagger resist and cleave");
+                    return true;
+                default:
+                    return false;
             }
         }
 
@@ -8585,6 +8666,34 @@ namespace ValheimClasses.Gameplay
                         AddPair(lines, "Reach", MeleeWeaponReach(player), MeleeWeaponReach(player));
                     }
 
+                    break;
+                case "monkstrike":
+                    if (arg.IndexOf("doubleattack", System.StringComparison.Ordinal) >= 0)
+                    {
+                        float punch = NowHit(player, skill, skill.A);
+                        AddPair(lines, "Damage per punch", skill.A, punch);
+                        AddPair(lines, "Total damage", skill.A * 2f, punch * 2f);
+                    }
+                    else
+                    {
+                        AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
+                    }
+
+                    if (arg.IndexOf("roundkick", System.StringComparison.Ordinal) >= 0 && skill.B > 0.5f)
+                    {
+                        lines.Add("Radius " + Number(skill.B) + " m");
+                    }
+
+                    if (arg.IndexOf("dragonpunch", System.StringComparison.Ordinal) >= 0 && skill.B > 0.5f)
+                    {
+                        lines.Add("Knockback " + Number(skill.B) + " m");
+                    }
+
+                    break;
+                case "monkfear":
+                    lines.Add("Radius 10 m");
+                    lines.Add("Flee " + Number(skill.B) + " s");
+                    lines.Add("Boss slow " + Percent(1f - skill.A));
                     break;
                 case "sleep":
                     break;
@@ -13385,6 +13494,38 @@ namespace ValheimClasses.Gameplay
         internal static void AcceptCleave()
         {
             Accept();
+        }
+
+        internal static void AcceptMonk()
+        {
+            Accept();
+        }
+
+        internal static float MonkHitDamage(Player player, SkillDef skill)
+        {
+            return HitAmount(player, skill, skill.A);
+        }
+
+        internal static Character MonkAim(Player player, float reach, out bool tooFar)
+        {
+            Aim aim = FoeAim(player, reach);
+            tooFar = aim.TooFar;
+            return aim.Target;
+        }
+
+        internal static void MonkEachEnemy(Vector3 origin, float radius, Player player, System.Action<Character> action)
+        {
+            EachEnemy(origin, radius, player, action);
+        }
+
+        internal static bool MonkIsBoss(Character foe)
+        {
+            return Boss(foe);
+        }
+
+        internal static void MonkRelease(Character foe, long playerId)
+        {
+            Release(foe, playerId);
         }
 
     }

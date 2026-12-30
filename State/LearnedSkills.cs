@@ -322,13 +322,13 @@ namespace ValheimClasses.State
 
             if (classId == "monk")
             {
-                // Light Feet moved from level 46 to level 3. A Monk who learned it keeps it.
-                if (ids.Remove("monk.46.lightfeet"))
+                // Safe Fall moved from level 15 to level 3. A Monk who learned it keeps it.
+                if (ids.Remove("monk.15.safefall"))
                 {
-                    ids.Add("monk.3.lightfeet");
+                    ids.Add("monk.3.safefall");
                 }
 
-                // Wholeness was removed. A Monk loses it without losing any other skill.
+                // Wholeness and Light Feet were removed. A Monk loses them without losing any other skill.
                 List<string> removed = null;
                 foreach (string id in ids)
                 {
@@ -372,7 +372,7 @@ namespace ValheimClasses.State
         private static bool IsRetiredMonkSkill(string id)
         {
             string[] parts = id.Split('.');
-            return parts.Length == 3 && parts[0] == "monk" && parts[2] == "whole";
+            return parts.Length == 3 && parts[0] == "monk" && (parts[2] == "whole" || parts[2] == "lightfeet");
         }
 
         // Saves the migrated Monk skills for the owning player, so retired skills leave the saved data.
@@ -392,7 +392,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "monk.46.lightfeet" || IsRetiredMonkSkill(parts[i]))
+                if (parts[i] == "monk.15.safefall" || IsRetiredMonkSkill(parts[i]))
                 {
                     WriteSet(player, "monk", new HashSet<string>(ReadSet(player, "monk"), StringComparer.Ordinal));
                     return;
