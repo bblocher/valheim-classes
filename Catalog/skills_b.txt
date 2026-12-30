@@ -120,14 +120,14 @@ paladin|18|Divine Smite|Active|A heavy overhead strike that deals spirit damage 
 paladin|24|Lay on Hands|Active|Heal the player you aim at, or yourself. Healing grows with your level and Divinity.|hands|heal|80|0|16|eitr|1|55
 paladin|33|Aura Of Protection|Aura|Increases the armor of you and nearby allies.|aura|stats|0|0|0|armorAura=8|0
 paladin|37|Bless|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1|45
-paladin|40|Revive|Active|After 4 seconds, revive the nearest fallen ally within 3.5 m with 25% health and 35% of their lost skill experience back.|revive|raise|0.25|4|15|eitr|1|60
+paladin|40|Revive|Active|After 8 seconds, revive the nearest fallen ally within 3.5 m with 25% health and 35% of their lost skill experience back.|revive|raise|0.25|8|15|eitr|1|60
 paladin|42|Holy Weapon|Active|Your weapon hits deal more damage to all enemies, growing with your level and Divinity. Undead also take the separate extra damage from Oath Of Divinity.|holy|buff|0|0|0|holyweapon|1
 paladin|47|Shield Of Faith|Active|Shields you or the player you aim at, absorbing damage until the shield runs out or 5 minutes pass.|guard|shield|32|20|14|eitr|1|65
 paladin|52|Cleanse|Active|Removes poison, burning, and most other harmful effects from you, then reduces your poison damage by 30% for 8 seconds.|cleanse|cleanse|0.3|8|12|eitr:poison|1|50
 paladin|56|Divine Light|Active|A beam of light blinds the foe you aim at and enemies within 3.5 m of it for 6 seconds. They lose sight of you and deal 25% less damage, and undead take spirit damage.|root|root|0.2|4|12|eitr|1|75
 paladin|61|Channel Divinity|Active|Heals part of your missing health and increases your armor and physical damage. These effects grow with your level and Divinity.|strength|buff|0.2|16|14|damage:block:sta|1
 paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
-paladin|70|Resurrection|Active|After 7 seconds, revive the nearest fallen ally within 5 m with 45% health and 90% of their lost skill experience back.|raise|raise|0.45|7|20|eitr|1|120
+paladin|70|Resurrection|Active|After 14 seconds, revive the nearest fallen ally within 5 m with 45% health and 90% of their lost skill experience back.|raise|raise|0.45|14|20|eitr|1|120
 paladin|80|Aegis|Upgrade|Adds armor to you and players within 20 m. Blocking shocks enemies within 4.5 m and heals you and players within 10 m for 2% of the blocked damage.|aegis|stats|0|0|0|armorAura=12;shock=18|0
 # Shadow Knight
 shadowknight|1|Hate|Passive|Your health pool is larger, and every weapon hit you land puts a little life back.|hate|stats|0|0|0|health=18;hitLeech=4|0
