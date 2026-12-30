@@ -296,7 +296,7 @@ namespace ValheimClasses.Gameplay
 
             if (BardKit.Is(song))
             {
-                return BardKit.Brief(song) ? song.A : SongFull(player, song) * SongRamp(player, song);
+                return SongFull(player, song) * SongRamp(player, song);
             }
 
             string arg = song.Arg ?? string.Empty;

@@ -316,7 +316,7 @@ bard|easytempo|bard_easytempo
 bard|runesong|bard_runesong
 bard|skyair|bard_skyair
 bard|mastery|bard_mastery
-bard|vanish|bard_vanish
+bard|warcadence|bard_warcadence
 bard|dirge|bard_dirge
 bard|weave|bard_weave
 ranger|doubleshot|double_shot

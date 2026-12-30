@@ -1361,7 +1361,7 @@ namespace ValheimClasses.Gameplay
 
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
-            float bonus = haste + dex + form + flurry + DamagePatch.SongAmount(player, "attack") + BardWork.SwingBonus(player);
+            float bonus = haste + dex + form + flurry + BardWork.HasteBonus(player) + BardWork.SwingBonus(player);
             float lowAt = SkillMath.Stat(player, "lowAt");
             if (lowAt <= 0f)
             {

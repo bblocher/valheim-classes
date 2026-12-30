@@ -54,6 +54,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, HaulKey, "1");
                     SaveSync.Write(player, SpreadKey, "1");
                     SaveSync.Write(player, SwapKey, "1");
+                    SaveSync.Write(player, CadenceKey, "1");
                 }
                 return;
             }
@@ -81,6 +82,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, HaulKey, "1");
                     SaveSync.Write(player, SpreadKey, "1");
                     SaveSync.Write(player, SwapKey, "1");
+                    SaveSync.Write(player, CadenceKey, "1");
                 }
                 return;
             }
@@ -180,7 +182,7 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
-            // Seasons' Round was removed. Its slot is freed before any other song is placed.
+            // Seasons' Round and Vanishing Verse were removed. Their slots are freed before any other song is placed.
             if (classId == "bard" && DropMissing(classId, slots))
             {
                 dirty = true;
@@ -239,6 +241,26 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Warband Cadence is new at 31. Drowsy Lullaby moved to 70, so below that it leaves the bar
+            // and comes back when the Bard reaches 70.
+            if (classId == "bard" && SaveSync.Read(player, CadenceKey) != "1")
+            {
+                if (level < 70)
+                {
+                    for (int i = 0; i < slots.Length; i++)
+                    {
+                        if (slots[i] == BardKit.Calm)
+                        {
+                            slots[i] = string.Empty;
+                        }
+                    }
+                }
+
+                Fill(player, classId, slots, BardKit.Haste, level);
+                SaveSync.Write(player, CadenceKey, "1");
+                dirty = true;
+            }
+
             if (SaveSync.Read(player, GenKey(classId)) != "1")
             {
                 PlaceFirst(player, classId, slots, level);
@@ -282,6 +304,7 @@ namespace ValheimClasses.State
         private const string HaulKey = "ValheimClasses.BarHaulMarch";
         private const string SpreadKey = "ValheimClasses.BarBardSpread";
         private const string SwapKey = "ValheimClasses.BarBardSwap";
+        private const string CadenceKey = "ValheimClasses.BarWarbandCadence";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
 
         private static bool IsCaster(string classId)

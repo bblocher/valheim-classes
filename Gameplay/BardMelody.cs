@@ -2,6 +2,7 @@ using System;
 
 namespace ValheimClasses.Gameplay
 {
+    // The older one-shot melodies, used when Bard.LayeredMusic is off.
     // Pure synthesis for the Bard's song melodies. No Unity types, so the same samples can be rendered outside the game.
     internal static class BardMelody
     {
@@ -74,8 +75,8 @@ namespace ValheimClasses.Gameplay
                     return new Tune { Root = 70, Beat = 0.26f, Lead = Bell, Notes = new float[] { 0, 1, 7, 1, 3, 1, 10, 1, 5, 1, 12, 2, 7, 1, 10, 4 }, Under = Pad, Bass = new float[] { -24, 7, -17, 5 }, UnderGain = 0.35f, Cutoff = 2600f };
                 case "skyair": // E major pentatonic flute
                     return new Tune { Root = 64, Beat = 0.32f, Lead = Flute, Notes = new float[] { 0, 1, 2, 0.5f, 4, 0.5f, 9, 2, 7, 1, 12, 3, 9, 3 }, Under = Pad, Bass = new float[] { -12, 5, -8, 6 }, UnderGain = 0.3f };
-                case "vanish": // F sharp minor, falling choir
-                    return new Tune { Root = 66, Beat = 0.34f, Lead = Choir, Notes = new float[] { 7, 2, 5, 1.5f, 3, 1.5f, 1, 1.5f, 0, 3 }, Under = Choir, Bass = new float[] { -5, 3.5f, -9, 3, -12, 3 }, UnderGain = 0.5f, Cutoff = 1400f };
+                case "warcadence": // D dorian call on a horn over a quick drum
+                    return new Tune { Root = 62, Beat = 0.2f, Lead = Horn, Notes = new float[] { 0, 1.5f, 0, 0.5f, 7, 2, 5, 1, 7, 1, 10, 2, 9, 1, 7, 1, 12, 4 }, Under = Lute, Bass = new float[] { -12, 4, -14, 4, -12, 6 }, UnderGain = 0.4f, Drum = 0.6f, DrumEvery = 1f, Cutoff = 1800f };
                 case "dirge": // C sharp phrygian, low strings and drum
                     return new Tune { Root = 56, Beat = 0.28f, Lead = Cello, Notes = new float[] { 0, 1, 1, 1, 0, 1, 6, 2, 5, 1, 1, 1, 0, 3 }, Under = Cello, Bass = new float[] { -5, 3, -6, 2, -5, 2, -12, 3 }, UnderGain = 0.4f, Drum = 0.6f, DrumEvery = 3f, Cutoff = 1500f };
                 default:

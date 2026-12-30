@@ -6714,16 +6714,10 @@ namespace ValheimClasses.Gameplay
             }
             else
             {
-                // Short songs play beside the held ones and never push one out.
                 int held = 0;
                 int oldest = -1;
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (list[i].Brief)
-                    {
-                        continue;
-                    }
-
                     held++;
                     if (oldest < 0 || list[i].SungAt < list[oldest].SungAt)
                     {
@@ -6731,7 +6725,7 @@ namespace ValheimClasses.Gameplay
                     }
                 }
 
-                if (!BardKit.Brief(skill) && oldest >= 0 && held >= BardKit.Cap(player, SongCap))
+                if (oldest >= 0 && held >= BardKit.Cap(player, SongCap))
                 {
                     EndTune(player, list[oldest]);
                     list.RemoveAt(oldest);
@@ -6742,8 +6736,7 @@ namespace ValheimClasses.Gameplay
                     SkillId = skill.Id,
                     Button = skill.Button,
                     SungAt = now,
-                    EndsAt = now + duration,
-                    Brief = BardKit.Brief(skill)
+                    EndsAt = now + duration
                 });
                 SkillMath.NoteSong(player, skill.Id, true);
             }
@@ -6770,7 +6763,6 @@ namespace ValheimClasses.Gameplay
             public string Button;
             public float SungAt;
             public float EndsAt;
-            public bool Brief;
             public int Serial;
         }
 
@@ -7584,12 +7576,6 @@ namespace ValheimClasses.Gameplay
 
             if (skill.Op == "song")
             {
-                float own;
-                if (BardKit.Brief(skill) && readyAt.TryGetValue(CooldownKey(player, skill), out own) && own > Time.time)
-                {
-                    return Mathf.Max(SongLockFraction(player), Mathf.Clamp01((own - Time.time) / BardKit.Cooldown(skill)));
-                }
-
                 return SongLockFraction(player);
             }
 
@@ -9881,7 +9867,7 @@ namespace ValheimClasses.Gameplay
             string arg = skill.Arg ?? string.Empty;
             if (op == "song" || op == "light")
             {
-                return BardKit.Cooldown(skill);
+                return 0f;
             }
 
             if (op == "aria")

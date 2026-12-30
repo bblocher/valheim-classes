@@ -37,12 +37,17 @@ namespace ValheimClasses.Gameplay
 
         internal static void Sync()
         {
+            BardLayers.Sync(Visible);
             if (!Visible)
             {
                 return;
             }
 
-            Warm();
+            bool layered = BardLayers.Enabled;
+            if (!layered)
+            {
+                Warm();
+            }
             seen.Clear();
             List<BardKit.Heard> all = BardKit.All;
             List<Player> players = GameRefs.Players;
@@ -57,7 +62,10 @@ namespace ValheimClasses.Gameplay
                 string id = h.Song.Button;
                 string slot = h.Bard.GetInstanceID() + ":" + id;
                 seen.Add(slot);
-                Music(slot, h);
+                if (!layered)
+                {
+                    Music(slot, h);
+                }
                 Keep(slot, h.Bard, id, 1f);
                 if (BardKit.OnFoes(id))
                 {
@@ -68,7 +76,7 @@ namespace ValheimClasses.Gameplay
                 for (int j = 0; j < players.Count && shown < MaxAllies; j++)
                 {
                     Player ally = players[j];
-                    if (ally == null || ally == h.Bard || ally.IsDead() || !BardKit.Covers(h, ally) || (id == BardKit.Hide && !BardKit.Hidden(ally)))
+                    if (ally == null || ally == h.Bard || ally.IsDead() || !BardKit.Covers(h, ally))
                     {
                         continue;
                     }
@@ -222,9 +230,9 @@ namespace ValheimClasses.Gameplay
 
             p.Key = h.Key;
             float left = BardKit.Left(h);
-            p.NextEcho = BardKit.Brief(h.Song) || left < EchoEvery + 5f ? float.MaxValue : Time.time + EchoEvery;
+            p.NextEcho = left < EchoEvery + 5f ? float.MaxValue : Time.time + EchoEvery;
             // Walking into range of a song that began a while ago stays quiet.
-            if (fresh && h.Bard != Player.m_localPlayer && !BardKit.Brief(h.Song) && left < SkillMath.SongBaseSeconds - 6f)
+            if (fresh && h.Bard != Player.m_localPlayer && left < SkillMath.SongBaseSeconds - 6f)
             {
                 return;
             }
@@ -366,7 +374,7 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Glide: a = new Color(0.9f, 0.97f, 1f); b = new Color(0.65f, 0.85f, 1f); break;
                 case BardKit.Work: a = new Color(0.95f, 0.62f, 0.22f); b = new Color(1f, 0.82f, 0.5f); break;
                 case BardKit.Carry: a = new Color(1f, 0.5f, 0.5f); b = new Color(1f, 0.78f, 0.7f); break;
-                case BardKit.Hide: a = new Color(0.5f, 0.5f, 0.7f); b = new Color(0.7f, 0.7f, 0.85f); break;
+                case BardKit.Haste: a = new Color(1f, 0.3f, 0.8f); b = new Color(1f, 0.7f, 0.95f); break;
                 default: a = new Color(1f, 0.2f, 0.25f); b = new Color(0.7f, 0.1f, 0.3f); break;
             }
         }
@@ -426,7 +434,7 @@ namespace ValheimClasses.Gameplay
                 noteOwed = 0f;
                 float angle = Random.value * Mathf.PI * 2f;
                 float top = Calm != null ? who.GetHeight() : 1.3f;
-                bool down = id == BardKit.Calm || id == BardKit.Hide;
+                bool down = id == BardKit.Calm;
                 StormArt.Emit(notes, transform.position + Around(angle, radius, top + (down ? 0.8f : 0f)),
                     new Vector3(0f, down ? -0.3f : 0.45f, 0f), 0.26f, 1.8f, Tint(b, 0.75f));
             }
@@ -439,7 +447,7 @@ namespace ValheimClasses.Gameplay
             switch (id)
             {
                 case BardKit.Speed: return 16f;
-                case BardKit.Hide: return 6f;
+                case BardKit.Haste: return 2.5f;
                 case BardKit.Calm: return 6f;
                 case BardKit.Dirge: return 14f;
                 case BardKit.Work: return 2f;
@@ -498,8 +506,18 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Glide: // a wide swirl under the feet
                     StormArt.Emit(motes, at + Around(angle, 0.9f, 0.05f), (side * 1.4f) + (Vector3.up * 0.35f), 0.18f, 1.1f, c);
                     break;
-                case BardKit.Hide: // soft mist around the body
-                    StormArt.Emit(motes, at + Around(angle, 0.5f, Random.Range(0.3f, 1.6f)), (out1 * 0.25f) + (Vector3.up * 0.1f), 0.9f, 1.8f, Tint(a, 0.22f));
+                case BardKit.Haste: // quick crossing slashes in front of the body, alternating sides
+                    Vector3 fwd = who.transform.forward;
+                    Vector3 across = who.transform.right * (n % 2 == 0 ? 1f : -1f);
+                    Vector3 mid = at + (fwd * 0.55f) + (Vector3.up * 1.15f);
+                    int dots = strength < 1f ? 4 : 7;
+                    for (int i = 0; i < dots; i++)
+                    {
+                        float u = (i / (float)(dots - 1)) - 0.5f;
+                        Vector3 p = mid + (across * (u * 1.1f)) + (Vector3.up * (u * 0.8f)) + (fwd * (0.2f - (u * u * 0.8f)));
+                        StormArt.Emit(motes, p, ((across * 0.9f) + (Vector3.up * 0.6f)) * 1.2f, 0.1f, 0.25f + ((u + 0.5f) * 0.2f), Tint(Color.Lerp(a, b, u + 0.5f), 0.85f));
+                    }
+
                     break;
                 default: // sharp bursts outward
                     StormArt.Emit(motes, at + Around(angle, 0.5f, 1.1f), out1 * 3f, 0.12f, 0.6f, c);
@@ -522,7 +540,9 @@ namespace ValheimClasses.Gameplay
                 case BardKit.Calm: r = 0.4f; y = (who != null ? who.GetHeight() : 1.8f) + 0.3f; waves = 1f; lift = 0.1f; break;
                 case BardKit.Eitr: waves = 5f; depth = 0.18f; spin = -0.8f; break;
                 case BardKit.Glide: r = 1.1f; waves = 4f; lift = 0.06f; spin = 3f; alpha = 0.25f; break;
-                case BardKit.Hide: alpha = 0.12f; y = 0.9f; break;
+                case BardKit.Haste: // a tilted blade-like ring whirling at the waist
+                    y = 1f; r = radius + 0.1f; waves = 1f; lift = 0.35f; spin = 9f; alpha = 0.4f;
+                    break;
                 case BardKit.Carry: // a slowly turning square that rises and fades
                     float rise = Mathf.Repeat(age, 2.4f) / 2.4f;
                     y = Mathf.Lerp(0.1f, 1.5f, rise);

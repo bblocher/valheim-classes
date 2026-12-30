@@ -51,6 +51,90 @@ namespace ValheimClasses.Gameplay
             return attack != null && !attack.IsDone() && WorkSwing(player, attack) ? speed : 0f;
         }
 
+        // ---- Warband Cadence ----
+
+        private static float Haste(Character who)
+        {
+            if (BardKit.All.Count == 0 || who == null || who != Player.m_localPlayer)
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp(BardKit.Amount((Player)who, BardKit.Haste), 0f, BardKit.MaxHaste);
+        }
+
+        /// <summary>
+        /// Extra attack speed from Warband Cadence for the local player's current attack.
+        /// Work swings are left to Toil Chant, so the two songs never add together.
+        /// </summary>
+        /// <param name="player">The local player who is attacking.</param>
+        internal static float HasteBonus(Player player)
+        {
+            float speed = Haste(player);
+            if (speed <= 0f)
+            {
+                return 0f;
+            }
+
+            Attack attack = CurrentAttack(player);
+            if (attack == null || attack.IsDone())
+            {
+                return 0f;
+            }
+
+            ItemDrop.ItemData weapon = attack.GetWeapon();
+            if (weapon != null && weapon.m_shared != null && (weapon.m_shared.m_tamedOnly || weapon.m_shared.m_buildPieces != null))
+            {
+                return 0f;
+            }
+
+            return WorkSwing(player, attack) ? 0f : speed;
+        }
+
+        // Bow draw and crossbow reload run on real seconds, so the animator speed alone does not shorten them.
+        [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.GetAttackDrawPercentage))]
+        private static class DrawPatch
+        {
+            private static void Postfix(Humanoid __instance, ref float __result)
+            {
+                if (__result <= 0f || __result >= 1f)
+                {
+                    return;
+                }
+
+                float speed = Haste(__instance);
+                if (speed <= 0f)
+                {
+                    return;
+                }
+
+                ItemDrop.ItemData weapon = __instance.GetCurrentWeapon();
+                if (weapon != null && weapon.m_shared != null && weapon.m_shared.m_attack != null && weapon.m_shared.m_attack.m_bowDraw)
+                {
+                    __result = Mathf.Clamp01(__result * (1f + speed));
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetWeaponLoadingTime))]
+        private static class ReloadPatch
+        {
+            private static void Postfix(ItemDrop.ItemData __instance, ref float __result)
+            {
+                if (__result <= 0f || __instance == null || __instance.m_shared == null || __instance.m_shared.m_attack == null
+                    || !__instance.m_shared.m_attack.m_requiresReload || __instance.m_shared.m_skillType != Skills.SkillType.Crossbows)
+                {
+                    return;
+                }
+
+                float speed = Haste(Player.m_localPlayer);
+                if (speed > 0f)
+                {
+                    __result /= 1f + speed;
+                }
+            }
+        }
+
         private static bool WorkSwing(Player player, Attack attack)
         {
             if (!ReferenceEquals(attack, judged))

@@ -362,6 +362,15 @@ namespace ValheimClasses.State
             "bard.56.runesong", "bard.61.skyair", "bard.65.mastery", "bard.70.vanish", "bard.75.dirge", "bard.80.weave"
         };
 
+        // The Bard levels used in 0.3.322, before Warband Cadence took level 31, Drowsy Lullaby moved to 70,
+        // and Vanishing Verse was removed.
+        private static readonly string[] SwappedBardIds =
+        {
+            "bard.1.deepbreath", "bard.2.wayfarer", "bard.7.hearthjig", "bard.12.toilchant", "bard.17.mending", "bard.22.lingernotes", "bard.26.tideshanty",
+            "bard.31.lullaby", "bard.36.haulmarch", "bard.41.quickrefrain", "bard.46.farvoice", "bard.51.easytempo",
+            "bard.56.runesong", "bard.61.skyair", "bard.65.mastery", "bard.70.vanish", "bard.75.dirge", "bard.80.weave"
+        };
+
         private static bool HasShifted(HashSet<string> ids, string[] layout)
         {
             for (int i = 0; i < layout.Length; i++)
@@ -376,7 +385,7 @@ namespace ValheimClasses.State
         }
 
         // Each skill learned at an old level stays learned at its new level, even when that level is still ahead.
-        // Skald's Pack becomes Hauler's March, and Seasons' Round is dropped. The book-volume rule then fills in
+        // Skald's Pack becomes Hauler's March, and Seasons' Round and Vanishing Verse are dropped. The book-volume rule then fills in
         // anything new in a studied volume.
         private static void ShiftBard(HashSet<string> ids)
         {
@@ -390,6 +399,12 @@ namespace ValheimClasses.State
             else if (HasShifted(ids, SpreadBardIds))
             {
                 layout = SpreadBardIds;
+                beforeToil = false;
+            }
+            // The 0.3.322 layout shares its two retired ids with the one before, so it is checked first.
+            else if ((ids.Contains("bard.12.toilchant") || ids.Contains("bard.17.mending") || ids.Contains("bard.36.haulmarch") || ids.Contains("bard.46.farvoice")) && HasShifted(ids, SwappedBardIds))
+            {
+                layout = SwappedBardIds;
                 beforeToil = false;
             }
             else if (HasShifted(ids, EvenBardIds))

@@ -20,12 +20,12 @@ namespace ValheimClasses.Gameplay
         internal const string Calm = "lullaby";
         internal const string Eitr = "runesong";
         internal const string Glide = "skyair";
-        internal const string Hide = "vanish";
+        internal const string Haste = "warcadence";
         internal const string Dirge = "dirge";
         internal const string Work = "toilchant";
         internal const string Carry = "haulmarch";
 
-        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Eitr, Glide, Hide, Dirge, Work, Carry };
+        internal static readonly string[] Songs = { Speed, Stamina, Heal, Swim, Calm, Eitr, Glide, Haste, Dirge, Work, Carry };
 
         internal const float BaseRadius = 20f;
         internal const float FoeRadius = 14f;
@@ -40,7 +40,15 @@ namespace ValheimClasses.Gameplay
         internal const float QuickWait = 0.9f;
         internal const float WeaveWait = 0.75f;
         private const string StateKey = "vc_bard_songs";
-        private const string RevealKey = "vc_bard_reveal";
+        // Warband Cadence rises evenly from its catalog value to this at level 80, before other bonuses.
+        internal const float HasteAt80 = 0.15f;
+        internal const float MaxHaste = 0.25f;
+        // Drowsy Lullaby rolls once per creature every CalmEvery seconds.
+        internal const float CalmEvery = 4f;
+        internal const float MaxCalm = 0.4f;
+        internal const float WakeChance = 0.15f;
+        internal const float BossSlow = 0.15f;
+        private const string SleepKey = "vc_bard_sleep";
         private const string CalmStatus = "vc_bardcalm";
         private const string SlowStatus = "vc_bardslow";
 
@@ -65,11 +73,12 @@ namespace ValheimClasses.Gameplay
         private static readonly List<Heard> heard = new List<Heard>();
         private static readonly List<Heard> mine = new List<Heard>();
         private static readonly Dictionary<string, SkillDef> defs = new Dictionary<string, SkillDef>();
-        private static readonly HashSet<string> calmed = new HashSet<string>();
         private static readonly List<Character> near = new List<Character>();
         private static readonly List<BardCalm> calmNow = new List<BardCalm>();
         private static float nextScan;
         private static float nextPulse;
+        private static float nextCalm;
+        private static bool calmHeard;
         private static float trainWait;
         private static int dirgeTick;
         private static bool warned;
@@ -83,12 +92,6 @@ namespace ValheimClasses.Gameplay
         internal static bool Is(SkillDef skill)
         {
             return skill != null && skill.ClassId == "bard" && skill.Op == "song" && Array.IndexOf(Songs, skill.Button) >= 0;
-        }
-
-        // Short songs run beside the held songs, on their own cooldown.
-        internal static bool Brief(SkillDef skill)
-        {
-            return Is(skill) && (skill.Button == Calm || skill.Button == Hide);
         }
 
         internal static bool OnFoes(string id)
@@ -164,27 +167,12 @@ namespace ValheimClasses.Gameplay
 
         internal static float Seconds(Player bard, SkillDef song, float basis)
         {
-            if (Brief(song))
-            {
-                return song.B;
-            }
-
             return basis * (1f + (bard == null ? 0f : SkillMath.Stat(bard, "bardLinger")));
-        }
-
-        internal static float Cooldown(SkillDef song)
-        {
-            return Brief(song) ? song.C : 0f;
         }
 
         // Instruments strengthens held songs before each song's cap. Length and wait never read it.
         internal static float Value(Player bard, SkillDef song, float speedCurve)
         {
-            if (Brief(song))
-            {
-                return song.A;
-            }
-
             float power = SkillMath.Power(bard);
             float boost = (1f + (Progress.AttributePoints(bard, "cha") * 0.003f)) * (1f + SkillMath.Stat(bard, "bardMastery")) * InstrumentsSkill.Factor(bard);
             float mild = song.A * power * boost * SkillMath.GrowthMild(bard);
@@ -197,6 +185,8 @@ namespace ValheimClasses.Gameplay
                 case Eitr: return Mathf.Min(0.01f, mild);
                 case Glide: return Mathf.Min(0.9f, mild);
                 case Work: return Mathf.Min(BardWork.MaxSpeed, mild);
+                case Haste: return Mathf.Min(MaxHaste, Mathf.Lerp(song.A, HasteAt80, Mathf.Clamp01((Progress.GetLevel(bard) - song.Level) / Mathf.Max(1f, 80f - song.Level))) * power * boost);
+                case Calm: return Mathf.Min(MaxCalm, song.A * power * boost);
                 case Carry: return Mathf.Round(Mathf.Min(MaxCarry, CarryCurve(bard, song) * power * boost));
                 default: return mild;
             }
@@ -228,13 +218,16 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Work stamina cost -" + Pct(BardWork.Cut(v)));
                     break;
                 case Carry: lines.Add("Carry weight +" + Num(Mathf.Round(v))); break;
-                case Calm: lines.Add("Nearby creatures stop fighting."); break;
+                case Calm:
+                    lines.Add("Sleep chance " + Pct(v) + " every " + Num(CalmEvery) + "s");
+                    lines.Add("Early wake chance " + Pct(WakeChance) + " every " + Num(CalmEvery) + "s");
+                    break;
+                case Haste: lines.Add("Attack speed +" + Pct(v)); break;
                 case Eitr: lines.Add("Eitr +" + (v * 100f).ToString("0.0#", CultureInfo.InvariantCulture) + "% of max/s"); break;
                 case Glide:
                     lines.Add("Falling is slower.");
                     lines.Add("Fall damage -" + Pct(v));
                     break;
-                case Hide: lines.Add("Hidden from creatures."); break;
                 case Dirge:
                     lines.Add("Damage " + Num(v) + " every " + DirgeEvery + "s");
                     lines.Add("Foe speed " + Pct(1f - DirgeSlow));
@@ -272,6 +265,11 @@ namespace ValheimClasses.Gameplay
         private static double Now
         {
             get { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; }
+        }
+
+        internal static double Clock
+        {
+            get { return Now; }
         }
 
         private static ZDO Zdo(Character c)
@@ -467,7 +465,7 @@ namespace ValheimClasses.Gameplay
                 {
                     nextScan = Time.time + 0.25f;
                     Scan();
-                    StartCalms();
+                    TendCalms();
                     BardFx.Sync();
                 }
 
@@ -477,7 +475,8 @@ namespace ValheimClasses.Gameplay
                     Pulse();
                 }
 
-                Train();
+                BardLayers.Tick();
+            Train();
             }
             catch (Exception ex)
             {
@@ -502,7 +501,7 @@ namespace ValheimClasses.Gameplay
             int playing = 0;
             for (int i = 0; i < mine.Count; i++)
             {
-                if (mine[i].Bard == bard && mine[i].Ends > now && !Brief(mine[i].Song))
+                if (mine[i].Bard == bard && mine[i].Ends > now)
                 {
                     playing++;
                 }
@@ -524,7 +523,7 @@ namespace ValheimClasses.Gameplay
         internal static void Refresh()
         {
             Scan();
-            StartCalms();
+            TendCalms();
             BardFx.Sync();
             ApplyAll(false);
         }
@@ -615,7 +614,7 @@ namespace ValheimClasses.Gameplay
                 string id = Songs[i];
                 string status = "vc_song_" + id;
                 Heard h = heard.Count == 0 ? null : Best(who, id);
-                if (h == null || (OnFoes(id) && h.Bard != who) || (id == Hide && Revealed(who)))
+                if (h == null || (OnFoes(id) && h.Bard != who))
                 {
                     if (Statuses.Has(who, status))
                     {
@@ -660,65 +659,155 @@ namespace ValheimClasses.Gameplay
 
         // ---- Calm ----
 
-        private static void StartCalms()
+        // The machine that owns a creature rolls for it and writes the end of its sleep on the creature's
+        // network record. Every machine then mirrors that record, so all players see the same sleepers.
+        private static void TendCalms()
         {
+            bool any = false;
             for (int i = 0; i < heard.Count; i++)
             {
+                any |= heard[i].Song.Button == Calm;
+            }
+
+            if (any && !calmHeard)
+            {
+                nextCalm = Time.time;
+            }
+
+            calmHeard = any;
+            bool roll = any && Time.time >= nextCalm;
+            if (roll)
+            {
+                nextCalm = Time.time + CalmEvery;
+            }
+
+            double now = Now;
+            for (int i = 0; any && i < heard.Count; i++)
+            {
                 Heard h = heard[i];
-                if (h.Song.Button != Calm || !calmed.Add(h.Key))
+                if (h.Song.Button != Calm || h.Bard == null)
                 {
                     continue;
                 }
 
-                float left = Left(h);
                 near.Clear();
                 Character.GetCharactersInRange(h.Bard.transform.position, Reach(Calm, h.Radius), near);
                 for (int j = 0; j < near.Count; j++)
                 {
                     Character foe = near[j];
-                    if (!Foe(h.Bard, foe))
+                    if (!Foe(h.Bard, foe) || !(foe.GetBaseAI() is MonsterAI) || !BaseAI.IsEnemy(h.Bard, foe) || Best(foe, Calm) != h)
                     {
                         continue;
                     }
 
                     if (Boss(foe))
                     {
-                        if (foe.IsOwner())
+                        if (roll && foe.IsOwner())
                         {
-                            Statuses.FromSkill(foe, SlowStatus, "attr", 3f, 0.25f, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 0.75f; });
+                            Statuses.FromSkill(foe, SlowStatus, "attr", CalmEvery + 0.5f, BossSlow, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 1f - BossSlow; });
                         }
 
                         continue;
                     }
 
-                    BardCalm calm = foe.GetComponent<BardCalm>();
-                    if (calm == null)
+                    ZDO zdo = Zdo(foe);
+                    if (zdo == null)
                     {
-                        calm = foe.gameObject.AddComponent<BardCalm>();
+                        continue;
                     }
 
-                    calm.Until = Time.time + left;
-                    calmNow.Add(calm);
+                    double ends = zdo.GetLong(SleepKey, 0L) / 10.0;
+                    bool asleep = ends > now;
                     if (foe.IsOwner())
                     {
-                        DivineLightBeam.Clear(foe.GetBaseAI(), true);
-                        Statuses.FromSkill(foe, CalmStatus, "attr", left, 1f, h.Song, false, delegate (ClassStatus s) { s.SpeedMul = 0f; });
+                        if (roll && !asleep && UnityEngine.Random.value < Mathf.Clamp(h.Value, 0f, MaxCalm))
+                        {
+                            asleep = true;
+                        }
+                        else if (roll && asleep && UnityEngine.Random.value < WakeChance)
+                        {
+                            asleep = false;
+                            zdo.Set(SleepKey, 0L);
+                        }
+
+                        if (asleep && Math.Abs(ends - h.Ends) > 0.5)
+                        {
+                            ends = h.Ends;
+                            zdo.Set(SleepKey, (long)(ends * 10.0));
+                        }
                     }
 
-                    BardFx.CalmMark(foe, calm);
+                    if (asleep)
+                    {
+                        Mirror(foe, (float)(ends - now), h.Song);
+                    }
                 }
             }
 
-            if (calmed.Count > 256)
+            // Sleepers wake when the song ends, when they leave its reach, or when their owner woke them.
+            for (int i = calmNow.Count - 1; i >= 0; i--)
             {
-                calmed.Clear();
-                for (int i = 0; i < heard.Count; i++)
+                BardCalm calm = calmNow[i];
+                Character foe = calm == null ? null : calm.GetComponent<Character>();
+                if (foe == null || Time.time >= calm.Until)
                 {
-                    if (heard[i].Song.Button == Calm)
+                    if (foe != null && foe.IsOwner())
                     {
-                        calmed.Add(heard[i].Key);
+                        Statuses.Clear(foe, CalmStatus);
                     }
+
+                    calmNow.RemoveAt(i);
+                    continue;
                 }
+
+                ZDO zdo = Zdo(foe);
+                bool covered = any && Best(foe, Calm) != null;
+                if (!covered || foe.IsDead() || zdo == null || zdo.GetLong(SleepKey, 0L) / 10.0 <= now)
+                {
+                    Wake(foe);
+                }
+            }
+        }
+
+        private static void Mirror(Character foe, float left, SkillDef song)
+        {
+            BardCalm calm = foe.GetComponent<BardCalm>();
+            if (calm == null)
+            {
+                calm = foe.gameObject.AddComponent<BardCalm>();
+            }
+
+            // A hit sent from here takes a moment to reach the owner.
+            if (!foe.IsOwner() && Time.time < calm.HitUntil)
+            {
+                return;
+            }
+
+            bool fresh = Time.time >= calm.Until || !calmNow.Contains(calm);
+            calm.Until = Time.time + Mathf.Max(0.1f, left);
+            if (foe.IsOwner() && (fresh || !Statuses.Has(foe, CalmStatus)))
+            {
+                DivineLightBeam.Clear(foe.GetBaseAI(), true);
+                Statuses.FromSkill(foe, CalmStatus, "attr", Mathf.Max(0.5f, left), 1f, song, false, delegate (ClassStatus s) { s.SpeedMul = 0f; });
+            }
+            else if (foe.IsOwner())
+            {
+                ClassStatus status = Statuses.Find(foe, CalmStatus);
+                if (status != null)
+                {
+                    status.ResetTime();
+                    status.m_ttl = Mathf.Max(0.5f, left);
+                }
+            }
+
+            if (fresh)
+            {
+                if (!calmNow.Contains(calm))
+                {
+                    calmNow.Add(calm);
+                }
+
+                BardFx.CalmMark(foe, calm);
             }
         }
 
@@ -754,50 +843,27 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            c.GetComponent<BardCalm>().Until = 0f;
-            Statuses.Clear(c, CalmStatus);
-        }
-
-        // ---- Hide ----
-
-        private static bool Revealed(Player who)
-        {
-            ZDO zdo = Zdo(who);
-            return zdo != null && zdo.GetLong(RevealKey, 0L) > (long)(Now * 10.0);
-        }
-
-        private static void Reveal(Player who)
-        {
-            Heard h = Best(who, Hide);
-            ZDO zdo = Zdo(who);
-            if (h == null || zdo == null || !who.IsOwner())
+            BardCalm calm = c.GetComponent<BardCalm>();
+            calm.Until = 0f;
+            if (c.IsOwner())
             {
-                return;
+                ZDO zdo = Zdo(c);
+                if (zdo != null && zdo.GetLong(SleepKey, 0L) != 0L)
+                {
+                    zdo.Set(SleepKey, 0L);
+                }
+
+                Statuses.Clear(c, CalmStatus);
             }
-
-            zdo.Set(RevealKey, (long)((h.Ends + 0.5) * 10.0));
-            Statuses.Clear(who, "vc_song_" + Hide);
-        }
-
-        internal static bool Hidden(Player who)
-        {
-            return heard.Count > 0 && Best(who, Hide) != null && !Revealed(who);
+            else
+            {
+                calm.HitUntil = Time.time + 1.5f;
+            }
         }
 
         internal static bool Lost(Character viewer, Character target)
         {
-            if (heard.Count == 0 && calmNow.Count == 0)
-            {
-                return false;
-            }
-
-            if (viewer != null && viewer != target && Calmed(viewer))
-            {
-                return true;
-            }
-
-            Player who = target as Player;
-            return who != null && Hidden(who) && (viewer == null || !Boss(viewer));
+            return calmNow.Count > 0 && viewer != null && viewer != target && Calmed(viewer);
         }
 
         // ---- Status hooks ----
@@ -837,17 +903,12 @@ namespace ValheimClasses.Gameplay
         {
             private static void Prefix(Character __instance, HitData hit)
             {
-                if ((heard.Count == 0 && calmNow.Count == 0) || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
+                if (calmNow.Count == 0 || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
                 {
                     return;
                 }
 
                 Wake(__instance);
-                Player attacker = hit.GetAttacker() as Player;
-                if (attacker != null && attacker != __instance && heard.Count > 0)
-                {
-                    Reveal(attacker);
-                }
             }
         }
 
@@ -856,17 +917,12 @@ namespace ValheimClasses.Gameplay
         {
             private static void Prefix(Character __instance, HitData hit)
             {
-                if ((heard.Count == 0 && calmNow.Count == 0) || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
+                if (calmNow.Count == 0 || __instance == null || hit == null || hit.GetTotalDamage() <= 0.5f)
                 {
                     return;
                 }
 
                 Wake(__instance);
-                Player who = __instance as Player;
-                if (who != null && heard.Count > 0 && hit.GetAttacker() != null)
-                {
-                    Reveal(who);
-                }
             }
         }
 
@@ -996,5 +1052,6 @@ namespace ValheimClasses.Gameplay
     internal sealed class BardCalm : MonoBehaviour
     {
         internal float Until;
+        internal float HitUntil;
     }
 }
