@@ -380,6 +380,11 @@ namespace ValheimClasses.State
                 ids.Remove("cleric.66.solace");
                 // The level 2 Wrath became Smite, its own skill. Level 62 Wrath keeps cleric.62.wrath.
                 MoveMonkSkill(ids, "cleric.2.wrath", "cleric.2.smite");
+                // Blessed Hammer (level 24) was added in Volume III; Clerics who already learned L26 or L30 get it too.
+                if (ids.Contains("cleric.26.turn") || ids.Contains("cleric.30.mercy"))
+                {
+                    ids.Add("cleric.24.blessedhammer");
+                }
             }
 
             if (classId == "bard")

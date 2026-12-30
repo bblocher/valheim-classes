@@ -521,6 +521,7 @@ namespace ValheimClasses.Gameplay
             }
 
             HolyWeapon.ApplyHit(attacker, hit);
+            BlessedHammer.ApplyHit(attacker, hit);
 
             ClassStatus shape = Statuses.Find(attacker, "vc_shape");
             if (shape != null && shape.HitMul != 0f)

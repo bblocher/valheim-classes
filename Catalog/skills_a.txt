@@ -6,8 +6,8 @@ warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0
 warrior|13|Turtle King|Passive|Hold a second shield in your main hand while one is in your off hand. Two shields add their block armor together, but you can't parry.|warcry|stats|0|0|0|turtleKing=1|0
 warrior|17|Shielding Gong|Active|Strike your shield to sound a metallic gong, taunting foes and raising nearby allies' armor.|challenge|wargong|3|16|12|sta|1
 warrior|21|Intercept|Active|You dash to a nearby ally. While dashing and for a short time beside them, damage they would take is redirected to you. With no ally in reach you dash forward.|intercept|intercept|18|4|14|sta|1
-warrior|25|Riposte|Active|Right after a block, you slam the foes around you. A boss only slows.|riposte|warriposte|16|4.5|12|blunt:sta|1
-warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Riposte hits harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
+warrior|25|Retaliate|Active|For 5 s, absorb part of incoming hits before they touch you or your shield, then release all stored damage onto nearby foes.|riposte|warriposte|10|5|300|blunt:sta|1
+warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Retaliate releases harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|29|Shield Oath|Aura|While you hold block, you and nearby allies gain armor.|shieldoath|stats|0|0|0|blockArmor=10|0
 warrior|33|Living Shield|Passive|While Shielding Gong is up, your armor rises.|living|stats|0|0|0|challengeArmor=14|0
 warrior|37|Slam|Active|You hit the ground. Foes around you take a blunt hit and move slower. A boss only slows.|slam|warslam|22|5|16|blunt:sta|1
@@ -92,7 +92,8 @@ cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|medi
 cleric|15|Stun|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
 cleric|20|Revive|Active|Revive a fallen ally with 35% of their lost skill experience back.|revive|raise|0.4|3|20|eitr|1|18
 cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|0|0|0|armorAura=8|0
-cleric|26|Word of Spirit|Active|Spirit damage hits the foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
+cleric|24|Blessed Hammer|Active|Blesses your one- or two-handed blunt weapons for 30 s, adding damage scaled by Divinity.|blessedhammer|clehammer|20|30|20|eitr:spirit|1|16
+cleric|26|Word of Spirit|Active|Spirit damage pulses on foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
 cleric|30|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you heal.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.55|0
 cleric|32|Greater Healing|Active|A strong heal returns health to your target, or to you, and washes over nearby allies.|greaterheal|cleheal|65|0|14|eitr|1|22
 cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons, wraiths, and other undead more.|bane|stats|0|0|0|undead=0.25|0

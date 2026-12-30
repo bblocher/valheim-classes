@@ -34,7 +34,6 @@ namespace ValheimClasses.Gameplay
         private const float BashConeDot = 0.72f;
         private const string GongArmorStatus = "vc_gong_armor";
         private const float GongArmorDuration = 12f;
-        private const float BlockWindow = 5f;
         private const float TauntPulse = 1.25f;
         private const float RallyGap = 4f;
         private const float RallyReach = 8f;
@@ -42,7 +41,6 @@ namespace ValheimClasses.Gameplay
         private const float CleaveReach = 3.2f;
         private const float StaggerKept = 0.2f;
 
-        private static readonly Dictionary<long, float> lastBlock = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> nextTaunt = new Dictionary<long, float>();
         private static readonly Dictionary<long, float> nextRally = new Dictionary<long, float>();
         private static int splashDepth;
@@ -168,49 +166,13 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Slams the foes around you after a block that just held. Shield Wall adds to the hit.
-        /// A normal foe is staggered. A boss only slows.
+        /// Activates Retaliate: for 5 seconds, absorbs a level-scaled fraction of incoming hits
+        /// before they reach the player or shield, then releases all stored damage as a 5 m blunt burst.
         /// </summary>
-        /// <param name="player">The warrior casting Riposte. Null does nothing.</param>
-        /// <param name="skill">The Riposte row. A is the blunt hit, B is the radius.</param>
-        /// <returns>True when at least one foe was hit.</returns>
         [ClassCast("warriposte")]
         public static bool WarRiposte(Player player, SkillDef skill)
         {
-            if (!IsWarrior(player) || skill == null)
-            {
-                return false;
-            }
-
-            if (!BlockedRecently(player))
-            {
-                EffectVisuals.Say(player, "Block a hit first.");
-                return false;
-            }
-
-            float radius = ClampRadius(skill.B, 4.5f);
-            List<Character> foes = FoesAround(player, player.transform.position, radius);
-
-            float damage = Strike(player, skill.A > 0f ? skill.A : 16f);
-            float wall = SkillMath.Stat(player, "warwall");
-            if (wall > 0f)
-            {
-                damage *= 1f + wall;
-            }
-
-            for (int i = 0; i < foes.Count; i++)
-            {
-                Character foe = foes[i];
-                EffectVisuals.Hit(foe, player, "blunt", damage, false);
-                if (foe != null && !foe.IsDead())
-                {
-                    Shove(player, foe, skill);
-                }
-            }
-
-            lastBlock[player.GetPlayerID()] = 0f;
-            EffectVisuals.Flash(player.transform.position, "blunt", radius + 1f);
-            return true;
+            return RetaliateEffect.Begin(player, skill);
         }
 
         /// <summary>
@@ -358,19 +320,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            lastBlock[player.GetPlayerID()] = Time.time;
             Rally(player);
-        }
-
-        private static bool BlockedRecently(Player player)
-        {
-            float at;
-            if (player == null || !lastBlock.TryGetValue(player.GetPlayerID(), out at))
-            {
-                return false;
-            }
-
-            return Time.time - at <= BlockWindow && Time.time - at >= 0f;
         }
 
         private static bool Holding(Player player)

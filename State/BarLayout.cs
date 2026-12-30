@@ -372,6 +372,20 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "cleric" && player == Player.m_localPlayer && SaveSync.Read(player, BlessedHammerKey) != "1")
+            {
+                if (LearnedSkills.IsLearned(player, "cleric", "cleric.24.blessedhammer"))
+                {
+                    if (!Holds(slots, "blessedhammer"))
+                    {
+                        Fill(player, classId, slots, "blessedhammer", level);
+                        dirty = true;
+                    }
+
+                    SaveSync.Write(player, BlessedHammerKey, "1");
+                }
+            }
+
             if (DropMissing(classId, slots))
             {
                 dirty = true;
@@ -401,6 +415,7 @@ namespace ValheimClasses.State
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
         private const string CelestialKey = "ValheimClasses.BarCelestialFists";
         private const string SmiteKey = "ValheimClasses.BarClericSmite";
+        private const string BlessedHammerKey = "ValheimClasses.BarClericBlessedHammer";
         private const string TigerKey = "ValheimClasses.BarTigerClaw";
 
         private static bool IsCaster(string classId)

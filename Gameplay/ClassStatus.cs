@@ -782,6 +782,17 @@ namespace ValheimClasses.Gameplay
                 Line(text, "Damage " + SignedPercent(Power));
             }
 
+            if (name == RetaliateEffect.Status)
+            {
+                Line(text, "Absorbing " + Whole(Power * 100f) + "% of incoming damage");
+                Line(text, "Stored release " + Whole(Absorb));
+            }
+
+            if (name == BlessedHammer.Status && Power > 0.001f)
+            {
+                Line(text, "1h/2h blunt weapon damage " + SignedPercent(Power));
+            }
+
             if (name == "vc_mark" && Power > 0.001f)
             {
                 float taken = Token == "dot" ? Power * 0.5f : Power;

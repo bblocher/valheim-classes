@@ -52,6 +52,8 @@ namespace ValheimClasses.Gameplay
             AuraProtectionStatus.Tick();
             ShieldBashSwing.Register();
             ShieldingGongEffect.Register();
+            RetaliateEffect.Register();
+            WordOfSpiritField.Register();
             InterceptDash.Register();
             DivineInterventionEffect.Register();
             ShieldBashKnockback.Register();

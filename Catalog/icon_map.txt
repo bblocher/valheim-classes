@@ -185,7 +185,7 @@ warrior|shieldwall|towershield
 warrior|warcry|turtleking
 warrior|challenge|warrior_gong
 warrior|intercept|dash
-warrior|riposte|sword
+warrior|riposte|warrior_retaliate
 warrior|shieldoath|glowshield
 warrior|living|heartshield
 warrior|slam|crackground
@@ -223,6 +223,7 @@ cleric|favor|chalice
 cleric|light|nimbus
 cleric|heal|heart
 cleric|blessing|shield
+cleric|blessedhammer|cleric_blessedhammer
 cleric|turn|cleric_wordofspirit
 cleric|bane|skull
 cleric|antidote|vial

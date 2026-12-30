@@ -483,6 +483,10 @@ namespace ValheimClasses.Gameplay
                 case "intercept":
                     Intercept(player, skill);
                     break;
+                case "clehammer":
+                    BlessedHammer.Cast(player, skill);
+                    Accept();
+                    break;
                 case "burst":
                     if (DivineSmite(skill))
                     {
@@ -4102,6 +4106,13 @@ namespace ValheimClasses.Gameplay
             if (!UsesEitr(skill) && radius > 5.5f)
             {
                 radius = 5.5f;
+            }
+
+            if (WordOfSpiritField.Is(skill))
+            {
+                WordOfSpiritField.Cast(player, center, skill, damage * WordOfSpiritField.PulseDamageShare, radius);
+                Accept();
+                return;
             }
 
             EachEnemy(center, radius, player, delegate (Character foe)
@@ -8796,7 +8807,7 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Dual-wield shields; combined block armor, no parry");
                     return true;
                 case "warwall":
-                    lines.Add("Riposte damage +" + Percent(scaled));
+                    lines.Add("Retaliate release damage +" + Percent(scaled));
                     return true;
                 case "warshare":
                     lines.Add("While Shielding Gong is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
@@ -9070,6 +9081,15 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "burst":
                 case "explode":
+                    if (WordOfSpiritField.Is(skill))
+                    {
+                        float pulseBase = skill.A * WordOfSpiritField.PulseDamageShare;
+                        AddPair(lines, "Damage per pulse (1 s)", pulseBase, NowHit(player, skill, skill.A) * WordOfSpiritField.PulseDamageShare);
+                        lines.Add("Duration " + Number(WordOfSpiritField.Duration(player)) + " s (2-10 s by Divinity)");
+                        lines.Add("Radius " + Number(skill.B) + " m");
+                        break;
+                    }
+
                     AddPair(lines, "Damage", skill.A, NowHit(player, skill, skill.A));
                     // Divine Smite hits only what the weapon touches, so it has no radius.
                     if (skill.B > 0f && !DivineSmite(skill))
@@ -9270,6 +9290,14 @@ namespace ValheimClasses.Gameplay
                         lines.Add("Splash heal " + Percent(ClericKit.WashShare(player) * DivinitySkill.ClericFactor(player)) + " of target max health");
                     }
 
+                    break;
+                case "warriposte":
+                    lines.Add("Absorb: " + Percent(RetaliateEffect.AbsorbFraction(player)) + " of incoming hits for 5 s (10%-80% by level)");
+                    lines.Add("Release: all stored damage as blunt within " + Number(RetaliateEffect.Radius) + " m");
+                    break;
+                case "clehammer":
+                    lines.Add("1h/2h blunt weapon damage +" + Percent(BlessedHammer.BonusShare(player)) + " (scales with Divinity)");
+                    lines.Add("Seconds " + Number(skill.B > 0f ? skill.B : BlessedHammer.Duration));
                     break;
                 case "wargong":
                     lines.Add("Range: " + Number(WarriorKit.GongRange(player)) + " m (3-20 m by level)");
@@ -10676,6 +10704,11 @@ namespace ValheimClasses.Gameplay
                 return VampiricTouch.Cooldown(player);
             }
 
+            if (RetaliateEffect.Is(skill))
+            {
+                return RetaliateEffect.Cooldown(player);
+            }
+
             string op = skill.Op;
             string arg = skill.Arg ?? string.Empty;
             if (op == "song" || op == "light")
@@ -11431,7 +11464,7 @@ namespace ValheimClasses.Gameplay
             return best;
         }
 
-        private static void EachEnemy(Vector3 pos, float radius, Player owner, System.Action<Character> action)
+        internal static void EachEnemy(Vector3 pos, float radius, Player owner, System.Action<Character> action)
         {
             Character[] all = Object.FindObjectsOfType<Character>();
             for (int i = 0; i < all.Length; i++)
@@ -13532,7 +13565,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_staff_elder_cast";
             }
 
-            if (op == "light")
+            if (op == "light" || op == "clehammer")
             {
                 return "sfx_demister_start";
             }
