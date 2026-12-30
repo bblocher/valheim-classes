@@ -45,6 +45,16 @@ namespace ValheimClasses.Gameplay
         }
 
         // Jab, Tiger Claw, Double Attack, Round Kick, Dragon Punch, Kick, and Flying Kick.
+        /// <summary>
+        /// The player's vanilla Unarmed (Fists) skill, from 0 to 100.
+        /// </summary>
+        /// <param name="player">The monk whose Fists skill is read. Null reads as 0.</param>
+        /// <returns>The Fists skill level.</returns>
+        internal static float Unarmed(Player player)
+        {
+            return Level(player);
+        }
+
         internal static float Strike(Player player, SkillDef skill)
         {
             if (player == null || skill == null || skill.ClassId != "monk")

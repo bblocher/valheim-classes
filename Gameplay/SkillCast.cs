@@ -4322,15 +4322,17 @@ namespace ValheimClasses.Gameplay
             return way.sqrMagnitude <= 0.04f || Vector3.Dot(forward.normalized, way.normalized) > 0f;
         }
 
-        internal static void FinishFlyingKick(Player player, Character foe, SkillDef skill)
+        internal static float FinishFlyingKick(Player player, Character foe, SkillDef skill)
         {
-            if (player == null || foe == null || foe.IsDead() || IsFriendly(player, foe))
+            if (player == null || foe == null || foe.IsDead() || IsFriendly(player, foe) || skill == null)
             {
-                return;
+                return 0f;
             }
 
             Stagger(player, foe, skill.A, skill);
-            StrikeStun(player, foe, skill);
+            float damage = PhysicalAmount(player, StunDamage(skill)) * MonkFists.Strike(player, skill);
+            EffectVisuals.Hit(foe, player, "blunt", damage, false);
+            return damage;
         }
 
         private static void Stun(Player player, SkillDef skill)

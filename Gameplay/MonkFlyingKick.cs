@@ -46,6 +46,10 @@ namespace ValheimClasses.Gameplay
         private Vector3 flightStart;
         private Vector3 last;
         private MonkFlyPose pose;
+        private Character lockedTarget;
+        private bool resolved;
+        private float peakHeight;
+        private float flierCap;
 
         /// <summary>
         /// Registers the RPCs that play the Flying Kick flip and lean on other clients.
@@ -119,9 +123,18 @@ namespace ValheimClasses.Gameplay
             move.last = move.start;
             current = move;
             move.pose = MonkFlyPose.Start(who);
+            move.lockedTarget = foe;
+            move.resolved = false;
+            float fists = MonkFists.Unarmed(who);
+            move.peakHeight = 3f + (5f * fists / 100f);
+            move.flierCap = 5f + (3f * fists / 100f);
+            if (move.pose != null)
+            {
+                move.pose.SetAirtime(0.70f + (0.08f * move.peakHeight));
+            }
 
             move.Face();
-            who.ForceJump(Vector3.up * 6f, true);
+            who.ForceJump(Vector3.up * move.JumpLaunch(), true);
             return true;
         }
 
@@ -129,7 +142,7 @@ namespace ValheimClasses.Gameplay
         {
             if (current != null && current.active && current.player == who && !Is(s))
             {
-                current.Stop(false);
+                current.EndEarly("cancelled by another skill");
             }
         }
 
@@ -137,7 +150,7 @@ namespace ValheimClasses.Gameplay
         {
             if (current != null && current.active && current.player == who)
             {
-                current.Stop(false);
+                current.EndEarly("cancelled");
             }
         }
 
@@ -145,7 +158,7 @@ namespace ValheimClasses.Gameplay
         {
             if (active && (player == null || Interrupted()))
             {
-                Stop(false);
+                EndEarly(player == null ? "player gone" : "interrupted");
             }
 
             if (!active && landing)
@@ -202,14 +215,42 @@ namespace ValheimClasses.Gameplay
 
             if (Interrupted())
             {
-                Stop(false);
+                if (!untargeted && lockedTarget != null && !lockedTarget.IsDead() && player != null && !player.IsDead())
+                {
+                    target = lockedTarget;
+                    FinishAtTarget("interrupted");
+                }
+                else
+                {
+                    if (!resolved)
+                    {
+                        resolved = true;
+                        LogSkip("interrupted");
+                    }
+
+                    Stop(false);
+                }
+
                 return;
             }
 
             if (!untargeted && (target == null || target.IsDead() || SkillCast.FriendlyTo(player, target)))
             {
-                Stop(true);
-                return;
+                if (lockedTarget != null && !lockedTarget.IsDead() && !SkillCast.FriendlyTo(player, lockedTarget))
+                {
+                    target = lockedTarget;
+                }
+                else
+                {
+                    if (!resolved)
+                    {
+                        resolved = true;
+                        LogSkip(target == null ? "target lost" : (target.IsDead() ? "target dead" : "target friendly"));
+                    }
+
+                    Stop(true);
+                    return;
+                }
             }
 
             dt = dt > 0f ? dt : Time.fixedDeltaTime;
@@ -235,7 +276,7 @@ namespace ValheimClasses.Gameplay
                 }
                 else
                 {
-                    Stop(true);
+                    FinishForward("timeout");
                 }
 
                 return;
@@ -245,7 +286,8 @@ namespace ValheimClasses.Gameplay
 
             if (elapsed <= JumpSeconds)
             {
-                float up = Mathf.Lerp(6f, 3.5f, elapsed / JumpSeconds);
+                float launch = JumpLaunch();
+                float up = Mathf.Lerp(launch, launch * 0.55f, elapsed / JumpSeconds);
                 lastHorizontalSpeed = 0f;
                 Drive(Vector3.up * up, dt);
                 return;
@@ -266,6 +308,7 @@ namespace ValheimClasses.Gameplay
                 flightStart = pos;
                 float gap = Mathf.Max(0f, toward.magnitude - ContactDistance());
                 flightDuration = Mathf.Clamp(gap / 14f, 0.32f, 0.75f);
+                flightDuration = Mathf.Max(flightDuration, 0.45f + (0.08f * peakHeight));
             }
 
             flightTime += dt;
@@ -294,7 +337,7 @@ namespace ValheimClasses.Gameplay
                 end.y = AimHeight(target);
 
                 Vector3 desired = Vector3.Lerp(flightStart, end, t);
-                desired.y += 4f * 0.7f * t * (1f - t);
+                desired.y += 4f * ArcHeight() * t * (1f - t);
                 velocity = (desired - pos) / dt;
             }
             else
@@ -304,7 +347,7 @@ namespace ValheimClasses.Gameplay
                 velocity = direction * 14f + Vector3.up * lift;
             }
 
-            velocity = Vector3.ClampMagnitude(velocity, 28f);
+            velocity = Vector3.ClampMagnitude(velocity, 28f + (4f * peakHeight));
 
             Vector3 flat = velocity;
             flat.y = 0f;
@@ -328,7 +371,7 @@ namespace ValheimClasses.Gameplay
             {
                 flying = true;
                 flightStart = pos;
-                flightDuration = 0.75f;
+                flightDuration = Mathf.Max(0.75f, 0.45f + (0.08f * peakHeight));
                 int mask = LayerMask.GetMask("terrain", "static_solid", "Default", "piece");
                 RaycastHit ground;
                 if (Physics.Raycast(end + (Vector3.up * 1.5f), Vector3.down, out ground, 4f, mask, QueryTriggerInteraction.Ignore))
@@ -365,13 +408,7 @@ namespace ValheimClasses.Gameplay
                 Drive(Vector3.zero, dt);
                 if (KickExtended() || contactTime > 0.5f)
                 {
-                    Character victim = ForwardVictim();
-                    SkillDef used = skill;
-                    Stop(true);
-                    if (victim != null)
-                    {
-                        SkillCast.FinishFlyingKick(player, victim, used);
-                    }
+                    FinishForward("forward end");
                 }
 
                 return;
@@ -399,8 +436,8 @@ namespace ValheimClasses.Gameplay
 
             float t = Mathf.Clamp01(flightTime / flightDuration);
             Vector3 desired = Vector3.Lerp(flightStart, end, t);
-            desired.y = Mathf.Lerp(flightStart.y, end.y, t) + (4f * 0.7f * t * (1f - t));
-            Vector3 velocity = Vector3.ClampMagnitude((desired - pos) / dt, 28f);
+            desired.y = Mathf.Lerp(flightStart.y, end.y, t) + (4f * ArcHeight() * t * (1f - t));
+            Vector3 velocity = Vector3.ClampMagnitude((desired - pos) / dt, 28f + (4f * peakHeight));
             Vector3 flat = velocity;
             flat.y = 0f;
             lastHorizontalSpeed = flat.magnitude;
@@ -510,13 +547,31 @@ if (delta.sqrMagnitude < bestDistance)
             return kickTime >= KickSeconds;
         }
 
-        // Low fliers up to 5 m above the starting height are met at their own height. Higher fliers are met 5 m up.
+
+        // The opening jump covers about 35% of the peak. The flight arc supplies the rest, so the top of the flip is about peakHeight above the start.
+        private float JumpRise()
+        {
+            return 0.35f * peakHeight;
+        }
+
+        private float JumpLaunch()
+        {
+            return JumpRise() / (0.775f * JumpSeconds);
+        }
+
+        private float ArcHeight()
+        {
+            float risen = Mathf.Max(0f, flightStart.y - start.y);
+            return Mathf.Max(0.7f, peakHeight - risen);
+        }
+
+        // Low fliers above the starting height are met at their own height, up to a cap that grows with Fists from 5 m to 8 m.
         private float AimHeight(Character foe)
         {
             float rise = foe.transform.position.y - start.y;
             if (rise > 0.35f)
             {
-                return start.y + Mathf.Min(rise, 5f);
+                return start.y + Mathf.Min(rise, flierCap);
             }
 
             return foe.transform.position.y;
@@ -541,9 +596,20 @@ if (delta.sqrMagnitude < bestDistance)
 
         private void FinishAtTarget()
         {
-            Character victim = target;
+            FinishAtTarget("arrived");
+        }
+
+        private void FinishAtTarget(string reason)
+        {
+            if (resolved)
+            {
+                Stop(true);
+                return;
+            }
+
+            Character victim = target != null ? target : lockedTarget;
             SkillDef used = skill;
-            if (victim != null && !victim.IsDead() && !SkillCast.FriendlyTo(player, victim))
+            if (victim != null && !victim.IsDead() && player != null && !SkillCast.FriendlyTo(player, victim))
             {
                 Vector3 land = LandingPoint(victim);
                 player.transform.position = land;
@@ -557,12 +623,87 @@ if (delta.sqrMagnitude < bestDistance)
                     Kick();
                 }
 
+                resolved = true;
                 Stop(true);
-                SkillCast.FinishFlyingKick(player, victim, used);
+                float amount = SkillCast.FinishFlyingKick(player, victim, used);
+                if (amount > 0f)
+                {
+                    Debug.Log("Valheim Classes Flying Kick hit " + victim.GetHoverName() + " for " + amount.ToString("0.#") + " (" + reason + ").");
+                }
+                else
+                {
+                    LogSkip("damage not applied (" + reason + ")");
+                }
                 return;
             }
 
+            resolved = true;
+            LogSkip(victim == null ? "no target" : (victim.IsDead() ? "target dead" : "target friendly"));
             Stop(true);
+        }
+
+        private void LogSkip(string reason)
+        {
+            Debug.Log("Valheim Classes Flying Kick skipped: " + reason + ".");
+        }
+
+        private void EndEarly(string reason)
+        {
+            if (!active)
+            {
+                return;
+            }
+
+            if (!untargeted && lockedTarget != null && !lockedTarget.IsDead() && player != null && !player.IsDead())
+            {
+                target = lockedTarget;
+                FinishAtTarget(reason);
+                return;
+            }
+
+            if (untargeted)
+            {
+                FinishForward(reason);
+                return;
+            }
+
+            if (!resolved)
+            {
+                resolved = true;
+                LogSkip(reason);
+            }
+
+            Stop(false);
+        }
+
+        private void FinishForward(string reason)
+        {
+            if (resolved)
+            {
+                Stop(true);
+                return;
+            }
+
+            Character victim = ForwardVictim();
+            SkillDef used = skill;
+            resolved = true;
+            Stop(true);
+            if (victim != null && player != null && !victim.IsDead())
+            {
+                float amount = SkillCast.FinishFlyingKick(player, victim, used);
+                if (amount > 0f)
+                {
+                    Debug.Log("Valheim Classes Flying Kick hit " + victim.GetHoverName() + " for " + amount.ToString("0.#") + " (" + reason + ").");
+                }
+                else
+                {
+                    LogSkip("damage not applied (" + reason + ")");
+                }
+            }
+            else
+            {
+                LogSkip("no enemy in front (" + reason + ")");
+            }
         }
 
         private void Stop(bool halt)
@@ -635,7 +776,7 @@ if (delta.sqrMagnitude < bestDistance)
                 catch (System.Exception e)
                 {
                     Debug.LogException(e);
-                    move.Stop(true);
+                    move.EndEarly("error");
                 }
             }
         }
@@ -679,6 +820,7 @@ if (delta.sqrMagnitude < bestDistance)
         private bool legOut;
         private bool remote;
         private bool ended;
+        private float airtime = 0.55f;
 
         internal static void Register()
         {
@@ -770,6 +912,15 @@ if (delta.sqrMagnitude < bestDistance)
             return pose;
         }
 
+        /// <summary>
+        /// Sets how long the front flip should take, so it stays timed to the Flying Kick airtime.
+        /// </summary>
+        /// <param name="seconds">Seconds from the start of the pose until the flip should be finished.</param>
+        internal void SetAirtime(float seconds)
+        {
+            airtime = Mathf.Clamp(seconds, 0.45f, 1.4f);
+        }
+
         internal void SetLegOut()
         {
             legOut = true;
@@ -846,7 +997,7 @@ if (delta.sqrMagnitude < bestDistance)
             }
 
             elapsed += Time.deltaTime;
-            if (remote && elapsed > 0.55f)
+            if (remote && elapsed > airtime)
             {
                 legOut = true;
             }
@@ -857,7 +1008,8 @@ if (delta.sqrMagnitude < bestDistance)
                 return;
             }
 
-            float flipTime = Mathf.Clamp01((elapsed - 0.12f) / 0.40f);
+            float flipSpan = Mathf.Max(0.40f, airtime - 0.12f);
+            float flipTime = Mathf.Clamp01((elapsed - 0.12f) / flipSpan);
             if (flipTime < 1f)
             {
                 float angle = 360f * Mathf.SmoothStep(0f, 1f, flipTime);
