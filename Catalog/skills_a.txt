@@ -3,7 +3,7 @@
 warrior|1|Bulwark|Passive|Gain increased defense based off your armor.|bulwark|stats|0|0|0|bulwarkArmor=1|0
 warrior|2|Bash|Active|You slam your shield into your target.|bash|warbash|10|0|8|blunt:sta|1
 warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0|0|0|brace=8|0
-warrior|13|War Cry|Aura|After you block, you and nearby allies hit harder for a short time.|warcry|stats|0|0|0|warcry=0.12|0
+warrior|13|Turtle King|Passive|Hold a second shield in your main hand while one is in your off hand. Two shields add their block armor together, but you can't parry.|warcry|stats|0|0|0|turtleKing=1|0
 warrior|17|Challenge|Active|Nearby foes turn on you and keep turning until the call ends.|challenge|taunt|12|16|12|sta|1
 warrior|21|Intercept|Active|You cross to a nearby ally and your armor rises. With no ally in reach you step forward.|intercept|intercept|18|8|14|sta|1
 warrior|25|Riposte|Active|Right after a block, you slam the foes around you. A boss only slows.|riposte|warriposte|16|4.5|12|blunt:sta|1

@@ -175,35 +175,6 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Posts the warrior's war cry on nearby allies, including the warrior, for a short time.
-        /// </summary>
-        /// <param name="player">The warrior who just blocked.</param>
-        public static void Warcry(Player player)
-        {
-            float power = SkillMath.Stat(player, "warcry");
-            if (player == null || power <= 0f || GameRefs.Players == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player ally = GameRefs.Players[i];
-                if (ally == null || ally.IsDead() || GameRefs.IsDummy(ally))
-                {
-                    continue;
-                }
-
-                if (Vector3.Distance(ally.transform.position, player.transform.position) > 12f)
-                {
-                    continue;
-                }
-
-                Statuses.FromSkill(ally, "vc_warcry", "damage", 8f, power, SkillMath.Best(player, "warcry"), true);
-            }
-        }
-
-        /// <summary>
         /// The player who owns this status manager. The character field on it is private.
         /// </summary>
         /// <param name="seman">The status manager the game is modifying.</param>

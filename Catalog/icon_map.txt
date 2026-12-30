@@ -182,7 +182,7 @@ warrior|bulwark|shield
 warrior|bash|bash
 warrior|brace|bracer
 warrior|shieldwall|towershield
-warrior|warcry|howl
+warrior|warcry|turtleking
 warrior|challenge|eye
 warrior|intercept|dash
 warrior|riposte|sword

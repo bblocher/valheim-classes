@@ -8722,8 +8722,8 @@ namespace ValheimClasses.Gameplay
                 case "skLink":
                     lines.Add("Blood Link transfer +" + Percent(scaled));
                     return true;
-                case "warcry":
-                    lines.Add("Post-block ally damage +" + Percent(scaled));
+                case "turtleKing":
+                    lines.Add("Dual-wield shields; combined block armor, no parry");
                     return true;
                 case "warwall":
                     lines.Add("Riposte damage +" + Percent(scaled));

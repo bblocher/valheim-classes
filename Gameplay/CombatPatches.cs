@@ -522,12 +522,6 @@ namespace ValheimClasses.Gameplay
 
             HolyWeapon.ApplyHit(attacker, hit);
 
-            ClassStatus cry = Statuses.Find(attacker, "vc_warcry");
-            if (cry != null && cry.Power > 0f)
-            {
-                mul *= 1f + cry.Power;
-            }
-
             ClassStatus shape = Statuses.Find(attacker, "vc_shape");
             if (shape != null && shape.HitMul != 0f)
             {
@@ -1117,7 +1111,6 @@ namespace ValheimClasses.Gameplay
             }
 
             player.AddStamina(SkillMath.Stat(player, "brace"));
-            PassiveHooks.Warcry(player);
             float shock = SkillMath.Stat(player, "shock") > 0f ? 60f : 0f;
             AegisHeal.OnBlocked(player, __state);
             if (shock > 0f)
