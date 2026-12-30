@@ -136,10 +136,9 @@ namespace ValheimClasses.Gameplay
         private static bool sharing;
 
         /// <summary>
-        /// The hover text for this row. It lists the benefits this status is applying right now.
-        /// A refresh or a sentinel such as a form does not show a duration.
+        /// The hover text for this row. It lists the benefits this status is applying right now, without a duration.
         /// </summary>
-        /// <returns>One line per benefit, then the remaining time when this row is a real countdown.</returns>
+        /// <returns>One line per benefit currently applied by this status.</returns>
         public override string GetTooltipString()
         {
             StringBuilder text = new StringBuilder();
@@ -155,18 +154,6 @@ namespace ValheimClasses.Gameplay
             }
 
             AddBenefitLines(text);
-            if (ShowTimer && m_ttl > 1f)
-            {
-                if (text.Length > 0)
-                {
-                    text.Append('\n');
-                }
-
-                text.Append("$se_duration: <color=orange>");
-                text.Append(GetTimeString(GetRemaningTime()));
-                text.Append("</color>");
-            }
-
             return text.ToString();
         }
 
