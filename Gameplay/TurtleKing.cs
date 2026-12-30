@@ -198,6 +198,11 @@ namespace ValheimClasses.Gameplay
             activeDualShieldBlocker = null;
         }
 
+        internal static float CombineShieldStat(float a, float b)
+        {
+            return Mathf.Max(a, b) + (0.5f * Mathf.Min(a, b));
+        }
+
         internal static void AddSecondShieldBlockPower(ItemDrop.ItemData item, float skillFactor, ref float blockPower)
         {
             Humanoid blocker = activeDualShieldBlocker;
@@ -209,7 +214,41 @@ namespace ValheimClasses.Gameplay
             ItemDrop.ItemData right = blocker.RightItem;
             if (IsShield(right))
             {
-                blockPower += right.GetBlockPower(right.m_quality, skillFactor);
+                float rightPower = right.GetBlockPower(right.m_quality, skillFactor);
+                blockPower = CombineShieldStat(blockPower, rightPower);
+            }
+        }
+
+        internal static void AddSecondShieldDeflectionForce(ItemDrop.ItemData item, ref float deflectionForce)
+        {
+            Humanoid blocker = activeDualShieldBlocker;
+            if (blocker == null || item == null || item != blocker.LeftItem)
+            {
+                return;
+            }
+
+            ItemDrop.ItemData right = blocker.RightItem;
+            if (IsShield(right))
+            {
+                float rightForce = right.GetDeflectionForce(right.m_quality);
+                deflectionForce = CombineShieldStat(deflectionForce, rightForce);
+            }
+        }
+
+        internal static void AddDualShieldBodyArmor(Player player, ref float armor)
+        {
+            if (!DualShielding(player))
+            {
+                return;
+            }
+
+            ItemDrop.ItemData left = player.LeftItem;
+            ItemDrop.ItemData right = player.RightItem;
+            float leftArmor = left != null ? left.GetArmor() : 0f;
+            float rightArmor = right != null ? right.GetArmor() : 0f;
+            if (leftArmor > 0f || rightArmor > 0f)
+            {
+                armor += CombineShieldStat(leftArmor, rightArmor);
             }
         }
 
@@ -301,6 +340,24 @@ namespace ValheimClasses.Gameplay
         private static void Postfix(ItemDrop.ItemData __instance, float skillFactor, ref float __result)
         {
             TurtleKing.AddSecondShieldBlockPower(__instance, skillFactor, ref __result);
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetDeflectionForce), typeof(int))]
+    internal static class TurtleKingDeflectionPatch
+    {
+        private static void Postfix(ItemDrop.ItemData __instance, ref float __result)
+        {
+            TurtleKing.AddSecondShieldDeflectionForce(__instance, ref __result);
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), nameof(Player.GetBodyArmor))]
+    internal static class TurtleKingBodyArmorPatch
+    {
+        private static void Postfix(Player __instance, ref float __result)
+        {
+            TurtleKing.AddDualShieldBodyArmor(__instance, ref __result);
         }
     }
 

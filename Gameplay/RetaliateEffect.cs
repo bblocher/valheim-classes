@@ -290,8 +290,7 @@ namespace ValheimClasses.Gameplay
 
                 if (release && amount > 0.5f)
                 {
-                    float wall = SkillMath.Stat(player, "warwall");
-                    float dealt = amount * (1f + Mathf.Max(0f, wall));
+                    float dealt = amount;
                     Vector3 center = player.transform.position;
                     SkillCast.EachEnemy(center, Radius, player, delegate (Character foe)
                     {

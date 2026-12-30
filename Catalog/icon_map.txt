@@ -180,13 +180,13 @@ druid|tree|tree_form
 wizard|arcaneshield|arcane_shield
 warrior|bulwark|shield
 warrior|bash|bash
-warrior|brace|bracer
-warrior|shieldwall|towershield
+warrior|brace|warrior_immovable
+warrior|shieldwall|warrior_impact_reduction
 warrior|warcry|turtleking
 warrior|challenge|warrior_gong
 warrior|intercept|dash
 warrior|riposte|warrior_retaliate
-warrior|shieldoath|glowshield
+warrior|shieldoath|warrior_true_tenacity
 warrior|living|heartshield
 warrior|slam|crackground
 warrior|line|stance

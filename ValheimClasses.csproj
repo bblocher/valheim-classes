@@ -8,7 +8,7 @@
     <OutputPath>bin\</OutputPath>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.375</Version>
+    <Version>0.3.376</Version>
     <Description>EverQuest-style classes for Valheim.</Description>
   </PropertyGroup>
 
@@ -34,6 +34,13 @@
     <EmbeddedResource Include="Catalog\scroll_felt.wav" LogicalName="ValheimClasses.Catalog.scroll_felt.wav" />
     <EmbeddedResource Include="Catalog\mend_bandage.wav" LogicalName="ValheimClasses.Catalog.mend_bandage.wav" />
     <EmbeddedResource Include="Catalog\shielding_gong.wav" LogicalName="ValheimClasses.Catalog.shielding_gong.wav" />
+    <EmbeddedResource Include="Catalog\ck_hooves.wav" LogicalName="ValheimClasses.Catalog.ck_hooves.wav" />
+    <EmbeddedResource Include="Catalog\ck_whinny.wav" LogicalName="ValheimClasses.Catalog.ck_whinny.wav" />
+    <EmbeddedResource Include="Catalog\ck_arrive.wav" LogicalName="ValheimClasses.Catalog.ck_arrive.wav" />
+    <EmbeddedResource Include="Catalog\ck_taunt.wav" LogicalName="ValheimClasses.Catalog.ck_taunt.wav" />
+    <EmbeddedResource Include="Catalog\ck_whoosh.wav" LogicalName="ValheimClasses.Catalog.ck_whoosh.wav" />
+    <EmbeddedResource Include="Catalog\ck_hit.wav" LogicalName="ValheimClasses.Catalog.ck_hit.wav" />
+    <EmbeddedResource Include="Catalog\ck_depart.wav" LogicalName="ValheimClasses.Catalog.ck_depart.wav" />
     <!-- Never embed loose portraits/, icons/, or textures/ image assets as <EmbeddedResource>. They are loaded from disk, and embedding them duplicates megabytes into ValheimClasses.dll and the release zip. Only Catalog/ assets that have no loose copy (such as the croc and leopard models and skins) belong in the DLL. -->
     <None Include="portraits\*.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="icons\*.png" CopyToOutputDirectory="PreserveNewest" />

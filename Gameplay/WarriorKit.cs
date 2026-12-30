@@ -66,6 +66,99 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Shielding Gong cooldown: 60 s at level 17, scaling linearly to 15 s at level 80.
+        /// </summary>
+        internal static float GongCooldown(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 17;
+            float t = Mathf.Clamp01((level - 17f) / (80f - 17f));
+            return Mathf.Lerp(60f, 15f, t);
+        }
+
+        /// <summary>
+        /// Immovable (L5, button brace): knockback taken while blocking reduced 10% at L5 to 100% at L80.
+        /// </summary>
+        internal static float ImmovableReduction(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 5;
+            float t = Mathf.Clamp01((level - 5f) / (80f - 5f));
+            return Mathf.Lerp(0.10f, 1.0f, t);
+        }
+
+        /// <summary>
+        /// Impact Reduction (L27, button shieldwall): knockback enemies take when hitting your blocking shield
+        /// reduced 10% at L27 to 100% at L80.
+        /// </summary>
+        internal static float ImpactReductionFraction(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 27;
+            float t = Mathf.Clamp01((level - 27f) / (80f - 27f));
+            return Mathf.Lerp(0.10f, 1.0f, t);
+        }
+
+        /// <summary>
+        /// True Tenacity (L29, button shieldoath): stagger bar limit increased by 3% at L29 + 1% per level after.
+        /// </summary>
+        internal static float TrueTenacityBonus(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 29;
+            return 0.03f + (0.01f * Mathf.Max(0, level - 29));
+        }
+
+        [System.ThreadStatic]
+        private static Player activeImpactBlocker;
+
+        [System.ThreadStatic]
+        private static Character activeImpactAttacker;
+
+        internal static void BeginImpactBlock(Player blocker, Character attacker)
+        {
+            if (blocker != null && attacker != null && SkillMath.Stat(blocker, "impactReduction") > 0f)
+            {
+                activeImpactBlocker = blocker;
+                activeImpactAttacker = attacker;
+            }
+            else
+            {
+                activeImpactBlocker = null;
+                activeImpactAttacker = null;
+            }
+        }
+
+        internal static void EndImpactBlock()
+        {
+            activeImpactBlocker = null;
+            activeImpactAttacker = null;
+        }
+
+        internal static bool FilterPushbackForce(Character target, ref float pushForce)
+        {
+            if (target == null || pushForce <= 0f)
+            {
+                return true;
+            }
+
+            // Impact Reduction: reduce knockback enemies take when they hit the Sentinel's blocking shield.
+            if (target == activeImpactAttacker && activeImpactBlocker != null)
+            {
+                float keep = 1f - ImpactReductionFraction(activeImpactBlocker);
+                pushForce *= Mathf.Clamp01(keep);
+                return pushForce > 0.001f;
+            }
+
+            // Immovable: reduce knockback the Sentinel takes from all attacks while blocking.
+            Player player = target as Player;
+            if (player != null && player.IsBlocking() && SkillMath.Stat(player, "immovable") > 0f)
+            {
+                float keep = 1f - ImmovableReduction(player);
+                pushForce *= Mathf.Clamp01(keep);
+                return pushForce > 0.001f;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Strikes the shield (or claps dual shields together) to sound a metallic gong, taunting
         /// foes in range and granting nearby allies a temporary armor bonus based on the Sentinel's armor.
         /// </summary>
@@ -987,6 +1080,56 @@ namespace ValheimClasses.Gameplay
         public static void Postfix(Player __instance)
         {
             WarriorKit.Retarget(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
+    internal static class WarriorImpactBlockTrackPatch
+    {
+        private static void Prefix(Humanoid __instance, Character attacker)
+        {
+            WarriorKit.BeginImpactBlock(__instance as Player, attacker);
+        }
+
+        private static void Finalizer()
+        {
+            WarriorKit.EndImpactBlock();
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.ApplyPushback), typeof(HitData))]
+    internal static class WarriorPushbackHitPatch
+    {
+        private static bool Prefix(Character __instance, HitData hit)
+        {
+            if (hit == null)
+            {
+                return true;
+            }
+
+            return WarriorKit.FilterPushbackForce(__instance, ref hit.m_pushForce);
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.ApplyPushback), typeof(Vector3), typeof(float))]
+    internal static class WarriorPushbackVecPatch
+    {
+        private static bool Prefix(Character __instance, ref float pushForce)
+        {
+            return WarriorKit.FilterPushbackForce(__instance, ref pushForce);
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.GetStaggerTreshold))]
+    internal static class WarriorTrueTenacityPatch
+    {
+        private static void Postfix(Character __instance, ref float __result)
+        {
+            Player player = __instance as Player;
+            if (player != null && SkillMath.Stat(player, "trueTenacity") > 0f)
+            {
+                __result *= 1f + WarriorKit.TrueTenacityBonus(player);
+            }
         }
     }
 }

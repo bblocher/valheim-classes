@@ -35,12 +35,11 @@ namespace ValheimClasses.Gameplay
         internal const float KnightTauntRadius = 12f;
         internal const float KnightRideDistance = 15f;
 
-        private const string PetLookKey = "vc_pet";
         private const string HammerRpc = "VC_HammerOfWrath";
+        private const string KnightRpc = "VC_CelestialKnight";
         private static ZRoutedRpc listening;
-        private static bool hadKnight;
-        private static float scanWait;
         private static readonly Dictionary<int, HammerOfWrathVisual> activeHammers = new Dictionary<int, HammerOfWrathVisual>();
+        private static readonly Dictionary<int, CelestialKnightController> activeKnights = new Dictionary<int, CelestialKnightController>();
 
         internal static void Register()
         {
@@ -51,6 +50,7 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZPackage>(HammerRpc, OnHammerRpc);
+            listening.Register<ZPackage>(KnightRpc, OnKnightRpc);
         }
 
         internal static bool IsHammer(SkillDef skill)
@@ -184,6 +184,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            Register();
             float factor = DivinitySkill.ClericFactor(player);
             float duration = KnightDuration(player);
             float hp = KnightBaseHp * factor;
@@ -194,59 +195,100 @@ namespace ValheimClasses.Gameplay
                 st.Power = dmg;
             });
 
-            hadKnight = true;
-            PetService.Request(player, "Skeleton", hp, dmg, "spirit", KnightSlot, false, false, KnightLook);
-            EffectVisuals.Flash(player.GetCenterPoint() + (player.transform.forward * 2f), "spirit", 6f);
+            Vector3 fwd = player.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f)
+            {
+                fwd = Vector3.forward;
+            }
+
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+            Vector3 spawnPos = player.transform.position - (fwd * KnightRideDistance) + (right * 3.5f);
+            Vector3 rallyPos = player.transform.position + (fwd * 3.2f);
+            ZDOID id = player.GetZDOID();
+
+            if (ZRoutedRpc.instance != null && !id.IsNone())
+            {
+                ZPackage pkg = new ZPackage();
+                pkg.Write(id);
+                pkg.Write(spawnPos);
+                pkg.Write(rallyPos);
+                pkg.Write(duration);
+                pkg.Write(dmg);
+                pkg.Write(hp);
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, KnightRpc, pkg);
+            }
+            else
+            {
+                SpawnKnightLocal(player, id, spawnPos, rallyPos, duration, dmg, hp, true);
+            }
+        }
+
+        private static void OnKnightRpc(long sender, ZPackage pkg)
+        {
+            if (pkg == null)
+            {
+                return;
+            }
+
+            ZDOID id = pkg.ReadZDOID();
+            Vector3 spawnPos = pkg.ReadVector3();
+            Vector3 rallyPos = pkg.ReadVector3();
+            float duration = pkg.ReadSingle();
+            float dmg = pkg.ReadSingle();
+            float hp = pkg.ReadSingle();
+
+            Player caster = FindPlayerById(id);
+            bool isAuth = Player.m_localPlayer != null && Player.m_localPlayer.GetZDOID() == id;
+            SpawnKnightLocal(caster, id, spawnPos, rallyPos, duration, dmg, hp, isAuth);
+        }
+
+        private static void SpawnKnightLocal(Player caster, ZDOID id, Vector3 spawnPos, Vector3 rallyPos, float duration, float dmg, float hp, bool isAuth)
+        {
+            int key = id.IsNone() ? (caster != null ? caster.GetInstanceID() : 0) : id.GetHashCode();
+            if (activeKnights.TryGetValue(key, out CelestialKnightController prev) && prev != null)
+            {
+                Object.Destroy(prev.gameObject);
+            }
+
+            GameObject go = new GameObject("VC_CelestialKnight");
+            CelestialKnightController ctrl = go.AddComponent<CelestialKnightController>();
+            activeKnights[key] = ctrl;
+            ctrl.Begin(caster, id, key, spawnPos, rallyPos, duration, dmg, hp, isAuth);
+        }
+
+        internal static void ForgetKnight(int key, CelestialKnightController ctrl)
+        {
+            if (activeKnights.TryGetValue(key, out CelestialKnightController cur) && cur == ctrl)
+            {
+                activeKnights.Remove(key);
+            }
+        }
+
+        internal static Player FindPlayerById(ZDOID id)
+        {
+            if (id.IsNone())
+            {
+                return Player.m_localPlayer;
+            }
+
+            List<Player> players = Player.GetAllPlayers();
+            for (int i = 0; i < players.Count; i++)
+            {
+                Player p = players[i];
+                if (p != null && p.GetZDOID() == id)
+                {
+                    return p;
+                }
+            }
+
+            return null;
         }
 
         internal static void Tick()
         {
             Register();
-
-            Player local = Player.m_localPlayer;
-            if (local != null)
-            {
-                bool knightOn = !local.IsDead() && Statuses.Has(local, KnightStatus);
-                if (hadKnight && !knightOn)
-                {
-                    hadKnight = false;
-                    PetService.DismissLook(local, KnightLook);
-                }
-                else if (knightOn)
-                {
-                    hadKnight = true;
-                }
-            }
-
-            scanWait += Time.deltaTime;
-            if (scanWait < 0.2f)
-            {
-                return;
-            }
-
-            scanWait = 0f;
-            List<Character> all = Character.GetAllCharacters();
-            for (int i = 0; i < all.Count; i++)
-            {
-                Character c = all[i];
-                if (c == null || c.IsDead() || c.IsPlayer())
-                {
-                    continue;
-                }
-
-                ZNetView view = GameRefs.View(c);
-                ZDO zdo = view != null && view.IsValid() ? view.GetZDO() : null;
-                if (zdo == null)
-                {
-                    continue;
-                }
-
-                string look = zdo.GetString(PetLookKey, string.Empty);
-                if (look == KnightLook && c.GetComponent<CelestialKnightLook>() == null)
-                {
-                    c.gameObject.AddComponent<CelestialKnightLook>();
-                }
-            }
         }
 
         internal static Material CreateCelestialMaterial(Color tint, Color emission)
@@ -585,377 +627,6 @@ namespace ValheimClasses.Gameplay
             if (mat != null)
             {
                 Destroy(mat);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Renders the Celestial Knight as a translucent glowing white armored humanoid knight
-    /// riding a real CC0 horse (models/celestial_horse.obj) with procedural galloping,
-    /// a 15 m ride-in toward enemies, periodic 12 m taunts, and clean fade-out.
-    /// </summary>
-    internal sealed class CelestialKnightLook : MonoBehaviour
-    {
-        private Character self;
-        private Transform visualRoot;
-        private Vector3 visualBasePos;
-        private HorseObjLoader.HorseRig horse;
-        private Material glowMat;
-        private Color baseTint;
-        private Color baseEmission;
-        private Light glowLight;
-
-        private float tauntWait;
-        private bool ridingIn;
-        private Vector3 rideStart;
-        private Vector3 rideEnd;
-        private float rideElapsed;
-        private const float RideDuration = 1.35f;
-
-        private Vector3 lastPos;
-        private float gallopPhase;
-
-        private void Start()
-        {
-            self = GetComponent<Character>();
-            if (self != null)
-            {
-                self.m_name = "Celestial Knight";
-                if (self.IsOwner())
-                {
-                    self.m_runSpeed = Mathf.Max(self.m_runSpeed, 7.5f);
-                    self.m_speed = Mathf.Max(self.m_speed, 5.0f);
-                }
-            }
-
-            baseTint = new Color(0.94f, 0.98f, 1f, 0.62f);
-            baseEmission = new Color(0.88f, 0.96f, 1f, 1f) * 2.1f;
-            glowMat = ClericSummons.CreateCelestialMaterial(baseTint, baseEmission);
-
-            // Build the real CC0 horse underneath the knight.
-            horse = HorseObjLoader.BuildHorse(transform, glowMat);
-
-            // Shift the humanoid skeleton visual onto the horse's saddle and dress it in iron/padded plate armor.
-            visualRoot = transform.Find("Visual");
-            if (visualRoot != null)
-            {
-                visualBasePos = new Vector3(0f, 1.08f, 0.05f);
-                visualRoot.localPosition = visualBasePos;
-            }
-
-            DressKnight(glowMat);
-            ClericSummons.ApplyMat(gameObject, glowMat);
-
-            GameObject lightGo = new GameObject("vc_celestial_light");
-            lightGo.transform.SetParent(transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 2.3f, 0f);
-            glowLight = lightGo.AddComponent<Light>();
-            glowLight.type = LightType.Point;
-            glowLight.color = new Color(0.92f, 0.97f, 1f);
-            glowLight.range = 10f;
-            glowLight.intensity = 2.8f;
-
-            lastPos = transform.position;
-
-            // Ride in from ~15 m away toward nearby enemies (or in front of the Cleric).
-            if (self != null && self.IsOwner())
-            {
-                SetupRideIn();
-            }
-        }
-
-        private void DressKnight(Material mat)
-        {
-            WearArmor("ArmorIronChest", mat);
-            WearArmor("ArmorIronLegs", mat);
-
-            if (ObjectDB.instance == null)
-            {
-                return;
-            }
-
-            Transform head = FindBone("Head");
-            if (head != null)
-            {
-                AttachItem(head, "HelmetPadded", "HelmetIron", new Vector3(0f, 0.02f, 0f), Quaternion.identity, 1.08f, mat);
-            }
-
-            Transform rightHand = FindBone("RightHand");
-            if (rightHand != null)
-            {
-                AttachItem(rightHand, "SwordSilver", "SwordIron", new Vector3(0f, 0.04f, 0.04f), Quaternion.Euler(90f, 0f, 0f), 1.15f, mat);
-            }
-
-            Transform leftHand = FindBone("LeftHand");
-            if (leftHand != null)
-            {
-                AttachItem(leftHand, "ShieldBlackmetal", "ShieldIronSquare", new Vector3(0f, 0.02f, 0.04f), Quaternion.Euler(0f, 90f, 0f), 1.05f, mat);
-            }
-        }
-
-        private void WearArmor(string itemName, Material mat)
-        {
-            if (ObjectDB.instance == null)
-            {
-                return;
-            }
-
-            GameObject prefab = ObjectDB.instance.GetItemPrefab(itemName);
-            if (prefab == null)
-            {
-                return;
-            }
-
-            SkinnedMeshRenderer body = GetComponentInChildren<SkinnedMeshRenderer>(true);
-            foreach (SkinnedMeshRenderer source in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                if (source.sharedMesh == null || source.bones == null || source.bones.Length == 0)
-                {
-                    continue;
-                }
-
-                Transform[] bones = new Transform[source.bones.Length];
-                for (int i = 0; i < bones.Length; i++)
-                {
-                    string boneName = source.bones[i] != null ? source.bones[i].name : string.Empty;
-                    Transform found = FindBone(boneName);
-                    bones[i] = found != null ? found : transform;
-                }
-
-                GameObject piece = new GameObject("vc_knight_" + itemName);
-                piece.layer = gameObject.layer;
-                piece.transform.SetParent(body != null ? body.transform : transform, false);
-                SkinnedMeshRenderer added = piece.AddComponent<SkinnedMeshRenderer>();
-                added.sharedMesh = source.sharedMesh;
-                added.bones = bones;
-                added.rootBone = body != null ? body.rootBone : transform;
-                added.updateWhenOffscreen = true;
-                Material[] mats = new Material[source.sharedMaterials.Length];
-                for (int m = 0; m < mats.Length; m++)
-                {
-                    mats[m] = mat;
-                }
-
-                added.sharedMaterials = mats;
-            }
-        }
-
-        private Transform FindBone(string boneName)
-        {
-            if (string.IsNullOrEmpty(boneName))
-            {
-                return null;
-            }
-
-            Transform[] all = GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < all.Length; i++)
-            {
-                if (all[i].name == boneName)
-                {
-                    return all[i];
-                }
-            }
-
-            return null;
-        }
-
-        private static void AttachItem(Transform parent, string primaryPrefab, string fallbackPrefab, Vector3 pos, Quaternion rot, float scale, Material mat)
-        {
-            GameObject prefab = ObjectDB.instance.GetItemPrefab(primaryPrefab)
-                ?? ObjectDB.instance.GetItemPrefab(fallbackPrefab);
-            if (prefab == null)
-            {
-                return;
-            }
-
-            Transform attach = prefab.transform.Find("attach");
-            GameObject copy = Object.Instantiate(attach != null ? attach.gameObject : prefab, parent);
-            ClericSummons.StripComponents(copy);
-            copy.transform.localPosition = pos;
-            copy.transform.localRotation = rot;
-            copy.transform.localScale = Vector3.one * scale;
-            ClericSummons.ApplyMat(copy, mat);
-        }
-
-        private void SetupRideIn()
-        {
-            Player owner = PetService.Owner(self);
-            Vector3 anchor = owner != null ? owner.transform.position : transform.position;
-            Vector3 forward = owner != null ? owner.transform.forward : transform.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 0.01f)
-            {
-                forward = Vector3.forward;
-            }
-            forward.Normalize();
-
-            // Aim for the nearest living enemy within 22 m, or 4 m ahead of the Cleric.
-            Vector3 targetPos = anchor + (forward * 4f);
-            float bestDist = 22f;
-            if (owner != null)
-            {
-                SkillCast.EachEnemy(anchor, 22f, owner, delegate (Character foe)
-                {
-                    float d = Vector3.Distance(anchor, foe.transform.position);
-                    if (d < bestDist)
-                    {
-                        bestDist = d;
-                        Vector3 toward = anchor - foe.transform.position;
-                        toward.y = 0f;
-                        if (toward.sqrMagnitude > 0.01f)
-                        {
-                            toward.Normalize();
-                        }
-
-                        targetPos = foe.transform.position + (toward * 2.2f);
-                    }
-                });
-            }
-
-            Vector3 dir = targetPos - anchor;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.01f)
-            {
-                dir = forward;
-            }
-            dir.Normalize();
-
-            rideEnd = SnapFloor(targetPos);
-            rideStart = SnapFloor(rideEnd - (dir * ClericSummons.KnightRideDistance));
-            transform.position = rideStart;
-            transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-            lastPos = rideStart;
-            ridingIn = true;
-            rideElapsed = 0f;
-            tauntWait = 0.25f;
-        }
-
-        private static Vector3 SnapFloor(Vector3 p)
-        {
-            float floor;
-            if (ZoneSystem.instance != null && ZoneSystem.instance.FindFloor(p + (Vector3.up * 4f), out floor))
-            {
-                p.y = floor;
-            }
-
-            return p;
-        }
-
-        private void Update()
-        {
-            if (self == null || self.IsDead())
-            {
-                return;
-            }
-
-            float dt = Time.deltaTime;
-            if (self.IsOwner())
-            {
-                if (ridingIn)
-                {
-                    rideElapsed += dt;
-                    float t = Mathf.Clamp01(rideElapsed / RideDuration);
-                    float eased = 1f - ((1f - t) * (1f - t));
-                    Vector3 pos = Vector3.Lerp(rideStart, rideEnd, eased);
-                    pos = SnapFloor(pos);
-                    Vector3 face = rideEnd - pos;
-                    face.y = 0f;
-                    if (face.sqrMagnitude > 0.01f)
-                    {
-                        transform.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
-                    }
-
-                    transform.position = pos;
-                    if (t >= 1f)
-                    {
-                        ridingIn = false;
-                        PulseTaunt();
-                    }
-                }
-                else
-                {
-                    tauntWait -= dt;
-                    if (tauntWait <= 0f)
-                    {
-                        tauntWait = 1.5f;
-                        PulseTaunt();
-                    }
-                }
-            }
-
-            AnimateGallop(dt);
-        }
-
-        private void AnimateGallop(float dt)
-        {
-            if (dt <= 0.0001f)
-            {
-                return;
-            }
-
-            Vector3 delta = transform.position - lastPos;
-            delta.y = 0f;
-            float speed = delta.magnitude / dt;
-            lastPos = transform.position;
-
-            bool moving = ridingIn || speed > 0.35f;
-            float rate = ridingIn ? 13.5f : (moving ? Mathf.Clamp(speed * 1.9f, 5.5f, 13.5f) : 2.0f);
-            gallopPhase += dt * rate;
-
-            float stride = ridingIn ? 1f : (moving ? Mathf.Clamp01(speed / 5.5f) : 0f);
-            float bob = moving ? Mathf.Sin(gallopPhase * 2f) * (0.085f * stride) : Mathf.Sin(gallopPhase) * 0.018f;
-            float pitch = moving ? Mathf.Sin(gallopPhase) * (5.5f * stride) : 0f;
-
-            if (horse != null && horse.Body != null)
-            {
-                horse.Body.localPosition = new Vector3(0f, bob, 0f);
-                horse.Body.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-
-                float frontAmp = moving ? 28f * stride : 2.5f;
-                float backAmp = moving ? 26f * stride : 2.5f;
-                if (horse.LegFL != null)
-                {
-                    horse.LegFL.localRotation = Quaternion.Euler(Mathf.Sin(gallopPhase) * frontAmp, 0f, 0f);
-                }
-
-                if (horse.LegFR != null)
-                {
-                    horse.LegFR.localRotation = Quaternion.Euler(Mathf.Sin(gallopPhase + 0.7f) * frontAmp, 0f, 0f);
-                }
-
-                if (horse.LegBL != null)
-                {
-                    horse.LegBL.localRotation = Quaternion.Euler(Mathf.Sin(gallopPhase + Mathf.PI) * backAmp, 0f, 0f);
-                }
-
-                if (horse.LegBR != null)
-                {
-                    horse.LegBR.localRotation = Quaternion.Euler(Mathf.Sin(gallopPhase + Mathf.PI + 0.7f) * backAmp, 0f, 0f);
-                }
-            }
-
-            if (visualRoot != null)
-            {
-                visualRoot.localPosition = visualBasePos + new Vector3(0f, bob, 0f);
-            }
-        }
-
-        private void PulseTaunt()
-        {
-            Player owner = PetService.Owner(self);
-            if (owner == null)
-            {
-                return;
-            }
-
-            SkillCast.Taunt(owner, ClericSummons.KnightTauntRadius, self);
-        }
-
-        private void OnDestroy()
-        {
-            if (glowMat != null)
-            {
-                Destroy(glowMat);
             }
         }
     }

@@ -8825,10 +8825,16 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Blood Link transfer +" + Percent(scaled));
                     return true;
                 case "turtleKing":
-                    lines.Add("Dual-wield shields; combined block armor, no parry");
+                    lines.Add("Dual-wield shields; 100% stronger shield + 50% weaker shield stats, no parry");
                     return true;
-                case "warwall":
-                    lines.Add("Retaliate release damage +" + Percent(scaled));
+                case "immovable":
+                    lines.Add("Knockback taken while blocking -" + Percent(WarriorKit.ImmovableReduction(player)));
+                    return true;
+                case "impactReduction":
+                    lines.Add("Attacker knockback on block -" + Percent(WarriorKit.ImpactReductionFraction(player)));
+                    return true;
+                case "trueTenacity":
+                    lines.Add("Stagger limit +" + Percent(WarriorKit.TrueTenacityBonus(player)));
                     return true;
                 case "warshare":
                     lines.Add("While Shielding Gong is up: absorb ally hit " + Percent(Mathf.Min(0.4f, scaled)) + " (8 m)");
@@ -9336,6 +9342,7 @@ namespace ValheimClasses.Gameplay
                 case "wargong":
                     lines.Add("Range: " + Number(WarriorKit.GongRange(player)) + " m (3-20 m by level)");
                     lines.Add("Ally armor: +" + Percent(WarriorKit.GongArmorRatio(player)) + " of your armor (12 s)");
+                    lines.Add("Cooldown: " + Number(WarriorKit.GongCooldown(player)) + " s (60-15 s by level)");
                     if (skill.B > 0f)
                     {
                         AddPair(lines, "Taunt seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
@@ -10741,6 +10748,11 @@ namespace ValheimClasses.Gameplay
             if (RetaliateEffect.Is(skill))
             {
                 return RetaliateEffect.Cooldown(player);
+            }
+
+            if (skill.ClassId == "warrior" && skill.Op == "wargong")
+            {
+                return WarriorKit.GongCooldown(player);
             }
 
             string op = skill.Op;

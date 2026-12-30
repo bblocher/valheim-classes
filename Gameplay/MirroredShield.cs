@@ -33,6 +33,8 @@ namespace ValheimClasses.Gameplay
         private const float ForearmSpread = 6f;
         private const float HandSpread = 4f;
         private const float ShieldOutward = 0.05f;
+        private const float ShieldPullBack = 0.11f;
+        private const float BlockShieldAngle = 18f;
         private const float IdleSpread = 0.5f;
 
         internal void Setup(VisEquipment equipment, GameObject item)
@@ -216,11 +218,12 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            // Separate the arms and shields after mirroring, so both sides stay symmetric.
+            // Separate the arms and shields after mirroring, and when blocking angle them inward
+            // and pull them back slightly so both shields wrap and cover more of the body.
             if (spread > 0f)
             {
-                SpreadArm(left, -normal, leftAttach, spread);
-                SpreadArm(right, normal, rightAttach, spread);
+                SpreadArm(left, -normal, leftAttach, spread, weight);
+                SpreadArm(right, normal, rightAttach, spread, weight);
             }
 
             for (int i = 0; i < bones.Length; i++)
@@ -244,21 +247,27 @@ namespace ValheimClasses.Gameplay
             captured = true;
         }
 
-        private void SpreadArm(Transform[] arm, Vector3 outward, Transform attach, float amount)
+        private void SpreadArm(Transform[] arm, Vector3 outward, Transform attach, float amount, float blockWeight)
         {
             TurnOutward(arm[1], arm[3], outward, UpperArmSpread * amount);
             TurnOutward(arm[2], arm[3], outward, ForearmSpread * amount);
             if (arm[3] != null)
             {
                 Vector3 forward = vis.transform.forward;
-                Vector3 turned = (forward + (outward * Mathf.Tan(HandSpread * amount * Mathf.Deg2Rad))).normalized;
+                float totalAngle = (HandSpread * amount) + (BlockShieldAngle * blockWeight);
+                Vector3 turned = (forward + (outward * Mathf.Tan(totalAngle * Mathf.Deg2Rad))).normalized;
                 arm[3].rotation = Quaternion.FromToRotation(forward, turned) * arm[3].rotation;
             }
 
             if (attach != null)
             {
                 float scale = Mathf.Abs(vis.transform.lossyScale.x);
-                attach.position += outward * (ShieldOutward * amount * (scale > 0.001f ? scale : 1f));
+                float s = scale > 0.001f ? scale : 1f;
+                attach.position += outward * (ShieldOutward * amount * s);
+                if (blockWeight > 0f)
+                {
+                    attach.position -= vis.transform.forward * (ShieldPullBack * blockWeight * s);
+                }
             }
         }
 
