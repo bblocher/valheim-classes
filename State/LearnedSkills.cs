@@ -328,6 +328,12 @@ namespace ValheimClasses.State
                     ids.Add("monk.3.safefall");
                 }
 
+                // Flying Kick moved from level 34 to level 49, Intimidation from 46 to 41, and Inner Focus from 48 to 43.
+                // A Monk who learned any of them keeps it.
+                MoveMonkSkill(ids, "monk.34.flykick", "monk.49.flykick");
+                MoveMonkSkill(ids, "monk.46.intimidate", "monk.41.intimidate");
+                MoveMonkSkill(ids, "monk.48.focus", "monk.43.focus");
+
                 // Wholeness and Light Feet were removed. A Monk loses them without losing any other skill.
                 List<string> removed = null;
                 foreach (string id in ids)
@@ -375,6 +381,15 @@ namespace ValheimClasses.State
             return parts.Length == 3 && parts[0] == "monk" && (parts[2] == "whole" || parts[2] == "lightfeet");
         }
 
+        // Moves one learned Monk skill id to its new level, keeping it learned.
+        private static void MoveMonkSkill(HashSet<string> ids, string from, string to)
+        {
+            if (ids.Remove(from))
+            {
+                ids.Add(to);
+            }
+        }
+
         // Saves the migrated Monk skills for the owning player, so retired skills leave the saved data.
         internal static void PersistMonkMigration(Player player)
         {
@@ -392,7 +407,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "monk.15.safefall" || IsRetiredMonkSkill(parts[i]))
+                if (parts[i] == "monk.15.safefall" || parts[i] == "monk.34.flykick" || parts[i] == "monk.46.intimidate" || parts[i] == "monk.48.focus" || IsRetiredMonkSkill(parts[i]))
                 {
                     WriteSet(player, "monk", new HashSet<string>(ReadSet(player, "monk"), StringComparer.Ordinal));
                     return;

@@ -118,6 +118,9 @@ namespace ValheimClasses.Gameplay
         private const float FeignDropRadius = 40f;
         private const float StunHit = 18f;
 
+        // Flying Kick unlocks at level 49, so it hits harder than Kick's StunHit and just under Tiger Claw's 28 at level 52.
+        private const float FlyingKickHit = 26f;
+
         public static void UseButton(Player player, string button)
         {
             if (player == null || string.IsNullOrEmpty(button))
@@ -4322,13 +4325,23 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float damage = PhysicalAmount(player, StunHit) * MonkFists.Strike(player, skill);
+            float damage = PhysicalAmount(player, StunDamage(skill)) * MonkFists.Strike(player, skill);
             if (skill.ClassId == "paladin" && skill.Button == "bash")
             {
                 damage = HolyWeapon.MeleeAbilityDamage(player, foe, damage);
             }
 
             EffectVisuals.Hit(foe, player, "blunt", damage, false);
+        }
+
+        /// <summary>
+        /// Base damage of a melee stun skill before level, armor, and Fists scaling. Flying Kick has its own, higher base.
+        /// </summary>
+        /// <param name="skill">The stun skill being measured. Null uses the shared stun damage.</param>
+        /// <returns>The base damage.</returns>
+        private static float StunDamage(SkillDef skill)
+        {
+            return skill != null && skill.ClassId == "monk" && skill.Button == "flykick" ? FlyingKickHit : StunHit;
         }
 
         private static bool MeleeStun(SkillDef skill)
@@ -8658,7 +8671,8 @@ namespace ValheimClasses.Gameplay
                 case "stun":
                     if (MeleeStun(skill))
                     {
-                        AddPair(lines, "Damage", StunHit, player == null ? StunHit : PhysicalAmount(player, StunHit) * MonkFists.Strike(player, skill));
+                        float stunHit = StunDamage(skill);
+                        AddPair(lines, "Damage", stunHit, player == null ? stunHit : PhysicalAmount(player, stunHit) * MonkFists.Strike(player, skill));
                     }
 
                     if (MeleeWeaponSkill(skill))
