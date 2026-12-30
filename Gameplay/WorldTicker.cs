@@ -54,6 +54,7 @@ namespace ValheimClasses.Gameplay
             ShieldingGongEffect.Register();
             RetaliateEffect.Register();
             WordOfSpiritField.Register();
+            HolyBarrierVisual.Register();
             SenseUndead.Tick();
             ClericSummons.Tick();
             InterceptDash.Register();

@@ -4797,6 +4797,7 @@ namespace ValheimClasses.Gameplay
             {
                 status.Absorb = absorb;
                 status.FaithGlow = skill.ClassId == "paladin" && skill.Button == "guard";
+                status.BarrierGlow = skill.ClassId == "cleric" && skill.Button == "barrier";
             });
 
             EffectVisuals.Flash(who.transform.position, "shield", 3f);

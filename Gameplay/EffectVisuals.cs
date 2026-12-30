@@ -373,6 +373,33 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
+        /// Cleric Holy Barrier's glow: a bright white-gold light with three translucent white-gold
+        /// shields orbiting the protected target.
+        /// </summary>
+        public static GameObject AttachBarrierGlow(Character character)
+        {
+            if (character == null)
+            {
+                return null;
+            }
+
+            GameObject go = new GameObject("vc-holy-barrier");
+            go.transform.SetParent(character.transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+            Light light = go.AddComponent<Light>();
+            light.color = new Color(1f, 0.96f, 0.82f, 1f);
+            light.range = 3.0f;
+            light.intensity = 1.0f;
+            GameObject orbit = new GameObject("vc-holy-barrier-shield");
+            orbit.transform.SetParent(go.transform, false);
+            orbit.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+            FaithShield shield = orbit.AddComponent<FaithShield>();
+            shield.Build(character, new Color(1f, 0.98f, 0.90f, 1f));
+            go.AddComponent<SoftGlow>().Begin();
+            return go;
+        }
+
+        /// <summary>
         /// A glowing red downward arrow that floats above a marked or exposed mob.
         /// </summary>
         /// <param name="character">The marked or exposed mob.</param>

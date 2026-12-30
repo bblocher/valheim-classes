@@ -130,6 +130,8 @@ namespace ValheimClasses.Gameplay
         /// True when this row wraps the character in Shield Of Faith's low golden glow.
         /// </summary>
         public bool FaithGlow;
+        public bool BarrierGlow;
+        private bool barrierSent;
 
         private GameObject faith;
         private GameObject markIndicator;
@@ -180,7 +182,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string time = base.GetIconText();
-            if (FaithGlow && Absorb > 0.05f)
+            if ((FaithGlow || BarrierGlow) && Absorb > 0.05f)
             {
                 // Shield Of Faith shows its remaining time and the absorb it has left under the icon.
                 string left = Mathf.CeilToInt(Absorb).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -209,7 +211,7 @@ namespace ValheimClasses.Gameplay
             }
 
             // Bless (Halo) keeps its light on the halo above the head, so it gets no chest-height glow.
-            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow && !Halo)
+            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow && !BarrierGlow && !Halo)
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
                 // One-handed concentration beams leave the left hand, so their glow sits there too instead of on the chest.
@@ -235,7 +237,13 @@ namespace ValheimClasses.Gameplay
             halo = Sync(halo, Halo, ending, true);
             faith = Sync(faith, FaithGlow, ending, false);
             markIndicator = SyncMark(markIndicator, name == "vc_mark" && m_character != null && !m_character.IsDead(), ending);
-            if (FaithGlow && glow != null)
+            if (BarrierGlow != barrierSent && m_character != null)
+            {
+                barrierSent = BarrierGlow;
+                HolyBarrierVisual.Broadcast(m_character, BarrierGlow);
+            }
+
+            if ((FaithGlow || BarrierGlow) && glow != null)
             {
                 Object.Destroy(glow);
                 glow = null;
@@ -348,6 +356,11 @@ namespace ValheimClasses.Gameplay
             Release(halo);
             halo = null;
             Release(faith);
+            if (barrierSent && m_character != null)
+            {
+                barrierSent = false;
+                HolyBarrierVisual.Broadcast(m_character, false);
+            }
             faith = null;
             Release(markIndicator);
             markIndicator = null;

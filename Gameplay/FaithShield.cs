@@ -23,7 +23,7 @@ namespace ValheimClasses.Gameplay
         /// Builds the shield meshes and sizes their orbit to the character.
         /// </summary>
         /// <param name="character">The character the shields circle.</param>
-        public void Build(Character character)
+        public void Build(Character character, Color? tint = null)
         {
             Collider body = character == null ? null : character.GetComponent<Collider>();
             if (body != null)
@@ -45,7 +45,7 @@ namespace ValheimClasses.Gameplay
                     // The colors live on the mesh, so the rim is a little stronger than the translucent face.
                     Shader shader = Shader.Find("Sprites/Default");
                     material = shader != null ? new Material(shader) : renderer.material;
-                    material.color = Color.white;
+                    material.color = tint.HasValue ? tint.Value : Color.white;
                 }
 
                 renderer.sharedMaterial = material;
