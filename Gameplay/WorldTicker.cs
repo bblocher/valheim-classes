@@ -43,6 +43,7 @@ namespace ValheimClasses.Gameplay
             LayOnHands.Register();
             LesserRestoration.Register();
             CleaveSweep.Register();
+            CleaveHitEffect.Register();
             DivinitySkill.RegisterNetwork();
             DivineSmiteStrike.Register();
             DivineLightBeam.Register();

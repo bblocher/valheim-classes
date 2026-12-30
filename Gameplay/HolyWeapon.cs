@@ -164,6 +164,80 @@ namespace ValheimClasses.Gameplay
             return BonusShare(attacker);
         }
 
+        /// <summary>
+        /// Adds the Holy Weapon bonus to a Cleave hit only when Character.Damage will not already add it.
+        /// </summary>
+        /// <param name="attacker">The paladin using Cleave.</param>
+        /// <param name="hit">The Cleave hit.</param>
+        internal static void ApplyCleave(Player attacker, HitData hit)
+        {
+            if (attacker == null || hit == null)
+            {
+                return;
+            }
+
+            bool weaponPath = ZNet.instance != null && ZNet.instance.IsServer() && hit.m_toolTier != 99
+                && WeaponSkill(hit.m_skill) && !EffectVisuals.IsClassHit(hit.m_statusEffectHash);
+            if (weaponPath)
+            {
+                return;
+            }
+
+            ApplyMeleeAbility(attacker, hit);
+        }
+
+        /// <summary>
+        /// Adds the Holy Weapon bonus to a Paladin melee ability hit that does not use the weapon hit path.
+        /// </summary>
+        /// <param name="attacker">The paladin using the ability.</param>
+        /// <param name="hit">The ability hit.</param>
+        private static void ApplyMeleeAbility(Player attacker, HitData hit)
+        {
+            if (attacker == null || hit == null || !Active(attacker) || ClassSave.GetClassId(attacker) != "paladin")
+            {
+                return;
+            }
+
+            float share = BonusShare(attacker);
+            if (share <= 0f)
+            {
+                return;
+            }
+
+            float before = hit.GetTotalDamage();
+            hit.m_damage.Modify(1f + share);
+            float bonus = hit.GetTotalDamage() - before;
+            if (bonus > 0f)
+            {
+                DivinitySkill.NoteFormulaDamage(attacker, bonus);
+            }
+        }
+
+        /// <summary>
+        /// Returns a Paladin melee class hit's damage with the Holy Weapon bonus, while that buff is active.
+        /// </summary>
+        /// <param name="attacker">The paladin using the ability.</param>
+        /// <param name="target">The character taking the hit.</param>
+        /// <param name="amount">Damage before the Holy Weapon bonus.</param>
+        /// <returns>The boosted damage, or the original damage when the bonus does not apply.</returns>
+        internal static float MeleeAbilityDamage(Player attacker, Character target, float amount)
+        {
+            if (attacker == null || target == null || target == attacker || amount <= 0f
+                || !Active(attacker) || ClassSave.GetClassId(attacker) != "paladin")
+            {
+                return amount;
+            }
+
+            float share = BonusShare(attacker);
+            if (share <= 0f)
+            {
+                return amount;
+            }
+
+            DivinitySkill.NoteFormulaDamage(attacker, amount * share);
+            return amount * (1f + share);
+        }
+
         internal static void Register()
         {
             if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)

@@ -105,6 +105,8 @@ namespace ValheimClasses.Gameplay
 
         private float tick;
         private float bleedMarkWait;
+        private float blessTime;
+        private float blessHealing;
 
         /// <summary>Most rogue Bleed stacks one creature can carry at once.</summary>
         public const int MaxBleedStacks = 5;
@@ -320,8 +322,27 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>Shows any remaining Bless healing as one green number before the status ends or changes.</summary>
+        internal void FlushBlessNumber()
+        {
+            ShowBlessNumber();
+            blessTime = 0f;
+        }
+
+        private void ShowBlessNumber()
+        {
+            float amount = blessHealing;
+            blessHealing = 0f;
+            if (amount >= 0.05f && m_character != null && !m_character.IsDead()
+                && !DownedBody.BlocksRecovery(m_character) && !Infect.BlocksHeal(m_character))
+            {
+                LesserRestoration.ShowHealingNumber(m_character, amount);
+            }
+        }
+
         private void StopEffects()
         {
+            FlushBlessNumber();
             if (name == "vc_feign")
             {
                 Player lying = m_character as Player;
@@ -394,7 +415,28 @@ namespace ValheimClasses.Gameplay
 
             if (m_character != null && HotPerSecond > 0f && !m_character.IsDead() && !DownedBody.BlocksRecovery(m_character))
             {
-                m_character.Heal(HotPerSecond * dt, false);
+                float healing = HotPerSecond * dt;
+                // Keep quiet healing unchanged: the shown-heal flag also changes how Dark Arts treats a heal.
+                m_character.Heal(healing, false);
+                if (name == "vc_hot" && Halo && !Infect.BlocksHeal(m_character))
+                {
+                    blessTime += dt;
+                    blessHealing += healing;
+                    if (blessTime >= 1f)
+                    {
+                        ShowBlessNumber();
+                        blessTime = Mathf.Max(0f, blessTime - 1f);
+                        if (blessTime >= 1f)
+                        {
+                            blessTime = 0f;
+                        }
+                    }
+                }
+            }
+            else if (m_character == null || m_character.IsDead() || DownedBody.BlocksRecovery(m_character))
+            {
+                blessTime = 0f;
+                blessHealing = 0f;
             }
 
             if (name == "vc_bond" && m_character is Player)

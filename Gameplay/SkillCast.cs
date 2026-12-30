@@ -3679,6 +3679,7 @@ namespace ValheimClasses.Gameplay
             float perSecond = total / Mathf.Max(1f, skill.B);
             Statuses.FromSkill(who, "vc_hot", "heal", skill.B, skill.A, skill, true, delegate (ClassStatus status)
             {
+                status.FlushBlessNumber();
                 status.HotPerSecond = perSecond;
                 status.Halo = skill.ClassId == "paladin" && skill.Button == "symbol";
             });
@@ -4314,7 +4315,13 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            EffectVisuals.Hit(foe, player, "blunt", PhysicalAmount(player, StunHit), false);
+            float damage = PhysicalAmount(player, StunHit);
+            if (skill.ClassId == "paladin" && skill.Button == "bash")
+            {
+                damage = HolyWeapon.MeleeAbilityDamage(player, foe, damage);
+            }
+
+            EffectVisuals.Hit(foe, player, "blunt", damage, false);
         }
 
         private static bool MeleeStun(SkillDef skill)
@@ -12461,6 +12468,7 @@ namespace ValheimClasses.Gameplay
                 delegate (Character foe)
                 {
                     float dealt = IsUndead(foe) ? damage * 1.45f : damage;
+                    dealt = HolyWeapon.MeleeAbilityDamage(player, foe, dealt);
                     EffectVisuals.Hit(foe, player, element, dealt, false);
                 });
             Accept();

@@ -202,7 +202,11 @@ namespace ValheimClasses.Gameplay
                 }
 
                 struck.Add(foe);
-                foe.Damage(WeaponHit(player, weapon, foe));
+                HitData hit = WeaponHit(player, weapon, foe);
+                HolyWeapon.ApplyCleave(player, hit);
+                Vector3 point = hit.m_point;
+                foe.Damage(hit);
+                CleaveHitEffect.Play(player, weapon, point);
             }
         }
 

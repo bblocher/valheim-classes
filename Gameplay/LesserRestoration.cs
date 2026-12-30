@@ -61,7 +61,18 @@ namespace ValheimClasses.Gameplay
             // showText stays true because Dark Arts reads it to tell a spell heal from regeneration.
             bool full = target.GetHealth() >= target.GetMaxHealth();
             target.Heal(healing, true);
-            if (full && !Infect.BlocksHeal(target) && DamageText.instance != null && ZRoutedRpc.instance != null)
+            if (full && !Infect.BlocksHeal(target))
+            {
+                ShowHealingNumber(target, healing);
+            }
+        }
+
+        /// <summary>Shows a green heal number above a character on every nearby client, without healing again.</summary>
+        /// <param name="target">The character that was healed.</param>
+        /// <param name="healing">The healing amount to show.</param>
+        internal static void ShowHealingNumber(Character target, float healing)
+        {
+            if (target != null && healing > 0f && DamageText.instance != null && ZRoutedRpc.instance != null)
             {
                 DamageText.instance.ShowText(DamageText.TextType.Heal, target.GetTopPoint(), healing, target.IsPlayer());
             }
