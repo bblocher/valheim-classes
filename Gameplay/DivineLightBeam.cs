@@ -23,9 +23,33 @@ namespace ValheimClasses.Gameplay
         private static readonly FieldInfo Alerted = AccessTools.Field(typeof(BaseAI), "m_alerted");
         private static readonly MethodInfo SetAlerted = AccessTools.Method(typeof(BaseAI), "SetAlerted", new[] { typeof(bool) });
         private static readonly MethodInfo SetTargetInfo = AccessTools.Method(typeof(BaseAI), "SetTargetInfo", new[] { typeof(ZDOID) });
-        private static readonly MethodInfo BaseUpdate = AccessTools.Method(typeof(BaseAI), "UpdateAI", new[] { typeof(float) });
+        // BaseAI.UpdateAI is virtual, so invoking it by reflection runs MonsterAI.UpdateAI or AnimalAI.UpdateAI again
+        // and re-enters the prefix below without end. Only the non-virtual steps of that method are called here.
+        private static readonly MethodInfo TakeoffLanding = NonVirtual("UpdateTakeoffLanding");
+        private static readonly MethodInfo Regeneration = NonVirtual("UpdateRegeneration");
+        private static readonly FieldInfo JumpTimer = TimerField("m_jumpTimer");
+        private static readonly FieldInfo MoveTimer = TimerField("m_randomMoveUpdateTimer");
+        private static readonly FieldInfo HurtTimer = TimerField("m_timeSinceHurt");
+        private static bool idling;
         private static readonly MethodInfo Idle = AccessTools.Method(typeof(BaseAI), "IdleMovement", new[] { typeof(float) });
         private static bool warned;
+
+        private static MethodInfo NonVirtual(string name)
+        {
+            MethodInfo method = AccessTools.Method(typeof(BaseAI), name, new[] { typeof(float) });
+            return method != null && !method.IsVirtual ? method : null;
+        }
+
+        private static FieldInfo TimerField(string name)
+        {
+            FieldInfo field = AccessTools.Field(typeof(BaseAI), name);
+            return field != null && field.FieldType == typeof(float) ? field : null;
+        }
+
+        private static bool Finite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
 
         internal static void Register()
         {
@@ -76,6 +100,12 @@ namespace ValheimClasses.Gameplay
 
         private static void Apply(Character target, Vector3 point, float seconds, float size, bool visible)
         {
+            if (!Finite(seconds) || seconds <= 0f)
+            {
+                return;
+            }
+
+            size = Finite(size) ? Mathf.Clamp(size, 1f, 2.5f) : 1f;
             if (target != null && !target.IsDead())
             {
                 DivineLightCalm calm = target.GetComponent<DivineLightCalm>();
@@ -94,7 +124,7 @@ namespace ValheimClasses.Gameplay
                 Clear(target.GetComponent<BaseAI>(), true);
             }
 
-            if (!visible)
+            if (!visible || !Finite(point.x) || !Finite(point.y) || !Finite(point.z))
             {
                 return;
             }
@@ -189,22 +219,25 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
+            if (idling)
+            {
+                result = true;
+                return false;
+            }
+
+            idling = true;
             try
             {
                 Clear(ai, false);
-                bool running = BaseUpdate == null || (bool)BaseUpdate.Invoke(ai, new object[] { dt });
-                if (!running)
-                {
-                    result = false;
-                    return false;
-                }
+                object[] step = { dt };
+                Upkeep(ai, dt, step);
 
                 Character self = ai.GetComponent<Character>();
                 if (self != null && !self.IsDead())
                 {
                     if (Idle != null)
                     {
-                        Idle.Invoke(ai, new object[] { dt });
+                        Idle.Invoke(ai, step);
                     }
                     else
                     {
@@ -221,6 +254,35 @@ namespace ValheimClasses.Gameplay
                 ai.StopMoving();
                 result = true;
                 return false;
+            }
+            finally
+            {
+                idling = false;
+            }
+        }
+
+        // The same upkeep BaseAI.UpdateAI does for an owned creature, without calling that virtual method.
+        private static void Upkeep(BaseAI ai, float dt, object[] step)
+        {
+            TakeoffLanding?.Invoke(ai, step);
+            if (JumpTimer != null && ai.m_jumpInterval > 0f)
+            {
+                JumpTimer.SetValue(ai, (float)JumpTimer.GetValue(ai) + dt);
+            }
+
+            if (MoveTimer != null)
+            {
+                float wait = (float)MoveTimer.GetValue(ai);
+                if (wait > 0f)
+                {
+                    MoveTimer.SetValue(ai, wait - dt);
+                }
+            }
+
+            Regeneration?.Invoke(ai, step);
+            if (HurtTimer != null)
+            {
+                HurtTimer.SetValue(ai, (float)HurtTimer.GetValue(ai) + dt);
             }
         }
 
