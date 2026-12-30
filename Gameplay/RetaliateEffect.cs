@@ -25,10 +25,10 @@ namespace ValheimClasses.Gameplay
             AccessTools.FieldRefAccess<VisEquipment, GameObject>("m_leftItemInstance");
         private static readonly AccessTools.FieldRef<VisEquipment, GameObject> RightItemObj =
             AccessTools.FieldRefAccess<VisEquipment, GameObject>("m_rightItemInstance");
-        private static readonly AccessTools.FieldRef<VisEquipment, string> LeftItemName =
-            AccessTools.FieldRefAccess<VisEquipment, string>("m_leftItem");
-        private static readonly AccessTools.FieldRef<VisEquipment, string> RightItemName =
-            AccessTools.FieldRefAccess<VisEquipment, string>("m_rightItem");
+        private static readonly AccessTools.FieldRef<VisEquipment, int> LeftItemName =
+            AccessTools.FieldRefAccess<VisEquipment, int>("m_leftItem");
+        private static readonly AccessTools.FieldRef<VisEquipment, int> RightItemName =
+            AccessTools.FieldRefAccess<VisEquipment, int>("m_rightItem");
 
         private static ZRoutedRpc listening;
 
@@ -357,14 +357,15 @@ namespace ValheimClasses.Gameplay
             ClassAudio.ScaleCreated(list.Create(at, Quaternion.identity, null, 1f, -1, ZDOID.None), 1f, local);
         }
 
-        internal static bool IsShieldPrefabName(string itemName)
+        // VisEquipment stores the equipped item as an integer prefab hash.
+        internal static bool IsShieldPrefabHash(int itemHash)
         {
-            if (string.IsNullOrEmpty(itemName) || ObjectDB.instance == null)
+            if (itemHash == 0 || ObjectDB.instance == null)
             {
                 return false;
             }
 
-            GameObject prefab = ObjectDB.instance.GetItemPrefab(itemName);
+            GameObject prefab = ObjectDB.instance.GetItemPrefab(itemHash);
             ItemDrop drop = prefab != null ? prefab.GetComponent<ItemDrop>() : null;
             return drop != null && drop.m_itemData != null && drop.m_itemData.m_shared != null
                 && drop.m_itemData.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield;
@@ -385,13 +386,13 @@ namespace ValheimClasses.Gameplay
             }
 
             GameObject leftObj = LeftItemObj(vis);
-            if (leftObj != null && IsShieldPrefabName(LeftItemName(vis)))
+            if (leftObj != null && IsShieldPrefabHash(LeftItemName(vis)))
             {
                 output.Add(leftObj);
             }
 
             GameObject rightObj = RightItemObj(vis);
-            if (rightObj != null && IsShieldPrefabName(RightItemName(vis)))
+            if (rightObj != null && IsShieldPrefabHash(RightItemName(vis)))
             {
                 output.Add(rightObj);
             }
