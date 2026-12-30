@@ -36,7 +36,7 @@ monk|49|Flying Kick|Active|You dash into your target and stun them with a kick. 
 monk|40|Open Hand|Passive|Jab and your kicks hit harder than Martial Discipline alone.|flow|stats|0|0|0|mnkFlow=0.12|0
 monk|41|Intimidation|Active|Your glare and shout send nearby foes running in terror. A boss only slows.|intimidate|monkfear|0.55|5|22|sta:fear|1
 monk|43|Inner Focus|Active|For a while your stamina skills cost less, and hits do not stagger you.|focus|buff|0.3|20|16|stamina:stagger:sta|1
-monk|52|Tiger Claw|Upgrade|A fast raking strike that tears through your target.|jab|monkstrike|28|0|7|blunt:sta:tigerclaw|0
+monk|52|Tiger Claw|Active|A fast raking strike that tears through your target.|tigerclaw|monkstrike|28|0|7|blunt:sta:tigerclaw|1
 monk|54|Evade|Active|You break into a sprint for a few seconds.|evade|buff|0.2|5|10|speed:sta|1
 monk|60|Dragon Punch|Active|You drive a heavy uppercut into your target, blasting them back.|dragonpunch|monkstrike|48|3.5|16|blunt:sta:dragonpunch|1
 monk|67|Still Mind|Passive|Some hits aimed at you miss.|still|stats|0|0|0|dodge=0.15|0

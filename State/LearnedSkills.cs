@@ -337,6 +337,9 @@ namespace ValheimClasses.State
                 // Celestial Fists became its own skill. Flurry (monk.21.flurry) stays as it was saved.
                 MoveMonkSkill(ids, "monk.80.flurry", "monk.80.celestialfists");
 
+                // Tiger Claw, formerly Cross, no longer replaces Jab. Jab (monk.2.jab) stays as it was saved.
+                MoveMonkSkill(ids, "monk.52.jab", "monk.52.tigerclaw");
+
                 // Wholeness and Light Feet were removed. A Monk loses them without losing any other skill.
                 List<string> removed = null;
                 foreach (string id in ids)
@@ -410,7 +413,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "monk.15.safefall" || parts[i] == "monk.34.flykick" || parts[i] == "monk.46.intimidate" || parts[i] == "monk.48.focus" || parts[i] == "monk.80.flurry" || IsRetiredMonkSkill(parts[i]))
+                if (parts[i] == "monk.15.safefall" || parts[i] == "monk.34.flykick" || parts[i] == "monk.46.intimidate" || parts[i] == "monk.48.focus" || parts[i] == "monk.80.flurry" || parts[i] == "monk.52.jab" || IsRetiredMonkSkill(parts[i]))
                 {
                     WriteSet(player, "monk", new HashSet<string>(ReadSet(player, "monk"), StringComparer.Ordinal));
                     return;

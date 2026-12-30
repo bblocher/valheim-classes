@@ -215,6 +215,7 @@ monk|stone|armor
 monk|flykick|leap
 monk|jab|monk_jab
 monk|Tiger Claw|tiger_claw
+monk|tigerclaw|tiger_claw
 monk|roundkick|round_kick
 monk|dragonpunch|dragon_punch
 monk|intimidate|intimidation

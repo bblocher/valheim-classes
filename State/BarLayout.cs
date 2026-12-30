@@ -51,6 +51,7 @@ namespace ValheimClasses.State
                 if (classId == "monk" && player == Player.m_localPlayer)
                 {
                     SaveSync.Write(player, CelestialKey, "1");
+                    SaveSync.Write(player, TigerKey, "1");
                 }
                 if (classId == "bard")
                 {
@@ -83,6 +84,7 @@ namespace ValheimClasses.State
                 if (classId == "monk" && player == Player.m_localPlayer)
                 {
                     SaveSync.Write(player, CelestialKey, "1");
+                    SaveSync.Write(player, TigerKey, "1");
                 }
                 if (classId == "bard")
                 {
@@ -126,6 +128,23 @@ namespace ValheimClasses.State
                 }
 
                 SaveSync.Write(player, CelestialKey, "1");
+            }
+
+            // Tiger Claw left Jab's button. The saved jab slot shows Jab again, and Tiger Claw takes a free slot once.
+            if (classId == "monk" && player == Player.m_localPlayer && SaveSync.Read(player, TigerKey) != "1")
+            {
+                bool learnedTiger = LearnedSkills.IsLearned(player, "monk", "monk.52.tigerclaw");
+                if (learnedTiger && Known(player, classId, "tigerclaw", level))
+                {
+                    Fill(player, classId, slots, "tigerclaw", level);
+                    dirty = true;
+                }
+
+                // A character below Tiger Claw's level waits until the skill is usable again.
+                if (!learnedTiger || level >= 52)
+                {
+                    SaveSync.Write(player, TigerKey, "1");
+                }
             }
 
             // Shaggy Companion replaced a passive, so a Beastlord already past it gets it once.
@@ -347,6 +366,7 @@ namespace ValheimClasses.State
         private const string CadenceKey = "ValheimClasses.BarWarbandCadence";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
         private const string CelestialKey = "ValheimClasses.BarCelestialFists";
+        private const string TigerKey = "ValheimClasses.BarTigerClaw";
 
         private static bool IsCaster(string classId)
         {
