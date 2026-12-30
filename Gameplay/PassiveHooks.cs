@@ -11,6 +11,20 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class PassiveHooks
     {
+        internal static void CollectDownedTimer(long id, Dictionary<string, float> timers)
+        {
+            float value;
+            if (tauntAt.TryGetValue(id, out value))
+            {
+                timers["@taunt"] = value;
+            }
+        }
+
+        internal static void WriteDownedTimer(long id, float value)
+        {
+            tauntAt[id] = value;
+        }
+
         private static readonly Dictionary<long, bool> ambushArmed = new Dictionary<long, bool>();
         private static readonly Dictionary<long, FocusNote> focus = new Dictionary<long, FocusNote>();
         private static readonly Dictionary<long, float> tauntAt = new Dictionary<long, float>();

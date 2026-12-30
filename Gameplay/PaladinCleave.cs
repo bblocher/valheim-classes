@@ -71,14 +71,20 @@ namespace ValheimClasses.Gameplay
                 return null;
             }
 
-            ItemDrop.ItemData weapon = player.GetCurrentWeapon();
-            if (weapon == null || SkillCast.CleaveBow(weapon))
+            ItemDrop.ItemData weapon = player.RightItem;
+            if (weapon == null || weapon.m_shared == null
+                || (player.m_unarmedWeapon != null && weapon == player.m_unarmedWeapon.m_itemData)
+                || !DivineSmiteStrike.IsMeleeWeapon(weapon))
             {
-                ItemDrop fists = player.m_unarmedWeapon;
-                weapon = fists != null ? fists.m_itemData : null;
+                return null;
             }
 
             return weapon;
+        }
+
+        internal static ItemDrop.ItemData RequiredWeapon(Player player)
+        {
+            return Weapon(player);
         }
 
         /// <summary>
@@ -88,7 +94,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="skill">The Cleave skill row.</param>
         internal static void Cast(Player player, SkillDef skill)
         {
-            if (player == null)
+            if (player == null || Weapon(player) == null)
             {
                 return;
             }

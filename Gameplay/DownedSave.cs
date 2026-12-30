@@ -290,6 +290,7 @@ namespace ValheimClasses.Gameplay
 
         private static void SettleDeath(Player player, SavedDown saved)
         {
+            DownedCooldowns.Sync();
             ForgetDown(player);
             if (saved == null)
             {

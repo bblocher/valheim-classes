@@ -141,7 +141,7 @@ namespace ValheimClasses.Gameplay
 
             PaladinSwing.Begin(player, trigger, state, two ? TwoHandSpeed : OneHandSpeed, seconds, point, delegate
             {
-                if (player == null || player.IsDead() || player.GetCurrentWeapon() != weapon)
+                if (player == null || player.IsDead() || player.RightItem != weapon)
                 {
                     return;
                 }

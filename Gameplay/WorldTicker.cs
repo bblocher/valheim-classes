@@ -18,6 +18,7 @@ namespace ValheimClasses.Gameplay
 
         public static void Tick()
         {
+            DownedCooldowns.Sync();
             SkillCast.TickLights();
             BleedDrips.Tick();
             ThornsWrap.Register();
@@ -164,7 +165,8 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (quiet)
+                bool waiting = DownedBody.BlocksRecovery(player);
+                if (quiet && !waiting)
                 {
                     player.Heal(1f, false);
                 }
@@ -175,12 +177,12 @@ namespace ValheimClasses.Gameplay
                     Statuses.FromSkill(player, "vc_haste", "haste", 3f, SkillMath.Aura(player, "hasteAura"), HasteSkill(player), false);
                 }
 
-                if (SkillMath.Stat(player, "regen") > 0f || SkillMath.Aura(player, "regenAura") > 0f)
+                if (!waiting && (SkillMath.Stat(player, "regen") > 0f || SkillMath.Aura(player, "regenAura") > 0f))
                 {
                     player.Heal(SkillMath.Stat(player, "regen") + SkillMath.Aura(player, "regenAura"), false);
                 }
 
-                if (player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
+                if (!waiting && player.GetHealth() / Mathf.Max(1f, player.GetMaxHealth()) < 0.3f)
                 {
                     float low = SkillMath.Stat(player, "lowRegen");
                     if (low > 0f)

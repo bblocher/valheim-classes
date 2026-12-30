@@ -356,6 +356,7 @@ namespace ValheimClasses.Gameplay
 
             local = state;
             follow = null;
+            Step("freeze cooldowns while downed", DownedCooldowns.Sync);
 
             ZNetView bodyView = ragdoll.GetComponent<ZNetView>();
             ZNetView bagView = bag != null ? bag.GetComponent<ZNetView>() : null;
@@ -415,6 +416,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            DownedCooldowns.Sync();
             LocalState state = local;
             local = null;
             follow = null;
@@ -430,6 +432,7 @@ namespace ValheimClasses.Gameplay
             Step("restore player model", delegate { ShowPlayer(player); });
 
             SettleDeath(player, state.Saved);
+            DownedCooldowns.Sync();
         }
 
         /// <summary>
@@ -437,6 +440,7 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public static void Tick()
         {
+            DownedCooldowns.Sync();
             Step("update downed practice ally", TickPractice);
             Register();
             Step("restore saved downed state", TickRestore);
@@ -522,6 +526,7 @@ namespace ValheimClasses.Gameplay
 
             gonePlayers.Clear();
             TickBags(players);
+            DownedCooldowns.Sync();
         }
 
         /// <summary>
@@ -668,27 +673,38 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            DownedCooldowns.Sync();
             LocalState state = local;
             local = null;
-            follow = null;
-            Player player = state.Player;
+            reviving = state.Player;
+            try
+            {
+                follow = null;
+                Player player = state.Player;
 
-            CloseRemoteBag(state.Bag);
-            Step("stand player up at ragdoll", delegate { Rise(player, state.Body); });
-            Step("restore inventory on revive", delegate { RestoreInventory(player, state.Bag, state.BagContainer, state.Equipped, true); });
-            Step("destroy downed bag", delegate { DestroyNetObject(state.Bag != null ? state.Bag.gameObject : null); });
-            Step("destroy downed ragdoll", delegate { DestroyNetObject(state.Body != null ? state.Body.gameObject : null); });
-            Step("clear downed status", delegate { Statuses.Clear(player, "vc_down"); });
-            Step("clear downed ZDO flags", delegate { Publish(player, false, ZDOID.None, ZDOID.None); });
-            Step("restore player model", delegate { ShowPlayer(player); });
+                CloseRemoteBag(state.Bag);
+                Step("stand player up at ragdoll", delegate { Rise(player, state.Body); });
+                Step("restore inventory on revive", delegate { RestoreInventory(player, state.Bag, state.BagContainer, state.Equipped, true); });
+                Step("destroy downed bag", delegate { DestroyNetObject(state.Bag != null ? state.Bag.gameObject : null); });
+                Step("destroy downed ragdoll", delegate { DestroyNetObject(state.Body != null ? state.Body.gameObject : null); });
+                Step("clear downed status", delegate { Statuses.Clear(player, "vc_down"); });
+                Step("clear downed ZDO flags", delegate { Publish(player, false, ZDOID.None, ZDOID.None); });
+                Step("restore player model", delegate { ShowPlayer(player); });
 
-            ClearDeadFlag(player);
-            float restored = Mathf.Max(10f, player.GetMaxHealth() * Mathf.Clamp(healFraction, 0.1f, 1f));
-            player.SetHealth(restored);
-            EffectVisuals.Flash(player.transform.position, "gold", 6f);
-            EffectVisuals.Say(player, "Revived by " + reviverName + "!");
-            Step("apply revive skill restore", delegate { SettleRevive(player, state.Saved, skillRestore); });
-            ForgetDown(player);
+                ClearDeadFlag(player);
+                float restored = Mathf.Max(10f, player.GetMaxHealth() * Mathf.Clamp(healFraction, 0.1f, 1f));
+                player.SetHealth(restored);
+                EffectVisuals.Flash(player.transform.position, "gold", 6f);
+                EffectVisuals.Say(player, "Revived by " + reviverName + "!");
+                Step("apply revive skill restore", delegate { SettleRevive(player, state.Saved, skillRestore); });
+                ForgetDown(player);
+            }
+            finally
+            {
+                reviving = null;
+            }
+
+            DownedCooldowns.Sync();
         }
 
         private static void OnCloseBagRpc(long sender, ZDOID bagId)
@@ -1124,6 +1140,8 @@ namespace ValheimClasses.Gameplay
             loggingOut = true;
             try
             {
+                DownedCooldowns.Sync();
+                DownedCooldowns.Store(local.Player);
                 LocalState state = local;
                 local = null;
                 follow = null;

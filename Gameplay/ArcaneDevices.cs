@@ -785,6 +785,52 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     internal static class CallingOrbCooldown
     {
+        private static Player heldOwner;
+        private static bool held;
+        private static long heldLeft;
+
+        internal static long RawRemaining(Player player)
+        {
+            if (player == null)
+            {
+                return 0L;
+            }
+
+            string raw = ValheimClasses.State.SaveSync.Read(player, Key);
+            long expiry;
+            if (string.IsNullOrEmpty(raw) || !long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out expiry))
+            {
+                return 0L;
+            }
+
+            long left = expiry - Now();
+            return left <= 0L ? 0L : (left > Seconds ? Seconds : left);
+        }
+
+        internal static void HoldWhileDowned(Player player, long left)
+        {
+            heldOwner = player;
+            held = left > 0L;
+            heldLeft = left;
+        }
+
+        internal static void ResumeAfterDowned(Player player, long left)
+        {
+            if (player != null && left > 0L)
+            {
+                ValheimClasses.State.SaveSync.Write(player, Key, (Now() + left).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            ForgetDowned();
+        }
+
+        internal static void ForgetDowned()
+        {
+            heldOwner = null;
+            held = false;
+            heldLeft = 0L;
+        }
+
         private const string Key = "ValheimClasses.CallingOrbReady";
         private const long Seconds = 3600L;
 
@@ -798,6 +844,11 @@ namespace ValheimClasses.Gameplay
             if (player == null || ClassSave.GetClassId(player) != "wizard" || Progress.GetLevel(player) < 20)
             {
                 return 0L;
+            }
+
+            if (held && heldOwner == player)
+            {
+                return heldLeft;
             }
 
             string raw = SaveSync.Read(player, Key);

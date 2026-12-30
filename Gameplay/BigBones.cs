@@ -396,7 +396,7 @@ namespace ValheimClasses.Gameplay
 
             MonsterAI ai = body.GetComponent<MonsterAI>();
             bool fighting = ai != null && (ai.IsAlerted() || ai.GetTargetCreature() != null);
-            if (!fighting)
+            if (!fighting || (owner != null && DownedBody.Active(owner)))
             {
                 WriteCooldown(big.transform, body, false);
                 return;

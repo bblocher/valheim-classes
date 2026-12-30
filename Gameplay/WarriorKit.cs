@@ -12,6 +12,20 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class WarriorKit
     {
+        internal static void CollectDownedTimer(long id, System.Collections.Generic.Dictionary<string, float> timers)
+        {
+            float value;
+            if (nextRally.TryGetValue(id, out value))
+            {
+                timers["@rally"] = value;
+            }
+        }
+
+        internal static void WriteDownedTimer(long id, float value)
+        {
+            nextRally[id] = value;
+        }
+
         /// <summary>Status id for the planted line. Block, Challenge, and this row are the held line.</summary>
         public const string HoldStatus = "vc_warhold";
 

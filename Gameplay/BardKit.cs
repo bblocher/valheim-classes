@@ -668,7 +668,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (id == Heal)
+                if (id == Heal && !DownedBody.BlocksRecovery(who))
                 {
                     who.Heal(v, false);
                 }
@@ -676,7 +676,7 @@ namespace ValheimClasses.Gameplay
                 {
                     who.AddStamina(v);
                 }
-                else if (id == Eitr && who.GetMaxEitr() > 0f)
+                else if (id == Eitr && who.GetMaxEitr() > 0f && !DownedBody.BlocksRecovery(who))
                 {
                     who.AddEitr(who.GetMaxEitr() * v);
                 }

@@ -8,6 +8,19 @@ namespace ValheimClasses.Gameplay
     // One open portal, on every client: the blue arch, its hum, and the step-through for the local player.
     internal sealed class SpirePortalBody : MonoBehaviour
     {
+        internal static void CollectDownedTimer(System.Collections.Generic.Dictionary<string, float> timers)
+        {
+            if (nextTeleport > 0f)
+            {
+                timers["@portal"] = nextTeleport;
+            }
+        }
+
+        internal static void WriteDownedTimer(float value)
+        {
+            nextTeleport = value;
+        }
+
         private const float HalfWidth = 1.2f;
         private const float HalfHeight = 1.6f;
         private const float HalfDepth = 0.6f;

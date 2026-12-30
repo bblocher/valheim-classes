@@ -392,7 +392,7 @@ namespace ValheimClasses.Gameplay
                 SyncGlows();
             }
 
-            if (m_character != null && HotPerSecond > 0f && !m_character.IsDead())
+            if (m_character != null && HotPerSecond > 0f && !m_character.IsDead() && !DownedBody.BlocksRecovery(m_character))
             {
                 m_character.Heal(HotPerSecond * dt, false);
             }

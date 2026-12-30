@@ -12,6 +12,49 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static partial class SkillCast
     {
+        internal static void CollectDownedTimers(Player player, Dictionary<string, float> timers)
+        {
+            long id = player.GetPlayerID();
+            string prefix = id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
+            foreach (KeyValuePair<string, float> pair in readyAt)
+            {
+                if (pair.Key.StartsWith(prefix, System.StringComparison.Ordinal))
+                {
+                    timers["skill:" + pair.Key.Substring(prefix.Length)] = pair.Value;
+                }
+            }
+
+            float song;
+            if (singReady.TryGetValue(id, out song))
+            {
+                timers["@song"] = song;
+            }
+        }
+
+        internal static void WriteDownedTimer(Player player, string key, float value)
+        {
+            long id = player.GetPlayerID();
+            if (key == "@song")
+            {
+                singReady[id] = value;
+            }
+            else if (key.StartsWith("skill:", System.StringComparison.Ordinal))
+            {
+                readyAt[id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + key.Substring(6)] = value;
+            }
+        }
+
+        internal static float SongWaitTotal(Player player)
+        {
+            float total;
+            return singWait.TryGetValue(player.GetPlayerID(), out total) ? total : 0f;
+        }
+
+        internal static void RestoreSongWait(Player player, float total)
+        {
+            singWait[player.GetPlayerID()] = total;
+        }
+
         private static readonly Dictionary<long, int> petCycle = new Dictionary<long, int>();
         private static readonly Dictionary<long, int> shapeCycle = new Dictionary<long, int>();
         private static readonly Dictionary<long, string> boltElement = new Dictionary<long, string>();
@@ -332,7 +375,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (DivineSmite(skill) && !DivineSmiteStrike.IsMeleeWeapon(player.GetCurrentWeapon()))
+            if ((DivineSmite(skill) || PaladinCleave.Is(skill)) && PaladinCleave.RequiredWeapon(player) == null)
             {
                 SkillAudit.Fail(player, skill, "need a melee weapon");
                 EffectVisuals.Say(player, "You need a melee weapon in hand.");
@@ -6217,6 +6260,11 @@ namespace ValheimClasses.Gameplay
 
             float maxNow = player.GetMaxHealth();
             float health = healthBefore + (maxNow - maxBefore);
+            if (DownedBody.BlocksRecovery(player) && health > healthBefore)
+            {
+                health = healthBefore;
+            }
+
             if (health > maxNow)
             {
                 health = maxNow;
@@ -6963,8 +7011,15 @@ namespace ValheimClasses.Gameplay
         {
             long id = player.GetPlayerID();
             tunes.Remove(id);
-            singReady.Remove(id);
-            singWait.Remove(id);
+            if (!DownedBody.Active(player))
+            {
+                singReady.Remove(id);
+                singWait.Remove(id);
+            }
+            else
+            {
+                DownedCooldowns.Sync();
+            }
             SkillMath.ClearSongRamps(player);
         }
 
@@ -9498,6 +9553,7 @@ namespace ValheimClasses.Gameplay
 
             singWait.Remove(id);
             DrakeBreath.ResetCooldown();
+            DownedCooldowns.Sync();
             return cleared;
         }
 
@@ -12347,6 +12403,14 @@ namespace ValheimClasses.Gameplay
         /// <param name="skill">The Divine Smite skill.</param>
         private static void Smite(Player player, SkillDef skill)
         {
+            ItemDrop.ItemData weapon = PaladinCleave.RequiredWeapon(player);
+            if (weapon == null)
+            {
+                SkillAudit.Fail(player, skill, "need a melee weapon");
+                EffectVisuals.Say(player, "You need a melee weapon in hand.");
+                return;
+            }
+
             Aim aim = FoeAim(player, MeleeWeaponReach(player));
             if (aim.Target == null || aim.TooFar)
             {
@@ -12356,7 +12420,7 @@ namespace ValheimClasses.Gameplay
 
             string element = ElementOf(player, skill);
             float damage = HitAmount(player, skill, skill.A);
-            DivineSmiteStrike.PlaySwing(player, player.GetCurrentWeapon(), aim.Target, MeleeWeaponReach(player),
+            DivineSmiteStrike.PlaySwing(player, weapon, aim.Target, MeleeWeaponReach(player),
                 delegate (Character foe) { return !IsFriendly(player, foe); },
                 delegate (Character foe)
                 {
@@ -13268,16 +13332,6 @@ namespace ValheimClasses.Gameplay
         internal static float CleaveReach(Player player)
         {
             return MeleeWeaponReach(player);
-        }
-
-        /// <summary>
-        /// True when the item is a bow or crossbow, which Cleave treats as empty hands.
-        /// </summary>
-        /// <param name="weapon">The item in hand.</param>
-        /// <returns>True for a bow or crossbow.</returns>
-        internal static bool CleaveBow(ItemDrop.ItemData weapon)
-        {
-            return IsBowWeapon(weapon);
         }
 
         /// <summary>

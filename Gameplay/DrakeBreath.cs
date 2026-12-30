@@ -8,6 +8,19 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public static class DrakeBreath
     {
+        internal static void CollectDownedTimer(System.Collections.Generic.Dictionary<string, float> timers)
+        {
+            if (readyAt > 0f)
+            {
+                timers["@drake"] = readyAt;
+            }
+        }
+
+        internal static void WriteDownedTimer(float value)
+        {
+            readyAt = value;
+        }
+
         private const float Cooldown = 2f;
         private const int Shards = 3;
         private const float BaseDamage = 10f;
@@ -28,6 +41,7 @@ namespace ValheimClasses.Gameplay
         public static void ResetCooldown()
         {
             readyAt = 0f;
+            DownedCooldowns.Sync();
         }
 
         private static void Spit(Player player)
