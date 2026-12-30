@@ -100,6 +100,12 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        internal static bool IsPlaying(Player player)
+        {
+            ShieldBashSwing effect = player != null ? player.GetComponent<ShieldBashSwing>() : null;
+            return effect != null && effect.active;
+        }
+
         private static void PlayLocal(Player player, bool dual)
         {
             if (player == null || player.IsDead())

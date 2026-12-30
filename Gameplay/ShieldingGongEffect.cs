@@ -87,6 +87,12 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        internal static bool IsPlaying(Player player)
+        {
+            ShieldingGongEffect effect = player != null ? player.GetComponent<ShieldingGongEffect>() : null;
+            return effect != null && effect.active;
+        }
+
         private static void PlayLocal(Player target, float range, bool dual, bool local)
         {
             if (target == null || target.IsDead())

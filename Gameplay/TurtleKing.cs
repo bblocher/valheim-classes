@@ -237,8 +237,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            // Shield prefabs are authored for m_leftHand; flip around local Y so the front faces outward on m_rightHand.
-            instance.transform.localRotation *= Quaternion.Euler(0f, 180f, 0f);
+            // Preserve the shield's own attachment offset inside an exact reflection of the left-hand attachment.
+            MirroredShield.Attach(vis, instance);
         }
     }
 
