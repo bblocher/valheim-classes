@@ -1,0 +1,461 @@
+using HarmonyLib;
+using UnityEngine;
+using ValheimClasses.Catalog;
+using ValheimClasses.State;
+
+namespace ValheimClasses.Gameplay
+{
+    // Monk Flying Kick: a short vertical jump, then a physical arc toward one enemy.
+    internal sealed class MonkFlyingKick : MonoBehaviour
+    {
+        private const float JumpSeconds = 0.25f;
+        private const float KickSeconds = 0.30f;
+        private const float MaxSeconds = 1.8f;
+        private static readonly int KickState = Animator.StringToHash("Base Layer.Unarmed kick");
+        private static readonly AccessTools.FieldRef<Character, float> Altitude =
+            AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
+
+        private static MonkFlyingKick current;
+
+        private Player player;
+        private Character target;
+        private SkillDef skill;
+        private Rigidbody body;
+        private Animator animator;
+        private bool active;
+        private bool landing;
+        private bool flying;
+        private bool kicked;
+        private bool kickEntered;
+        private bool contacted;
+        private float elapsed;
+        private float flightTime;
+        private float flightDuration;
+        private float kickTime;
+        private float contactTime;
+        private float endedAt;
+        private float stalled;
+        private float traveled;
+        private float maxDistance;
+        private float lastHorizontalSpeed;
+        private Vector3 start;
+        private Vector3 flightStart;
+        private Vector3 last;
+
+        internal static bool Is(SkillDef s)
+        {
+            return s != null && s.ClassId == "monk" && s.Button == "flykick" && s.Op == "stun";
+        }
+
+        internal static float Range(SkillDef s)
+        {
+            return Mathf.Clamp(s.B * 2f, 8f, 10f);
+        }
+
+        internal static bool Begin(Player who, Character foe, SkillDef s)
+        {
+            if (who == null || foe == null || s == null)
+            {
+                return false;
+            }
+
+            Rigidbody rb = who.GetComponent<Rigidbody>();
+            if (rb == null || rb.isKinematic)
+            {
+                return false;
+            }
+
+            MonkFlyingKick move = who.GetComponent<MonkFlyingKick>();
+            if (move == null)
+            {
+                move = who.gameObject.AddComponent<MonkFlyingKick>();
+            }
+
+            move.enabled = true;
+            move.player = who;
+            move.target = foe;
+            move.skill = s;
+            move.body = rb;
+            move.animator = GameRefs.AnimatorOf(who);
+            move.active = true;
+            move.landing = false;
+            move.flying = false;
+            move.kicked = false;
+            move.kickEntered = false;
+            move.contacted = false;
+            move.elapsed = 0f;
+            move.flightTime = 0f;
+            move.kickTime = 0f;
+            move.contactTime = 0f;
+            move.stalled = 0f;
+            move.traveled = 0f;
+            move.lastHorizontalSpeed = 0f;
+            move.maxDistance = Range(s) + 2f;
+            move.start = who.transform.position;
+            move.last = move.start;
+            current = move;
+
+            move.Face();
+            who.ForceJump(Vector3.up * 6f, true);
+            return true;
+        }
+
+        internal static void OnCast(Player who, SkillDef s)
+        {
+            if (current != null && current.active && current.player == who && !Is(s))
+            {
+                current.Stop(false);
+            }
+        }
+
+        internal static void Cancel(Player who)
+        {
+            if (current != null && current.active && current.player == who)
+            {
+                current.Stop(false);
+            }
+        }
+
+        private void Update()
+        {
+            if (active && (player == null || Interrupted()))
+            {
+                Stop(false);
+            }
+
+            if (!active && landing)
+            {
+                if (player == null || player.IsDead())
+                {
+                    landing = false;
+                }
+                else if (Time.time - endedAt > 20f)
+                {
+                    landing = false;
+                }
+            }
+        }
+
+        private bool Interrupted()
+        {
+            return player == null || body == null || player != Player.m_localPlayer
+                || player.IsDead() || !player.IsOwner()
+                || player.IsStaggering() || player.IsKnockedBack() || player.InDodge()
+                || player.IsTeleporting() || player.IsAttached() || player.IsSwimming()
+                || player.InCutscene() || DownedBody.Active(player) || FeignBody.Active(player)
+                || ClassSave.GetClassId(player) != "monk"
+                || !SkillMath.Unlocked(player, skill);
+        }
+
+        private float ContactDistance()
+        {
+            return Mathf.Max(0.4f, player.GetRadius()) + Mathf.Max(0.2f, target.GetRadius()) + 0.55f;
+        }
+
+        private bool Touching(float extra)
+        {
+            Vector3 delta = target.transform.position - player.transform.position;
+            float vertical = Mathf.Abs(delta.y);
+            delta.y = 0f;
+            if (delta.magnitude > ContactDistance() + extra)
+            {
+                return false;
+            }
+
+            // Large enemies can stand below or have their center well above the player's feet.
+            float low = target.transform.position.y - 1.8f;
+            float high = target.transform.position.y + Mathf.Max(1.8f, target.GetCenterPoint().y - target.transform.position.y + 0.8f);
+            return vertical <= 1.8f || (player.transform.position.y >= low && player.transform.position.y <= high);
+        }
+
+        private void Step(float dt)
+        {
+            if (!active)
+            {
+                return;
+            }
+
+            if (Interrupted())
+            {
+                Stop(false);
+                return;
+            }
+
+            if (target == null || target.IsDead() || SkillCast.FriendlyTo(player, target))
+            {
+                Stop(true);
+                return;
+            }
+
+            dt = dt > 0f ? dt : Time.fixedDeltaTime;
+            elapsed += dt;
+            if (kicked)
+            {
+                kickTime += dt;
+            }
+
+            Vector3 pos = player.transform.position;
+            Vector3 moved = pos - last;
+            moved.y = 0f;
+            traveled += moved.magnitude;
+            last = pos;
+
+            Vector3 fromStart = pos - start;
+            fromStart.y = 0f;
+            if (elapsed > MaxSeconds || traveled >= maxDistance + 1.5f || fromStart.magnitude >= maxDistance)
+            {
+                Stop(true);
+                return;
+            }
+
+            Face();
+
+            if (elapsed <= JumpSeconds)
+            {
+                float up = Mathf.Lerp(6f, 3.5f, elapsed / JumpSeconds);
+                lastHorizontalSpeed = 0f;
+                Drive(Vector3.up * up, dt);
+                return;
+            }
+
+            Vector3 toward = target.transform.position - pos;
+            toward.y = 0f;
+
+            if (!flying)
+            {
+                flying = true;
+                flightStart = pos;
+                float gap = Mathf.Max(0f, toward.magnitude - ContactDistance());
+                flightDuration = Mathf.Clamp(gap / 14f, 0.32f, 0.75f);
+            }
+
+            flightTime += dt;
+
+            float remaining = Mathf.Max(0f, flightDuration - flightTime);
+            if (!kicked && remaining <= KickSeconds)
+            {
+                Kick();
+            }
+
+            if (!contacted && Touching(0f))
+            {
+                contacted = true;
+                if (!kicked)
+                {
+                    Kick();
+                }
+            }
+
+            if (contacted)
+            {
+                contactTime += dt;
+                Drive(Vector3.zero, dt);
+
+                if (!Touching(1f))
+                {
+                    Stop(true);
+                    return;
+                }
+
+                if (KickExtended())
+                {
+                    Character victim = target;
+                    SkillDef used = skill;
+                    Stop(true);
+                    SkillCast.FinishFlyingKick(player, victim, used);
+                    return;
+                }
+
+                if (contactTime > 0.5f)
+                {
+                    Stop(true);
+                }
+
+                return;
+            }
+
+            if (flightTime > dt * 2f && lastHorizontalSpeed > 3f && moved.magnitude < lastHorizontalSpeed * dt * 0.15f)
+            {
+                stalled += dt;
+                if (stalled >= 0.14f)
+                {
+                    Stop(true);
+                    return;
+                }
+            }
+            else
+            {
+                stalled = 0f;
+            }
+
+            Vector3 direction = toward.sqrMagnitude > 0.001f ? toward.normalized : player.transform.forward;
+            Vector3 velocity;
+            if (flightTime <= flightDuration)
+            {
+                float t = Mathf.Clamp01(flightTime / flightDuration);
+                Vector3 endWay = target.transform.position - flightStart;
+                endWay.y = 0f;
+                Vector3 endDir = endWay.sqrMagnitude > 0.001f ? endWay.normalized : direction;
+                Vector3 end = target.transform.position - endDir * Mathf.Min(endWay.magnitude, ContactDistance() - 0.2f);
+                end.y = target.transform.position.y;
+
+                Vector3 desired = Vector3.Lerp(flightStart, end, t);
+                desired.y += 4f * 0.7f * t * (1f - t);
+                velocity = (desired - pos) / dt;
+            }
+            else
+            {
+                // The target moved away. Keep pursuing within the distance and time limits.
+                float lift = Mathf.Clamp((target.transform.position.y + 0.2f - pos.y) / 0.15f, -8f, 8f);
+                velocity = direction * 14f + Vector3.up * lift;
+            }
+
+            velocity = Vector3.ClampMagnitude(velocity, 28f);
+
+            Vector3 flat = velocity;
+            flat.y = 0f;
+            float left = Mathf.Max(0f, maxDistance - fromStart.magnitude);
+            if (flat.magnitude * dt > left)
+            {
+                flat = flat.normalized * (left / dt);
+                velocity.x = flat.x;
+                velocity.z = flat.z;
+            }
+
+            lastHorizontalSpeed = flat.magnitude;
+            Drive(velocity, dt);
+        }
+
+        private void Drive(Vector3 velocity, float dt)
+        {
+            // Offset this physics step's gravity without changing the body's gravity setting.
+            body.linearVelocity = body.useGravity ? velocity - Physics.gravity * dt : velocity;
+        }
+
+        private void Face()
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            Vector3 dir = target.transform.position - player.transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.01f)
+            {
+                player.transform.rotation = Quaternion.LookRotation(dir.normalized);
+            }
+        }
+
+        private void Kick()
+        {
+            kicked = true;
+            kickTime = 0f;
+            ZSyncAnimation anim = player.GetZAnim();
+            if (anim != null)
+            {
+                anim.SetTrigger("unarmed_kick");
+            }
+        }
+
+        private bool KickExtended()
+        {
+            float time;
+            if (PaladinSwing.ClipTime(animator, KickState, true, out time))
+            {
+                kickEntered = true;
+                return time >= 0.5f;
+            }
+
+            if (kickEntered)
+            {
+                return true;
+            }
+
+            return kickTime >= KickSeconds;
+        }
+
+        private void Stop(bool halt)
+        {
+            if (!active)
+            {
+                return;
+            }
+
+            active = false;
+            landing = true;
+            endedAt = Time.time;
+            target = null;
+
+            if (halt && body != null && player != null && !player.IsDead())
+            {
+                Vector3 v = body.linearVelocity;
+                body.linearVelocity = new Vector3(0f, Mathf.Min(v.y, 0f), 0f);
+            }
+        }
+
+        private void OnDisable()
+        {
+            Stop(true);
+        }
+
+        private void OnDestroy()
+        {
+            active = false;
+            landing = false;
+            target = null;
+            if (current == this)
+            {
+                current = null;
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), nameof(Character.CustomFixedUpdate))]
+        private static class MovePatch
+        {
+            [HarmonyPriority(Priority.Last)]
+            private static void Postfix(Character __instance, float dt)
+            {
+                MonkFlyingKick move = current;
+                if (move == null || move.player == null || move.player != __instance)
+                {
+                    return;
+                }
+
+                try
+                {
+                    if (move.active)
+                    {
+                        move.Step(dt);
+                    }
+                    else if (move.landing)
+                    {
+                        Player p = move.player;
+                        if (Time.time - move.endedAt > 0.05f && (p.IsOnGround() || p.IsSwimming() || p.InWater() || p.IsDead()))
+                        {
+                            move.landing = false;
+                        }
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogException(e);
+                    move.Stop(true);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "UpdateGroundContact")]
+        private static class FallPatch
+        {
+            private static void Prefix(Character __instance)
+            {
+                MonkFlyingKick move = current;
+                if (move != null && move.player != null && move.player == __instance && (move.active || move.landing))
+                {
+                    Altitude(__instance) = __instance.transform.position.y;
+                }
+            }
+        }
+    }
+}

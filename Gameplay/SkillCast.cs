@@ -251,6 +251,17 @@ namespace ValheimClasses.Gameplay
                 skill = SkillMath.Effective(player, skill);
             }
 
+            if (MonkFlyingKick.Is(skill))
+            {
+                bool tooFar;
+                if (FlyingKickTarget(player, skill, out tooFar) == null)
+                {
+                    SkillAudit.Fail(player, skill, tooFar ? "target too far" : "no target");
+                    EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
+                    return;
+                }
+            }
+
             if (BlockedByForm(player, skill))
             {
                 SkillAudit.Fail(player, skill, "in form");
@@ -1267,6 +1278,7 @@ namespace ValheimClasses.Gameplay
             }
 
             long id = player.GetPlayerID();
+            MonkFlyingKick.Cancel(player);
             Meditation.End();
             CancelCast(player, null);
             GameObject light;
@@ -4231,8 +4243,116 @@ namespace ValheimClasses.Gameplay
             });
         }
 
+        // Prefer the enemy under the crosshair, as Divine Light does. Otherwise take the enemy most squarely in front.
+        private static Character FlyingKickTarget(Player player, SkillDef skill, out bool tooFar)
+        {
+            tooFar = false;
+            float range = MonkFlyingKick.Range(skill);
+            Aim aim = FoeAim(player, range);
+            if (aim.Target != null)
+            {
+                if (!aim.TooFar && FlyingKickValid(player, aim.Target, range))
+                {
+                    return aim.Target;
+                }
+
+                tooFar = aim.TooFar || Vector3.Distance(player.transform.position, aim.Target.transform.position) > range;
+            }
+
+            Vector3 forward = player.GetLookDir();
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                forward = player.transform.forward;
+                forward.y = 0f;
+            }
+
+            forward.Normalize();
+            Character best = null;
+            float bestScore = float.MinValue;
+            foreach (Character foe in Character.GetAllCharacters())
+            {
+                if (!FlyingKickValid(player, foe, range) || WallBetween(player, foe))
+                {
+                    continue;
+                }
+
+                Vector3 way = foe.transform.position - player.transform.position;
+                float distance = way.magnitude;
+                way.y = 0f;
+                float facing = way.sqrMagnitude > 0.04f ? Vector3.Dot(forward, way.normalized) : 1f;
+                if (facing < 0.5f)
+                {
+                    continue;
+                }
+
+                float score = facing - distance * 0.03f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = foe;
+                }
+            }
+
+            return best;
+        }
+
+        private static bool FlyingKickValid(Player player, Character foe, float range)
+        {
+            if (foe == null || foe == player || foe.IsDead() || IsFriendly(player, foe))
+            {
+                return false;
+            }
+
+            Vector3 way = foe.transform.position - player.transform.position;
+            if (way.magnitude > range)
+            {
+                return false;
+            }
+
+            Vector3 forward = player.GetLookDir();
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                forward = player.transform.forward;
+                forward.y = 0f;
+            }
+
+            way.y = 0f;
+            return way.sqrMagnitude <= 0.04f || Vector3.Dot(forward.normalized, way.normalized) > 0f;
+        }
+
+        internal static void FinishFlyingKick(Player player, Character foe, SkillDef skill)
+        {
+            if (player == null || foe == null || foe.IsDead() || IsFriendly(player, foe) || WallBetween(player, foe))
+            {
+                return;
+            }
+
+            Stagger(player, foe, skill.A, skill);
+            StrikeStun(player, foe, skill);
+        }
+
         private static void Stun(Player player, SkillDef skill)
         {
+            if (MonkFlyingKick.Is(skill))
+            {
+                bool tooFar;
+                Character foe = FlyingKickTarget(player, skill, out tooFar);
+                if (foe == null)
+                {
+                    EffectVisuals.Say(player, tooFar ? "Target too far." : "No target.");
+                    return;
+                }
+
+                if (MonkFlyingKick.Begin(player, foe, skill))
+                {
+                    Accept();
+                }
+
+                return;
+            }
+
             bool moved = false;
             if (skill.Arg.IndexOf("dash") >= 0)
             {
@@ -7330,6 +7450,7 @@ namespace ValheimClasses.Gameplay
                     HoldNatureSpirit(player, skill);
                 }
                 PlayCast(player, skill);
+                MonkFlyingKick.OnCast(player, skill);
                 PlaySwing(player, skill);
                 stamina = staminaBefore - player.GetStamina();
                 eitr = eitrBefore - player.GetEitr();
@@ -10329,6 +10450,11 @@ namespace ValheimClasses.Gameplay
 
         private static float Reach(Player player, SkillDef skill)
         {
+            if (MonkFlyingKick.Is(skill))
+            {
+                return MonkFlyingKick.Range(skill);
+            }
+
             string arg = skill.Arg ?? string.Empty;
             if (MeleeWeaponSkill(skill))
             {
@@ -12808,6 +12934,12 @@ namespace ValheimClasses.Gameplay
                     anim.SetTrigger("swing_longsword0");
                 }
 
+                return;
+            }
+
+            if (MonkFlyingKick.Is(skill))
+            {
+                // Flying Kick plays its kick during the flight.
                 return;
             }
 
