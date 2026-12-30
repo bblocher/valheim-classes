@@ -177,8 +177,8 @@ namespace ValheimClasses.Gameplay
 
             SkillDef skill = SkillMath.Best(player, "intervention");
             float divinity = DivinitySkill.ClericFactor(player);
-            float hot = max * 0.28f * divinity;
-            float instant = max * 0.22f * divinity;
+            float hot = max * 0.14f * divinity;
+            float instant = max * 0.11f * divinity;
             DivinitySkill.NoteClericCast(player);
             EffectVisuals.Flash(player.transform.position, "heal", 4f);
             EachNear(player.transform.position, SaveRadius, player, delegate (Player ally)

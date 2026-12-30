@@ -269,6 +269,7 @@ namespace ValheimClasses.Gameplay
                 case "clewrathhammer":
                 case "cleknight":
                 case "clehot":
+                case "shield":
                 case "raise":
                 case "bolt":
                 case "burst":

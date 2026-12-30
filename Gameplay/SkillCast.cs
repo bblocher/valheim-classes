@@ -3608,7 +3608,7 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.Flash(ally.transform.position, "heal", 3f);
                 if (skill.Arg.IndexOf("pulse") >= 0)
                 {
-                    PulseHeal(ally.transform.position, amount * 0.35f, ally);
+                    PulseHeal(ally.transform.position, amount * 0.175f, ally);
                 }
             }
             else if (!petOnly && skill.Arg.IndexOf("self") < 0)
@@ -4797,12 +4797,15 @@ namespace ValheimClasses.Gameplay
         {
             Character target = Look(player, Reach(player, skill));
             Character who = target is Player ? target : player;
-            float absorb = HealAmount(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill);
-            Statuses.FromSkill(who, "vc_shield", "shield", SkillMath.Lasting(player, skill), skill.A, skill, true, delegate (ClassStatus status)
+            bool holyBarrier = skill.ClassId == "cleric" && skill.Button == "barrier";
+            float barrierDiv = holyBarrier ? DivinitySkill.ClericFactor(player) : 1f;
+            float absorb = HealAmount(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill) * barrierDiv;
+            float seconds = SkillMath.Lasting(player, skill) * barrierDiv;
+            Statuses.FromSkill(who, "vc_shield", "shield", seconds, skill.A, skill, true, delegate (ClassStatus status)
             {
                 status.Absorb = absorb;
                 status.FaithGlow = skill.ClassId == "paladin" && skill.Button == "guard";
-                status.BarrierGlow = skill.ClassId == "cleric" && skill.Button == "barrier";
+                status.BarrierGlow = holyBarrier;
             });
 
             EffectVisuals.Flash(who.transform.position, "shield", 3f);
@@ -8767,7 +8770,7 @@ namespace ValheimClasses.Gameplay
                         }
                         else if (key == "cheatDeath")
                         {
-                            lines.Add("Allies: heal " + FinePercent(0.22f * divinity) + " of your max health, then " + FinePercent(0.28f * divinity) + " over 8 s");
+                            lines.Add("Allies: heal " + FinePercent(0.11f * divinity) + " of your max health, then " + FinePercent(0.14f * divinity) + " over 8 s");
                         }
                     }
 
@@ -9172,8 +9175,9 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
                     break;
                 case "shield":
-                    AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill));
-                    AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
+                    float barrierDiv = skill.ClassId == "cleric" && skill.Button == "barrier" ? DivinitySkill.ClericFactor(player) : 1f;
+                    AddPair(lines, "Ward", skill.A, NowHeal(player, skill.A) * SkillMath.FaithAbsorbScale(player, skill) * barrierDiv);
+                    AddPair(lines, "Seconds", skill.B, (player == null ? skill.B : SkillMath.Lasting(player, skill)) * barrierDiv);
                     break;
                 case "cleanse":
                     if (skill.A > 0f)

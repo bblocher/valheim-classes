@@ -221,7 +221,7 @@ monk|dragonpunch|dragon_punch
 monk|intimidate|intimidation
 cleric|favor|chalice
 cleric|light|nimbus
-cleric|heal|heart
+cleric|heal|cleric_heal
 cleric|blessing|shield
 cleric|senseundead|cleric_senseundead
 cleric|blessedhammer|cleric_blessedhammer
@@ -232,7 +232,7 @@ cleric|bane|skull
 cleric|antidote|vial
 cleric|raise|cross
 cleric|revive|revive
-cleric|mercy|twodrops
+cleric|mercy|cleric_mercy
 cleric|completeheal|cleric_completeheal
 cleric|intervention|phoenix
 cleric|meditate|meditation
