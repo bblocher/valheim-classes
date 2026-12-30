@@ -1609,20 +1609,6 @@ namespace ValheimClasses.Gameplay
         }
     }
 
-    [HarmonyPatch(typeof(Bed), nameof(Bed.Interact))]
-    public static class RestPatch
-    {
-        public static void Postfix(Humanoid human, bool __result)
-        {
-            if (!__result)
-            {
-                return;
-            }
-
-            Rescue.ClearCheat(human as Player);
-        }
-    }
-
     /// <summary>
     /// Terror and Death Peace hide the caster from a creature that has already lost them.
     /// </summary>

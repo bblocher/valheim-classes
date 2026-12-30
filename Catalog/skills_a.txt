@@ -105,7 +105,7 @@ cleric|56|Hammer of Wrath|Active|Summons a floating spirit hammer that fights be
 cleric|62|Wrath|Active|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|1|28
 cleric|66|Celestial Knight|Active|Summons a glowing white mounted knight that rides in, taunts nearby foes, and fights for 10-60 s based on Divinity.|celestialknight|cleknight|450|38|90|eitr:spirit|1|40
 cleric|70|Complete Healing|Active|Fully restores your target's health, or your own, and washes a share over nearby allies.|completeheal|clefullheal|100|0|28|eitr|1|40
-cleric|80|Divine Intervention|Passive|Once each rest, a killing blow lifts you in a pillar of light for 7 seconds, restoring full health while a heal washes over allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
+cleric|80|Divine Intervention|Passive|Once every 10 minutes, a killing blow lifts you in a pillar of light for 7 seconds, restoring full health while a heal washes over allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
 druid|1|Nature's Blessing|Passive|Feel the power of Mother Nature running through your veins.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1

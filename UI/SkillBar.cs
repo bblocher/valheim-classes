@@ -136,119 +136,6 @@ namespace ValheimClasses.UI
             ReadNumberKeys();
             Align();
             RefreshReadiness(player);
-            RefreshIntervention(player, classId);
-        }
-
-        // Divine Intervention is a passive, so it has no bar slot. A Cleric who has it sees a small
-        // phoenix marker just past the last skill slot: bright with "Ready" while it is available,
-        // dimmed under a full cooldown sweep with "Spent" after it has saved them, until they rest.
-        private GameObject intervention;
-        private RawImage interventionIcon;
-        private Image interventionSweep;
-        private Text interventionLabel;
-
-        private void RefreshIntervention(Player player, string classId)
-        {
-            bool show = player != null && classId == "cleric" && SkillMath.Stat(player, "cheatDeath") > 0f && slots.Count > 0 && slots[0] != null && slots[0].activeSelf && barMeasured;
-            if (!show)
-            {
-                if (intervention != null)
-                {
-                    intervention.SetActive(false);
-                }
-
-                return;
-            }
-
-            if (intervention == null)
-            {
-                SkillDef row = null;
-                foreach (SkillDef skill in SkillCatalog.All)
-                {
-                    if (skill.ClassId == "cleric" && skill.Button == "intervention")
-                    {
-                        row = skill;
-                        break;
-                    }
-                }
-
-                intervention = GUIManager.Instance.CreateButton(
-                    string.Empty,
-                    slots[0].transform.parent,
-                    new Vector2(0.5f, 0.5f),
-                    new Vector2(0.5f, 0.5f),
-                    Vector2.zero,
-                    70f,
-                    48f);
-                intervention.name = "vc-divine-intervention";
-                Button button = intervention.GetComponent<Button>();
-                if (button != null)
-                {
-                    button.interactable = false;
-                    button.transition = Selectable.Transition.None;
-                }
-
-                LayoutElement layout = intervention.GetComponent<LayoutElement>();
-                if (layout == null)
-                {
-                    layout = intervention.AddComponent<LayoutElement>();
-                }
-
-                layout.ignoreLayout = true;
-                if (row != null)
-                {
-                    interventionIcon = AddMark(intervention, SkillIcons.For(row));
-                }
-
-                interventionSweep = AddSweep(intervention);
-                Text text = intervention.GetComponentInChildren<Text>();
-                if (text != null)
-                {
-                    text.text = string.Empty;
-                }
-
-                GameObject labelGo = new GameObject("vc-di-label", typeof(RectTransform), typeof(Text));
-                labelGo.transform.SetParent(intervention.transform, false);
-                RectTransform lr = labelGo.GetComponent<RectTransform>();
-                lr.anchorMin = Vector2.zero;
-                lr.anchorMax = Vector2.one;
-                lr.offsetMin = new Vector2(2f, 2f);
-                lr.offsetMax = new Vector2(-3f, -2f);
-                interventionLabel = labelGo.GetComponent<Text>();
-                interventionLabel.font = text != null ? text.font : interventionLabel.font;
-                interventionLabel.fontSize = 13;
-                interventionLabel.alignment = TextAnchor.LowerRight;
-                interventionLabel.raycastTarget = false;
-                Outline outline = labelGo.AddComponent<Outline>();
-                outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
-                outline.effectDistance = new Vector2(1.2f, -1.2f);
-            }
-
-            intervention.SetActive(true);
-            RectTransform rect = intervention.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = barSize * 0.8f;
-            rect.position = barOrigin + (barStep * slots.Count);
-
-            bool spent = SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1";
-            if (interventionIcon != null)
-            {
-                interventionIcon.color = spent ? new Color(0.4f, 0.4f, 0.4f, 1f) : Color.white;
-            }
-
-            if (interventionSweep != null)
-            {
-                interventionSweep.enabled = spent;
-                interventionSweep.fillAmount = spent ? 1f : 0f;
-            }
-
-            if (interventionLabel != null)
-            {
-                interventionLabel.text = spent ? "Spent" : "Ready";
-                interventionLabel.color = spent ? new Color(0.85f, 0.6f, 0.55f, 1f) : new Color(1f, 0.95f, 0.8f, 1f);
-            }
         }
 
         private void ReadNumberKeys()
@@ -413,11 +300,6 @@ namespace ValheimClasses.UI
 
         private void Hide()
         {
-            if (intervention != null)
-            {
-                intervention.SetActive(false);
-            }
-
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i] != null)

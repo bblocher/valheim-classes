@@ -8877,7 +8877,7 @@ namespace ValheimClasses.Gameplay
                     lines.Add("While Shielding Gong is up: armor +" + Number(scaled));
                     return true;
                 case "cheatDeath":
-                    lines.Add("Prevents death once: 5 s pillar of light, full health (" + (player != null && SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1" ? "spent" : "ready") + ")");
+                    // Readiness is not shown here; the active cooldown appears in the status column.
                     return true;
                 case "damageAura":
                     lines.Add("Ally damage (with pet, 20 m) +" + Percent(scaled));

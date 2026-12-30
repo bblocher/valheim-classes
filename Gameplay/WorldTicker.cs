@@ -56,6 +56,14 @@ namespace ValheimClasses.Gameplay
             }
             try
             {
+                DivineInterventionCooldown.Tick();
+            }
+            catch (Exception ex)
+            {
+                LogOnce("DivineInterventionCooldown.Tick", ex);
+            }
+            try
+            {
                 SkillCast.TickLights();
             }
             catch (Exception ex)

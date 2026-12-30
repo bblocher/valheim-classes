@@ -212,21 +212,6 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        /// <summary>
-        /// Clears the once-per-rest Divine Intervention save marker on the player.
-        /// </summary>
-        /// <param name="player">The player resting.</param>
-        public static void ClearCheat(Player player)
-        {
-            if (player == null || player.m_customData == null)
-            {
-                return;
-            }
-
-            player.m_customData.Remove("ValheimClasses.CheatDeath");
-            SaveSync.Write(player, "ValheimClasses.CheatDeath", "0");
-        }
-
         private static void FinishChannel()
         {
             long casterId = channelCaster;
@@ -293,12 +278,12 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            if (SaveSync.Read(player, "ValheimClasses.CheatDeath") == "1")
+            if (DivineInterventionCooldown.Remaining(player) > 0f)
             {
                 return false;
             }
 
-            SaveSync.Write(player, "ValheimClasses.CheatDeath", "1");
+            DivineInterventionCooldown.Begin(player);
             player.SetHealth(1f);
             DivineInterventionEffect.StartOn(player);
             EffectVisuals.Say(player, "Divine Intervention.");
