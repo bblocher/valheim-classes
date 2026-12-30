@@ -1276,11 +1276,41 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (!__instance.InAttack())
+            Apply(__instance, animator, false, false);
+        }
+
+        private static Animator trackedAnimator;
+
+        internal static void Apply(Player __instance, Animator animator, bool clipEvent, bool monkOnly, bool fixedUpdate = false)
+        {
+            if (trackedAnimator != null && trackedAnimator != animator)
+            {
+                scaled = false;
+            }
+            trackedAnimator = animator;
+
+            bool monk = ClassSave.GetClassId(__instance) == "monk";
+            bool rapid = monk && PaladinSwing.Rapid(__instance);
+            bool monkFast = monk && !__instance.IsDead() && (rapid || MonkFists.FastBonus(__instance) > 0f);
+            if (monkOnly && !monkFast)
+            {
+                return;
+            }
+
+            bool attacking = __instance.InAttack();
+            if (monkFast)
+            {
+                attacking = attacking || MonkAttackAnimation(animator, clipEvent);
+            }
+
+            if (!attacking)
             {
                 if (scaled)
                 {
-                    animator.speed = 1f;
+                    if (!monkOnly || animator.speed >= 0.05f)
+                    {
+                        animator.speed = 1f;
+                    }
                     scaled = false;
                 }
 
@@ -1294,7 +1324,15 @@ namespace ValheimClasses.Gameplay
             }
 
             float mul = SwingBonus(__instance);
-            if (!scaled || Mathf.Abs(current - writtenSpeed) > 0.02f)
+            if (monkFast)
+            {
+                mul = MonkFists.EffectiveSpeed(mul, rapid);
+            }
+            float tolerance = monkFast ? 0.0001f : 0.02f;
+            // Vanilla resets to 1 as a punch blends back to movement. Keep that punch's clip speed until the blend ends.
+            bool recoveryReset = fixedUpdate && monkFast && scaled && !__instance.InAttack()
+                && Mathf.Abs(current - 1f) < 0.0001f;
+            if (!recoveryReset && (clipEvent || !scaled || Mathf.Abs(current - writtenSpeed) > tolerance))
             {
                 clipSpeed = current;
             }
@@ -1312,7 +1350,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float next = clipSpeed * mul;
-            if (Mathf.Abs(current - next) > 0.02f)
+            if (Mathf.Abs(current - next) > tolerance)
             {
                 animator.speed = next;
             }
@@ -1366,6 +1404,11 @@ namespace ValheimClasses.Gameplay
             {
                 flurry = celestialBuff.Power;
             }
+            ClassStatus monkFlurry = Statuses.Find(player, MonkFists.FlurryStatus);
+            if (monkFlurry != null && monkFlurry.Token == "haste" && monkFlurry.Power > flurry)
+            {
+                flurry = monkFlurry.Power;
+            }
             float bonus = haste + dex + form + flurry + BardWork.HasteBonus(player) + BardWork.SwingBonus(player);
             float lowAt = SkillMath.Stat(player, "lowAt");
             if (lowAt <= 0f)
@@ -1379,6 +1422,75 @@ namespace ValheimClasses.Gameplay
             }
 
             return 1f + bonus;
+        }
+
+        private static readonly int MonkAttackTag = Animator.StringToHash("attack");
+        private static readonly int MovementState = Animator.StringToHash("Base Layer.Movement");
+
+        // The outgoing transition to Movement is still part of the punch's recovery.
+        private static bool MonkAttackAnimation(Animator animator, bool clipEvent)
+        {
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+            bool transition = animator.IsInTransition(0);
+            AnimatorStateInfo next = transition ? animator.GetNextAnimatorStateInfo(0) : current;
+            if (clipEvent && (current.tagHash == MonkAttackTag || next.tagHash == MonkAttackTag))
+            {
+                return true;
+            }
+            if (next.tagHash == MonkAttackTag)
+            {
+                return true;
+            }
+            return transition && next.fullPathHash == MovementState && MonkFists.IsMonkAnimation(current.fullPathHash);
+        }
+
+        // Animation events and fixed updates write the clip speed between Player updates.
+        // The player animator advances in the physics step, so restore the bonus before that step.
+        internal static void RefreshMonk(Player player, Animator animator, bool clipEvent, bool fixedUpdate = false)
+        {
+            if (player == null || player != Player.m_localPlayer || animator == null || ClassSave.GetClassId(player) != "monk")
+            {
+                return;
+            }
+            bool rapid = PaladinSwing.Rapid(player);
+            if (player.IsDead() || (!rapid && MonkFists.FastBonus(player) <= 0f))
+            {
+                return;
+            }
+            if (animator.speed < 0.05f)
+            {
+                return;
+            }
+            MonkKit.RiseSpeedPatch.Strip(player, clipEvent);
+            Apply(player, animator, clipEvent, true, fixedUpdate);
+            MonkKit.RiseSpeedPatch.Postfix(player);
+        }
+
+        internal static void EndCustomSpeed(Player player, Animator animator, float customSpeed, float baseSpeed)
+        {
+            if (player == null || player != Player.m_localPlayer || animator == null || animator.speed < 0.05f)
+            {
+                return;
+            }
+            if (!scaled)
+            {
+                if (Mathf.Abs(animator.speed - customSpeed) < 0.02f)
+                {
+                    animator.speed = baseSpeed;
+                    Apply(player, animator, true, true);
+                }
+                return;
+            }
+            if (Mathf.Abs(clipSpeed - customSpeed) >= 0.02f)
+            {
+                return;
+            }
+            MonkKit.RiseSpeedPatch.Strip(player, true);
+            clipSpeed = baseSpeed;
+            writtenSpeed = baseSpeed;
+            animator.speed = baseSpeed;
+            Apply(player, animator, true, false);
+            MonkKit.RiseSpeedPatch.Postfix(player);
         }
     }
 

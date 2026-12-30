@@ -4534,28 +4534,31 @@ namespace ValheimClasses.Gameplay
             }
 
             float lasting = SkillMath.Lasting(player, skill);
-            if (MonkFists.IsCelestial(skill))
+            if (MonkFists.IsCelestial(skill) || MonkFists.IsFlurry(skill))
             {
                 // The newest fast-fist buff replaces the other one. The two never stack.
+                // Keep Flurry separate from Stone Stance, Inner Focus, and Evade.
                 ClassStatus shared = Statuses.Find(player, "vc_buff");
                 if (shared != null && shared.Token == "haste")
                 {
                     Statuses.Clear(player, "vc_buff");
                 }
+                Statuses.ForgetPending(player, MonkFists.CelestialStatus);
+                Statuses.ForgetPending(player, MonkFists.FlurryStatus);
+                Statuses.Clear(player, MonkFists.CelestialStatus);
+                Statuses.Clear(player, MonkFists.FlurryStatus);
 
-                Statuses.FromSkill(player, MonkFists.CelestialStatus, "haste", lasting, skill.A, skill, true, delegate (ClassStatus status)
+                string fastStatus = MonkFists.IsCelestial(skill) ? MonkFists.CelestialStatus : MonkFists.FlurryStatus;
+                float fastPower = skill.A * SkillMath.GrowthMild(player) * MonkFists.Speed(player, skill);
+                Statuses.FromSkill(player, fastStatus, "haste", lasting, skill.A, skill, true, delegate (ClassStatus status)
                 {
                     ConfigureBuff(status, player, skill, arg);
                 });
+                MonkFists.LogStart(player, skill.Name, fastPower);
                 EffectVisuals.Flash(player.transform.position, BuffToken(arg), 3f);
                 EffectVisuals.Say(player, skill.Name + ".");
                 Accept();
                 return;
-            }
-
-            if (MonkFists.IsFlurry(skill))
-            {
-                Statuses.Clear(player, MonkFists.CelestialStatus);
             }
 
             Statuses.FromSkill(player, "vc_buff", "buff", lasting, skill.A, skill, true, delegate (ClassStatus status)
@@ -8944,9 +8947,19 @@ namespace ValheimClasses.Gameplay
                 case "monkstrike":
                     if (arg.IndexOf("doubleattack", System.StringComparison.Ordinal) >= 0)
                     {
-                        float punch = NowHit(player, skill, skill.A);
-                        AddPair(lines, "Damage per punch", skill.A, punch);
-                        AddPair(lines, "Total damage", skill.A * 2f, punch * 2f);
+                        if (player == null)
+                        {
+                            lines.Add("Punches: 3-7");
+                        }
+                        else
+                        {
+                            int count = MonkFists.RapidCount(MonkFists.Unarmed(player));
+                            float factor = MonkFists.RapidDamageFactor(count);
+                            float punch = NowHit(player, skill, skill.A) * factor;
+                            lines.Add("Punches: " + count);
+                            AddPair(lines, "Damage per punch", skill.A * factor, punch);
+                            AddPair(lines, "Total damage", skill.A * factor * count, punch * count);
+                        }
                     }
                     else
                     {

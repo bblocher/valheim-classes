@@ -16,6 +16,14 @@ namespace ValheimClasses.Gameplay
         public static bool Enabled = true;
 
         private static ManualLogSource log;
+
+        internal static void Flurry(string text)
+        {
+            if (log != null)
+            {
+                log.LogInfo(text);
+            }
+        }
         private static bool open;
         private static string said = string.Empty;
         private static readonly List<string> lines = new List<string>();

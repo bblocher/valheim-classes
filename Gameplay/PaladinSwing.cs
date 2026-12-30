@@ -27,6 +27,9 @@ namespace ValheimClasses.Gameplay
         private bool speedSet;
         private bool done = true;
         private float scale = 1f;
+        private bool monk;
+        private bool rapid;
+        internal static int LastMonkState;
         private float clipSpeed = 1f;
         private float elapsed;
         private float expected;
@@ -82,6 +85,8 @@ namespace ValheimClasses.Gameplay
             swing.state = Animator.StringToHash("Base Layer." + stateName);
             swing.known = swing.animator != null && swing.animator.HasState(0, swing.state);
             swing.scale = scale;
+            swing.monk = false;
+            swing.rapid = false;
             swing.clipSpeed = 1f;
             swing.expected = hitSeconds / scale;
             swing.hitPoint = hitPoint;
@@ -100,6 +105,31 @@ namespace ValheimClasses.Gameplay
             }
 
             return swing;
+        }
+
+        internal PaladinSwing AsMonk(bool rapidPunch = false)
+        {
+            monk = true;
+            rapid = rapidPunch;
+            LastMonkState = state;
+            return this;
+        }
+
+        internal static bool Rapid(Player player)
+        {
+            PaladinSwing swing = Of(player);
+            return swing != null && swing.rapid;
+        }
+
+        internal static float MonkMultiplier(Player player, bool rapidPunch = false)
+        {
+            if (player == null || State.ClassSave.GetClassId(player) != "monk")
+            {
+                return 1f;
+            }
+            float bonus = MonkFists.FastBonus(player);
+            float normal = 1f + bonus;
+            return rapidPunch ? MonkFists.EffectiveSpeed(normal, true) : normal;
         }
 
         /// <summary>Finds the clip time of this swing in the animator.</summary>
@@ -191,7 +221,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            elapsed += Time.deltaTime;
+            elapsed += Time.deltaTime * (monk ? MonkMultiplier(player, rapid) : 1f);
             if (CurrentAttack(player) != stale || elapsed > Longest)
             {
                 End(!struck);
@@ -208,6 +238,10 @@ namespace ValheimClasses.Gameplay
                     speedSet = true;
                     clipSpeed = 1f;
                     animator.speed = scale;
+                    if (monk)
+                    {
+                        AttackSpeedPatch.RefreshMonk(player, animator, true);
+                    }
                 }
 
                 // Safety net in case the hit event is never delivered.
@@ -268,9 +302,17 @@ namespace ValheimClasses.Gameplay
 
             done = true;
             onHit = null;
+            if (monk && speedSet && animator != null && player != null && player.InAttack())
+            {
+                AttackSpeedPatch.EndCustomSpeed(player, animator, clipSpeed * scale, clipSpeed);
+            }
             if (speedSet && animator != null && player != null && player.InAttack() && Mathf.Abs(animator.speed - (clipSpeed * scale)) < 0.02f)
             {
                 animator.speed = clipSpeed;
+                if (monk)
+                {
+                    AttackSpeedPatch.RefreshMonk(player, animator, true);
+                }
             }
 
             Action<bool> end = onEnd;
@@ -315,6 +357,43 @@ namespace ValheimClasses.Gameplay
             if (swing != null)
             {
                 speedScale = swing.ClipSpeed(__instance, speedScale);
+            }
+        }
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(CharacterAnimEvent __instance)
+        {
+            Player local = Player.m_localPlayer;
+            if (local == null || State.ClassSave.GetClassId(local) != "monk")
+            {
+                return;
+            }
+            if (__instance.GetComponentInParent<Player>() == local)
+            {
+                AttackSpeedPatch.RefreshMonk(local, __instance.GetComponent<Animator>(), true);
+            }
+        }
+    }
+
+    /// <summary>Reapplies Monk attack speed after the game resets the animator or finishes a hit pause.</summary>
+    [HarmonyPatch(typeof(CharacterAnimEvent), nameof(CharacterAnimEvent.CustomFixedUpdate))]
+    internal static class MonkFixedSpeedPatch
+    {
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(CharacterAnimEvent __instance)
+        {
+            Player local = Player.m_localPlayer;
+            if (local == null || State.ClassSave.GetClassId(local) != "monk")
+            {
+                return;
+            }
+            if (MonkFists.FastBonus(local) <= 0f && !PaladinSwing.Rapid(local))
+            {
+                return;
+            }
+            if (__instance.GetComponentInParent<Player>() == local)
+            {
+                AttackSpeedPatch.RefreshMonk(local, __instance.GetComponent<Animator>(), false, true);
             }
         }
     }

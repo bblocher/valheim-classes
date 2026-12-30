@@ -44,7 +44,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Casts one of the Monk's unarmed strike skills (Tiger Claw, Double Attack, Round Kick, or Dragon Punch).
+        /// Casts one of the Monk's unarmed strike skills (Tiger Claw, Rapid Punch, Round Kick, or Dragon Punch).
         /// </summary>
         /// <param name="player">The monk casting the skill.</param>
         /// <param name="skill">The skill row being cast.</param>
@@ -71,7 +71,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("doubleattack", StringComparison.Ordinal) >= 0)
             {
-                CastDoubleAttack(player, skill);
+                CastRapidPunch(player, skill);
                 return;
             }
 
@@ -133,7 +133,7 @@ namespace ValheimClasses.Gameplay
 
             float damage = SkillCast.MonkHitDamage(player, skill);
             FaceTarget(player, target);
-            PaladinSwing.Begin(player, "dual_knives0", "dual_knives0", 1.35f, 0.28f, 0.42f, delegate
+            PaladinSwing.Begin(player, "dual_knives0", "dual knives slash 1", 1.35f, 0.28f, 0.42f, delegate
             {
                 if (player == null || player.IsDead())
                 {
@@ -149,52 +149,60 @@ namespace ValheimClasses.Gameplay
                 ClawTrail.Show(player, foe);
                 EffectVisuals.Hit(foe, player, "blunt", damage, false);
                 EffectVisuals.Flash(foe.GetCenterPoint(), "blunt", 2.2f);
-            }, null);
+            }, null).AsMonk();
 
             SkillCast.AcceptMonk();
         }
 
-        private static void CastDoubleAttack(Player player, SkillDef skill)
+        private static void CastRapidPunch(Player player, SkillDef skill)
         {
             Character target;
             if (!AcquireFoe(player, skill, FistReach, out target))
             {
                 return;
             }
-
-            float damage = SkillCast.MonkHitDamage(player, skill);
+            int count = MonkFists.RapidCount(MonkFists.Unarmed(player));
+            float damage = SkillCast.MonkHitDamage(player, skill) * MonkFists.RapidDamageFactor(count);
             FaceTarget(player, target);
-            PaladinSwing.Begin(player, "unarmed_attack0", "unarmed_attack0", 1.35f, 0.26f, 0.44f, delegate
+            Character aimed = target;
+
+            void Punch(int index)
             {
                 if (player == null || player.IsDead())
                 {
                     return;
                 }
-
-                Character first = LiveInRange(player, target, FistReach + 1.0f);
-                if (first != null)
-                {
-                    EffectVisuals.Hit(first, player, "blunt", damage, false);
-                    EffectVisuals.Flash(first.GetCenterPoint(), "blunt", 2.0f);
-                }
-
-                // Follow immediately with the opposite fist for the second contact-moment punch.
-                PaladinSwing.Begin(player, "unarmed_attack1", "unarmed_attack1", 1.45f, 0.24f, 0.44f, delegate
-                {
-                    if (player == null || player.IsDead())
+                bool second = index % 2 == 1;
+                PaladinSwing.Begin(player,
+                    second ? "unarmed_attack1" : "unarmed_attack0",
+                    second ? "Unarmed punch 2" : "Unarmed punch 1",
+                    MonkFists.RapidSpeed,
+                    second ? 0.45f : 0.42f,
+                    second ? 0.75f : 0.72f,
+                    delegate
                     {
-                        return;
-                    }
+                        if (player == null || player.IsDead())
+                        {
+                            return;
+                        }
+                        Character foe = LiveInRange(player, aimed, FistReach + (second ? 1.2f : 1.0f));
+                        if (foe != null)
+                        {
+                            if (aimed == null || aimed.IsDead())
+                            {
+                                aimed = foe;
+                            }
+                            EffectVisuals.Hit(foe, player, "blunt", damage, false);
+                            EffectVisuals.Flash(foe.GetCenterPoint(), "blunt", index == count - 1 ? 2.3f : 2.0f);
+                        }
+                        if (index + 1 < count)
+                        {
+                            Punch(index + 1);
+                        }
+                    }, null).AsMonk(true);
+            }
 
-                    Character second = LiveInRange(player, target, FistReach + 1.2f);
-                    if (second != null)
-                    {
-                        EffectVisuals.Hit(second, player, "blunt", damage, false);
-                        EffectVisuals.Flash(second.GetCenterPoint(), "blunt", 2.3f);
-                    }
-                }, null);
-            }, null);
-
+            Punch(0);
             SkillCast.AcceptMonk();
         }
 
@@ -204,8 +212,9 @@ namespace ValheimClasses.Gameplay
             float radius = skill.B > 1f ? skill.B : 3.8f;
 
             // Play the vanilla unarmed kick clip and spin only the visual model 360 degrees while sweeping hits at each foe's bearing.
-            PaladinSwing.Begin(player, "unarmed_kick", "unarmed_kick", 1.15f, 0.35f, 0.5f, null, null);
-            MonkSpinSweep.Begin(player, radius, MonkSpinSweep.Seconds, delegate (Character foe)
+            PaladinSwing.Begin(player, "unarmed_kick", "Unarmed kick", 1.15f, 0.35f, 0.5f, null, null).AsMonk();
+            float roundSpeed = PaladinSwing.MonkMultiplier(player);
+            MonkSpinSweep.Begin(player, radius, MonkSpinSweep.Seconds / roundSpeed, delegate (Character foe)
             {
                 if (player == null || player.IsDead() || foe == null || foe.IsDead())
                 {
@@ -230,7 +239,7 @@ namespace ValheimClasses.Gameplay
             float damage = SkillCast.MonkHitDamage(player, skill);
             float knockback = skill.B > 0.5f ? skill.B : 3.5f;
             FaceTarget(player, target);
-            PaladinSwing.Begin(player, "swing_longsword2", "swing_longsword2", 0.72f, 0.48f, 0.48f, delegate
+            PaladinSwing.Begin(player, "swing_longsword2", "swing_sword 2", 0.72f, 0.48f, 0.48f, delegate
             {
                 if (player == null || player.IsDead())
                 {
@@ -253,7 +262,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 ShieldBashKnockback.Send(player, foe, knockback);
-            }, null);
+            }, null).AsMonk();
 
             SkillCast.AcceptMonk();
         }
@@ -322,6 +331,7 @@ namespace ValheimClasses.Gameplay
         private const float LeanFull = 0.42f;
         private const float LeanDegrees = 20f;
         private const string Rpc = "VC_MonkRoundSpin";
+        private const string FastRpc = "VC_MonkRoundSpinFast";
         private static ZRoutedRpc listening;
 
         private Player player;
@@ -352,9 +362,15 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZDOID>(Rpc, OnRemote);
+            listening.Register<ZDOID, float>(FastRpc, OnRemoteFast);
         }
 
         private static void OnRemote(long sender, ZDOID id)
+        {
+            OnRemoteFast(sender, id, Seconds);
+        }
+
+        private static void OnRemoteFast(long sender, ZDOID id, float duration)
         {
             if (ZNet.instance != null && (sender == ZNet.GetUID() || ZNet.instance.IsDedicated()))
             {
@@ -370,7 +386,7 @@ namespace ValheimClasses.Gameplay
             Player remote = go != null ? go.GetComponent<Player>() : null;
             if (remote != null && remote != Player.m_localPlayer)
             {
-                Start(remote, 0f, Seconds, null, false);
+                Start(remote, 0f, Mathf.Clamp(duration, 0.15f, Seconds), null, false);
             }
         }
 
@@ -386,7 +402,14 @@ namespace ValheimClasses.Gameplay
             ZNetView view = State.GameRefs.View(player);
             if (ZRoutedRpc.instance != null && view != null && view.IsValid())
             {
-                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, player.GetZDOID());
+                if (duration < Seconds - 0.001f)
+                {
+                    ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, FastRpc, player.GetZDOID(), duration);
+                }
+                else
+                {
+                    ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, Rpc, player.GetZDOID());
+                }
             }
         }
 

@@ -8,7 +8,7 @@ namespace ValheimClasses.Gameplay
     /// Adds the vanilla Fists skill (Unarmed) to the Monk's hand-to-hand abilities, on top of their class level.
     /// Every multiplier is 1 + k * Fists / 100, so Fists 0 keeps the level-only value.
     /// </summary>
-    internal static class MonkFists
+    internal static partial class MonkFists
     {
         internal const string CelestialButton = "celestialfists";
         internal const string CelestialStatus = "vc_mnk_celestial";

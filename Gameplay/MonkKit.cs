@@ -386,6 +386,20 @@ namespace ValheimClasses.Gameplay
                 scaled = true;
             }
 
+            internal static void Strip(Player player, bool clipEvent)
+            {
+                if (!scaled)
+                {
+                    return;
+                }
+                Animator animator = GameRefs.AnimatorOf(player);
+                if (!clipEvent && animator != null && Mathf.Abs(animator.speed - writtenSpeed) <= 0.02f)
+                {
+                    animator.speed = foundSpeed;
+                }
+                scaled = false;
+            }
+
             private static void Restore(Animator animator)
             {
                 if (!scaled)
