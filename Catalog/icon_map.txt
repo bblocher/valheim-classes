@@ -204,7 +204,7 @@ monk|mend|heart
 monk|flurry|rapid
 monk|celestialfists|celestial_fists
 monk|cadence|breath
-monk|kick|boot
+monk|kick|monk_kick
 monk|focus|monk_focus
 monk|evade|dash
 monk|flow|hand
@@ -212,7 +212,7 @@ monk|rise|crouch
 monk|still|moon
 monk|palm|double_attack
 monk|stone|armor
-monk|flykick|leap
+monk|flykick|monk_flying_kick
 monk|jab|monk_jab
 monk|Tiger Claw|tiger_claw
 monk|tigerclaw|tiger_claw
