@@ -373,7 +373,7 @@ namespace ValheimClasses.Gameplay
 
         internal static CustomItem CreateItem(string prefab, string basePrefab, string name, string description, string iconSkill,
             ItemDrop.ItemData.ItemType type, float weight, string ingredient, string crafterClass,
-            string craftingStation = null)
+            string craftingStation = null, string extraIngredient = null)
         {
             ItemConfig config = new ItemConfig();
             config.Name = name;
@@ -396,6 +396,11 @@ namespace ValheimClasses.Gameplay
             if (!string.IsNullOrEmpty(ingredient))
             {
                 config.AddRequirement(ingredient, 1, 0);
+            }
+
+            if (!string.IsNullOrEmpty(extraIngredient))
+            {
+                config.AddRequirement(extraIngredient, 1, 0);
             }
 
             CustomItem custom = new CustomItem(prefab, basePrefab, config);

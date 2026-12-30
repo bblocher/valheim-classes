@@ -307,7 +307,7 @@ namespace ValheimClasses.Gameplay
 
     /// <summary>
     /// Spins the Monk's visual model 360 degrees for Round Kick and delivers each enemy's hit at the moment the kick sweeps past them.
-    /// Only the Visual child turns, so the player root, look direction, and camera stay put. Other clients play the same visual spin from an RPC.
+    /// Only the Visual child turns, so the player root, look direction, and camera stay put. The torso leans back while the kicking leg extends. Other clients play the same visual spin and lean from an RPC.
     /// </summary>
     internal sealed class MonkSpinSweep : MonoBehaviour
     {
@@ -318,6 +318,9 @@ namespace ValheimClasses.Gameplay
         private const float StrikeEnd = 0.74f;
         private const float WindupAngle = 75f;
         private const float StrikeAngle = 315f;
+        private const float LeanStart = 0.20f;
+        private const float LeanFull = 0.42f;
+        private const float LeanDegrees = 20f;
         private const string Rpc = "VC_MonkRoundSpin";
         private static ZRoutedRpc listening;
 
@@ -331,6 +334,10 @@ namespace ValheimClasses.Gameplay
         private Transform visual;
         private Quaternion visualBase;
         private bool holding;
+        private Transform spine;
+        private Quaternion spineBase;
+        private Quaternion spineWritten;
+        private bool leaning;
         private readonly HashSet<Character> struck = new HashSet<Character>();
 
         /// <summary>
@@ -404,8 +411,24 @@ namespace ValheimClasses.Gameplay
             sweep.struck.Clear();
             GameObject vis = player.GetVisual();
             sweep.visual = vis != null ? vis.transform : null;
+            sweep.spine = null;
             if (sweep.visual != null)
             {
+                Animator animator = sweep.visual.GetComponentInChildren<Animator>();
+                if (animator == null)
+                {
+                    animator = State.GameRefs.AnimatorOf(player);
+                }
+
+                if (animator != null && animator.isHuman)
+                {
+                    sweep.spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+                    if (sweep.spine == null)
+                    {
+                        sweep.spine = animator.GetBoneTransform(HumanBodyBones.Chest);
+                    }
+                }
+
                 sweep.visualBase = sweep.visual.localRotation;
                 sweep.holding = true;
             }
@@ -439,8 +462,30 @@ namespace ValheimClasses.Gameplay
             return StrikeAngle + ((360f - StrikeAngle) * eased);
         }
 
+        // Upright during the windup, leaning through the extended strike, and upright again when the spin settles.
+        private static float LeanWeight(float t)
+        {
+            if (t <= LeanStart || t >= 1f)
+            {
+                return 0f;
+            }
+
+            if (t < LeanFull)
+            {
+                return Mathf.SmoothStep(0f, 1f, (t - LeanStart) / (LeanFull - LeanStart));
+            }
+
+            if (t <= StrikeEnd)
+            {
+                return 1f;
+            }
+
+            return 1f - Mathf.SmoothStep(0f, 1f, (t - StrikeEnd) / (1f - StrikeEnd));
+        }
+
         private void LateUpdate()
         {
+            RestoreLean();
             if (player == null || player.IsDead() || visual == null)
             {
                 Restore();
@@ -452,6 +497,10 @@ namespace ValheimClasses.Gameplay
             float t = Mathf.Clamp01(elapsed / duration);
             float swept = SpinAngle(t);
             visual.localRotation = Quaternion.Euler(0f, swept, 0f) * visualBase;
+            if (t < 1f)
+            {
+                ApplyLean(t, swept);
+            }
 
             Vector3 origin = player.transform.position;
             if (dealsHits)
@@ -496,8 +545,54 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        private void ApplyLean(float t, float swept)
+        {
+            float weight = LeanWeight(t);
+            if (spine == null || weight <= 0f)
+            {
+                return;
+            }
+
+            Transform parent = visual.parent;
+            Vector3 localForward = Quaternion.Euler(0f, swept, 0f) * Vector3.forward;
+            Vector3 up = parent != null ? parent.up : Vector3.up;
+            Vector3 forward = parent != null ? parent.TransformDirection(localForward) : localForward;
+            forward = Vector3.ProjectOnPlane(forward, up).normalized;
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                return;
+            }
+
+            // Lean the upper body backward relative to the spinning visual model, leaving the hips and legs alone.
+            float angle = LeanDegrees * weight * Mathf.Deg2Rad;
+            Vector3 tilted = (up * Mathf.Cos(angle)) - (forward * Mathf.Sin(angle));
+            spineBase = spine.localRotation;
+            spine.rotation = Quaternion.FromToRotation(up, tilted) * spine.rotation;
+            spineWritten = spine.localRotation;
+            leaning = true;
+        }
+
+        private void RestoreLean()
+        {
+            if (leaning && spine != null && SameRotation(spine.localRotation, spineWritten))
+            {
+                spine.localRotation = spineBase;
+            }
+
+            leaning = false;
+        }
+
+        private static bool SameRotation(Quaternion a, Quaternion b)
+        {
+            // Compare components directly or with the opposite sign, since both describe the same rotation.
+            float same = Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) + Mathf.Abs(a.z - b.z) + Mathf.Abs(a.w - b.w);
+            float opposite = Mathf.Abs(a.x + b.x) + Mathf.Abs(a.y + b.y) + Mathf.Abs(a.z + b.z) + Mathf.Abs(a.w + b.w);
+            return Mathf.Min(same, opposite) < 0.00001f;
+        }
+
         private void Restore()
         {
+            RestoreLean();
             if (holding && visual != null)
             {
                 visual.localRotation = visualBase;

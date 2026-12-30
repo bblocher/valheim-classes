@@ -27,7 +27,7 @@ namespace ValheimClasses.Gameplay
         internal static void CreateItems()
         {
             Jotunn.Entities.CustomItem blank = RevivalAid.CreateItem(BlankPrefab, "LeatherScraps", "Blank Scroll", "An unmarked page. An Enchanter can write on it.",
-                SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 1f, "Coal", "enchanter", "piece_workbench");
+                SkillId, ItemDrop.ItemData.ItemType.OneHandedWeapon, 1f, "Coal", "enchanter", "piece_workbench", "LeatherScraps");
             CustomScrollIcon(blank);
             if (blank != null)
             {
