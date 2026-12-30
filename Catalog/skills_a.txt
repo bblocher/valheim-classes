@@ -5,7 +5,7 @@ warrior|2|Bash|Active|You slam your shield into your target.|bash|warbash|10|0|8
 warrior|5|Brace|Passive|A block that holds gives you stamina back.|brace|stats|0|0|0|brace=8|0
 warrior|13|Turtle King|Passive|Hold a second shield in your main hand while one is in your off hand. Two shields add their block armor together, but you can't parry.|warcry|stats|0|0|0|turtleKing=1|0
 warrior|17|Shielding Gong|Active|Strike your shield to sound a metallic gong, taunting foes and raising nearby allies' armor.|challenge|wargong|3|16|12|sta|1
-warrior|21|Intercept|Active|You cross to a nearby ally and your armor rises. With no ally in reach you step forward.|intercept|intercept|18|8|14|sta|1
+warrior|21|Intercept|Active|You dash to a nearby ally. While dashing and for a short time beside them, damage they would take is redirected to you. With no ally in reach you dash forward.|intercept|intercept|18|4|14|sta|1
 warrior|25|Riposte|Active|Right after a block, you slam the foes around you. A boss only slows.|riposte|warriposte|16|4.5|12|blunt:sta|1
 warrior|27|Shield Wall|Passive|Your shield covers still more of a blocked hit, and Riposte hits harder.|shieldwall|stats|0|0|0|block=0.08;warwall=0.2|0
 warrior|29|Shield Oath|Aura|While you hold block, you and nearby allies gain armor.|shieldoath|stats|0|0|0|blockArmor=10|0
@@ -85,7 +85,7 @@ berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
 cleric|1|Congregation|Passive|You have more health.|favor|stats|0|0|0|health=12|0
-cleric|2|Wrath|Active|A spirit bolt strikes your target.|wrath|bolt|10|0|8|spirit:eitr|1|8
+cleric|2|Smite|Active|A small bolt of holy light strikes your target.|smite|bolt|10|0|8|spirit:eitr|1|8
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
 cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|30|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
@@ -99,9 +99,9 @@ cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons
 cleric|44|Holy Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22
 cleric|50|Cure Poison|Active|Poison clears on you and allies near you, and poison hurts less for a short time.|antidote|cleanse|0.45|12|16|eitr:poison:group|1|18
 cleric|50|Resurrection|Active|Hold it on a fallen ally. They stand up with most of their health.|raise|raise|0.75|4|30|eitr|1|35
-cleric|62|Wrath|Upgrade|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|0|28
+cleric|62|Wrath|Active|A heavier spirit bolt strikes your target. Undead take more of it.|wrath|bolt|36|0|12|spirit:eitr|1|28
 cleric|70|Complete Healing|Active|Fully restores your target's health, or your own, and washes a share over nearby allies.|completeheal|clefullheal|100|0|28|eitr|1|40
-cleric|80|Divine Intervention|Passive|Once each rest, a killing blow lifts you in a pillar of light for 5 seconds, restoring full health while a heal washes over allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
+cleric|80|Divine Intervention|Passive|Once each rest, a killing blow lifts you in a pillar of light for 7 seconds, restoring full health while a heal washes over allies near you.|intervention|stats|0|0|0|cheatDeath=1|0
 # Druid
 druid|1|Nature's Blessing|Passive|Feel the power of Mother Nature running through your veins.|nature|stats|0|0|0|health=10;regen=1.5;food=0.15;eitr=35|0
 druid|2|Stinging Swarm|Active|A swarm of poisonous stings damages your target.|spike|dot|4|10|8|poison:eitr|1

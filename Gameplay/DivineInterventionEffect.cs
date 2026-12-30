@@ -6,15 +6,20 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Cleric Divine Intervention: lifts the cleric 1.35 m in a lifeless arched-back pose
-    /// under a bright golden column of light for 5 seconds, restoring full health while
+    /// under a soft golden column of light, 7 seconds in all, restoring full health while
     /// invulnerable and unable to act, then drops them back to the ground. Synced by RPC.
     /// </summary>
     public class DivineInterventionEffect : MonoBehaviour
     {
         private const string Rpc = "VC_DivineIntervention";
-        private const float Duration = 5f;
+        // Sequence: 1 s slumped on the ground, 0.45 s rise, 1 s held aloft, then the light shines down,
+        // then the body stays lifted in the light before a 0.35 s drop. Total 7 s.
+        private const float SlumpTime = 1f;
+        private const float Duration = 7f;
         private const float LiftHeight = 1.35f;
         private const float RiseTime = 0.45f;
+        private const float LightDelay = 1f;
+        private const float LightStart = SlumpTime + RiseTime + LightDelay;
         private const float DropTime = 0.35f;
 
         private static ZRoutedRpc listening;
@@ -139,8 +144,11 @@ namespace ValheimClasses.Gameplay
             active = true;
             captured = false;
             activeIds.Add(target.GetInstanceID());
-            SpawnLightBeam(target);
+            beamShown = false;
+            DestroyBeam();
         }
+
+        private bool beamShown;
 
         private void Update()
         {
@@ -166,6 +174,12 @@ namespace ValheimClasses.Gameplay
                 player.Heal(perSec * dt, false);
             }
 
+            if (!beamShown && elapsed >= LightStart)
+            {
+                beamShown = true;
+                SpawnLightBeam(player);
+            }
+
             if (beamRoot != null)
             {
                 beamRoot.transform.position = player.transform.position;
@@ -182,7 +196,7 @@ namespace ValheimClasses.Gameplay
                     }
                 }
 
-                EffectVisuals.Flash(player.transform.position, "gold", 4f);
+                EffectVisuals.Flash(player.transform.position, "gold", 2f);
                 Finish();
             }
         }
@@ -201,15 +215,40 @@ namespace ValheimClasses.Gameplay
 
             Capture();
 
+            float slump = SlumpWeight(elapsed);
             float w = PoseWeight(elapsed);
             Vector3 right = player.transform.right;
             Vector3 forward = player.transform.forward;
             Vector3 down = -Vector3.up;
 
-            // Lift body up into the pillar of light.
+            // Lift body up into the pillar of light. While slumped, the hips sink a little toward the ground.
             if (hips != null)
             {
-                hips.position += Vector3.up * (LiftHeight * w);
+                hips.position += Vector3.up * ((LiftHeight * w) - (0.45f * slump));
+            }
+
+            // Slumped: torso and head fold forward and down before the rise.
+            if (slump > 0f)
+            {
+                if (spine != null)
+                {
+                    spine.rotation = Quaternion.AngleAxis(30f * slump, right) * spine.rotation;
+                }
+
+                if (chest != null)
+                {
+                    chest.rotation = Quaternion.AngleAxis(25f * slump, right) * chest.rotation;
+                }
+
+                if (neck != null)
+                {
+                    neck.rotation = Quaternion.AngleAxis(15f * slump, right) * neck.rotation;
+                }
+
+                if (head != null)
+                {
+                    head.rotation = Quaternion.AngleAxis(15f * slump, right) * head.rotation;
+                }
             }
 
             // Arch torso backwards, lifelessly.
@@ -276,11 +315,32 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        /// <summary>1 while the body lies slumped, easing to 0 as the rise begins.</summary>
+        private static float SlumpWeight(float t)
+        {
+            if (t < SlumpTime * 0.6f)
+            {
+                return 1f;
+            }
+
+            if (t < SlumpTime)
+            {
+                return Mathf.SmoothStep(1f, 0f, (t - (SlumpTime * 0.6f)) / (SlumpTime * 0.4f));
+            }
+
+            return 0f;
+        }
+
         private static float PoseWeight(float t)
         {
-            if (t < RiseTime)
+            if (t < SlumpTime)
             {
-                return Mathf.SmoothStep(0f, 1f, t / RiseTime);
+                return 0f;
+            }
+
+            if (t < SlumpTime + RiseTime)
+            {
+                return Mathf.SmoothStep(0f, 1f, (t - SlumpTime) / RiseTime);
             }
 
             if (t > Duration - DropTime)
@@ -305,9 +365,9 @@ namespace ValheimClasses.Gameplay
             }
 
             // Outer golden column of light
-            CreateBeamCylinder(beamRoot.transform, shader, "outer", 0.95f, 7f, new Color(1f, 0.92f, 0.55f, 0.24f));
+            CreateBeamCylinder(beamRoot.transform, shader, "outer", 0.95f, 7f, new Color(1f, 0.92f, 0.55f, 0.09f));
             // Inner bright core beam
-            CreateBeamCylinder(beamRoot.transform, shader, "inner", 0.42f, 7f, new Color(1f, 0.98f, 0.85f, 0.42f));
+            CreateBeamCylinder(beamRoot.transform, shader, "inner", 0.42f, 7f, new Color(1f, 0.98f, 0.85f, 0.15f));
 
             // Bright overhead light shining down
             GameObject lightGo = new GameObject("light");
@@ -316,8 +376,8 @@ namespace ValheimClasses.Gameplay
             Light light = lightGo.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.94f, 0.68f);
-            light.range = 14f;
-            light.intensity = 5.5f;
+            light.range = 9f;
+            light.intensity = 1.4f;
 
             // Golden ascending/descending sparkles
             GameObject psGo = new GameObject("motes");
@@ -328,12 +388,12 @@ namespace ValheimClasses.Gameplay
             main.startLifetime = 1.4f;
             main.startSpeed = 1.2f;
             main.startSize = 0.14f;
-            main.startColor = new Color(1f, 0.96f, 0.72f, 0.9f);
+            main.startColor = new Color(1f, 0.96f, 0.72f, 0.45f);
             main.maxParticles = 80;
             main.gravityModifier = -0.15f;
 
             ParticleSystem.EmissionModule em = ps.emission;
-            em.rateOverTime = 28f;
+            em.rateOverTime = 16f;
 
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
@@ -344,7 +404,7 @@ namespace ValheimClasses.Gameplay
             if (psr != null && shader != null)
             {
                 Material mat = new Material(shader);
-                mat.color = new Color(1f, 0.95f, 0.7f, 0.85f);
+                mat.color = new Color(1f, 0.95f, 0.7f, 0.45f);
                 psr.material = mat;
             }
         }

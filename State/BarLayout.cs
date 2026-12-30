@@ -339,6 +339,39 @@ namespace ValheimClasses.State
                 dirty = true;
             }
 
+            // Smite (level 2) left Wrath's button. A saved wrath slot stays Wrath once level 62 Wrath is learned,
+            // and Smite takes a free slot. Otherwise the slot becomes Smite.
+            if (classId == "cleric" && player == Player.m_localPlayer && SaveSync.Read(player, SmiteKey) != "1")
+            {
+                bool learnedWrath = LearnedSkills.IsLearned(player, "cleric", "cleric.62.wrath");
+                bool hadWrath = Holds(slots, "wrath");
+                if (learnedWrath)
+                {
+                    if (hadWrath)
+                    {
+                        Fill(player, classId, slots, "smite", level);
+                        dirty = true;
+                    }
+                }
+                else if (hadWrath)
+                {
+                    for (int i = 0; i < slots.Length; i++)
+                    {
+                        if (slots[i] == "wrath")
+                        {
+                            slots[i] = Holds(slots, "smite") ? string.Empty : "smite";
+                            dirty = true;
+                        }
+                    }
+                }
+
+                // A Cleric below level 62 waits, so a later Wrath still keeps its slot.
+                if (learnedWrath || level >= 62 || !hadWrath)
+                {
+                    SaveSync.Write(player, SmiteKey, "1");
+                }
+            }
+
             if (DropMissing(classId, slots))
             {
                 dirty = true;
@@ -367,6 +400,7 @@ namespace ValheimClasses.State
         private const string CadenceKey = "ValheimClasses.BarWarbandCadence";
         private const string CrashKey = "ValheimClasses.BarCrashingLeap";
         private const string CelestialKey = "ValheimClasses.BarCelestialFists";
+        private const string SmiteKey = "ValheimClasses.BarClericSmite";
         private const string TigerKey = "ValheimClasses.BarTigerClaw";
 
         private static bool IsCaster(string classId)

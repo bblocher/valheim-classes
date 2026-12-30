@@ -13,9 +13,9 @@ namespace ValheimClasses.Gameplay
     public class ShieldingGongEffect : MonoBehaviour
     {
         private const string Rpc = "VC_ShieldingGong";
-        private const float TotalDuration = 0.52f;
-        private const float WindupEnd = 0.14f;
-        private const float ImpactTime = 0.24f;
+        private const float TotalDuration = 0.65f;
+        private const float WindupEnd = 0.175f;
+        private const float ImpactTime = 0.30f;
 
         private static ZRoutedRpc listening;
         private static AudioClip gongClip;
@@ -33,7 +33,6 @@ namespace ValheimClasses.Gameplay
         private float elapsed;
         private bool active;
         private bool dualShields;
-        private bool sparked;
 
         private bool captured;
         private Quaternion savedChestRot;
@@ -225,7 +224,6 @@ namespace ValheimClasses.Gameplay
 
             dualShields = dual;
             elapsed = 0f;
-            sparked = false;
             active = true;
             captured = false;
         }
@@ -245,12 +243,6 @@ namespace ValheimClasses.Gameplay
             }
 
             elapsed += Time.deltaTime;
-            if (!sparked && elapsed >= ImpactTime)
-            {
-                sparked = true;
-                Vector3 impact = player.GetCenterPoint() + (player.transform.forward * 0.55f) + (Vector3.up * 0.25f);
-                EffectVisuals.Flash(impact, "gold", 2.2f);
-            }
 
             if (elapsed >= TotalDuration)
             {

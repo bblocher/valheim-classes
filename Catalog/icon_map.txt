@@ -236,6 +236,7 @@ cleric|halt|cleric_stun
 cleric|greaterheal|cleric_greaterheal
 cleric|barrier|glowshield
 cleric|wrath|cleric_wrath
+cleric|smite|cleric_smite
 shaman|watch|faces
 shaman|light|wisp
 shaman|malaise|chain

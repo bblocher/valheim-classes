@@ -3756,13 +3756,22 @@ namespace ValheimClasses.Gameplay
                 damage *= 1f + SkillMath.Stat(player, "markDamage");
             }
 
-            ShowBolt(player, target, skill, element);
+            if (SmiteVfx.Is(skill))
+            {
+                SmiteVfx.Show(player, target);
+            }
+            else
+            {
+                ShowBolt(player, target, skill, element);
+            }
+
             if (BeastlordClaw(skill))
             {
                 ClawTrail.Show(player, target);
             }
 
-            EffectVisuals.Hit(target, player, element, damage, true);
+            // Smite draws its own holy bolt and impact flash, so the spirit shot is skipped.
+            EffectVisuals.Hit(target, player, element, damage, !SmiteVfx.Is(skill));
             Accept();
             if (skill.Arg.IndexOf("stun") >= 0)
             {
@@ -7370,15 +7379,9 @@ namespace ValheimClasses.Gameplay
 
         private static void Intercept(Player player, SkillDef skill)
         {
+            // A visible dash replaces the old teleport, which blacked out the screen.
             Player ally = NearestPlayer(player, player, skill.A);
-            Vector3 dest = ally != null ? ally.transform.position + ally.transform.forward : player.transform.position + (player.GetLookDir() * 6f);
-            player.TeleportTo(dest, player.transform.rotation, false);
-            Statuses.FromSkill(player, "vc_buff", "armor", skill.B, 1f, skill, true, delegate (ClassStatus status)
-            {
-                status.ArmorAdd = 20f;
-            });
-
-            EffectVisuals.Flash(dest, "gold", 3f);
+            InterceptDash.Begin(player, ally, skill.A, skill);
             Accept();
         }
 
@@ -9448,7 +9451,8 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "intercept":
                     AddPair(lines, "Reach", skill.A, skill.A);
-                    AddPair(lines, "Seconds", skill.B, skill.B);
+                    AddPair(lines, "Seconds", InterceptDash.GuardTime, InterceptDash.GuardTime);
+                    lines.Add("Redirected damage: 100%, within " + Number(InterceptDash.GuardReach) + " m");
                     break;
                 case "cocoon":
                     AddPair(lines, "Share", skill.A > 0.01f && skill.A < 1f ? skill.A : 0.5f, skill.A > 0.01f && skill.A < 1f ? skill.A : 0.5f);
@@ -13471,6 +13475,12 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
+            // Cleric Smite plays its own chime and impact bell.
+            if (SmiteVfx.Is(skill))
+            {
+                return null;
+            }
+
             // Lesser Restoration plays the vanilla heal sound on the recipient.
             if (LesserRestoration.Is(skill))
             {

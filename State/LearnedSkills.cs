@@ -378,6 +378,8 @@ namespace ValheimClasses.State
                 // Sanctuary (L56) and Solace (L66) were removed.
                 ids.Remove("cleric.56.sanctuary");
                 ids.Remove("cleric.66.solace");
+                // The level 2 Wrath became Smite, its own skill. Level 62 Wrath keeps cleric.62.wrath.
+                MoveMonkSkill(ids, "cleric.2.wrath", "cleric.2.smite");
             }
 
             if (classId == "bard")
@@ -429,7 +431,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "cleric.8.mercy" || parts[i] == "cleric.32.renewal" || parts[i] == "cleric.70.heal" || parts[i] == "cleric.56.sanctuary" || parts[i] == "cleric.66.solace")
+                if (parts[i] == "cleric.8.mercy" || parts[i] == "cleric.32.renewal" || parts[i] == "cleric.70.heal" || parts[i] == "cleric.56.sanctuary" || parts[i] == "cleric.66.solace" || parts[i] == "cleric.2.wrath")
                 {
                     WriteSet(player, "cleric", new HashSet<string>(ReadSet(player, "cleric"), StringComparer.Ordinal));
                     return;
