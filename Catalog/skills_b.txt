@@ -111,24 +111,24 @@ necromancer|66|Cremation|Active|The tame or minion you look at erupts in flames 
 necromancer|75|Big Bones|Upgrade|Summons Big Bones, a giant crowned skeleton in plate armor with a huge sword. In combat it calls Tiny Bones, and Tiny Bones that die heal it.|army|pet2|0|0|20|eitr|1|100
 necromancer|80|Sacrificial Rites|Passive|If you would die and a creature is tethered with Blood Tether or linked with Pain Distribution, the one with the lowest health percentage is sacrificed and you are healed for the life it had left, up to 75% of your max health.|shadow|stats|0|0|0|sacrifice=1|0
 # Paladin
-paladin|1|Oath Of Divinity|Passive|Your blocks are stronger, with extra damage to undead and a little stamina when you block.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
+paladin|1|Oath Of Divinity|Passive|Increases your maximum health and damage to undead. Blocked hits do less damage, and successful blocks restore stamina.|oath|stats|0|0|0|health=20;block=0.1;undead=0.2;brace=8;eitr=18|0
 paladin|2|Sacred Flame|Active|A holy flame erupts on the foe you aim at, burning it. Undead take extra damage.|swing|bolt|16|0|8|fire:eitr:undead|1|10
-paladin|5|Lesser Restoration|Active|Heal a target or yourself for part of the target's current health.|light|heal|0.2|0|8|eitr|1|8
-paladin|8|Cleave|Active|Swing your weapon in a 180-degree arc, hitting all enemies.|yaulp|buff|0.15|12|12|damage:sta|1
-paladin|13|Shield Bash|Active|A short stun at melee reach. You need a shield.|bash|stun|1.4|0|10|sta|1
-paladin|18|Divine Smite|Active|A holy burst at melee reach, heavier on undead.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1|30
-paladin|24|Lay on Hands|Active|A large heal.|hands|heal|80|0|16|eitr|1|55
+paladin|5|Lesser Restoration|Active|Heal the friendly player or creature you aim at, or yourself, for 20% to 30% of the target's current health. Healing grows with Divinity.|light|heal|0.2|0|8|eitr|1|8
+paladin|8|Cleave|Active|Sweep in a 180-degree arc in front of you, dealing your weapon's damage to each enemy in reach once as it passes. Requires a melee weapon.|yaulp|buff|0.15|12|12|damage:sta|1
+paladin|13|Shield Bash|Active|Bash a foe at melee reach while blocking, damaging and stunning it and pushing it back. Bosses are slowed instead of stunned. Requires a shield.|bash|stun|1.4|0|10|sta|1
+paladin|18|Divine Smite|Active|A heavy overhead strike that deals spirit damage to enemies your weapon touches. Undead take 45% more damage. Requires a melee weapon.|rebuke|burst|26|4.5|14|spirit:eitr:undead|1|30
+paladin|24|Lay on Hands|Active|Heal the player you aim at, or yourself. Healing grows with your level and Divinity.|hands|heal|80|0|16|eitr|1|55
 paladin|33|Aura Of Protection|Aura|Increases the armor of you and nearby allies.|aura|stats|0|0|0|armorAura=8|0
 paladin|37|Bless|Active|A heal over time on you or an ally.|symbol|hot|28|10|12|eitr|1|45
-paladin|40|Revive|Active|Revive a fallen ally with 35% of their lost skill experience back.|revive|raise|0.25|4|15|eitr|1|60
-paladin|42|Holy Weapon|Active|Hits deal more damage to undead.|holy|buff|0|0|0|holyweapon|1
-paladin|47|Shield Of Faith|Active|A damage shield on you or an ally.|guard|shield|32|20|14|eitr|1|65
-paladin|52|Cleanse|Active|A poison cure.|cleanse|cleanse|0.3|8|12|eitr:poison|1|50
-paladin|56|Divine Light|Active|A blinding light on one foe. Undead take slight damage.|root|root|0.2|4|12|eitr|1|75
-paladin|61|Channel Divinity|Active|Damage and block together.|strength|buff|0.2|16|14|damage:block:sta|1
+paladin|40|Revive|Active|After 4 seconds, revive the nearest fallen ally within 3.5 m with 25% health and 35% of their lost skill experience back.|revive|raise|0.25|4|15|eitr|1|60
+paladin|42|Holy Weapon|Active|Your weapon hits deal more damage to all enemies, growing with your level and Divinity. Undead also take the separate extra damage from Oath Of Divinity.|holy|buff|0|0|0|holyweapon|1
+paladin|47|Shield Of Faith|Active|Shields you or the player you aim at, absorbing damage until the shield runs out or 5 minutes pass.|guard|shield|32|20|14|eitr|1|65
+paladin|52|Cleanse|Active|Removes poison, burning, and most other harmful effects from you, then reduces your poison damage by 30% for 8 seconds.|cleanse|cleanse|0.3|8|12|eitr:poison|1|50
+paladin|56|Divine Light|Active|A beam of light blinds the foe you aim at and enemies within 3.5 m of it for 6 seconds. They lose sight of you and deal 25% less damage, and undead take spirit damage.|root|root|0.2|4|12|eitr|1|75
+paladin|61|Channel Divinity|Active|Heals part of your missing health and increases your armor and physical damage. These effects grow with your level and Divinity.|strength|buff|0.2|16|14|damage:block:sta|1
 paladin|66|Challenge|Active|Nearby foes focus you.|challenge|taunt|8|20|12|sta|1
-paladin|70|Resurrection|Active|Hold at a fallen ally. A longer channel, less health, and 90% of lost skill experience back.|raise|raise|0.45|7|20|eitr|1|120
-paladin|80|Aegis|Upgrade|Nearby allies take less damage, and a block releases a physical shock.|aegis|stats|0|0|0|armorAura=12;shock=18|0
+paladin|70|Resurrection|Active|After 7 seconds, revive the nearest fallen ally within 5 m with 45% health and 90% of their lost skill experience back.|raise|raise|0.45|7|20|eitr|1|120
+paladin|80|Aegis|Upgrade|Adds armor to you and players within 20 m. Blocking shocks enemies within 4.5 m and heals you and players within 10 m for 2% of the blocked damage.|aegis|stats|0|0|0|armorAura=12;shock=18|0
 # Shadow Knight
 shadowknight|1|Hate|Passive|Your health pool is larger, and every weapon hit you land puts a little life back.|hate|stats|0|0|0|health=18;hitLeech=4|0
 shadowknight|2|Strike|Active|You step in and slash your target. The cut is light, and it spends stamina.|strike|bolt|12|0|8|slash:sta|1
