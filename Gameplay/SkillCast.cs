@@ -11094,7 +11094,8 @@ namespace ValheimClasses.Gameplay
             }
 
             string name = character.gameObject.name.ToLowerInvariant();
-            return name.IndexOf("skeleton") >= 0 || name.IndexOf("draugr") >= 0 || name.IndexOf("wraith") >= 0 || name.IndexOf("ghost") >= 0 || name.IndexOf("bonemass") >= 0;
+            // Ashlands Charred creatures use the Demon faction, including the variants summoned by bosses.
+            return name.StartsWith("charred_", System.StringComparison.Ordinal) || name.IndexOf("skeleton") >= 0 || name.IndexOf("draugr") >= 0 || name.IndexOf("wraith") >= 0 || name.IndexOf("ghost") >= 0 || name.IndexOf("bonemass") >= 0;
         }
 
         private static List<SkillDef> Choices(Player player, string button)

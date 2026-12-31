@@ -14,6 +14,7 @@ namespace ValheimClasses.Gameplay
         private string form = string.Empty;
         private readonly List<Renderer> hidden = new List<Renderer>();
         private readonly List<bool> hiddenWasOn = new List<bool>();
+        private readonly FormBackItems backItems = new FormBackItems();
         private Animator[] animators = new Animator[0];
         private float missing;
         private float hiddenScan;
@@ -458,6 +459,7 @@ namespace ValheimClasses.Gameplay
             }
 
             player.HideHandItems(true, true);
+            backItems.Hide(player);
             FitAvatar();
         }
 
@@ -977,6 +979,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            backItems.Hide(player);
             if (Time.time >= hiddenScan)
             {
                 hiddenScan = Time.time + 0.5f;
@@ -1020,6 +1023,7 @@ namespace ValheimClasses.Gameplay
             }
 
             restored = true;
+            backItems.Restore();
             for (int i = 0; i < hidden.Count; i++)
             {
                 if (hidden[i] != null)

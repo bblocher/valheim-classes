@@ -28,6 +28,7 @@ namespace ValheimClasses.Gameplay
             public float Scan;
             public readonly List<Renderer> Hidden = new List<Renderer>();
             public readonly List<bool> WasOn = new List<bool>();
+            public readonly FormBackItems BackItems = new FormBackItems();
         }
 
         private static readonly Dictionary<int, Show> shown = new Dictionary<int, Show>();
@@ -329,6 +330,8 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            show.BackItems.Hide(show.Player);
+
             if (Time.time >= show.Scan)
             {
                 show.Scan = Time.time + 0.5f;
@@ -355,6 +358,7 @@ namespace ValheimClasses.Gameplay
 
         private static void Restore(Show show)
         {
+            show.BackItems.Restore();
             for (int i = 0; i < show.Hidden.Count; i++)
             {
                 if (show.Hidden[i] != null)
