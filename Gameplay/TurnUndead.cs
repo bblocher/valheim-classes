@@ -70,6 +70,7 @@ namespace ValheimClasses.Gameplay
                 MonkFear.Send(player, undeadTarget, duration);
                 Statuses.FromSkill(undeadTarget, Status, "gold", duration, duration, skill, false);
                 EffectVisuals.Flash(undeadTarget.GetCenterPoint(), "spirit", 3.6f);
+                TurnUndeadVfx.Broadcast(undeadTarget, duration);
                 return;
             }
 

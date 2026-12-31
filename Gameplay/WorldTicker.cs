@@ -401,6 +401,7 @@ namespace ValheimClasses.Gameplay
             try
             {
                 MonkFear.Register();
+                TurnUndeadVfx.Register();
             }
             catch (Exception ex)
             {
