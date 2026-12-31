@@ -49,6 +49,7 @@ namespace ValheimClasses.Gameplay
         private static bool building;
         private static float readyAt = -1f;
         private static float nextFlatten = -1f;
+        private static bool toldWait;
         private static Vector3 center;
         private static int droppedRuins;
         private static int rejectBiome;
@@ -116,6 +117,7 @@ namespace ValheimClasses.Gameplay
                 building = false;
                 readyAt = -1f;
                 nextFlatten = -1f;
+                toldWait = false;
                 droppedRuins = 0;
                 pads.Clear();
                 floors.Clear();
@@ -143,7 +145,14 @@ namespace ValheimClasses.Gameplay
         {
             if (!known)
             {
-                if (WorldGenerator.instance == null || ZDOMan.instance == null || !ZoneSystem.instance.LocationsGenerated)
+                if (WorldGenerator.instance == null || ZDOMan.instance == null)
+                {
+                    readyAt = -1f;
+                    return;
+                }
+
+                // A saved world can leave LocationsGenerated false after the keys are already loaded.
+                if (!ZoneSystem.instance.LocationsGenerated && Player.m_localPlayer == null)
                 {
                     readyAt = -1f;
                     return;
@@ -227,6 +236,11 @@ namespace ValheimClasses.Gameplay
 
             PreparePads();
             droppedRuins = DropRuins();
+            Debug.Log(string.Format(
+                CultureInfo.InvariantCulture,
+                "Valheim Classes will build a meadows hamlet at {0:0}, {1:0}.",
+                center.x,
+                center.z));
         }
 
         private static bool ReadKey(string key)
@@ -316,8 +330,9 @@ namespace ValheimClasses.Gameplay
                 if (!pad.Ready)
                 {
                     float height;
-                    if (FlattenPad(pad.At, pad.Radius, out height))
+                    if (GroundY(pad.At, out height))
                     {
+                        FlattenPad(pad.At, pad.Radius);
                         pad.Height = height;
                         pad.Ready = true;
                         pads[i] = pad;
@@ -330,7 +345,65 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
+            if (!all && !toldWait)
+            {
+                toldWait = true;
+                Debug.Log(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Valheim Classes is waiting for the ground around {0:0}, {1:0} before it builds the hamlet.",
+                    center.x,
+                    center.z));
+            }
+
             return all;
+        }
+
+        // The first heightmap that contains a point can be the distant lod. Houses need the loaded zone.
+        private static Heightmap LoadedMap(Vector3 point)
+        {
+            List<Heightmap> found = new List<Heightmap>();
+            Heightmap.FindHeightmap(point, 0f, found);
+            for (int i = 0; i < found.Count; i++)
+            {
+                Heightmap map = found[i];
+                if (map != null && !map.IsDistantLod)
+                {
+                    return map;
+                }
+            }
+
+            return null;
+        }
+
+        // A loaded zone uses its real height. Standing in the clearing still gets a height when that zone is not compiled.
+        private static bool GroundY(Vector3 pad, out float height)
+        {
+            height = 0f;
+            Heightmap map = LoadedMap(pad);
+            if (map != null && map.GetWorldHeight(pad, out height))
+            {
+                return true;
+            }
+
+            if (!PlayerNear() || WorldGenerator.instance == null)
+            {
+                return false;
+            }
+
+            Color mask;
+            height = WorldGenerator.instance.GetHeight(pad.x, pad.z, out mask);
+            return true;
+        }
+
+        private static bool PlayerNear()
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null)
+            {
+                return false;
+            }
+
+            return Utils.DistanceXZ(player.transform.position, center) <= 40f;
         }
 
         private static void Build()
@@ -1599,35 +1672,32 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // A loaded heightmap can take a small hoe-style pad. Unloaded ground waits until the player walks there.
-        private static bool FlattenPad(Vector3 pad, float radius, out float height)
+        // A loaded compiler can take a small hoe-style pad. A missing compiler must not block the houses.
+        private static void FlattenPad(Vector3 pad, float radius)
         {
-            height = 0f;
-            Heightmap map = Heightmap.FindHeightmap(pad);
-            if (map == null || map.IsDistantLod)
+            Heightmap map = LoadedMap(pad);
+            if (map == null)
             {
-                return false;
-            }
-
-            TerrainComp comp = map.GetAndCreateTerrainCompiler();
-            if (comp == null || !Open(comp))
-            {
-                return false;
+                return;
             }
 
             float target;
             if (!map.GetWorldHeight(pad, out target))
             {
-                return false;
+                return;
             }
 
-            height = target;
+            TerrainComp comp = TerrainComp.FindTerrainCompiler(map.transform.position);
+            if (comp == null || !Open(comp))
+            {
+                return;
+            }
             bool[] modified = Traverse.Create(comp).Field("m_modifiedHeight").GetValue<bool[]>();
             float[] level = Traverse.Create(comp).Field("m_levelDelta").GetValue<float[]>();
             float[] smooth = Traverse.Create(comp).Field("m_smoothDelta").GetValue<float[]>();
             if (modified == null || level == null || smooth == null)
             {
-                return false;
+                return;
             }
 
             List<Piece> pieces = new List<Piece>();
@@ -1673,7 +1743,7 @@ namespace ValheimClasses.Gameplay
 
             if (!changed)
             {
-                return true;
+                return;
             }
 
             Traverse data = Traverse.Create(comp);
@@ -1682,7 +1752,6 @@ namespace ValheimClasses.Gameplay
             data.Field("m_lastOpRadius").SetValue(radius);
             AccessTools.Method(typeof(TerrainComp), "Save").Invoke(comp, new object[] { false });
             map.Poke(0, false);
-            return true;
         }
 
         private static bool PlayerPiece(Vector3 point, List<Piece> pieces)
