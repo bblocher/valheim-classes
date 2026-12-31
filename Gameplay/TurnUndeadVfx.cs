@@ -81,65 +81,30 @@ namespace ValheimClasses.Gameplay
             ClericSummons.PlaySfx(pos + Vector3.up * 2f, false, 1f, "sfx_wraith_alerted", "sfx_ghost_alert", "sfx_draugr_alerted", "sfx_ghost_attack");
         }
 
-        private static Material ghostTemplate;
-        private static bool ghostTemplateTried;
 
         /// <summary>
-        /// Builds a translucent spectral material for the Wraith mesh: the vanilla Ghost's transparent
-        /// material with the Wraith's own textures, tinted cold blue.
+        /// Builds a dark translucent material for the Wraith mesh.
         /// </summary>
         /// <param name="source">The Wraith renderer material whose textures are kept.</param>
         /// <returns>A new material, or a clone of the source if the Ghost material is unavailable.</returns>
         internal static Material MakeSpectralMaterial(Material source)
         {
-            if (!ghostTemplateTried)
+            // Unlit alpha blending keeps a dark silhouette readable in daylight and at night.
+            Material m = ClericSummons.CreateGhostlySilhouetteMaterial(new Color(0.17f, 0.18f, 0.23f, 0.94f));
+            if (m == null && source != null)
             {
-                ghostTemplateTried = true;
-                GameObject ghost = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Ghost") : null;
-                if (ghost != null)
+                m = new Material(source);
+                if (m.HasProperty("_Color"))
                 {
-                    foreach (Renderer r in ghost.GetComponentsInChildren<Renderer>(true))
-                    {
-                        if (r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Ghost_mat"))
-                        {
-                            ghostTemplate = r.sharedMaterial;
-                            break;
-                        }
-                    }
+                    m.SetColor("_Color", new Color(0.25f, 0.25f, 0.3f, 1f));
                 }
             }
 
-            if (source == null && ghostTemplate == null)
+            if (m != null)
             {
-                return null;
+                m.renderQueue = 3000;
             }
 
-            Material m = ghostTemplate != null ? new Material(ghostTemplate) : new Material(source);
-            if (ghostTemplate != null && source != null)
-            {
-                if (source.HasProperty("_MainTex") && m.HasProperty("_MainTex"))
-                {
-                    m.SetTexture("_MainTex", source.GetTexture("_MainTex"));
-                }
-
-                if (source.HasProperty("_BumpMap") && m.HasProperty("_BumpMap"))
-                {
-                    m.SetTexture("_BumpMap", source.GetTexture("_BumpMap"));
-                }
-            }
-
-            Color tint = new Color(0.10f, 0.11f, 0.14f, 0.90f);
-            if (m.HasProperty("_Color"))
-            {
-                m.SetColor("_Color", tint);
-            }
-
-            if (m.HasProperty("_EmissionColor"))
-            {
-                m.SetColor("_EmissionColor", new Color(0.06f, 0.07f, 0.10f, 1f));
-            }
-
-            m.renderQueue = 3000;
             return m;
         }
 
@@ -460,6 +425,8 @@ namespace ValheimClasses.Gameplay
             glow.shadows = LightShadows.None;
         }
 
+        private Mesh apparitionMesh;
+
         private void BuildApparition()
         {
             if (ZNetScene.instance == null)
@@ -473,75 +440,166 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            apparition = new GameObject("vc_turn_undead_wraith");
-            apparition.transform.SetParent(transform, false);
-            int baked = 0;
-            SkinnedMeshRenderer[] smrs = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            Transform root = prefab.transform;
-            foreach (SkinnedMeshRenderer smr in smrs)
+            SkinnedMeshRenderer body = null;
+            foreach (SkinnedMeshRenderer smr in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (smr == null || smr.sharedMesh == null)
+                // Only the hooded body: the Wraith's chains and other small parts are not part of the apparition.
+                if (smr != null && smr.sharedMesh != null && smr.name == "wraith")
                 {
-                    continue;
+                    body = smr;
+                    break;
                 }
-
-                Mesh mesh = new Mesh();
-                try
-                {
-                    smr.BakeMesh(mesh);
-                }
-                catch (System.Exception)
-                {
-                    Destroy(mesh);
-                    continue;
-                }
-
-                if (mesh.vertexCount == 0)
-                {
-                    Destroy(mesh);
-                    continue;
-                }
-
-                GameObject part = new GameObject("vc_wraith_" + smr.name);
-                part.transform.SetParent(apparition.transform, false);
-                // Place the baked part where it sits relative to the Wraith root.
-                Matrix4x4 rel = root.worldToLocalMatrix * smr.transform.localToWorldMatrix;
-                part.transform.localPosition = rel.GetColumn(3);
-                part.transform.localRotation = rel.rotation;
-                part.transform.localScale = rel.lossyScale;
-                part.AddComponent<MeshFilter>().sharedMesh = mesh;
-                MeshRenderer mr = part.AddComponent<MeshRenderer>();
-                Material[] src = smr.sharedMaterials;
-                Material[] mats = new Material[src.Length];
-                for (int i = 0; i < src.Length; i++)
-                {
-                    // The Wraith's own material is cutout and ignores alpha, so draw its texture through the
-                    // vanilla Ghost's transparent material (alpha blended, emissive) for a see-through apparition.
-                    Material m = TurnUndeadVfx.MakeSpectralMaterial(src[i]);
-                    mats[i] = m;
-                    if (m != null)
-                    {
-                        Color c = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
-                        apparitionMats.Add(m);
-                        apparitionColors.Add(c);
-                    }
-                }
-
-                mr.sharedMaterials = mats;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                baked++;
             }
 
-            if (baked == 0)
+            if (body == null)
             {
-                Destroy(apparition);
-                apparition = null;
                 return;
             }
 
-            // Flowing dark smoke: the looping evil_smoke emitters copied from the vanilla Wraith itself.
-            smokeTrail = TurnUndeadVfx.CopyWraithSmoke(prefab, apparition.transform, 1f);
+            Mesh mesh = null;
+            try
+            {
+                mesh = SkinBody(prefab.transform, body);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: could not build Turn Undead wraith: " + ex.Message);
+            }
+
+            if (mesh == null)
+            {
+                return;
+            }
+
+            Material m = TurnUndeadVfx.MakeSpectralMaterial(body.sharedMaterial);
+            if (m == null)
+            {
+                Destroy(mesh);
+                return;
+            }
+
+            apparition = new GameObject("vc_turn_undead_wraith");
+            apparition.transform.SetParent(transform, false);
+            apparitionMesh = mesh;
+            GameObject part = new GameObject("vc_wraith_body");
+            part.transform.SetParent(apparition.transform, false);
+            part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = part.AddComponent<MeshRenderer>();
+            Material[] mats = new Material[mesh.subMeshCount];
+            for (int i = 0; i < mats.Length; i++)
+            {
+                mats[i] = m;
+            }
+
+            mr.sharedMaterials = mats;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            apparitionMats.Add(m);
+            apparitionColors.Add(m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white);
+
+            // Dark smoke at the base, independent of the normalized body's scale.
+            smokeTrail = TurnUndeadVfx.CopyWraithSmoke(prefab, transform, 1f);
+            if (smokeTrail != null)
+            {
+                smokeTrail.transform.localPosition = Vector3.up * 0.3f;
+            }
+        }
+
+        // Skin directly into the Wraith root's coordinates. BakeMesh without useScale already includes
+        // each renderer's scale; applying that scale again made the body (60x) enormous.
+        internal static Mesh SkinBody(Transform root, SkinnedMeshRenderer smr)
+        {
+            Mesh source = smr.sharedMesh;
+            if (source == null || !source.isReadable)
+            {
+                return null;
+            }
+
+            Vector3[] vertices = source.vertices;
+            BoneWeight[] weights = source.boneWeights;
+            Matrix4x4[] binds = source.bindposes;
+            Transform[] bones = smr.bones;
+            Matrix4x4 toRoot = root.worldToLocalMatrix;
+            int count = Mathf.Min(binds.Length, bones.Length);
+            Matrix4x4[] skin = new Matrix4x4[count];
+            for (int i = 0; i < count; i++)
+            {
+                skin[i] = bones[i] != null ? toRoot * bones[i].localToWorldMatrix * binds[i] : Matrix4x4.identity;
+            }
+
+            if (vertices.Length == 0)
+            {
+                return null;
+            }
+
+            Vector3[] result = new Vector3[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 v = vertices[i];
+                if (weights.Length == vertices.Length && count > 0)
+                {
+                    BoneWeight w = weights[i];
+                    result[i] = SkinPoint(skin, w.boneIndex0, w.weight0, v)
+                        + SkinPoint(skin, w.boneIndex1, w.weight1, v)
+                        + SkinPoint(skin, w.boneIndex2, w.weight2, v)
+                        + SkinPoint(skin, w.boneIndex3, w.weight3, v);
+                }
+                else
+                {
+                    result[i] = (toRoot * smr.transform.localToWorldMatrix).MultiplyPoint3x4(v);
+                }
+            }
+
+            Bounds bounds = new Bounds(result[0], Vector3.zero);
+            for (int i = 1; i < result.Length; i++)
+            {
+                bounds.Encapsulate(result[i]);
+            }
+
+            float height = Mathf.Max(0.01f, bounds.size.y);
+            for (int i = 0; i < result.Length; i++)
+            {
+                result[i] = new Vector3(
+                    (result[i].x - bounds.center.x) / height,
+                    (result[i].y - bounds.min.y) / height,
+                    (result[i].z - bounds.center.z) / height);
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "vc_turn_undead_wraith_body";
+            mesh.indexFormat = source.indexFormat;
+            mesh.vertices = result;
+            mesh.subMeshCount = source.subMeshCount;
+            for (int i = 0; i < source.subMeshCount; i++)
+            {
+                mesh.SetTriangles(source.GetTriangles(i), i);
+            }
+
+            mesh.RecalculateNormals();
+            Vector3[] normals = mesh.normals;
+            Color[] colors = new Color[result.Length];
+            for (int i = 0; i < result.Length; i++)
+            {
+                // Subtle unlit shading defines the hood and shoulders without adding any glow.
+                float light = Mathf.Abs(normals[i].z) * 0.28f + Mathf.Max(0f, normals[i].y) * 0.22f;
+                float shade = 0.72f + light;
+                float fade = Mathf.Lerp(0.65f, 1f, Mathf.Clamp01(result[i].y / 0.25f));
+                colors[i] = new Color(shade, shade, shade, fade);
+            }
+
+            mesh.colors = colors;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Vector3 SkinPoint(Matrix4x4[] skin, int index, float weight, Vector3 v)
+        {
+            if (weight <= 0f || index < 0 || index >= skin.Length)
+            {
+                return Vector3.zero;
+            }
+
+            return skin[index].MultiplyPoint3x4(v) * weight;
         }
 
         private void StartFlames()
@@ -585,18 +643,20 @@ namespace ValheimClasses.Gameplay
                 {
                     float u = Mathf.Clamp01(age / LoomTime);
                     float rise = Mathf.SmoothStep(0f, 1f, u);
-                    float scale = Mathf.Lerp(1.6f, 3.4f, Mathf.Sqrt(u));
+                    float scale = targetHeight * Mathf.Lerp(1.2f, 1.8f, Mathf.Sqrt(u));
                     float alpha = age < 0.25f ? age / 0.25f : 1f;
                     if (age > duration)
                     {
                         alpha = 1f - Mathf.Clamp01((age - duration) / FadeTime);
                     }
 
-                    Vector3 behind = follow != null ? -follow.forward : Vector3.back;
+                    Camera viewer = Camera.main;
+                    Vector3 behind = viewer != null ? lastPos - viewer.transform.position : (follow != null ? -follow.forward : Vector3.back);
                     behind.y = 0f;
                     if (behind.sqrMagnitude < 0.01f) behind = Vector3.back;
                     behind.Normalize();
-                    apparition.transform.position = lastPos + behind * 0.85f + Vector3.up * (targetHeight * 0.15f + 1.1f * rise + 0.06f * Mathf.Sin(age * 3f));
+                    apparition.transform.position = lastPos + behind * Mathf.Max(0.9f, targetHeight * 0.65f)
+                        + Vector3.up * (targetHeight * Mathf.Lerp(0f, 0.35f, rise) + 0.04f * Mathf.Sin(age * 3f));
                     apparition.transform.localScale = Vector3.one * scale;
                     Camera cam = Camera.main;
                     Vector3 face = follow != null ? follow.forward : Vector3.forward;
@@ -610,13 +670,15 @@ namespace ValheimClasses.Gameplay
                         }
                     }
 
-                    apparition.transform.rotation = Quaternion.LookRotation(face, Vector3.up) * Quaternion.Euler(12f, 0f, 0f);
-                    SetApparitionAlpha(Mathf.Lerp(0.25f, 0.78f, alpha) * (alpha > 0f ? 1f : 0f));
+                    apparition.transform.rotation = Quaternion.LookRotation(face, Vector3.up) * Quaternion.Euler(8f, 0f, 0f);
+                    SetApparitionAlpha(Mathf.Clamp01(alpha));
                 }
                 else
                 {
                     Destroy(apparition);
                     apparition = null;
+                    StopAttached(smokeTrail);
+                    smokeTrail = null;
                 }
             }
 
@@ -696,6 +758,16 @@ namespace ValheimClasses.Gameplay
             if (apparition != null)
             {
                 Destroy(apparition);
+            }
+
+            if (smokeTrail != null)
+            {
+                Destroy(smokeTrail);
+            }
+
+            if (apparitionMesh != null)
+            {
+                Destroy(apparitionMesh);
             }
 
             StopAttached(ghostFire);

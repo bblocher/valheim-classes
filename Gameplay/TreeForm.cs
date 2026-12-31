@@ -67,10 +67,31 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            return Enter(player, skill);
+        }
+
+        internal static bool RestoreSaved(Player player, SkillDef skill)
+        {
+            if (player == null || player != Player.m_localPlayer || player.IsDead())
+            {
+                return false;
+            }
+
+            return Enter(player, skill);
+        }
+
+        private static bool Enter(Player player, SkillDef skill)
+        {
             string prefab = PrefabFor(player.transform.position);
             if (prefab == null)
             {
                 EffectVisuals.Say(player, "No tree answers here.");
+                return false;
+            }
+
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid() || !view.IsOwner())
+            {
                 return false;
             }
 
@@ -84,6 +105,7 @@ namespace ValheimClasses.Gameplay
                 status.NoiseMul = 0f;
             });
             Publish(player, prefab);
+            DruidFormSave.Note(player, skill);
             return true;
         }
 
@@ -328,6 +350,11 @@ namespace ValheimClasses.Gameplay
             if (show.Player == null)
             {
                 return;
+            }
+
+            if (show.Player == Player.m_localPlayer)
+            {
+                show.Player.HideHandItems(true, true);
             }
 
             show.BackItems.Hide(show.Player);

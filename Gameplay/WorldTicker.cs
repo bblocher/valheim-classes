@@ -200,6 +200,7 @@ namespace ValheimClasses.Gameplay
             }
             try
             {
+                DruidFormSave.Tick();
                 TreeForm.Tick();
             }
             catch (Exception ex)

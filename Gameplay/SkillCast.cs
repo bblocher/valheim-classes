@@ -1293,6 +1293,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The player who changed class.</param>
         public static void DropClassEffects(Player player)
         {
+            DruidFormSave.CancelPending(player);
             if (player == null)
             {
                 return;
@@ -6417,36 +6418,8 @@ namespace ValheimClasses.Gameplay
             StartFormCooldown(player, form);
         }
 
-        private static void Shape(Player player, SkillDef skill)
+        private static void ApplyShapeStatus(Player player, SkillDef skill, string form)
         {
-            string form = FormOf(skill.Arg);
-            ClassStatus current = Statuses.Find(player, "vc_shape");
-            float healthBefore = player.GetHealth();
-            float maxBefore = player.GetMaxHealth();
-            if (current != null && current.DotElement == form)
-            {
-                EndShape(player, form);
-                EffectVisuals.Say(player, "You return to yourself.");
-                waive = true;
-                Accept();
-                return;
-            }
-
-            // Aquatic Form can only be taken in water.
-            if (form == Anglerfish.Form && !Anglerfish.InWater(player))
-            {
-                SkillAudit.Fail(player, skill, "not in water");
-                EffectVisuals.Say(player, "Must be in water");
-                return;
-            }
-
-            if (current != null && !string.IsNullOrEmpty(current.DotElement) && current.DotElement != form)
-            {
-                StartFormCooldown(player, current.DotElement);
-            }
-
-            player.HideHandItems(true, true);
-            ShapeBody.Apply(player, form);
             float nature = NatureSkill.Factor(player);
             float grown = SkillMath.Growth(player) * nature;
             float mild = SkillMath.GrowthMild(player) * nature;
@@ -6501,6 +6474,101 @@ namespace ValheimClasses.Gameplay
                     status.BonusHit = FormClawDamage(form) * SkillMath.Power(player) * grown;
                 }
             });
+        }
+
+        // Re-enter a saved form directly: no cost, cooldown, repeat area heal, or concentration change.
+        internal static bool RestoreSavedForm(Player player, string form, string skillId)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return false;
+            }
+
+            string op = form == "tree" ? "treeform" : "shape";
+            SkillDef chosen = null;
+            foreach (SkillDef candidate in SkillCatalog.All)
+            {
+                if (candidate.ClassId != "druid" || candidate.Op != op)
+                {
+                    continue;
+                }
+
+                if (form != "tree" && FormOf(candidate.Arg) != form)
+                {
+                    continue;
+                }
+
+                if (chosen == null || candidate.Id == skillId)
+                {
+                    chosen = candidate;
+                }
+
+                if (candidate.Id == skillId)
+                {
+                    break;
+                }
+            }
+
+            if (chosen == null)
+            {
+                return false;
+            }
+
+            if (form == "tree")
+            {
+                if (!TreeForm.RestoreSaved(player, chosen))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                ShapeBody.Apply(player, form);
+                if (ShapeBody.On(player) == null)
+                {
+                    return false;
+                }
+
+                player.HideHandItems(true, true);
+                ApplyShapeStatus(player, chosen, form);
+                RememberForm(player, form);
+            }
+
+            DruidFormSave.ActiveSkillId = chosen.Id;
+            return true;
+        }
+
+        private static void Shape(Player player, SkillDef skill)
+        {
+            string form = FormOf(skill.Arg);
+            ClassStatus current = Statuses.Find(player, "vc_shape");
+            float healthBefore = player.GetHealth();
+            float maxBefore = player.GetMaxHealth();
+            if (current != null && current.DotElement == form)
+            {
+                EndShape(player, form);
+                EffectVisuals.Say(player, "You return to yourself.");
+                waive = true;
+                Accept();
+                return;
+            }
+
+            // Aquatic Form can only be taken in water.
+            if (form == Anglerfish.Form && !Anglerfish.InWater(player))
+            {
+                SkillAudit.Fail(player, skill, "not in water");
+                EffectVisuals.Say(player, "Must be in water");
+                return;
+            }
+
+            if (current != null && !string.IsNullOrEmpty(current.DotElement) && current.DotElement != form)
+            {
+                StartFormCooldown(player, current.DotElement);
+            }
+
+            player.HideHandItems(true, true);
+            ShapeBody.Apply(player, form);
+            ApplyShapeStatus(player, skill, form);
             FitHealth(player, healthBefore, maxBefore);
             CancelCast(player, null);
 
@@ -6519,6 +6587,7 @@ namespace ValheimClasses.Gameplay
             EffectVisuals.Say(player, skill.Name + ".");
             EffectVisuals.Flash(player.transform.position, "green", 4f);
             RememberForm(player, form);
+            DruidFormSave.Note(player, skill);
             // Shifting into any animal form, or from one form into another, ends every concentration spell the Druid is holding.
             Concentration.EndAll(player);
             Accept();
