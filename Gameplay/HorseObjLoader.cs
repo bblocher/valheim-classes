@@ -51,20 +51,25 @@ namespace ValheimClasses.Gameplay
             attempted = true;
             try
             {
-                string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-                if (string.IsNullOrEmpty(folder))
+                string path = CelestialAssetPaths.Find(Path.Combine("models", "celestial_horse.obj"));
+                if (string.IsNullOrEmpty(path))
                 {
-                    return null;
-                }
-
-                string path = Path.Combine(folder, "models", "celestial_horse.obj");
-                if (!File.Exists(path))
-                {
-                    Debug.LogWarning("Valheim Classes: missing horse model at " + path);
+                    Debug.LogWarning("Valheim Classes: missing horse model celestial_horse.obj. Searched: " + CelestialAssetPaths.DescribeSearch(Path.Combine("models", "celestial_horse.obj")));
                     return null;
                 }
 
                 cached = ParseObj(path);
+                int parts = 0;
+                if (cached != null)
+                {
+                    if (cached.Body != null && cached.Body.Mesh != null) parts++;
+                    if (cached.LegFL != null && cached.LegFL.Mesh != null) parts++;
+                    if (cached.LegFR != null && cached.LegFR.Mesh != null) parts++;
+                    if (cached.LegBL != null && cached.LegBL.Mesh != null) parts++;
+                    if (cached.LegBR != null && cached.LegBR.Mesh != null) parts++;
+                }
+
+                Debug.Log("Valheim Classes: celestial horse model loaded from " + path + " parts " + parts);
             }
             catch (Exception ex)
             {
@@ -274,6 +279,7 @@ namespace ValheimClasses.Gameplay
                 mesh.SetNormals(outN);
             }
 
+            ReverseWinding(tris);
             mesh.SetTriangles(tris, 0);
             if (!hasNorms)
             {
@@ -282,6 +288,21 @@ namespace ValheimClasses.Gameplay
 
             mesh.RecalculateBounds();
             return new PartData { Mesh = mesh, Pivot = pivot };
+        }
+
+        internal static void ReverseWinding(int[] tris)
+        {
+            if (tris == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                int tmp = tris[i + 1];
+                tris[i + 1] = tris[i + 2];
+                tris[i + 2] = tmp;
+            }
         }
 
         private static FaceCorner ParseCorner(string token, int vCount, int nCount)

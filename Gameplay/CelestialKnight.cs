@@ -129,9 +129,39 @@ namespace ValheimClasses.Gameplay
             destructible.Hp = destructible.MaxHp;
             destructible.Controller = this;
 
-            BuildVisuals();
-            SpawnArrivalColumn(rideStart);
-            CelestialKnightAudio.PlayArrive(rideStart);
+            try
+            {
+                BuildVisuals();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight visuals failed: " + ex.Message);
+                BuildFallbackVisuals();
+            }
+
+            try
+            {
+                SpawnArrivalColumn(rideStart);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight arrival column failed: " + ex.Message);
+            }
+
+            try
+            {
+                CelestialKnightAudio.PlayArrive(rideStart);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight arrival sound failed: " + ex.Message);
+            }
+
+            Debug.Log("Valheim Classes: celestial knight spawn position " + rideStart.ToString("F2")
+                + " rally " + rideEnd.ToString("F2")
+                + " authoritative " + authoritative
+                + " horse " + (horse != null)
+                + " knight " + (knight != null));
         }
 
         internal void TriggerEarlyDeparture()
@@ -160,6 +190,11 @@ namespace ValheimClasses.Gameplay
             instanceMats.Add(horseMat);
             instanceMats.Add(knightMat);
 
+            if (horseMat == null || knightMat == null)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight material was null; building a visible fallback.");
+            }
+
             horse = HorseObjLoader.BuildHorse(transform, horseMat);
 
             GameObject pivotGo = new GameObject("RiderPivot");
@@ -169,6 +204,19 @@ namespace ValheimClasses.Gameplay
             riderPivot = pivotGo.transform;
 
             knight = CelestialKnightLoader.BuildKnight(riderPivot, knightMat);
+
+            int horseParts = CountHorseParts(horse);
+            int knightParts = knight != null ? knight.Renderers.Count : 0;
+            Debug.Log("Valheim Classes: celestial knight model load horse=" + (horse != null && horseParts > 0)
+                + " horseParts=" + horseParts
+                + " knight=" + (knight != null && knightParts > 0)
+                + " knightParts=" + knightParts);
+
+            if (horseMat == null || knightMat == null || horse == null || horseParts == 0 || knight == null || knightParts == 0)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight model incomplete (horseParts=" + horseParts + ", knightParts=" + knightParts + "); adding a visible fallback.");
+                BuildFallbackVisuals();
+            }
 
             // Warm white-gold point light
             GameObject lightGo = new GameObject("CelestialLight");
@@ -187,6 +235,11 @@ namespace ValheimClasses.Gameplay
         {
             Material mat = ClericSummons.CreateCelestialMaterial(tint, emission);
             Texture2D skin = CelestialKnightLoader.LoadCelestialSkinTexture();
+            if (mat == null)
+            {
+                return null;
+            }
+
             if (skin != null && mat.HasProperty("_MainTex"))
             {
                 mat.SetTexture("_MainTex", skin);
@@ -475,11 +528,13 @@ namespace ValheimClasses.Gameplay
 
             if (!authoritative || staticTarget == null)
             {
+                Debug.Log("Valheim Classes: celestial knight taunt skipped authoritative=" + authoritative + " targets 0");
                 return;
             }
 
             List<Character> all = Character.GetAllCharacters();
             float rSq = ClericSummons.KnightTauntRadius * ClericSummons.KnightTauntRadius;
+            int taunted = 0;
             for (int i = 0; i < all.Count; i++)
             {
                 Character c = all[i];
@@ -504,7 +559,10 @@ namespace ValheimClasses.Gameplay
                 MonsterTargetStatic?.SetValue(ai, staticTarget);
                 ai.SetAggravated(true, BaseAI.AggravatedReason.Damage);
                 BaseAiAlertMethod?.Invoke(ai, null);
+                taunted++;
             }
+
+            Debug.Log("Valheim Classes: celestial knight taunted " + taunted + " targets at " + transform.position.ToString("F2"));
         }
 
         private void ApplySwordHit()
@@ -683,14 +741,109 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static Vector3 SnapGround(Vector3 pos)
+        private Vector3 SnapGround(Vector3 pos)
         {
-            if (ZoneSystem.instance != null && ZoneSystem.instance.GetSolidHeight(pos, out float h))
+            // ZoneSystem.GetSolidHeight raycasts the Default layer. The knight's own
+            // capsule is on Default and has no rigidbody, so that ray lands on the
+            // capsule and lifts the knight by about its own height every frame.
+            Vector3 origin = pos + Vector3.up * 1000f;
+            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 2000f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.NegativeInfinity;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
             {
-                pos.y = h;
+                Collider hitCollider = hits[i].collider;
+                if (hitCollider == null || hitCollider.isTrigger)
+                {
+                    continue;
+                }
+
+                if (hitCollider.transform == transform || hitCollider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                if (hitCollider.attachedRigidbody != null)
+                {
+                    continue;
+                }
+
+                if (hits[i].point.y > best)
+                {
+                    best = hits[i].point.y;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                pos.y = best;
             }
 
             return pos;
+        }
+
+        private static int CountHorseParts(HorseObjLoader.HorseRig rig)
+        {
+            if (rig == null)
+            {
+                return 0;
+            }
+
+            int n = 0;
+            if (rig.Body != null) n++;
+            if (rig.LegFL != null) n++;
+            if (rig.LegFR != null) n++;
+            if (rig.LegBL != null) n++;
+            if (rig.LegBR != null) n++;
+            return n;
+        }
+
+        private void BuildFallbackVisuals()
+        {
+            if (transform.Find("vc_celestial_fallback") != null)
+            {
+                return;
+            }
+
+            GameObject root = new GameObject("vc_celestial_fallback");
+            root.transform.SetParent(transform, false);
+            root.transform.localPosition = Vector3.zero;
+
+            Material mat = ClericSummons.CreateCelestialMaterial(
+                new Color(1.0f, 0.96f, 0.82f, 0.85f),
+                new Color(1.0f, 0.92f, 0.65f, 1f) * 2.2f);
+            if (mat != null)
+            {
+                instanceMats.Add(mat);
+            }
+
+            MakeFallbackPart(root.transform, PrimitiveType.Capsule, "fallback_horse", new Vector3(0f, 1.15f, 0.1f), new Vector3(0.9f, 0.7f, 1.8f), Quaternion.Euler(90f, 0f, 0f), mat);
+            MakeFallbackPart(root.transform, PrimitiveType.Capsule, "fallback_rider", new Vector3(0f, 2.15f, 0.05f), new Vector3(0.55f, 0.7f, 0.45f), Quaternion.identity, mat);
+            MakeFallbackPart(root.transform, PrimitiveType.Cube, "fallback_sword", new Vector3(0.45f, 2.35f, 0.35f), new Vector3(0.12f, 1.1f, 0.12f), Quaternion.identity, mat);
+            Debug.Log("Valheim Classes: celestial knight fallback visual spawned at " + transform.position.ToString("F2"));
+        }
+
+        private static void MakeFallbackPart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 scale, Quaternion rot, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Object.Destroy(col);
+            }
+
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (mr != null && mat != null)
+            {
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
 
         private void OnDestroy()

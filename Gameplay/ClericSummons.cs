@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -240,8 +241,47 @@ namespace ValheimClasses.Gameplay
             float hp = pkg.ReadSingle();
 
             Player caster = FindPlayerById(id);
-            bool isAuth = Player.m_localPlayer != null && Player.m_localPlayer.GetZDOID() == id;
+            bool isAuth = IsLocalKnightAuthority(sender, caster, id);
             SpawnKnightLocal(caster, id, spawnPos, rallyPos, duration, dmg, hp, isAuth);
+        }
+
+        private static readonly System.Reflection.FieldInfo RoutedIdField = AccessTools.Field(typeof(ZRoutedRpc), "m_id");
+
+        private static bool IsLocalKnightAuthority(long sender, Player caster, ZDOID id)
+        {
+            Player local = Player.m_localPlayer;
+            if (local == null)
+            {
+                return false;
+            }
+
+            if (id.IsNone() || local.GetZDOID() == id || caster == local)
+            {
+                return true;
+            }
+
+            try
+            {
+                if (RoutedIdField != null && ZRoutedRpc.instance != null)
+                {
+                    long localPeer = (long)RoutedIdField.GetValue(ZRoutedRpc.instance);
+                    if (sender == localPeer)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: celestial knight authority check failed: " + ex.Message);
+            }
+
+            if (Player.GetAllPlayers().Count <= 1)
+            {
+                return true;
+            }
+
+            return false;
         }
 
         private static void SpawnKnightLocal(Player caster, ZDOID id, Vector3 spawnPos, Vector3 rallyPos, float duration, float dmg, float hp, bool isAuth)
@@ -293,8 +333,33 @@ namespace ValheimClasses.Gameplay
 
         internal static Material CreateCelestialMaterial(Color tint, Color emission)
         {
-            Shader shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
+            Shader shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Particles/Standard Unlit");
+            if (shader == null)
+            {
+                Debug.LogWarning("Valheim Classes: celestial shader missing (Standard, Sprites/Default, Unlit/Color). Using a fallback material.");
+                Shader fallbackShader = Shader.Find("Hidden/Internal-Colored") ?? Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
+                if (fallbackShader == null)
+                {
+                    Debug.LogWarning("Valheim Classes: no usable celestial shader was found.");
+                    return null;
+                }
+
+                Material fallback = new Material(fallbackShader);
+
+                fallback.color = tint;
+                if (fallback.HasProperty("_Cull"))
+                {
+                    fallback.SetInt("_Cull", 0);
+                }
+
+                return fallback;
+            }
+
             Material mat = new Material(shader);
+            if (mat.HasProperty("_Cull"))
+            {
+                mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            }
             if (mat.HasProperty("_Mode"))
             {
                 mat.SetFloat("_Mode", 3f);

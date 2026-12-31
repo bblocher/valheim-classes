@@ -52,15 +52,10 @@ namespace ValheimClasses.Gameplay
             }
 
             texAttempted = true;
-            string dir = Path.GetDirectoryName(typeof(CelestialKnightLoader).Assembly.Location);
-            if (string.IsNullOrEmpty(dir))
+            string path = CelestialAssetPaths.Find(Path.Combine("textures", "celestial_skin.png"));
+            if (string.IsNullOrEmpty(path))
             {
-                return null;
-            }
-
-            string path = Path.Combine(dir, "textures", "celestial_skin.png");
-            if (!File.Exists(path))
-            {
+                Debug.LogWarning("Valheim Classes: missing celestial skin texture. Searched: " + CelestialAssetPaths.DescribeSearch(Path.Combine("textures", "celestial_skin.png")));
                 return null;
             }
 
@@ -76,8 +71,9 @@ namespace ValheimClasses.Gameplay
                     cachedSkinTex = tex;
                 }
             }
-            catch
+            catch (System.Exception ex)
             {
+                Debug.LogWarning("Valheim Classes: failed to load celestial skin texture: " + ex.Message);
             }
 
             return cachedSkinTex;
@@ -148,18 +144,26 @@ namespace ValheimClasses.Gameplay
             }
 
             loadAttempted = true;
-            string dir = Path.GetDirectoryName(typeof(CelestialKnightLoader).Assembly.Location);
-            if (string.IsNullOrEmpty(dir))
+            string path = CelestialAssetPaths.Find(Path.Combine("models", "celestial_knight.obj"));
+            if (string.IsNullOrEmpty(path))
             {
+                Debug.LogWarning("Valheim Classes: missing knight model celestial_knight.obj. Searched: " + CelestialAssetPaths.DescribeSearch(Path.Combine("models", "celestial_knight.obj")));
                 return;
             }
 
-            string path = Path.Combine(dir, "models", "celestial_knight.obj");
-            if (!File.Exists(path))
+            try
             {
-                return;
+                LoadKnightFile(path);
             }
+            catch (System.Exception ex)
+            {
+                cachedMeshes = null;
+                Debug.LogWarning("Valheim Classes: failed to load celestial_knight.obj: " + ex.Message);
+            }
+        }
 
+        private static void LoadKnightFile(string path)
+        {
             List<Vector3> verts = new List<Vector3>(4096);
             List<Vector3> norms = new List<Vector3>(4096);
             Dictionary<string, List<int[]>> groups = new Dictionary<string, List<int[]>>();
@@ -294,10 +298,13 @@ namespace ValheimClasses.Gameplay
                 m.vertices = outV.ToArray();
                 m.normals = outN.ToArray();
                 m.uv = outUv.ToArray();
+                HorseObjLoader.ReverseWinding(outT);
                 m.triangles = outT;
                 m.RecalculateBounds();
                 cachedMeshes[kv.Key] = m;
             }
+
+            Debug.Log("Valheim Classes: celestial knight model loaded from " + path + " parts " + cachedMeshes.Count);
         }
     }
 }
