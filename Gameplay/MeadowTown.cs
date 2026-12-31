@@ -615,7 +615,8 @@ namespace ValheimClasses.Gameplay
             return true;
         }
 
-        // 0 is a usable meadows spot, including a hillside. 1 is the wrong biome, 2 is water or lava, 3 is a cliff.
+        // 0 is a usable meadows spot, including a hillside. 1 is the wrong biome, 2 is underwater, 3 is a cliff.
+        // The height mask is initialized to black, and black's alpha is 1, so alpha is not a lava test here.
         private static int GroundCode(Vector3 point)
         {
             Color mask;
@@ -625,7 +626,7 @@ namespace ValheimClasses.Gameplay
                 return 1;
             }
 
-            if (mask.a > 0.5f || height - ZoneSystem.instance.m_waterLevel < 1f)
+            if (height - ZoneSystem.instance.m_waterLevel < -0.5f)
             {
                 return 2;
             }
