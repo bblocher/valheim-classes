@@ -29,6 +29,8 @@ namespace ValheimClasses.Gameplay
         private const float PadEdge = 3f;
         private const float HoeLimit = 8f;
         private const float KeepRadius = 26f;
+        private const float DryMargin = 2.5f;
+        private const float WetReach = 200f;
         private const float RuinReach = 600f;
         private const float ClearMargin = 3f;
         private const long CreatorId = 1L;
@@ -277,9 +279,11 @@ namespace ValheimClasses.Gameplay
         }
 
         // vc_hamlet means the pieces are already down. vc_town is only the saved center; its old radius is not a clear.
+        // A saved center in the water is forgotten. The houses there are removed and a dry meadows spot is chosen.
         private static void Begin()
         {
-            if (ZoneSystem.instance.GetGlobalKey(HamletKey))
+            bool haveKey = ZoneSystem.instance.GetGlobalKey(HamletKey) || ZoneSystem.instance.GetGlobalKey(TownKey);
+            if (haveKey)
             {
                 if (!ReadKey(HamletKey) && !ReadKey(TownKey))
                 {
@@ -289,33 +293,54 @@ namespace ValheimClasses.Gameplay
                 }
 
                 hasCenter = true;
-                int floors = FloorsNear(center);
-                if (floors < 0 || floors >= 8)
+                if (WorldGenerator.instance == null)
                 {
-                    hamlet = true;
-                    Report(floors < 0
-                        ? "hamlet key is set and the zone could not be counted"
-                        : "hamlet already has " + floors.ToString(CultureInfo.InvariantCulture) + " wood floors");
+                    known = false;
+                    readyAt = Time.time + 2f;
+                    Report("no ground height at the town");
                     return;
                 }
 
-                Debug.LogWarning(
-                    "Valheim Classes hamlet key is set but only "
-                    + floors.ToString(CultureInfo.InvariantCulture)
-                    + " wood floors are near the saved spot. Building the houses.");
-            }
-
-            if (ZoneSystem.instance.GetGlobalKey(TownKey))
-            {
-                if (!ReadKey(TownKey))
+                if (!SpotDry(center))
                 {
-                    Debug.LogWarning("Valheim Classes could not read the saved town, so it will not place another one.");
-                    return;
+                    Vector3 wet = center;
+                    int removed = RemoveWetBuildings(wet);
+                    ZoneSystem.instance.RemoveGlobalKey(HamletKey);
+                    ZoneSystem.instance.RemoveGlobalKey(TownKey);
+                    hasCenter = false;
+                    Debug.Log(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Valheim Classes saved hamlet at {0:0}, {1:0} is in the water. Removed {2} buildings there.",
+                        wet.x,
+                        wet.z,
+                        removed));
                 }
+                else if (ZoneSystem.instance.GetGlobalKey(HamletKey))
+                {
+                    int floors = FloorsNear(center);
+                    if (floors < 0)
+                    {
+                        known = false;
+                        readyAt = Time.time + 2f;
+                        Report("hamlet key is set and the zone could not be counted");
+                        return;
+                    }
 
-                hasCenter = true;
+                    if (floors >= 8)
+                    {
+                        hamlet = true;
+                        Report("hamlet already has " + floors.ToString(CultureInfo.InvariantCulture) + " wood floors");
+                        return;
+                    }
+
+                    Debug.LogWarning(
+                        "Valheim Classes hamlet key is set but only "
+                        + floors.ToString(CultureInfo.InvariantCulture)
+                        + " wood floors are near the saved spot. Building the houses.");
+                }
             }
-            else
+
+            if (!hasCenter)
             {
                 Vector3 spot;
                 if (!FindSite(out spot))
@@ -593,12 +618,15 @@ namespace ValheimClasses.Gameplay
 
                 Debug.Log(string.Format(
                     CultureInfo.InvariantCulture,
-                    "Valheim Classes wood pieces: floor {0:0.00} by {1:0.00}, wall height {2:0.00}, roof axis {3} rise {4:0.00}.",
+                    "Valheim Classes wood pieces: floor {0:0.00} by {1:0.00}, wall height {2:0.00}, roof axis {3} high {4} rise {5:0.00} size {6:0.00} by {7:0.00}.",
                     floorFit.Size.x,
                     floorFit.Size.z,
                     wallFit.Top - wallFit.Bottom,
                     roofFit.Axis,
-                    roofFit.Rise));
+                    roofFit.HighSign,
+                    roofFit.Rise,
+                    roofFit.Size.x,
+                    roofFit.Size.z));
 
                 cleared = ClearAround();
                 HousePlan[] houses = Layout();
@@ -828,7 +856,7 @@ namespace ValheimClasses.Gameplay
 
                         eave += toward * 0.06f;
                         eave.y = y;
-                        if (PlaceSlope(roofPrefab, roofFit, eave, toward))
+                        if (PlaceSlope(roofPrefab, roofFit, eave, toward, true))
                         {
                             count++;
                         }
@@ -852,7 +880,7 @@ namespace ValheimClasses.Gameplay
 
                             gable += toward * 0.02f;
                             gable.y = y;
-                            if (PlaceSlope(gablePrefab, gableFit, gable, toward))
+                            if (PlaceSlope(gablePrefab, gableFit, gable, toward, false))
                             {
                                 count++;
                             }
@@ -1256,7 +1284,8 @@ namespace ValheimClasses.Gameplay
         }
 
         // LowAnchor is the eave. towardRidge is the horizontal direction the high side has to face.
-        private static bool PlaceSlope(GameObject prefab, Fit fit, Vector3 eave, Vector3 towardRidge)
+        // turnGrain yaws the thatch a quarter turn so the straw runs down the slope instead of along the eave.
+        private static bool PlaceSlope(GameObject prefab, Fit fit, Vector3 eave, Vector3 towardRidge, bool turnGrain)
         {
             if (prefab == null || !fit.Ok || fit.Axis < 0)
             {
@@ -1288,7 +1317,16 @@ namespace ValheimClasses.Gameplay
             }
 
             Quaternion rot = Quaternion.LookRotation(forward.normalized, Vector3.up);
-            return PlacePiece(prefab, eave - (rot * fit.LowAnchor), rot, KindRoof);
+            if (!turnGrain)
+            {
+                return PlacePiece(prefab, eave - (rot * fit.LowAnchor), rot, KindRoof);
+            }
+
+            rot = rot * Quaternion.Euler(0f, 90f, 0f);
+            Vector3 seat = new Vector3(fit.Center.x, fit.Bottom, fit.Center.z);
+            Vector3 at = eave + (want * 1f);
+            at.y = eave.y;
+            return PlacePiece(prefab, at - (rot * seat), rot, KindRoof);
         }
 
         private static bool PlaceRidge(GameObject prefab, Fit fit, Vector3 peakAt, Vector3 alongRidge)
@@ -1499,6 +1537,12 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
+                    if (!SpotDry(at))
+                    {
+                        rejectWater++;
+                        continue;
+                    }
+
                     if (ZoneSystem.instance.ZoneHasLocation(at) || Near(at, 24f))
                     {
                         rejectLocation++;
@@ -1544,6 +1588,167 @@ namespace ValheimClasses.Gameplay
             return found;
         }
 
+        // The center and every house pad have to sit at least DryMargin above the sea. A floor already in the lake counts too.
+        private static bool SpotDry(Vector3 spot)
+        {
+            if (UnderWater(spot) || PiecesInWater(spot))
+            {
+                return false;
+            }
+
+            HousePlan[] houses = Layout();
+            for (int i = 0; i < houses.Length; i++)
+            {
+                if (UnderWater(new Vector3(spot.x + houses[i].X, 0f, spot.z + houses[i].Z)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Generator height under the point. Beaches and shallows are wet, so the floor stays out of the lake.
+        private static bool UnderWater(Vector3 point)
+        {
+            if (WorldGenerator.instance == null || ZoneSystem.instance == null)
+            {
+                return false;
+            }
+
+            Color mask;
+            float height = WorldGenerator.instance.GetHeight(point.x, point.z, out mask);
+            return height - ZoneSystem.instance.m_waterLevel < DryMargin;
+        }
+
+        // A wood piece or ruined house whose saved height is in the water means this spot is the lake town.
+        private static bool PiecesInWater(Vector3 spot)
+        {
+            if (ZoneSystem.instance == null)
+            {
+                return false;
+            }
+
+            List<ZDO> list = Zdos(spot);
+            if (list == null)
+            {
+                return false;
+            }
+
+            float limit = ZoneSystem.instance.m_waterLevel + DryMargin;
+            for (int i = 0; i < list.Count; i++)
+            {
+                ZDO zdo = list[i];
+                if (zdo == null || Utils.DistanceXZ(zdo.GetPosition(), spot) > 48f)
+                {
+                    continue;
+                }
+
+                GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(zdo.GetPrefab()) : null;
+                if (prefab == null || (!OurPiece(prefab.name) && !OldHouse(prefab.name)))
+                {
+                    continue;
+                }
+
+                float y = zdo.GetPosition().y;
+                if (y > 1f && y < limit)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Removes this mod's wood pieces and ruined WoodHouse shells that are standing in the water around the old center.
+        private static int RemoveWetBuildings(Vector3 at)
+        {
+            if (ZNetScene.instance == null || ZDOMan.instance == null)
+            {
+                return 0;
+            }
+
+            int removed = 0;
+            int bands = Mathf.CeilToInt(WetReach / ZoneSize) + 1;
+            int zx = Mathf.FloorToInt((at.x + 32f) / ZoneSize);
+            int zy = Mathf.FloorToInt((at.z + 32f) / ZoneSize);
+            HashSet<ZDOID> seen = new HashSet<ZDOID>();
+            for (int y = zy - bands; y <= zy + bands; y++)
+            {
+                for (int x = zx - bands; x <= zx + bands; x++)
+                {
+                    List<ZDO> list = Zdos(new Vector3(x * ZoneSize, 0f, y * ZoneSize));
+                    if (list == null)
+                    {
+                        continue;
+                    }
+
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        ZDO zdo = list[i];
+                        if (zdo == null || !seen.Add(zdo.m_uid))
+                        {
+                            continue;
+                        }
+
+                        Vector3 pos = zdo.GetPosition();
+                        if (Utils.DistanceXZ(pos, at) > WetReach || !StandingInWater(pos))
+                        {
+                            continue;
+                        }
+
+                        GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                        if (prefab == null)
+                        {
+                            continue;
+                        }
+
+                        if (OldHouse(prefab.name) || (OurPiece(prefab.name) && OurCreator(zdo)))
+                        {
+                            RemoveZdo(zdo);
+                            removed++;
+                        }
+                    }
+                }
+            }
+
+            return removed;
+        }
+
+        // Saved piece height below the dry line, or generator ground under the point.
+        private static bool StandingInWater(Vector3 pos)
+        {
+            if (ZoneSystem.instance == null)
+            {
+                return false;
+            }
+
+            float limit = ZoneSystem.instance.m_waterLevel + DryMargin;
+            if (pos.y > 1f && pos.y < limit)
+            {
+                return true;
+            }
+
+            return UnderWater(pos);
+        }
+
+        private static bool OurCreator(ZDO zdo)
+        {
+            long creator = zdo.GetLong("creator", 0L);
+            return creator == 0L || creator == CreatorId;
+        }
+
+        private static bool OurPiece(string name)
+        {
+            return name == "wood_floor"
+                || name == "woodwall"
+                || name == "wood_door"
+                || name == "wood_roof"
+                || name == "wood_roof_top"
+                || name == "wood_wall_roof"
+                || name == "piece_workbench";
+        }
+
         // 0 is a usable meadows spot, including a hillside. 1 is the wrong biome, 2 is underwater, 3 is a cliff.
         // The height mask is initialized to black, and black's alpha is 1, so alpha is not a lava test here.
         private static int GroundCode(Vector3 point)
@@ -1555,7 +1760,7 @@ namespace ValheimClasses.Gameplay
                 return 1;
             }
 
-            if (height - ZoneSystem.instance.m_waterLevel < -0.5f)
+            if (height - ZoneSystem.instance.m_waterLevel < DryMargin)
             {
                 return 2;
             }
