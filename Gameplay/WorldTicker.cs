@@ -120,14 +120,6 @@ namespace ValheimClasses.Gameplay
             }
             try
             {
-                MeadowTown.Tick();
-            }
-            catch (Exception ex)
-            {
-                LogOnce("MeadowTown.Tick", ex);
-            }
-            try
-            {
                 SpireMap.Tick();
             }
             catch (Exception ex)
