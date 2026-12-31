@@ -97,6 +97,7 @@ cleric|24|Blessed Hammer|Active|Blesses your one- or two-handed blunt weapons fo
 cleric|26|Word of Spirit|Active|Spirit damage pulses on foes around you, and they move slower. A boss only slows.|turn|burst|16|4.5|14|spirit:eitr:slow|1|16
 cleric|30|Mercy|Passive|Your heals are stronger, and a heal washes over everyone beside the friend you heal.|mercy|stats|0|0|0|cleMend=0.4;cleWash=0.275|0
 cleric|32|Greater Healing|Active|A strong heal returns health to your target, or to you, and washes over nearby allies.|greaterheal|cleheal|32.5|0|14|eitr|1|22
+cleric|35|Turn Undead|Active|Strikes fear into one undead foe, sending it fleeing.|turnundead|cleturnundead|8|24|30|eitr:spirit|1|16
 cleric|38|Undead Bane|Passive|Your spells and weapon hits hurt draugr, skeletons, wraiths, and other undead more.|bane|stats|0|0|0|undead=0.25|0
 cleric|44|Holy Barrier|Active|A shield on your target, or on you, soaks damage before health does.|barrier|shield|36|20|16|eitr|1|22
 cleric|50|Cure Poison|Active|Poison clears on you and allies near you, and poison hurts less for a short time.|antidote|cleanse|0.45|12|16|eitr:poison:group|1|18

@@ -811,6 +811,11 @@ namespace ValheimClasses.Gameplay
                 Line(text, "Undead shown on minimap and map within " + Whole(Power) + " m");
             }
 
+            if (name == TurnUndead.Status)
+            {
+                Line(text, "Turned in fear (fleeing)");
+            }
+
             if (name == ClericSummons.HammerStatus)
             {
                 Line(text, "Floating spirit hammer active (+" + Whole(Power) + " spirit damage)");

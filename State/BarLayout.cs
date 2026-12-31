@@ -410,6 +410,20 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "cleric" && player == Player.m_localPlayer && SaveSync.Read(player, ClericTurnUndeadKey) != "1")
+            {
+                if (LearnedSkills.IsLearned(player, "cleric", "cleric.35.turnundead"))
+                {
+                    if (!Holds(slots, "turnundead"))
+                    {
+                        Fill(player, classId, slots, "turnundead", level);
+                        dirty = true;
+                    }
+
+                    SaveSync.Write(player, ClericTurnUndeadKey, "1");
+                }
+            }
+
             if (DropMissing(classId, slots))
             {
                 dirty = true;
@@ -440,6 +454,7 @@ namespace ValheimClasses.State
         private const string CelestialKey = "ValheimClasses.BarCelestialFists";
         private const string SmiteKey = "ValheimClasses.BarClericSmite";
         private const string BlessedHammerKey = "ValheimClasses.BarClericBlessedHammer";
+        private const string ClericTurnUndeadKey = "vc_cleric_turnundead_v1";
         private const string ClericNewSpellsKey = "ValheimClasses.BarClericNewSpells366";
         private const string TigerKey = "ValheimClasses.BarTigerClaw";
 

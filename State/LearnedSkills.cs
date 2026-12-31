@@ -389,6 +389,10 @@ namespace ValheimClasses.State
                 {
                     ids.Add("cleric.24.blessedhammer");
                 }
+                if (ids.Contains("cleric.38.bane") || ids.Contains("cleric.44.barrier") || ids.Contains("cleric.56.hammerwrath") || ids.Contains("cleric.62.wrath") || ids.Contains("cleric.70.completeheal"))
+                {
+                    ids.Add("cleric.35.turnundead");
+                }
                 if (ids.Contains("cleric.62.wrath") || ids.Contains("cleric.70.completeheal"))
                 {
                     ids.Add("cleric.56.hammerwrath");

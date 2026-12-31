@@ -87,6 +87,12 @@ namespace ValheimClasses.Gameplay
         private readonly List<Material> instanceMats = new List<Material>();
         private Light glowLight;
         private ParticleSystem mistPs;
+        private float mistCarry;
+        private bool mistLogged;
+        private string mistMatDesc = "none";
+        private bool hoofFrontToggle;
+        private static Texture cachedVanillaMistTex;
+        private static bool vanillaMistSearched;
         private GameObject arrivalBeam;
         private Material beamMat;
         private StaticTarget staticTarget;
@@ -114,9 +120,9 @@ namespace ValheimClasses.Gameplay
         private static readonly Color HorseRimTint = new Color(0.92f, 0.97f, 1.0f, 1f);
         private static readonly Color KnightCoreTint = new Color(0.74f, 0.88f, 1.0f, 1f);
         private static readonly Color KnightRimTint = new Color(1.0f, 0.96f, 0.84f, 1f);
-        private const float CoreAlpha = 0.16f;
-        private const float RimAlpha = 0.84f;
-        private const float BaseLightIntensity = 1.15f;
+        private const float CoreAlpha = 0.06f;
+        private const float RimAlpha = 0.42f;
+        private const float BaseLightIntensity = 0.75f;
 
         internal void Begin(Player caster, ZDOID casterId, int key, Vector3 spawnPos, Vector3 rallyPos, float dur, float dmg, float hp, bool isAuthoritative)
         {
@@ -344,62 +350,146 @@ namespace ValheimClasses.Gameplay
             return cachedMistTex;
         }
 
+        private static Texture BorrowVanillaMistTexture()
+        {
+            if (vanillaMistSearched)
+            {
+                return cachedVanillaMistTex;
+            }
+
+            vanillaMistSearched = true;
+            if (ZNetScene.instance == null)
+            {
+                return null;
+            }
+
+            string[] prefabs = { "vfx_Frost", "vfx_cold", "staff_iceshard_projectile", "fire_pit", "piece_groundtorch", "bonfire", "hearth" };
+            string[] hints = { "smoke", "mist", "fog", "frost", "cold", "cloud" };
+
+            for (int i = 0; i < prefabs.Length; i++)
+            {
+                GameObject pf = ZNetScene.instance.GetPrefab(prefabs[i]);
+                if (pf == null)
+                {
+                    continue;
+                }
+
+                ParticleSystemRenderer[] rends = pf.GetComponentsInChildren<ParticleSystemRenderer>(true);
+                for (int r = 0; r < rends.Length; r++)
+                {
+                    Material m = rends[r] != null ? rends[r].sharedMaterial : null;
+                    if (m == null || m.mainTexture == null)
+                    {
+                        continue;
+                    }
+
+                    string nm = (rends[r].name + " " + m.name + " " + m.mainTexture.name).ToLowerInvariant();
+                    for (int h = 0; h < hints.Length; h++)
+                    {
+                        if (nm.IndexOf(hints[h]) >= 0)
+                        {
+                            cachedVanillaMistTex = m.mainTexture;
+                            Debug.Log("Valheim Classes: borrowed vanilla mist texture " + m.mainTexture.name + " from " + prefabs[i]);
+                            return cachedVanillaMistTex;
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private void BuildMistTrail()
         {
             GameObject psGo = new GameObject("CelestialMistTrail");
             psGo.transform.SetParent(transform, false);
-            psGo.transform.localPosition = new Vector3(0f, 0.72f, 0.05f);
+            psGo.transform.localPosition = Vector3.zero;
 
             mistPs = psGo.AddComponent<ParticleSystem>();
+            mistPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             ParticleSystem.MainModule main = mistPs.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 2.3f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.10f, 0.38f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.75f, 1.45f);
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.74f, 0.88f, 1.0f, 0.34f),
-                new Color(0.88f, 0.95f, 1.0f, 0.24f));
+            main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.gravityModifier = -0.04f;
-            main.maxParticles = 120;
+            main.gravityModifier = -0.03f;
+            main.maxParticles = 180;
 
             ParticleSystem.EmissionModule em = mistPs.emission;
-            em.rateOverTime = 12f;
-            em.rateOverDistance = 2.6f;
-
-            ParticleSystem.ShapeModule shape = mistPs.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(0.95f, 0.95f, 1.85f);
+            em.enabled = false;
 
             ParticleSystem.SizeOverLifetimeModule sol = mistPs.sizeOverLifetime;
             sol.enabled = true;
             AnimationCurve sizeCurve = new AnimationCurve();
             sizeCurve.AddKey(0f, 0.65f);
             sizeCurve.AddKey(0.45f, 1.25f);
-            sizeCurve.AddKey(1f, 1.75f);
+            sizeCurve.AddKey(1f, 1.70f);
             sol.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
 
             ParticleSystem.ColorOverLifetimeModule col = mistPs.colorOverLifetime;
             col.enabled = true;
             Gradient g = new Gradient();
             g.SetKeys(
-                new[] { new GradientColorKey(new Color(0.80f, 0.92f, 1.0f), 0f), new GradientColorKey(new Color(0.70f, 0.84f, 0.98f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.32f, 0.20f), new GradientAlphaKey(0.18f, 0.65f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(0.84f, 0.94f, 1.0f), 0f), new GradientColorKey(new Color(0.72f, 0.86f, 0.98f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.18f), new GradientAlphaKey(0.55f, 0.65f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
 
             ParticleSystemRenderer r = psGo.GetComponent<ParticleSystemRenderer>();
             if (r != null)
             {
+                Texture tex = BorrowVanillaMistTexture() ?? GetMistTexture();
                 Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Particles/Standard Unlit");
                 if (s != null)
                 {
                     Material pm = new Material(s);
-                    pm.mainTexture = GetMistTexture();
+                    pm.name = "vc_celestial_mist";
+                    pm.mainTexture = tex;
                     pm.color = Color.white;
                     r.sharedMaterial = pm;
+                    r.renderMode = ParticleSystemRenderMode.Billboard;
+                    r.sortingFudge = -1f;
                     instanceMats.Add(pm);
+                    mistMatDesc = (tex != null ? tex.name : "procedural") + " shader=" + s.name;
                 }
+            }
+
+            mistPs.Play();
+        }
+
+        private void EmitMist(float dt, float moveSpeed, float fade)
+        {
+            if (mistPs == null || fade < 0.05f)
+            {
+                return;
+            }
+
+            float rate = moveSpeed > 1.2f ? 32f : 12f;
+            mistCarry += dt * rate;
+            while (mistCarry >= 1f)
+            {
+                mistCarry -= 1f;
+                Vector3 localOffset = new Vector3(
+                    UnityEngine.Random.Range(-0.55f, 0.55f),
+                    UnityEngine.Random.Range(0.18f, 1.25f),
+                    UnityEngine.Random.Range(-1.05f, 0.95f));
+                Vector3 worldPos = transform.TransformPoint(localOffset);
+
+                ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams();
+                ep.position = worldPos;
+                ep.velocity = (-transform.forward * (0.25f + moveSpeed * 0.06f))
+                    + new Vector3(UnityEngine.Random.Range(-0.28f, 0.28f), UnityEngine.Random.Range(0.05f, 0.28f), UnityEngine.Random.Range(-0.28f, 0.28f));
+                ep.startLifetime = UnityEngine.Random.Range(1.5f, 2.3f);
+                ep.startSize = UnityEngine.Random.Range(0.90f, 1.65f);
+                ep.startColor = new Color(0.80f, 0.92f, 1.0f, UnityEngine.Random.Range(0.42f, 0.56f) * fade);
+                ep.rotation = UnityEngine.Random.Range(0f, 360f);
+                ep.angularVelocity = UnityEngine.Random.Range(-32f, 32f);
+                mistPs.Emit(ep, 1);
+            }
+
+            if (!mistLogged && elapsed >= 1.0f)
+            {
+                mistLogged = true;
+                Debug.Log("Valheim Classes: celestial knight mist active particles=" + mistPs.particleCount + " tex=" + mistMatDesc);
             }
         }
 
@@ -561,12 +651,7 @@ namespace ValheimClasses.Gameplay
                 moveSpeed = UpdateCombatMovement(dt);
             }
 
-            // Adjust mist trail emission with speed
-            if (mistPs != null)
-            {
-                ParticleSystem.EmissionModule em = mistPs.emission;
-                em.rateOverTime = moveSpeed > 1.2f ? 18f : 7f;
-            }
+            EmitMist(dt, moveSpeed, fade);
 
             // Occasional combat horse neigh (no continuous mystical sound)
             if (!ridingIn && !departed)
@@ -620,7 +705,7 @@ namespace ValheimClasses.Gameplay
                 // Authentic 3-beat gallop cadence + suspension silence
                 if (Crossed(prev, horseCyclePhase, 0.08f) || Crossed(prev, horseCyclePhase, 0.24f) || Crossed(prev, horseCyclePhase, 0.44f))
                 {
-                    CelestialKnightAudio.PlayHoofStep(transform.position, true);
+                    hoofFrontToggle = !hoofFrontToggle; CelestialKnightAudio.PlayHoofStep(transform.position, true, hoofFrontToggle);
                 }
             }
             else if (trotting)
@@ -633,7 +718,7 @@ namespace ValheimClasses.Gameplay
                 // Clean 2-beat trot cadence
                 if (Crossed(prev, horseCyclePhase, 0.12f) || Crossed(prev, horseCyclePhase, 0.62f))
                 {
-                    CelestialKnightAudio.PlayHoofStep(transform.position, false);
+                    hoofFrontToggle = !hoofFrontToggle; CelestialKnightAudio.PlayHoofStep(transform.position, false, hoofFrontToggle);
                 }
             }
             else
@@ -675,7 +760,7 @@ namespace ValheimClasses.Gameplay
                 HorseCoreTint, HorseRimTint, CoreAlpha, RimAlpha, effFade);
             CelestialVertexAnim.ApplyGhostlyFresnel(
                 knightVerts, knightNorms, knightColors, localCam,
-                KnightCoreTint, KnightRimTint, CoreAlpha + 0.03f, RimAlpha + 0.04f, effFade);
+                KnightCoreTint, KnightRimTint, CoreAlpha + 0.01f, RimAlpha + 0.03f, effFade);
 
             horseDynMesh.vertices = horseVerts;
             horseDynMesh.normals = horseNorms;
@@ -779,7 +864,7 @@ namespace ValheimClasses.Gameplay
                 swingElapsed = 0f;
                 swingHitApplied = false;
                 attackCooldown = 1.40f;
-                CelestialKnightAudio.PlayWhoosh(transform.position + Vector3.up * 1.8f);
+                CelestialKnightAudio.PlaySwordSwing(transform.position + Vector3.up * 1.8f);
             }
 
             return speed;
@@ -869,7 +954,7 @@ namespace ValheimClasses.Gameplay
 
             if (hitAny)
             {
-                CelestialKnightAudio.PlayHit(strikeCenter);
+                CelestialKnightAudio.PlaySwordHit(strikeCenter);
             }
         }
 
@@ -914,7 +999,7 @@ namespace ValheimClasses.Gameplay
 
             if (moving && (Crossed(prev, curr, 0.15f) || Crossed(prev, curr, 0.65f)))
             {
-                CelestialKnightAudio.PlayHoofStep(transform.position, speed >= 5.2f);
+                hoofFrontToggle = !hoofFrontToggle; CelestialKnightAudio.PlayHoofStep(transform.position, speed >= 5.2f, hoofFrontToggle);
             }
 
             float swingAmp = moving ? Mathf.Clamp(speed * 4.5f, 16f, 40f) : 2.5f;
@@ -969,7 +1054,7 @@ namespace ValheimClasses.Gameplay
                 if (m != null && m.HasProperty("_Color"))
                 {
                     Color c = m.GetColor("_Color");
-                    c.a = 0.28f * fade;
+                    c.a = 0.14f * fade;
                     m.SetColor("_Color", c);
                 }
             }

@@ -226,6 +226,7 @@ cleric|blessing|shield
 cleric|senseundead|cleric_senseundead
 cleric|blessedhammer|cleric_blessedhammer
 cleric|hammerwrath|cleric_hammerwrath
+cleric|turnundead|cleric_turnundead
 cleric|celestialknight|cleric_celestialknight
 cleric|turn|cleric_wordofspirit
 cleric|bane|skull

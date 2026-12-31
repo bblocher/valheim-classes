@@ -2,14 +2,19 @@ using System;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Embedded CC0 / Public Domain sound effects for the Celestial Knight:
-    /// crisp single hoofbeats (played per footfall in sync with trot/gallop),
-    /// clear horse neigh (on arrival and occasionally in combat), short subtle
-    /// arrival/departure cues, and sword whoosh/impact. No continuous mystical loop.
+    /// Audio cues for the Celestial Knight:
+    /// - Vanilla Valheim sword swing (sfx_sword_swing) and sword hit (sfx_sword_hit) prefabs.
+    /// - Crisp broadband hollow horse-hoof clop + dirt scuff (ck_hooves.wav), routed through
+    ///   Valheim's AudioMan SFX mixer group, played per footfall with alternating front/rear
+    ///   clip-clop pitch and 3-30 m 3D rolloff.
+    /// - Public Domain horse neigh (ck_whinny.wav) routed through Valheim's SFX mixer group
+    ///   on arrival and occasionally during combat.
+    /// - Short subtle one-shot arrival/departure cues. No continuous mystical loop.
     /// </summary>
     internal static class CelestialKnightAudio
     {
@@ -17,7 +22,6 @@ namespace ValheimClasses.Gameplay
         private static AudioClip whinny;
         private static AudioClip arrive;
         private static AudioClip whoosh;
-        private static AudioClip hit;
         private static AudioClip depart;
         private static bool loaded;
 
@@ -33,7 +37,6 @@ namespace ValheimClasses.Gameplay
             whinny = LoadEmbeddedWav("ValheimClasses.Catalog.ck_whinny.wav", "VC_CK_Whinny");
             arrive = LoadEmbeddedWav("ValheimClasses.Catalog.ck_arrive.wav", "VC_CK_Arrive");
             whoosh = LoadEmbeddedWav("ValheimClasses.Catalog.ck_whoosh.wav", "VC_CK_Whoosh");
-            hit = LoadEmbeddedWav("ValheimClasses.Catalog.ck_hit.wav", "VC_CK_Hit");
             depart = LoadEmbeddedWav("ValheimClasses.Catalog.ck_depart.wav", "VC_CK_Depart");
         }
 
@@ -52,7 +55,7 @@ namespace ValheimClasses.Gameplay
                     using (BinaryReader br = new BinaryReader(s))
                     {
                         if (new string(br.ReadChars(4)) != "RIFF") return null;
-                        br.ReadInt32(); // file size
+                        br.ReadInt32();
                         if (new string(br.ReadChars(4)) != "WAVE") return null;
 
                         int channels = 1;
@@ -67,11 +70,11 @@ namespace ValheimClasses.Gameplay
                             if (chunkId == "fmt ")
                             {
                                 long start = s.Position;
-                                br.ReadInt16(); // audio format (1 = PCM)
+                                br.ReadInt16();
                                 channels = br.ReadInt16();
                                 sampleRate = br.ReadInt32();
-                                br.ReadInt32(); // byte rate
-                                br.ReadInt16(); // block align
+                                br.ReadInt32();
+                                br.ReadInt16();
                                 bitsPerSample = br.ReadInt16();
                                 s.Position = start + chunkSize;
                             }
@@ -120,46 +123,70 @@ namespace ValheimClasses.Gameplay
         internal static void PlayArrive(Vector3 spawnPos, Vector3 rallyPos)
         {
             EnsureLoaded();
-            // Play the horse neigh prominently near the rider's arrival path so the player hears it clearly
             Vector3 neighPos = Vector3.Lerp(spawnPos, rallyPos, 0.45f) + Vector3.up * 1.6f;
-            PlayClip(whinny, neighPos, 0.92f, UnityEngine.Random.Range(0.96f, 1.04f), 48f);
-            // Short, subtle one-shot arrival chime (never drowns out the neigh)
-            PlayClip(arrive, spawnPos + Vector3.up * 1.6f, 0.38f, 1.0f, 34f);
+            PlayClip(whinny, neighPos, 0.92f, UnityEngine.Random.Range(0.96f, 1.04f), 4f, 44f);
+            PlayClip(arrive, spawnPos + Vector3.up * 1.6f, 0.35f, 1.0f, 3f, 30f);
         }
 
         internal static void PlayWhinny(Vector3 pos, float volume = 0.88f)
         {
             EnsureLoaded();
-            PlayClip(whinny, pos, volume, UnityEngine.Random.Range(0.94f, 1.06f), 44f);
+            PlayClip(whinny, pos, volume, UnityEngine.Random.Range(0.94f, 1.06f), 4f, 42f);
         }
 
-        internal static void PlayHoofStep(Vector3 pos, bool galloping)
+        internal static void PlayHoofStep(Vector3 pos, bool galloping, bool frontHoof)
         {
             EnsureLoaded();
-            float vol = galloping ? UnityEngine.Random.Range(0.56f, 0.70f) : UnityEngine.Random.Range(0.40f, 0.52f);
-            float pitch = galloping ? UnityEngine.Random.Range(0.95f, 1.14f) : UnityEngine.Random.Range(0.88f, 1.04f);
-            PlayClip(hooves, pos, vol, pitch, 30f);
+            // Alternating front ("clip") and hind ("clop") pitch gives unmistakable horse hoof cadence
+            float basePitch = frontHoof ? 1.10f : 0.91f;
+            float jitter = UnityEngine.Random.Range(-0.04f, 0.04f);
+            float vol = galloping ? UnityEngine.Random.Range(0.76f, 0.88f) : UnityEngine.Random.Range(0.62f, 0.74f);
+            PlayClip(hooves, pos, vol, basePitch + jitter, 3f, 30f);
         }
 
-        internal static void PlayWhoosh(Vector3 pos)
+        internal static void PlaySwordSwing(Vector3 pos)
         {
+            if (TryPlayVanillaSfx(pos, 0.90f, "sfx_sword_swing"))
+            {
+                return;
+            }
+
             EnsureLoaded();
-            PlayClip(whoosh, pos, 0.72f, UnityEngine.Random.Range(0.92f, 1.10f), 26f);
+            PlayClip(whoosh, pos, 0.72f, UnityEngine.Random.Range(0.92f, 1.10f), 3f, 26f);
         }
 
-        internal static void PlayHit(Vector3 pos)
+        internal static void PlaySwordHit(Vector3 pos)
         {
-            EnsureLoaded();
-            PlayClip(hit, pos, 0.82f, UnityEngine.Random.Range(0.94f, 1.08f), 28f);
+            TryPlayVanillaSfx(pos, 0.95f, "sfx_sword_hit", "sfx_mace_hit");
         }
 
         internal static void PlayDepart(Vector3 pos)
         {
             EnsureLoaded();
-            PlayClip(depart, pos, 0.46f, 1.0f, 34f);
+            PlayClip(depart, pos, 0.42f, 1.0f, 3f, 30f);
         }
 
-        private static void PlayClip(AudioClip clip, Vector3 pos, float volume, float pitch, float maxDist)
+        private static bool TryPlayVanillaSfx(Vector3 pos, float volume, params string[] names)
+        {
+            if (ZNetScene.instance == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(names[i]);
+                if (prefab != null)
+                {
+                    ClericSummons.PlaySfx(pos, false, volume, names[i]);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void PlayClip(AudioClip clip, Vector3 pos, float volume, float pitch, float minDist, float maxDist)
         {
             if (clip == null)
             {
@@ -173,9 +200,20 @@ namespace ValheimClasses.Gameplay
             src.volume = volume;
             src.pitch = pitch;
             src.spatialBlend = 1f;
-            src.minDistance = 5f;
+            src.minDistance = minDist;
             src.maxDistance = maxDist;
-            src.rolloffMode = AudioRolloffMode.Linear;
+            src.rolloffMode = AudioRolloffMode.Logarithmic;
+
+            // Route through Valheim's SFX mixer group so volume matches normal game audio
+            if (AudioMan.instance != null && AudioMan.instance.m_masterMixer != null)
+            {
+                AudioMixerGroup[] groups = AudioMan.instance.m_masterMixer.FindMatchingGroups("SFX");
+                if (groups != null && groups.Length > 0)
+                {
+                    src.outputAudioMixerGroup = groups[0];
+                }
+            }
+
             src.Play();
             UnityEngine.Object.Destroy(go, clip.length / Mathf.Max(0.25f, pitch) + 0.15f);
         }

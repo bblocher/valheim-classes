@@ -491,6 +491,10 @@ namespace ValheimClasses.Gameplay
                     SenseUndead.Cast(player, skill);
                     Accept();
                     break;
+                case "cleturnundead":
+                    TurnUndead.Cast(player, skill);
+                    Accept();
+                    break;
                 case "clewrathhammer":
                     ClericSummons.CastHammer(player, skill);
                     Accept();
@@ -9334,6 +9338,11 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Radius " + Number(SenseUndead.Radius(player)) + " m (scales with Divinity)");
                     lines.Add("Seconds " + Number(SenseUndead.Duration(player)));
                     break;
+                case "cleturnundead":
+                    lines.Add("Flee " + Number(TurnUndead.Duration(player, skill)) + " s (undead only)");
+                    lines.Add("Range " + Number(TurnUndead.Range(skill)) + " m");
+                    lines.Add("Cooldown " + Number(TurnUndead.Cooldown(player)) + " s (30-10 s by Divinity)");
+                    break;
                 case "clewrathhammer":
                     lines.Add("Bonus spirit damage " + Number(ClericSummons.HammerDamage(player)) + " (scales with Divinity)");
                     lines.Add("Seconds " + Number(ClericSummons.HammerDuration(player)));
@@ -10756,6 +10765,11 @@ namespace ValheimClasses.Gameplay
             if (skill.ClassId == "warrior" && skill.Op == "wargong")
             {
                 return WarriorKit.GongCooldown(player);
+            }
+
+            if (TurnUndead.Is(skill))
+            {
+                return TurnUndead.Cooldown(player);
             }
 
             string op = skill.Op;
@@ -13614,7 +13628,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_staff_elder_cast";
             }
 
-            if (op == "light" || op == "clehammer" || op == "clesense")
+            if (op == "light" || op == "clehammer" || op == "clesense" || op == "cleturnundead")
             {
                 return "sfx_demister_start";
             }
