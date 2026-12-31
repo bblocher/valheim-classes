@@ -331,6 +331,58 @@ namespace ValheimClasses.Gameplay
             Register();
         }
 
+        /// <summary>
+        /// Creates a ghostly translucent silhouette material using a shader that ships with Valheim
+        /// (Sprites/Default -> Particles/Standard Unlit -> Standard) with Cull Off, ZWrite Off,
+        /// alpha blending, and vertex color multiplication so per-vertex Fresnel rim glow renders cleanly.
+        /// </summary>
+        internal static Material CreateGhostlySilhouetteMaterial(Color tint)
+        {
+            Shader shader = Shader.Find("Sprites/Default")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Standard")
+                ?? Shader.Find("UI/Default");
+            if (shader == null)
+            {
+                Debug.LogWarning("Valheim Classes: ghostly silhouette shader missing.");
+                return null;
+            }
+
+            Material mat = new Material(shader);
+            if (mat.HasProperty("_Mode"))
+            {
+                mat.SetFloat("_Mode", 2f); // Fade
+            }
+
+            if (mat.HasProperty("_SrcBlend"))
+            {
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            }
+
+            if (mat.HasProperty("_DstBlend"))
+            {
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            }
+
+            if (mat.HasProperty("_ZWrite"))
+            {
+                mat.SetInt("_ZWrite", 0);
+            }
+
+            if (mat.HasProperty("_Cull"))
+            {
+                mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            }
+
+            mat.renderQueue = 3000;
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", tint);
+            }
+
+            return mat;
+        }
+
         internal static Material CreateCelestialMaterial(Color tint, Color emission)
         {
             Shader shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Particles/Standard Unlit");

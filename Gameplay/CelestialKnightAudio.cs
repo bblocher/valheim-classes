@@ -7,15 +7,15 @@ namespace ValheimClasses.Gameplay
 {
     /// <summary>
     /// Embedded CC0 / Public Domain sound effects for the Celestial Knight:
-    /// hoofbeats, horse whinny, celestial arrival chime, war cry taunt,
-    /// sword whoosh, sword hit, and departure shimmer.
+    /// crisp single hoofbeats (played per footfall in sync with trot/gallop),
+    /// clear horse neigh (on arrival and occasionally in combat), short subtle
+    /// arrival/departure cues, and sword whoosh/impact. No continuous mystical loop.
     /// </summary>
     internal static class CelestialKnightAudio
     {
         private static AudioClip hooves;
         private static AudioClip whinny;
         private static AudioClip arrive;
-        private static AudioClip taunt;
         private static AudioClip whoosh;
         private static AudioClip hit;
         private static AudioClip depart;
@@ -32,7 +32,6 @@ namespace ValheimClasses.Gameplay
             hooves = LoadEmbeddedWav("ValheimClasses.Catalog.ck_hooves.wav", "VC_CK_Hooves");
             whinny = LoadEmbeddedWav("ValheimClasses.Catalog.ck_whinny.wav", "VC_CK_Whinny");
             arrive = LoadEmbeddedWav("ValheimClasses.Catalog.ck_arrive.wav", "VC_CK_Arrive");
-            taunt = LoadEmbeddedWav("ValheimClasses.Catalog.ck_taunt.wav", "VC_CK_Taunt");
             whoosh = LoadEmbeddedWav("ValheimClasses.Catalog.ck_whoosh.wav", "VC_CK_Whoosh");
             hit = LoadEmbeddedWav("ValheimClasses.Catalog.ck_hit.wav", "VC_CK_Hit");
             depart = LoadEmbeddedWav("ValheimClasses.Catalog.ck_depart.wav", "VC_CK_Depart");
@@ -118,29 +117,34 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        internal static void PlayArrive(Vector3 pos)
+        internal static void PlayArrive(Vector3 spawnPos, Vector3 rallyPos)
         {
             EnsureLoaded();
-            PlayClip(arrive, pos, 0.85f, 1.0f, 36f);
-            PlayClip(whinny, pos, 0.72f, UnityEngine.Random.Range(0.96f, 1.04f), 34f);
+            // Play the horse neigh prominently near the rider's arrival path so the player hears it clearly
+            Vector3 neighPos = Vector3.Lerp(spawnPos, rallyPos, 0.45f) + Vector3.up * 1.6f;
+            PlayClip(whinny, neighPos, 0.92f, UnityEngine.Random.Range(0.96f, 1.04f), 48f);
+            // Short, subtle one-shot arrival chime (never drowns out the neigh)
+            PlayClip(arrive, spawnPos + Vector3.up * 1.6f, 0.38f, 1.0f, 34f);
         }
 
-        internal static void PlayHooves(Vector3 pos)
+        internal static void PlayWhinny(Vector3 pos, float volume = 0.88f)
         {
             EnsureLoaded();
-            PlayClip(hooves, pos, 0.58f, UnityEngine.Random.Range(0.95f, 1.08f), 28f);
+            PlayClip(whinny, pos, volume, UnityEngine.Random.Range(0.94f, 1.06f), 44f);
         }
 
-        internal static void PlayTaunt(Vector3 pos)
+        internal static void PlayHoofStep(Vector3 pos, bool galloping)
         {
             EnsureLoaded();
-            PlayClip(taunt, pos, 0.78f, UnityEngine.Random.Range(0.97f, 1.03f), 34f);
+            float vol = galloping ? UnityEngine.Random.Range(0.56f, 0.70f) : UnityEngine.Random.Range(0.40f, 0.52f);
+            float pitch = galloping ? UnityEngine.Random.Range(0.95f, 1.14f) : UnityEngine.Random.Range(0.88f, 1.04f);
+            PlayClip(hooves, pos, vol, pitch, 30f);
         }
 
         internal static void PlayWhoosh(Vector3 pos)
         {
             EnsureLoaded();
-            PlayClip(whoosh, pos, 0.70f, UnityEngine.Random.Range(0.92f, 1.10f), 24f);
+            PlayClip(whoosh, pos, 0.72f, UnityEngine.Random.Range(0.92f, 1.10f), 26f);
         }
 
         internal static void PlayHit(Vector3 pos)
@@ -152,7 +156,7 @@ namespace ValheimClasses.Gameplay
         internal static void PlayDepart(Vector3 pos)
         {
             EnsureLoaded();
-            PlayClip(depart, pos, 0.82f, 1.0f, 34f);
+            PlayClip(depart, pos, 0.46f, 1.0f, 34f);
         }
 
         private static void PlayClip(AudioClip clip, Vector3 pos, float volume, float pitch, float maxDist)
@@ -169,7 +173,7 @@ namespace ValheimClasses.Gameplay
             src.volume = volume;
             src.pitch = pitch;
             src.spatialBlend = 1f;
-            src.minDistance = 4f;
+            src.minDistance = 5f;
             src.maxDistance = maxDist;
             src.rolloffMode = AudioRolloffMode.Linear;
             src.Play();
