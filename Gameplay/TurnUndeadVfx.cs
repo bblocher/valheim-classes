@@ -128,7 +128,7 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            Color tint = new Color(0.55f, 0.72f, 1f, 0.8f);
+            Color tint = new Color(0.10f, 0.11f, 0.14f, 0.90f);
             if (m.HasProperty("_Color"))
             {
                 m.SetColor("_Color", tint);
@@ -136,7 +136,7 @@ namespace ValheimClasses.Gameplay
 
             if (m.HasProperty("_EmissionColor"))
             {
-                m.SetColor("_EmissionColor", new Color(0.35f, 0.6f, 1.1f, 1f));
+                m.SetColor("_EmissionColor", new Color(0.06f, 0.07f, 0.10f, 1f));
             }
 
             m.renderQueue = 3000;
@@ -155,7 +155,7 @@ namespace ValheimClasses.Gameplay
                 ParticleSystem.MainModule main = ps.main;
                 Color start = main.startColor.color;
                 bool glow = start.b > start.r + 0.3f;
-                main.startColor = glow ? new Color(0.25f, 0.55f, 1f, start.a) : new Color(0.35f, 0.6f, 1f, start.a);
+                main.startColor = new Color(0.05f, 0.08f, 0.18f, Mathf.Min(start.a, 0.35f));
 
                 ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
                 if (col.enabled)
@@ -164,14 +164,14 @@ namespace ValheimClasses.Gameplay
                     g.SetKeys(
                         new[]
                         {
-                            new GradientColorKey(new Color(0.45f, 0.75f, 1f), 0f),
-                            new GradientColorKey(new Color(0.12f, 0.2f, 0.55f), 0.55f),
+                            new GradientColorKey(new Color(0.06f, 0.09f, 0.20f), 0f),
+                            new GradientColorKey(new Color(0.03f, 0.04f, 0.10f), 0.55f),
                             new GradientColorKey(new Color(0.02f, 0.02f, 0.06f), 1f),
                         },
                         new[]
                         {
                             new GradientAlphaKey(0f, 0f),
-                            new GradientAlphaKey(0.9f, 0.18f),
+                            new GradientAlphaKey(0.28f, 0.18f),
                             new GradientAlphaKey(0f, 1f),
                         });
                     col.color = new ParticleSystem.MinMaxGradient(g);
@@ -180,7 +180,8 @@ namespace ValheimClasses.Gameplay
 
             foreach (Light l in fire.GetComponentsInChildren<Light>(true))
             {
-                l.color = new Color(0.3f, 0.55f, 1f);
+                l.color = new Color(0.04f, 0.06f, 0.12f);
+                l.intensity *= 0.05f;
             }
         }
 
@@ -210,6 +211,7 @@ namespace ValheimClasses.Gameplay
                 }
 
                 GameObject copy = Object.Instantiate(ps.gameObject, container.transform, false);
+                StripGameplayComponents(copy);
                 copy.name = "vc_" + ps.gameObject.name;
                 copy.transform.localPosition = Vector3.zero;
                 copy.transform.localScale = copy.transform.localScale * scale;
@@ -286,12 +288,7 @@ namespace ValheimClasses.Gameplay
                 Object.Destroy(shake);
             }
 
-            foreach (AudioSource a in go.GetComponentsInChildren<AudioSource>(true))
-            {
-                a.Stop();
-                a.enabled = false;
-                Object.Destroy(a);
-            }
+            StripGameplayComponents(go);
 
             foreach (TimedDestruction td in go.GetComponentsInChildren<TimedDestruction>(true))
             {
@@ -313,6 +310,7 @@ namespace ValheimClasses.Gameplay
             }
 
             go.SetActive(true);
+            DimBrightLayers(go, true);
 
             if (keepSeconds > 0f)
             {
@@ -321,6 +319,88 @@ namespace ValheimClasses.Gameplay
 
             return go;
         }
+
+        /// <summary>
+        /// Removes gameplay components from a borrowed vanilla effect so the copy is display-only.
+        /// Keeps renderers, particle systems and audio. Drops network views, colliders, rigidbodies,
+        /// AI, and any terrain or clutter component that would clear grass while the effect exists.
+        /// </summary>
+        internal static void StripGameplayComponents(GameObject go)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
+            {
+                c.enabled = false;
+                Object.Destroy(c);
+            }
+
+            foreach (Rigidbody rb in go.GetComponentsInChildren<Rigidbody>(true))
+            {
+                rb.isKinematic = true;
+                Object.Destroy(rb);
+            }
+
+            foreach (MonoBehaviour mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null)
+                {
+                    continue;
+                }
+
+                string n = mb.GetType().Name;
+                if (n == "ZNetView" || n == "ZSyncTransform" || n == "ZSyncAnimation"
+                    || n == "MonsterAI" || n == "AnimalAI" || n == "BaseAI" || n == "Character"
+                    || n == "Humanoid" || n == "CharacterDrop" || n == "TerrainModifier" || n == "TerrainOp"
+                    || n.IndexOf("Clutter", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    mb.enabled = false;
+                    Object.Destroy(mb);
+                }
+            }
+        }
+
+        /// <summary>Turns off bright flare, spark and ground-shockwave layers on a borrowed effect.</summary>
+        internal static void DimBrightLayers(GameObject go, bool hideGroundRings)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            foreach (Light l in go.GetComponentsInChildren<Light>(true))
+            {
+                l.intensity *= 0.08f;
+                l.range *= 0.45f;
+                l.color = new Color(0.08f, 0.12f, 0.22f);
+            }
+
+            foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                string n = ps.gameObject.name.ToLowerInvariant();
+                bool bright = n.Contains("flare") || n.Contains("spark") || n.Contains("sparc") || n.Contains("glow");
+                bool ground = hideGroundRings && (n.Contains("shockwave") || n == "dust");
+                if (bright || ground)
+                {
+                    ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+                    if (pr != null)
+                    {
+                        pr.enabled = false;
+                    }
+
+                    continue;
+                }
+
+                ParticleSystem.MainModule main = ps.main;
+                Color c = main.startColor.color;
+                main.startColor = new Color(c.r * 0.22f, c.g * 0.25f, c.b * 0.32f, Mathf.Min(c.a, 0.45f));
+            }
+        }
+
     }
 
     /// <summary>Drives one Turn Undead haunt: vanilla burst, looming wraith apparition, then clinging ghost fire.</summary>
@@ -364,8 +444,8 @@ namespace ValheimClasses.Gameplay
             // at the feet, and black tendrils with cold cyan sparks. Death effects with blood/corpse bits are avoided.
             TurnUndeadVfx.SpawnVanilla(new[] { "vfx_ShadowPerson_death", "vfx_ShadowPerson_hit" }, pos + Vector3.up * 0.9f, Quaternion.identity, 1.6f, 5f);
             TurnUndeadVfx.SpawnVanilla(new[] { "vfx_wraith_hit", "vfx_ghost_hit" }, pos + Vector3.up * 1.0f, Quaternion.identity, 2.2f, 4f);
-            TurnUndeadVfx.SpawnVanilla(new[] { "fx_summon_start" }, pos + Vector3.up * 0.05f, Quaternion.identity, 0.32f, 4f);
-            TurnUndeadVfx.SpawnVanilla(new[] { "fx_frozenking_tendrils_summoning" }, pos + Vector3.up * 0.1f, Quaternion.identity, 0.55f, 5f);
+            // Ground summon rings are omitted: their horizontal shockwaves covered the grass for the cast.
+            // Bright cyan tendril sparks are omitted so the dark wraith stays readable.
 
             BuildApparition();
 
@@ -374,8 +454,8 @@ namespace ValheimClasses.Gameplay
             lightGo.transform.localPosition = Vector3.up * (targetHeight + 1.5f);
             glow = lightGo.AddComponent<Light>();
             glow.type = LightType.Point;
-            glow.color = new Color(0.35f, 0.55f, 1f);
-            glow.range = 9f;
+            glow.color = new Color(0.05f, 0.07f, 0.12f);
+            glow.range = 4f;
             glow.intensity = 0f;
             glow.shadows = LightShadows.None;
         }
@@ -468,7 +548,7 @@ namespace ValheimClasses.Gameplay
         {
             flamesStarted = true;
             Vector3 at = lastPos + Vector3.up * (targetHeight * 0.45f);
-            ghostFire = TurnUndeadVfx.SpawnVanilla(new[] { "vfx_Burning_blue", "vfx_Cold" }, at, Quaternion.identity, 1.1f, 0f);
+            ghostFire = TurnUndeadVfx.SpawnVanilla(new[] { "vfx_Burning_blue", "vfx_Cold" }, at, Quaternion.identity, 0.45f, 0f);
             if (ghostFire != null)
             {
                 TurnUndeadVfx.TintColdGhostFire(ghostFire);
@@ -500,19 +580,23 @@ namespace ValheimClasses.Gameplay
 
             if (apparition != null)
             {
-                float end = LoomTime + FadeTime;
+                float end = duration + FadeTime;
                 if (age <= end)
                 {
                     float u = Mathf.Clamp01(age / LoomTime);
                     float rise = Mathf.SmoothStep(0f, 1f, u);
-                    float scale = Mathf.Lerp(1.2f, 2.6f, Mathf.Sqrt(u));
+                    float scale = Mathf.Lerp(1.6f, 3.4f, Mathf.Sqrt(u));
                     float alpha = age < 0.25f ? age / 0.25f : 1f;
-                    if (age > LoomTime)
+                    if (age > duration)
                     {
-                        alpha = 1f - Mathf.Clamp01((age - LoomTime) / FadeTime);
+                        alpha = 1f - Mathf.Clamp01((age - duration) / FadeTime);
                     }
 
-                    apparition.transform.position = lastPos + Vector3.up * (targetHeight * 0.35f + 1.6f * rise + 0.08f * Mathf.Sin(age * 3f));
+                    Vector3 behind = follow != null ? -follow.forward : Vector3.back;
+                    behind.y = 0f;
+                    if (behind.sqrMagnitude < 0.01f) behind = Vector3.back;
+                    behind.Normalize();
+                    apparition.transform.position = lastPos + behind * 0.85f + Vector3.up * (targetHeight * 0.15f + 1.1f * rise + 0.06f * Mathf.Sin(age * 3f));
                     apparition.transform.localScale = Vector3.one * scale;
                     Camera cam = Camera.main;
                     Vector3 face = follow != null ? follow.forward : Vector3.forward;
@@ -538,7 +622,7 @@ namespace ValheimClasses.Gameplay
 
             if (glow != null)
             {
-                float g = age < LoomTime ? Mathf.Clamp01(age / 0.3f) * 2.2f : Mathf.Max(0.6f, 2.2f * (1f - (age - LoomTime) / 1.5f));
+                float g = age < LoomTime ? Mathf.Clamp01(age / 0.3f) * 0.15f : 0.05f;
                 if (age > duration)
                 {
                     g = 0f;

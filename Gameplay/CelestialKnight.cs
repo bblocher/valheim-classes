@@ -230,6 +230,7 @@ namespace ValheimClasses.Gameplay
                 UpdateVertexAnimations(0f, 0f, 0.05f);
                 Debug.Log("Valheim Classes: celestial knight using vertex-animation clips (horseVerts="
                     + horseClips.Gallop.VertexCount + " knightVerts=" + knightClips.Ride.VertexCount + ")");
+                Debug.Log("Valheim Classes: celestial knight visual path: VCA clips");
             }
             else
             {
@@ -252,6 +253,7 @@ namespace ValheimClasses.Gameplay
 
                 int horseParts = CountHorseParts(horse);
                 int knightParts = knight != null ? knight.Renderers.Count : 0;
+                Debug.Log("Valheim Classes: celestial knight visual path: rigid fallback");
                 Debug.Log("Valheim Classes: celestial knight rigid fallback load horse=" + (horse != null && horseParts > 0)
                     + " horseParts=" + horseParts
                     + " knight=" + (knight != null && knightParts > 0)
