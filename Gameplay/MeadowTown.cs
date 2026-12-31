@@ -9,58 +9,76 @@ using UnityEngine;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Places one meadows town per world, a short walk from the origin. Hillsides and meadows that were
-    /// already explored both qualify. Trees and loose rocks are cleared, and each house gets a small level pad.
-    /// Valheim allows one location per zone, so the town is twelve different wooden houses on twelve free zones.
-    /// The game spawns each house when its zone loads. A global key remembers the spot so a later change of
-    /// this generator does not move it.
+    /// Places one compact meadows hamlet per world. Houses are built from wood pieces (floors, walls,
+    /// doors, and thatch), because the game's WoodHouse locations are ruined shells and only one location
+    /// is allowed in each 64 m zone. A global key remembers the spot. <c>vc_hamlet</c> remembers that the
+    /// pieces were placed, so a later load does not stack a second town. The wide clear stored on
+    /// <c>vc_town</c> is ignored. Vegetation is kept off the hamlet only.
     /// </summary>
     internal static class MeadowTown
     {
-        private const string KeyName = "vc_town";
+        private const string TownKey = "vc_town";
+        private const string HamletKey = "vc_hamlet";
         private const float SettleSeconds = 10f;
         private const float ZoneSize = 64f;
         private const float MinOrigin = 120f;
         private const float MaxOrigin = 1100f;
-        private const float InsetMeters = 16f;
         private const float CliffRise = 12f;
         private const float CampRadius = 40f;
-        private const float PadRadius = 12f;
         private const float PadMove = 2.5f;
         private const float PadEdge = 3f;
         private const float HoeLimit = 8f;
+        private const float KeepRadius = 26f;
+        private const float RuinReach = 600f;
+        private const float ClearMargin = 3f;
+        private const long CreatorId = 1L;
+        private const int KindFloor = 0;
+        private const int KindWall = 1;
+        private const int KindRoof = 2;
 
-        private static readonly string[] Houses =
+        private static readonly string[] OldHouses =
         {
             "WoodHouse1", "WoodHouse2", "WoodHouse3", "WoodHouse4",
             "WoodHouse5", "WoodHouse6", "WoodHouse7", "WoodHouse8",
             "WoodHouse9", "WoodHouse10", "WoodHouse11", "WoodHouse12"
         };
 
-        private static readonly float[] Reach = { 200f, 280f, 400f, 520f };
-
         private static bool known;
         private static bool hasCenter;
-        private static bool padsSought;
+        private static bool hamlet;
+        private static bool building;
         private static float readyAt = -1f;
         private static float nextFlatten = -1f;
         private static Vector3 center;
-        private static float clearRadius = 130f;
+        private static int droppedRuins;
         private static int rejectBiome;
         private static int rejectWater;
         private static int rejectCliff;
         private static int rejectLocation;
         private static int rejectPlayer;
         private static bool finderBroken;
-        private static readonly List<Vector3> pads = new List<Vector3>();
+        private static HousePlan[] layout;
+        private static readonly List<Pad> pads = new List<Pad>();
+        private static readonly List<WearNTear> floors = new List<WearNTear>();
+        private static readonly List<WearNTear> walls = new List<WearNTear>();
+        private static readonly List<WearNTear> roofPieces = new List<WearNTear>();
         private static List<Keep> keeps;
 
-        private struct Plot
+        private struct HousePlan
         {
-            public int X;
-            public int Y;
-            public float Dist;
-            public Vector3 Center;
+            public float X;
+            public float Z;
+            public int TilesX;
+            public int TilesZ;
+            public bool OpenFront;
+        }
+
+        private struct Pad
+        {
+            public Vector3 At;
+            public float Radius;
+            public float Height;
+            public bool Ready;
         }
 
         private struct Keep
@@ -70,8 +88,22 @@ namespace ValheimClasses.Gameplay
             public float Radius;
         }
 
+        private struct Fit
+        {
+            public bool Ok;
+            public Vector3 Center;
+            public Vector3 Size;
+            public float Bottom;
+            public float Top;
+            public Vector3 LowAnchor;
+            public Vector3 Peak;
+            public int Axis;
+            public int HighSign;
+            public float Rise;
+        }
+
         /// <summary>
-        /// Places the town on the server once the world locations exist, and reads the saved spot on a client.
+        /// Places the hamlet on the server once the world locations exist, and reads the saved spot on a client.
         /// Call once a frame.
         /// </summary>
         internal static void Tick()
@@ -80,10 +112,15 @@ namespace ValheimClasses.Gameplay
             {
                 known = false;
                 hasCenter = false;
-                padsSought = false;
+                hamlet = false;
+                building = false;
                 readyAt = -1f;
                 nextFlatten = -1f;
+                droppedRuins = 0;
                 pads.Clear();
+                floors.Clear();
+                walls.Clear();
+                roofPieces.Clear();
                 keeps = null;
                 finderBroken = false;
                 return;
@@ -93,7 +130,7 @@ namespace ValheimClasses.Gameplay
             {
                 if (!hasCenter)
                 {
-                    ReadSaved();
+                    hasCenter = ReadKey(HamletKey) || ReadKey(TownKey);
                 }
 
                 return;
@@ -112,36 +149,25 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                // Saved keys and the location list are not always in on the first frame LocationsGenerated is true.
+                // Saved keys are not always in on the first frame LocationsGenerated is true.
                 if (readyAt < 0f)
                 {
                     readyAt = Time.time + SettleSeconds;
-                }
-
-                if (Time.time < readyAt)
-                {
                     return;
                 }
 
                 known = true;
                 try
                 {
-                    if (ZoneSystem.instance.GetGlobalKey(KeyName))
-                    {
-                        ReadSaved();
-                    }
-                    else if (HousesExist())
-                    {
-                        Place();
-                    }
+                    Begin();
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning("Valheim Classes could not place the meadows town: " + ex);
+                    Debug.LogWarning("Valheim Classes could not start the meadows town: " + ex);
                 }
             }
 
-            if (!hasCenter || Time.time < nextFlatten)
+            if (!hasCenter || hamlet || building || Time.time < nextFlatten)
             {
                 return;
             }
@@ -149,19 +175,64 @@ namespace ValheimClasses.Gameplay
             nextFlatten = Time.time + 1.5f;
             try
             {
-                FlattenPending();
+                if (PadsReady())
+                {
+                    Build();
+                }
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("Valheim Classes could not flatten the town pads: " + ex.Message);
+                Debug.LogWarning("Valheim Classes could not build the meadows town: " + ex.Message);
             }
         }
 
-        // The key is "vc_town x z radius". Any saved key means this world already decided, even if the numbers will not parse.
-        private static bool ReadSaved()
+        // vc_hamlet means the pieces are already down. vc_town is only the saved center; its old radius is not a clear.
+        private static void Begin()
+        {
+            if (ZoneSystem.instance.GetGlobalKey(HamletKey))
+            {
+                hamlet = true;
+                hasCenter = ReadKey(HamletKey);
+                return;
+            }
+
+            if (ZoneSystem.instance.GetGlobalKey(TownKey))
+            {
+                if (!ReadKey(TownKey))
+                {
+                    Debug.LogWarning("Valheim Classes could not read the saved town, so it will not place another one.");
+                    return;
+                }
+
+                hasCenter = true;
+            }
+            else
+            {
+                Vector3 spot;
+                if (!FindSite(out spot))
+                {
+                    return;
+                }
+
+                center = spot;
+                hasCenter = true;
+                ZoneSystem.instance.SetGlobalKey(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} {1:0.##} {2:0.##} {3:0.##}",
+                    TownKey,
+                    spot.x,
+                    spot.z,
+                    KeepRadius));
+            }
+
+            PreparePads();
+            droppedRuins = DropRuins();
+        }
+
+        private static bool ReadKey(string key)
         {
             string value;
-            if (!ZoneSystem.instance.GetGlobalKey(KeyName, out value) || string.IsNullOrEmpty(value))
+            if (!ZoneSystem.instance.GetGlobalKey(key, out value) || string.IsNullOrEmpty(value))
             {
                 return false;
             }
@@ -169,7 +240,6 @@ namespace ValheimClasses.Gameplay
             string[] parts = value.Split(' ');
             float x;
             float z;
-            float radius;
             if (parts.Length < 2
                 || !float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)
                 || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out z))
@@ -178,173 +248,1013 @@ namespace ValheimClasses.Gameplay
             }
 
             center = new Vector3(x, 0f, z);
-            if (parts.Length >= 3 && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out radius) && radius > 10f)
-            {
-                clearRadius = radius;
-            }
-
-            hasCenter = true;
             return true;
         }
 
-        private static bool HousesExist()
+        // Twelve houses around a green. Offsets are meters from the saved center. Tile counts are 2 m floors.
+        // The open workshop faces the green and has no wall on that side.
+        private static HousePlan[] Layout()
         {
-            MethodInfo get = AccessTools.Method(typeof(ZoneSystem), "GetLocation", new Type[] { typeof(string) });
-            if (get == null)
+            if (layout != null)
             {
-                return true;
+                return layout;
             }
 
-            for (int i = 0; i < Houses.Length; i++)
+            layout = new HousePlan[12];
+            layout[0] = House(0f, 6f, 4, 4, false);
+            layout[1] = House(-10f, 6f, 2, 3, false);
+            layout[2] = House(10f, 6f, 2, 3, false);
+            layout[3] = House(-11f, 14f, 4, 2, true);
+            layout[4] = House(11f, 14f, 4, 2, false);
+            layout[5] = House(0f, 16f, 2, 2, false);
+            layout[6] = House(0f, -6f, 2, 4, false);
+            layout[7] = House(-12f, -6f, 2, 2, false);
+            layout[8] = House(12f, -6f, 2, 2, false);
+            layout[9] = House(-18f, 2f, 2, 3, false);
+            layout[10] = House(18f, 2f, 2, 3, false);
+            layout[11] = House(0f, -16f, 2, 3, false);
+            return layout;
+        }
+
+        private static HousePlan House(float x, float z, int tilesX, int tilesZ, bool openFront)
+        {
+            HousePlan plan = new HousePlan();
+            plan.X = x;
+            plan.Z = z;
+            plan.TilesX = tilesX;
+            plan.TilesZ = tilesZ;
+            plan.OpenFront = openFront;
+            return plan;
+        }
+
+        private static void PreparePads()
+        {
+            pads.Clear();
+            HousePlan[] houses = Layout();
+            for (int i = 0; i < houses.Length; i++)
             {
-                if (get.Invoke(ZoneSystem.instance, new object[] { Houses[i] }) == null)
+                Pad pad = new Pad();
+                pad.At = new Vector3(center.x + houses[i].X, 0f, center.z + houses[i].Z);
+                float w = houses[i].TilesX * 2f;
+                float d = houses[i].TilesZ * 2f;
+                pad.Radius = (Mathf.Sqrt((w * w) + (d * d)) * 0.5f) + 1.5f;
+                pads.Add(pad);
+            }
+        }
+
+        private static bool PadsReady()
+        {
+            if (pads.Count == 0)
+            {
+                return false;
+            }
+
+            bool all = true;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                Pad pad = pads[i];
+                if (!pad.Ready)
                 {
-                    Debug.LogWarning("Valheim Classes town is missing location " + Houses[i] + ".");
-                    return false;
+                    float height;
+                    if (FlattenPad(pad.At, pad.Radius, out height))
+                    {
+                        pad.Height = height;
+                        pad.Ready = true;
+                        pads[i] = pad;
+                    }
+                }
+
+                if (!pads[i].Ready)
+                {
+                    all = false;
                 }
             }
 
-            return true;
+            return all;
         }
 
-        private static void Place()
+        private static void Build()
         {
+            if (building || hamlet)
+            {
+                return;
+            }
+
+            if (ZNetScene.instance == null)
+            {
+                return;
+            }
+
+            GameObject floorPrefab = Prefab("wood_floor");
+            GameObject wallPrefab = Prefab("woodwall");
+            if (floorPrefab == null || wallPrefab == null)
+            {
+                building = true;
+                Debug.LogWarning("Valheim Classes is missing wood_floor or woodwall, so the town was not built.");
+                return;
+            }
+
+            building = true;
+            int count = 0;
+            int cleared = 0;
+            int weak = 0;
             try
             {
-                List<Plot> plots = Collect();
-                List<Vector3> spots;
-                Vector3 centroid;
-                if (plots.Count < Houses.Length || !Pick(plots, out spots, out centroid))
+                Fit floorFit = Measure(floorPrefab, true, false);
+                Fit wallFit = Measure(wallPrefab, false, false);
+                GameObject doorPrefab = Prefab("wood_door");
+                Fit doorFit = Measure(doorPrefab, false, false);
+                GameObject roofPrefab = Prefab("wood_roof");
+                Fit roofFit = Measure(roofPrefab, false, true);
+                GameObject ridgePrefab = Prefab("wood_roof_top");
+                Fit ridgeFit = Measure(ridgePrefab, false, true);
+                GameObject gablePrefab = Prefab("wood_wall_roof");
+                Fit gableFit = Measure(gablePrefab, false, true);
+                GameObject benchPrefab = Prefab("piece_workbench");
+                Fit benchFit = Measure(benchPrefab, false, false);
+                if (!floorFit.Ok || !wallFit.Ok)
                 {
-                    Debug.LogWarning(
-                        "Valheim Classes found no meadows for a dozen houses between "
-                        + MinOrigin.ToString("0", CultureInfo.InvariantCulture)
-                        + " m and "
-                        + MaxOrigin.ToString("0", CultureInfo.InvariantCulture)
-                        + " m from the center. It will try again the next time this world loads. Qualified zones: "
-                        + plots.Count
-                        + ". Skipped: not meadows "
-                        + rejectBiome
-                        + ", water "
-                        + rejectWater
-                        + ", cliff "
-                        + rejectCliff
-                        + ", location "
-                        + rejectLocation
-                        + ", camp "
-                        + rejectPlayer
-                        + ".");
+                    Debug.LogWarning("Valheim Classes could not measure the wood pieces, so the town was not built.");
                     return;
                 }
 
-                spots.Sort(delegate (Vector3 a, Vector3 b)
-                {
-                    float aa = Mathf.Atan2(a.z - centroid.z, a.x - centroid.x);
-                    float bb = Mathf.Atan2(b.z - centroid.z, b.x - centroid.x);
-                    int order = aa.CompareTo(bb);
-                    if (order != 0)
-                    {
-                        return order;
-                    }
-
-                    return a.x.CompareTo(b.x);
-                });
-
-                pads.Clear();
-                int placed = 0;
-                for (int i = 0; i < spots.Count && i < Houses.Length; i++)
-                {
-                    if (ZoneSystem.instance.ZoneHasLocation(spots[i]))
-                    {
-                        continue;
-                    }
-
-                    Vector3 spawned;
-                    if (!ZoneSystem.instance.SpawnLocationMidGame(Houses[i], spots[i], out spawned))
-                    {
-                        continue;
-                    }
-
-                    if (!ZoneSystem.instance.ZoneHasLocation(spots[i]))
-                    {
-                        continue;
-                    }
-
-                    placed++;
-                    pads.Add(spots[i]);
-                }
-
-                // A partial town still locks the spot. A second search must not stack another town on top of it.
-                if (placed == 0)
-                {
-                    pads.Clear();
-                    Debug.LogWarning(
-                        "Valheim Classes found a meadows cluster at "
-                        + centroid.x.ToString("0", CultureInfo.InvariantCulture)
-                        + ", "
-                        + centroid.z.ToString("0", CultureInfo.InvariantCulture)
-                        + " but no house registered. It will try again the next time this world loads.");
-                    return;
-                }
-
-                float far = 0f;
-                for (int i = 0; i < pads.Count; i++)
-                {
-                    far = Mathf.Max(far, Planar(pads[i], centroid));
-                }
-
-                center = new Vector3(centroid.x, 0f, centroid.z);
-                clearRadius = Mathf.Clamp(far + 36f, 80f, 320f);
-                hasCenter = true;
-                padsSought = true;
-                string text = string.Format(
+                Debug.Log(string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0} {1:0.##} {2:0.##} {3:0.##}",
-                    KeyName,
-                    centroid.x,
-                    centroid.z,
-                    clearRadius);
-                ZoneSystem.instance.SetGlobalKey(text);
+                    "Valheim Classes wood pieces: floor {0:0.00} by {1:0.00}, wall height {2:0.00}, roof axis {3} rise {4:0.00}.",
+                    floorFit.Size.x,
+                    floorFit.Size.z,
+                    wallFit.Top - wallFit.Bottom,
+                    roofFit.Axis,
+                    roofFit.Rise));
 
-                int cleared = 0;
-                try
+                cleared = ClearAround();
+                HousePlan[] houses = Layout();
+                for (int i = 0; i < houses.Length && i < pads.Count; i++)
                 {
-                    cleared = ClearClutter();
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogWarning("Valheim Classes could not clear the town: " + ex.Message);
+                    count += Raise(houses[i], pads[i].Height, floorPrefab, floorFit, wallPrefab, wallFit, doorPrefab, doorFit, roofPrefab, roofFit, ridgePrefab, ridgeFit, gablePrefab, gableFit, benchPrefab, benchFit);
                 }
 
-                float walk = Mathf.Sqrt((centroid.x * centroid.x) + (centroid.z * centroid.z));
-                Debug.Log(
-                    "Valheim Classes placed a meadows town of "
-                    + placed
-                    + " houses at "
-                    + centroid.x.ToString("0", CultureInfo.InvariantCulture)
-                    + ", "
-                    + centroid.z.ToString("0", CultureInfo.InvariantCulture)
-                    + ", "
-                    + walk.ToString("0", CultureInfo.InvariantCulture)
-                    + " m from the center. Cleared "
-                    + cleared
-                    + " trees and rocks.");
+                weak = Brace();
             }
             finally
             {
-                keeps = null;
+                floors.Clear();
+                walls.Clear();
+                roofPieces.Clear();
+                if (count > 0)
+                {
+                    ZoneSystem.instance.SetGlobalKey(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0} {1:0.##} {2:0.##}",
+                        HamletKey,
+                        center.x,
+                        center.z));
+                    hamlet = true;
+                    float walk = Mathf.Sqrt((center.x * center.x) + (center.z * center.z));
+                    Debug.Log(
+                        "Valheim Classes built a meadows hamlet of "
+                        + Layout().Length
+                        + " wood houses ("
+                        + count
+                        + " pieces) at "
+                        + center.x.ToString("0", CultureInfo.InvariantCulture)
+                        + ", "
+                        + center.z.ToString("0", CultureInfo.InvariantCulture)
+                        + ", "
+                        + walk.ToString("0", CultureInfo.InvariantCulture)
+                        + " m from the center. Removed "
+                        + droppedRuins
+                        + " unplaced ruined houses. Cleared "
+                        + cleared
+                        + " trees and rocks beside the houses. Pieces with weak support: "
+                        + weak
+                        + ".");
+                }
             }
         }
 
-        private static List<Plot> Collect()
+        private static int Raise(
+            HousePlan plan,
+            float groundY,
+            GameObject floorPrefab,
+            Fit floorFit,
+            GameObject wallPrefab,
+            Fit wallFit,
+            GameObject doorPrefab,
+            Fit doorFit,
+            GameObject roofPrefab,
+            Fit roofFit,
+            GameObject ridgePrefab,
+            Fit ridgeFit,
+            GameObject gablePrefab,
+            Fit gableFit,
+            GameObject benchPrefab,
+            Fit benchFit)
         {
+            int count = 0;
+            Vector3 origin = new Vector3(center.x + plan.X, groundY, center.z + plan.Z);
+            float halfW = plan.TilesX;
+            float halfD = plan.TilesZ;
+            for (int z = 0; z < plan.TilesZ; z++)
+            {
+                for (int x = 0; x < plan.TilesX; x++)
+                {
+                    Vector3 at = origin;
+                    at.x += -halfW + 1f + (2f * x);
+                    at.z += -halfD + 1f + (2f * z);
+                    at.y = groundY;
+                    if (PlaceUpright(floorPrefab, floorFit, at, Quaternion.identity, KindFloor))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            int doorSide = TownSide(plan.X, plan.Z);
+            count += Side(origin, groundY, 0, halfW, halfD, plan.TilesX, doorSide, plan.OpenFront, wallPrefab, wallFit, doorPrefab, doorFit);
+            count += Side(origin, groundY, 1, halfW, halfD, plan.TilesX, doorSide, plan.OpenFront, wallPrefab, wallFit, doorPrefab, doorFit);
+            count += Side(origin, groundY, 2, halfW, halfD, plan.TilesZ, doorSide, plan.OpenFront, wallPrefab, wallFit, doorPrefab, doorFit);
+            count += Side(origin, groundY, 3, halfW, halfD, plan.TilesZ, doorSide, plan.OpenFront, wallPrefab, wallFit, doorPrefab, doorFit);
+
+            float wallH = wallFit.Top - wallFit.Bottom;
+            if (wallH < 1.2f || wallH > 2.8f)
+            {
+                wallH = 2f;
+            }
+
+            count += Roof(plan, origin, groundY + wallH, roofPrefab, roofFit, ridgePrefab, ridgeFit, gablePrefab, gableFit);
+
+            if (plan.OpenFront && benchPrefab != null && benchFit.Ok)
+            {
+                Vector3 face = Outward(doorSide);
+                Vector3 at = origin - (face * 1.2f);
+                at.y = groundY;
+                if (PlaceUpright(benchPrefab, benchFit, at, Quaternion.LookRotation(face, Vector3.up), KindFloor))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        // side 0 is +Z, 1 is -Z, 2 is +X, 3 is -X. The door replaces the middle piece of the side that faces the green.
+        private static int Side(
+            Vector3 origin,
+            float groundY,
+            int side,
+            float halfW,
+            float halfD,
+            int tiles,
+            int doorSide,
+            bool openFront,
+            GameObject wallPrefab,
+            Fit wallFit,
+            GameObject doorPrefab,
+            Fit doorFit)
+        {
+            int count = 0;
+            float halfAlong = side <= 1 ? halfW : halfD;
+            bool opening = side == doorSide;
+            if (opening && openFront)
+            {
+                return 0;
+            }
+
+            Vector3 outward = Outward(side);
+            Quaternion rot = Quaternion.LookRotation(outward, Vector3.up);
+            for (int i = 0; i < tiles; i++)
+            {
+                float along = -halfAlong + 1f + (2f * i);
+                Vector3 point = origin;
+                if (side <= 1)
+                {
+                    point.x += along;
+                    point.z += side == 0 ? halfD : -halfD;
+                }
+                else
+                {
+                    point.z += along;
+                    point.x += side == 2 ? halfW : -halfW;
+                }
+
+                point.y = groundY;
+                bool door = opening && i == (tiles / 2) && doorPrefab != null && doorFit.Ok;
+                if (door)
+                {
+                    if (PlaceUpright(doorPrefab, doorFit, point, rot, KindWall))
+                    {
+                        count++;
+                    }
+                }
+                else if (PlaceUpright(wallPrefab, wallFit, point, rot, KindWall))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        // Slope the shorter side when it is 4 m or 8 m, so a 6 m wall is the ridge and not a broken roof run.
+        private static int Roof(
+            HousePlan plan,
+            Vector3 origin,
+            float wallTop,
+            GameObject roofPrefab,
+            Fit roofFit,
+            GameObject ridgePrefab,
+            Fit ridgeFit,
+            GameObject gablePrefab,
+            Fit gableFit)
+        {
+            if (roofPrefab == null || !roofFit.Ok || roofFit.Axis < 0 || roofFit.Rise < 0.25f)
+            {
+                return 0;
+            }
+
+            bool slopeZ = SlopeAlongZ(plan);
+            int spanTiles = slopeZ ? plan.TilesZ : plan.TilesX;
+            int alongTiles = slopeZ ? plan.TilesX : plan.TilesZ;
+            if (spanTiles != 2 && spanTiles != 4)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            int rows = spanTiles / 2;
+            float halfSpan = spanTiles;
+            float halfAlong = alongTiles;
+            float rise = roofFit.Rise;
+            if (rise > 1.6f)
+            {
+                rise = 0.98f;
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 toward = slopeZ ? new Vector3(0f, 0f, -side) : new Vector3(-side, 0f, 0f);
+                for (int row = 0; row < rows; row++)
+                {
+                    float lowDist = halfSpan - (row * 2f);
+                    float y = wallTop + (row * rise) - 0.05f;
+                    for (int a = 0; a < alongTiles; a++)
+                    {
+                        float along = -halfAlong + 1f + (2f * a);
+                        Vector3 eave = origin;
+                        if (slopeZ)
+                        {
+                            eave.x += along;
+                            eave.z += side * lowDist;
+                        }
+                        else
+                        {
+                            eave.z += along;
+                            eave.x += side * lowDist;
+                        }
+
+                        eave += toward * 0.06f;
+                        eave.y = y;
+                        if (PlaceSlope(roofPrefab, roofFit, eave, toward))
+                        {
+                            count++;
+                        }
+                    }
+
+                    if (gablePrefab != null && gableFit.Ok && gableFit.Axis >= 0)
+                    {
+                        for (int end = -1; end <= 1; end += 2)
+                        {
+                            Vector3 gable = origin;
+                            if (slopeZ)
+                            {
+                                gable.x += end * halfAlong;
+                                gable.z += side * lowDist;
+                            }
+                            else
+                            {
+                                gable.z += end * halfAlong;
+                                gable.x += side * lowDist;
+                            }
+
+                            gable += toward * 0.02f;
+                            gable.y = y;
+                            if (PlaceSlope(gablePrefab, gableFit, gable, toward))
+                            {
+                                count++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (ridgePrefab != null && ridgeFit.Ok)
+            {
+                float y = wallTop + (rows * rise);
+                Vector3 along = slopeZ ? Vector3.right : Vector3.forward;
+                for (int a = 0; a < alongTiles; a++)
+                {
+                    float alongPos = -halfAlong + 1f + (2f * a);
+                    Vector3 at = origin;
+                    if (slopeZ)
+                    {
+                        at.x += alongPos;
+                    }
+                    else
+                    {
+                        at.z += alongPos;
+                    }
+
+                    at.y = y;
+                    if (PlaceRidge(ridgePrefab, ridgeFit, at, along))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private static bool SlopeAlongZ(HousePlan plan)
+        {
+            bool z = plan.TilesZ == 2 || plan.TilesZ == 4;
+            bool x = plan.TilesX == 2 || plan.TilesX == 4;
+            if (z && x)
+            {
+                return plan.TilesZ <= plan.TilesX;
+            }
+
+            return z;
+        }
+
+        // House offset points at the green. The door goes on that side.
+        private static int TownSide(float x, float z)
+        {
+            if (Mathf.Abs(x) >= Mathf.Abs(z))
+            {
+                return x >= 0f ? 3 : 2;
+            }
+
+            return z >= 0f ? 1 : 0;
+        }
+
+        private static Vector3 Outward(int side)
+        {
+            if (side == 0)
+            {
+                return Vector3.forward;
+            }
+
+            if (side == 1)
+            {
+                return Vector3.back;
+            }
+
+            if (side == 2)
+            {
+                return Vector3.right;
+            }
+
+            return Vector3.left;
+        }
+
+        private static GameObject Prefab(string name)
+        {
+            if (ZNetScene.instance == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            return ZNetScene.instance.GetPrefab(name);
+        }
+
+        // deck puts the collider center on the anchor (floors). Walls use the collider bottom. slope reads the mesh.
+        private static Fit Measure(GameObject prefab, bool deck, bool slope)
+        {
+            Fit fit = new Fit();
+            fit.Axis = -2;
+            if (prefab == null)
+            {
+                return fit;
+            }
+
+            Transform root = prefab.transform;
+            bool any = false;
+            Bounds box = new Bounds(Vector3.zero, Vector3.zero);
+            Collider[] cols = prefab.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Collider col = cols[i];
+                if (col == null || col.isTrigger)
+                {
+                    continue;
+                }
+
+                if (SkipVisual(col.gameObject.name))
+                {
+                    continue;
+                }
+
+                BoxCollider boxCol = col as BoxCollider;
+                if (boxCol != null)
+                {
+                    AddLocal(root, boxCol.transform, new Bounds(boxCol.center, boxCol.size), ref any, ref box);
+                    continue;
+                }
+
+                MeshCollider meshCol = col as MeshCollider;
+                if (meshCol != null && meshCol.sharedMesh != null)
+                {
+                    AddLocal(root, meshCol.transform, meshCol.sharedMesh.bounds, ref any, ref box);
+                    continue;
+                }
+
+                AddWorld(root, col.bounds, ref any, ref box);
+            }
+
+            if (!any)
+            {
+                return fit;
+            }
+
+            fit.Ok = true;
+            fit.Center = box.center;
+            fit.Size = box.size;
+            fit.Bottom = box.min.y;
+            fit.Top = box.max.y;
+            fit.Peak = new Vector3(box.center.x, box.max.y, box.center.z);
+            if (deck)
+            {
+                fit.LowAnchor = box.center;
+            }
+            else
+            {
+                fit.LowAnchor = new Vector3(box.center.x, box.min.y, box.center.z);
+            }
+
+            if (slope)
+            {
+                ReadSlope(prefab, root, ref fit);
+            }
+
+            return fit;
+        }
+
+        // Worn, broken, and snow meshes sit in the same prefab and would pull the measured eave off the real piece.
+        private static bool SkipVisual(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            return name.IndexOf("worn", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("broken", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("snow", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("damage", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static void AddLocal(Transform root, Transform space, Bounds local, ref bool any, ref Bounds box)
+        {
+            Vector3 c = local.center;
+            Vector3 e = local.extents;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = c + new Vector3(
+                    (i & 1) == 0 ? -e.x : e.x,
+                    (i & 2) == 0 ? -e.y : e.y,
+                    (i & 4) == 0 ? -e.z : e.z);
+                AddPoint(root.InverseTransformPoint(space.TransformPoint(corner)), ref any, ref box);
+            }
+        }
+
+        private static void AddWorld(Transform root, Bounds world, ref bool any, ref Bounds box)
+        {
+            Vector3 c = world.center;
+            Vector3 e = world.extents;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = c + new Vector3(
+                    (i & 1) == 0 ? -e.x : e.x,
+                    (i & 2) == 0 ? -e.y : e.y,
+                    (i & 4) == 0 ? -e.z : e.z);
+                AddPoint(root.InverseTransformPoint(corner), ref any, ref box);
+            }
+        }
+
+        private static void AddPoint(Vector3 point, ref bool any, ref Bounds box)
+        {
+            if (!any)
+            {
+                box = new Bounds(point, Vector3.zero);
+                any = true;
+                return;
+            }
+
+            box.Encapsulate(point);
+        }
+
+        // The high half of the mesh says which local side is the ridge. A cap whose high and low averages meet is a ridge piece.
+        private static void ReadSlope(GameObject prefab, Transform root, ref Fit fit)
+        {
+            List<Vector3> verts = new List<Vector3>();
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            MeshFilter[] filters = prefab.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                MeshFilter filter = filters[i];
+                if (filter == null || filter.sharedMesh == null || SkipVisual(filter.gameObject.name))
+                {
+                    continue;
+                }
+
+                Vector3[] source = filter.sharedMesh.vertices;
+                for (int v = 0; v < source.Length; v++)
+                {
+                    Vector3 at = root.InverseTransformPoint(filter.transform.TransformPoint(source[v]));
+                    verts.Add(at);
+                    if (at.y < minY)
+                    {
+                        minY = at.y;
+                    }
+
+                    if (at.y > maxY)
+                    {
+                        maxY = at.y;
+                    }
+                }
+            }
+
+            if (verts.Count < 12 || maxY - minY < 0.2f)
+            {
+                return;
+            }
+
+            float mid = (minY + maxY) * 0.5f;
+            Vector3 high = Vector3.zero;
+            Vector3 low = Vector3.zero;
+            int highCount = 0;
+            int lowCount = 0;
+            float lowMinX = float.MaxValue;
+            float lowMaxX = float.MinValue;
+            float lowMinZ = float.MaxValue;
+            float lowMaxZ = float.MinValue;
+            float highMinX = float.MaxValue;
+            float highMaxX = float.MinValue;
+            float highMinZ = float.MaxValue;
+            float highMaxZ = float.MinValue;
+            Vector3 peak = Vector3.zero;
+            int peakCount = 0;
+            float peakCut = maxY - 0.15f;
+            for (int i = 0; i < verts.Count; i++)
+            {
+                Vector3 at = verts[i];
+                if (at.y >= peakCut)
+                {
+                    peak += at;
+                    peakCount++;
+                }
+
+                if (at.y >= mid)
+                {
+                    high += at;
+                    highCount++;
+                    if (at.x < highMinX)
+                    {
+                        highMinX = at.x;
+                    }
+
+                    if (at.x > highMaxX)
+                    {
+                        highMaxX = at.x;
+                    }
+
+                    if (at.z < highMinZ)
+                    {
+                        highMinZ = at.z;
+                    }
+
+                    if (at.z > highMaxZ)
+                    {
+                        highMaxZ = at.z;
+                    }
+                }
+                else
+                {
+                    low += at;
+                    lowCount++;
+                    if (at.x < lowMinX)
+                    {
+                        lowMinX = at.x;
+                    }
+
+                    if (at.x > lowMaxX)
+                    {
+                        lowMaxX = at.x;
+                    }
+
+                    if (at.z < lowMinZ)
+                    {
+                        lowMinZ = at.z;
+                    }
+
+                    if (at.z > lowMaxZ)
+                    {
+                        lowMaxZ = at.z;
+                    }
+                }
+            }
+
+            if (highCount == 0 || lowCount == 0)
+            {
+                return;
+            }
+
+            high /= highCount;
+            low /= lowCount;
+            if (peakCount > 0)
+            {
+                fit.Peak = peak / peakCount;
+            }
+
+            float dx = Mathf.Abs(high.x - low.x);
+            float dz = Mathf.Abs(high.z - low.z);
+            if (dx < 0.25f && dz < 0.25f)
+            {
+                fit.Axis = -1;
+                fit.LowAnchor = fit.Peak;
+                fit.Rise = maxY - minY;
+                return;
+            }
+
+            bool useZ = dz >= dx;
+            fit.Axis = useZ ? 2 : 0;
+            fit.HighSign = useZ ? (high.z >= low.z ? 1 : -1) : (high.x >= low.x ? 1 : -1);
+            float lowEdge = fit.HighSign > 0
+                ? (useZ ? lowMinZ : lowMinX)
+                : (useZ ? lowMaxZ : lowMaxX);
+            float highEdge = fit.HighSign > 0
+                ? (useZ ? highMaxZ : highMaxX)
+                : (useZ ? highMinZ : highMinX);
+            Vector3 edgeSum = Vector3.zero;
+            int edgeCount = 0;
+            float highY = 0f;
+            int highEdgeCount = 0;
+            for (int i = 0; i < verts.Count; i++)
+            {
+                Vector3 at = verts[i];
+                float axis = useZ ? at.z : at.x;
+                if (Mathf.Abs(axis - lowEdge) <= 0.3f && at.y <= mid + 0.05f)
+                {
+                    edgeSum += at;
+                    edgeCount++;
+                }
+
+                if (Mathf.Abs(axis - highEdge) <= 0.3f && at.y >= mid - 0.05f)
+                {
+                    highY += at.y;
+                    highEdgeCount++;
+                }
+            }
+
+            if (edgeCount > 0)
+            {
+                fit.LowAnchor = edgeSum / edgeCount;
+            }
+
+            float highAverage = highEdgeCount > 0 ? highY / highEdgeCount : maxY;
+            fit.Rise = highAverage - fit.LowAnchor.y;
+            if (fit.Rise < 0.2f)
+            {
+                fit.Axis = -2;
+            }
+        }
+
+        private static bool PlaceUpright(GameObject prefab, Fit fit, Vector3 anchorWorld, Quaternion rot, int kind)
+        {
+            if (prefab == null || !fit.Ok)
+            {
+                return false;
+            }
+
+            return PlacePiece(prefab, anchorWorld - (rot * fit.LowAnchor), rot, kind);
+        }
+
+        // LowAnchor is the eave. towardRidge is the horizontal direction the high side has to face.
+        private static bool PlaceSlope(GameObject prefab, Fit fit, Vector3 eave, Vector3 towardRidge)
+        {
+            if (prefab == null || !fit.Ok || fit.Axis < 0)
+            {
+                return false;
+            }
+
+            Vector3 want = towardRidge;
+            want.y = 0f;
+            if (want.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            want.Normalize();
+            Vector3 forward;
+            if (fit.Axis == 2)
+            {
+                forward = fit.HighSign > 0 ? want : -want;
+            }
+            else
+            {
+                Vector3 wantX = fit.HighSign > 0 ? want : -want;
+                forward = Vector3.Cross(wantX, Vector3.up);
+            }
+
+            if (forward.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            Quaternion rot = Quaternion.LookRotation(forward.normalized, Vector3.up);
+            return PlacePiece(prefab, eave - (rot * fit.LowAnchor), rot, KindRoof);
+        }
+
+        private static bool PlaceRidge(GameObject prefab, Fit fit, Vector3 peakAt, Vector3 alongRidge)
+        {
+            if (prefab == null || !fit.Ok)
+            {
+                return false;
+            }
+
+            Vector3 along = alongRidge;
+            along.y = 0f;
+            if (along.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            along.Normalize();
+            Quaternion rot;
+            if (fit.Size.x >= fit.Size.z)
+            {
+                rot = Quaternion.LookRotation(Vector3.Cross(along, Vector3.up), Vector3.up);
+            }
+            else
+            {
+                rot = Quaternion.LookRotation(along, Vector3.up);
+            }
+
+            Vector3 anchor = new Vector3(fit.Center.x, fit.Top, fit.Center.z);
+            return PlacePiece(prefab, peakAt - (rot * anchor), rot, KindRoof);
+        }
+
+        private static bool PlacePiece(GameObject prefab, Vector3 pos, Quaternion rot, int kind)
+        {
+            GameObject go = UnityEngine.Object.Instantiate(prefab, pos, rot);
+            if (go == null)
+            {
+                return false;
+            }
+
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view != null && view.IsValid())
+            {
+                ZDO zdo = view.GetZDO();
+                if (zdo != null)
+                {
+                    zdo.SetPosition(pos);
+                    zdo.SetRotation(rot);
+                }
+            }
+
+            Piece piece = go.GetComponent<Piece>();
+            if (piece != null)
+            {
+                piece.SetCreator(CreatorId, default(Splatform.PlatformUserID));
+            }
+
+            WearNTear wear = go.GetComponent<WearNTear>();
+            if (wear != null)
+            {
+                if (kind == KindFloor)
+                {
+                    floors.Add(wear);
+                }
+                else if (kind == KindWall)
+                {
+                    walls.Add(wear);
+                }
+                else
+                {
+                    roofPieces.Add(wear);
+                }
+            }
+
+            return true;
+        }
+
+        // Floors first so the walls and roofs read ground support from them. A second pass lets the inner roof see the outer one.
+        private static int Brace()
+        {
+            Physics.SyncTransforms();
+            BraceList(floors);
+            BraceList(walls);
+            BraceList(roofPieces);
+            BraceList(floors);
+            BraceList(walls);
+            BraceList(roofPieces);
+            return Weak(floors) + Weak(walls) + Weak(roofPieces);
+        }
+
+        private static void BraceList(List<WearNTear> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                WearNTear wear = list[i];
+                if (wear != null)
+                {
+                    wear.UpdateSupport();
+                }
+            }
+        }
+
+        private static int Weak(List<WearNTear> list)
+        {
+            int weak = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                WearNTear wear = list[i];
+                if (wear != null && !wear.HaveSupport())
+                {
+                    weak++;
+                }
+            }
+
+            return weak;
+        }
+
+        // Only registrations that have not spawned yet. Houses the player can already see stay where they are.
+        private static int DropRuins()
+        {
+            Dictionary<Vector2s, ZoneSystem.LocationInstance> map = ZoneSystem.instance.m_locationInstances;
+            if (map == null)
+            {
+                return 0;
+            }
+
+            List<Vector2s> drop = new List<Vector2s>();
+            foreach (KeyValuePair<Vector2s, ZoneSystem.LocationInstance> pair in map)
+            {
+                ZoneSystem.LocationInstance place = pair.Value;
+                if (place.m_placed || place.m_location == null || !OldHouse(place.m_location.m_prefabName))
+                {
+                    continue;
+                }
+
+                if (Utils.DistanceXZ(place.m_position, center) > RuinReach)
+                {
+                    continue;
+                }
+
+                drop.Add(pair.Key);
+            }
+
+            for (int i = 0; i < drop.Count; i++)
+            {
+                map.Remove(drop[i]);
+            }
+
+            return drop.Count;
+        }
+
+        private static bool OldHouse(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < OldHouses.Length; i++)
+            {
+                if (name == OldHouses[i])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool FindSite(out Vector3 spot)
+        {
+            spot = Vector3.zero;
             rejectBiome = 0;
             rejectWater = 0;
             rejectCliff = 0;
             rejectLocation = 0;
             rejectPlayer = 0;
             keeps = Snapshot();
-            List<Plot> plots = new List<Plot>();
+            float best = float.MaxValue;
+            bool found = false;
             int span = Mathf.CeilToInt(MaxOrigin / ZoneSize);
             for (int y = -span; y <= span; y++)
             {
@@ -376,7 +1286,7 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    if (ZoneSystem.instance.ZoneHasLocation(at) || Near(at, 8f))
+                    if (ZoneSystem.instance.ZoneHasLocation(at) || Near(at, 24f))
                     {
                         rejectLocation++;
                         continue;
@@ -388,231 +1298,37 @@ namespace ValheimClasses.Gameplay
                         continue;
                     }
 
-                    Plot plot = new Plot();
-                    plot.X = x;
-                    plot.Y = y;
-                    plot.Dist = dist;
-                    plot.Center = at;
-                    plots.Add(plot);
-                }
-            }
-
-            plots.Sort(delegate (Plot a, Plot b)
-            {
-                int order = a.Dist.CompareTo(b.Dist);
-                if (order != 0)
-                {
-                    return order;
-                }
-
-                if (a.X != b.X)
-                {
-                    return a.X.CompareTo(b.X);
-                }
-
-                return a.Y.CompareTo(b.Y);
-            });
-            return plots;
-        }
-
-        // The closest free zone that has eleven neighbors wins. A tighter group is used when that zone has one.
-        private static bool Pick(List<Plot> plots, out List<Vector3> spots, out Vector3 centroid)
-        {
-            for (int s = 0; s < plots.Count; s++)
-            {
-                List<Plot> near = new List<Plot>();
-                for (int i = 0; i < plots.Count; i++)
-                {
-                    if (Planar(plots[s].Center, plots[i].Center) <= Reach[Reach.Length - 1])
+                    if (dist < best)
                     {
-                        near.Add(plots[i]);
-                    }
-                }
-
-                Plot seed = plots[s];
-                near.Sort(delegate (Plot a, Plot b)
-                {
-                    int order = Planar(seed.Center, a.Center).CompareTo(Planar(seed.Center, b.Center));
-                    if (order != 0)
-                    {
-                        return order;
-                    }
-
-                    if (a.X != b.X)
-                    {
-                        return a.X.CompareTo(b.X);
-                    }
-
-                    return a.Y.CompareTo(b.Y);
-                });
-
-                for (int r = 0; r < Reach.Length; r++)
-                {
-                    int inside = 0;
-                    for (int i = 0; i < near.Count; i++)
-                    {
-                        if (Planar(seed.Center, near[i].Center) <= Reach[r])
-                        {
-                            inside++;
-                        }
-                    }
-
-                    if (inside >= Houses.Length && Lay(near, inside, out spots, out centroid))
-                    {
-                        return true;
+                        best = dist;
+                        spot = at;
+                        found = true;
                     }
                 }
             }
 
-            spots = null;
-            centroid = Vector3.zero;
-            return false;
-        }
-
-        private static bool Lay(List<Plot> near, int inside, out List<Vector3> spots, out Vector3 centroid)
-        {
-            spots = null;
-            centroid = Vector3.zero;
-            int sample = inside < Houses.Length ? inside : Houses.Length;
-            Vector3 rough = Vector3.zero;
-            for (int i = 0; i < sample; i++)
+            keeps = null;
+            if (!found)
             {
-                rough.x += near[i].Center.x;
-                rough.z += near[i].Center.z;
+                Debug.LogWarning(
+                    "Valheim Classes found no meadows for a town between "
+                    + MinOrigin.ToString("0", CultureInfo.InvariantCulture)
+                    + " m and "
+                    + MaxOrigin.ToString("0", CultureInfo.InvariantCulture)
+                    + " m from the center. It will try again the next time this world loads. Skipped: not meadows "
+                    + rejectBiome
+                    + ", water "
+                    + rejectWater
+                    + ", cliff "
+                    + rejectCliff
+                    + ", location "
+                    + rejectLocation
+                    + ", camp "
+                    + rejectPlayer
+                    + ".");
             }
 
-            rough.x /= sample;
-            rough.z /= sample;
-
-            List<Plot> chosen = new List<Plot>();
-            for (int i = 0; i < inside; i++)
-            {
-                if (!SpotOk(Inset(near[i].Center, rough, InsetMeters)))
-                {
-                    continue;
-                }
-
-                chosen.Add(near[i]);
-                if (chosen.Count == Houses.Length)
-                {
-                    break;
-                }
-            }
-
-            if (chosen.Count < Houses.Length)
-            {
-                return false;
-            }
-
-            centroid = Average(chosen);
-            List<Vector3> built = new List<Vector3>();
-            for (int i = 0; i < chosen.Count; i++)
-            {
-                Vector3 spot = Inset(chosen[i].Center, centroid, InsetMeters);
-                if (!SpotOk(spot))
-                {
-                    continue;
-                }
-
-                built.Add(spot);
-            }
-
-            if (built.Count < Houses.Length)
-            {
-                for (int i = 0; i < inside && built.Count < Houses.Length; i++)
-                {
-                    bool used = false;
-                    for (int c = 0; c < chosen.Count; c++)
-                    {
-                        if (chosen[c].X == near[i].X && chosen[c].Y == near[i].Y)
-                        {
-                            used = true;
-                            break;
-                        }
-                    }
-
-                    if (used)
-                    {
-                        continue;
-                    }
-
-                    Vector3 spot = Inset(near[i].Center, centroid, InsetMeters);
-                    if (SpotOk(spot))
-                    {
-                        built.Add(spot);
-                    }
-                }
-            }
-
-            if (built.Count < Houses.Length)
-            {
-                return false;
-            }
-
-            while (built.Count > Houses.Length)
-            {
-                built.RemoveAt(built.Count - 1);
-            }
-
-            spots = built;
-            centroid = Vector3.zero;
-            for (int i = 0; i < spots.Count; i++)
-            {
-                centroid.x += spots[i].x;
-                centroid.z += spots[i].z;
-            }
-
-            centroid.x /= spots.Count;
-            centroid.z /= spots.Count;
-            return true;
-        }
-
-        private static Vector3 Average(List<Plot> plots)
-        {
-            Vector3 sum = Vector3.zero;
-            for (int i = 0; i < plots.Count; i++)
-            {
-                sum.x += plots[i].Center.x;
-                sum.z += plots[i].Center.z;
-            }
-
-            sum.x /= plots.Count;
-            sum.z /= plots.Count;
-            return sum;
-        }
-
-        // Pull the house off the zone center toward the green, but stay inside the zone so the game's clamp does not shove it.
-        private static Vector3 Inset(Vector3 zoneCenter, Vector3 toward, float meters)
-        {
-            float vx = toward.x - zoneCenter.x;
-            float vz = toward.z - zoneCenter.z;
-            float len = Mathf.Sqrt((vx * vx) + (vz * vz));
-            if (len < 0.01f)
-            {
-                return zoneCenter;
-            }
-
-            if (meters > len)
-            {
-                meters = len * 0.5f;
-            }
-
-            return new Vector3(zoneCenter.x + ((vx / len) * meters), 0f, zoneCenter.z + ((vz / len) * meters));
-        }
-
-        private static bool SpotOk(Vector3 spot)
-        {
-            if (GroundCode(spot) != 0)
-            {
-                return false;
-            }
-
-            if (ZoneSystem.instance.ZoneHasLocation(spot) || Near(spot, 4f))
-            {
-                return false;
-            }
-
-            return true;
+            return found;
         }
 
         // 0 is a usable meadows spot, including a hillside. 1 is the wrong biome, 2 is underwater, 3 is a cliff.
@@ -681,14 +1397,6 @@ namespace ValheimClasses.Gameplay
             return false;
         }
 
-        private static float Planar(Vector3 a, Vector3 b)
-        {
-            float dx = a.x - b.x;
-            float dz = a.z - b.z;
-            return Mathf.Sqrt((dx * dx) + (dz * dz));
-        }
-
-        // IsZoneGenerated is private. A missing method reads as ground that might already be explored.
         private static bool Generated(Vector3 point)
         {
             MethodInfo method = AccessTools.Method(typeof(ZoneSystem), "IsZoneGenerated");
@@ -707,7 +1415,6 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Creator is set on pieces a player built. A failure to read the zone does not reject it.
         private static bool PlayerBuilt(Vector3 point)
         {
             List<ZDO> list = Zdos(point);
@@ -762,62 +1469,62 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        // Trees, stumps, bushes, and loose rocks only. Ore, player pieces, and pickables stay.
-        private static int ClearClutter()
+        // A few meters around each house, once. The old town radius cleared hundreds of meters and is not used.
+        private static int ClearAround()
         {
             if (ZNetScene.instance == null)
             {
                 return 0;
             }
 
-            int span = Mathf.CeilToInt(clearRadius / ZoneSize) + 1;
-            int zx = Mathf.FloorToInt((center.x + 32f) / ZoneSize);
-            int zy = Mathf.FloorToInt((center.z + 32f) / ZoneSize);
+            HousePlan[] houses = Layout();
             HashSet<ZDOID> seen = new HashSet<ZDOID>();
             int cleared = 0;
-            for (int y = zy - span; y <= zy + span; y++)
+            for (int h = 0; h < houses.Length; h++)
             {
-                for (int x = zx - span; x <= zx + span; x++)
+                Vector3 at = new Vector3(center.x + houses[h].X, 0f, center.z + houses[h].Z);
+                float w = houses[h].TilesX * 2f;
+                float d = houses[h].TilesZ * 2f;
+                float radius = (Mathf.Sqrt((w * w) + (d * d)) * 0.5f) + ClearMargin;
+                int zx = Mathf.FloorToInt((at.x + 32f) / ZoneSize);
+                int zy = Mathf.FloorToInt((at.z + 32f) / ZoneSize);
+                for (int y = zy - 1; y <= zy + 1; y++)
                 {
-                    Vector3 zoneCenter = new Vector3(x * ZoneSize, 0f, y * ZoneSize);
-                    if (Utils.DistanceXZ(zoneCenter, center) > clearRadius + ZoneSize)
+                    for (int x = zx - 1; x <= zx + 1; x++)
                     {
-                        continue;
-                    }
-
-                    List<ZDO> list = Zdos(zoneCenter);
-                    if (list == null)
-                    {
-                        continue;
-                    }
-
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        ZDO zdo = list[i];
-                        if (zdo == null || !seen.Add(zdo.m_uid))
+                        List<ZDO> list = Zdos(new Vector3(x * ZoneSize, 0f, y * ZoneSize));
+                        if (list == null)
                         {
                             continue;
                         }
 
-                        if (zdo.GetLong("creator", 0L) != 0L)
+                        for (int i = 0; i < list.Count; i++)
                         {
-                            continue;
-                        }
+                            ZDO zdo = list[i];
+                            if (zdo == null || !seen.Add(zdo.m_uid))
+                            {
+                                continue;
+                            }
 
-                        Vector3 pos = zdo.GetPosition();
-                        if (Utils.DistanceXZ(pos, center) > clearRadius)
-                        {
-                            continue;
-                        }
+                            if (zdo.GetLong("creator", 0L) != 0L)
+                            {
+                                continue;
+                            }
 
-                        GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
-                        if (!Clutter(prefab))
-                        {
-                            continue;
-                        }
+                            if (Utils.DistanceXZ(zdo.GetPosition(), at) > radius)
+                            {
+                                continue;
+                            }
 
-                        RemoveZdo(zdo);
-                        cleared++;
+                            GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                            if (!Clutter(prefab))
+                            {
+                                continue;
+                            }
+
+                            RemoveZdo(zdo);
+                            cleared++;
+                        }
                     }
                 }
             }
@@ -892,62 +1599,10 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private static void FlattenPending()
-        {
-            if (pads.Count == 0 && !padsSought)
-            {
-                padsSought = true;
-                CollectPads();
-            }
-
-            for (int i = pads.Count - 1; i >= 0; i--)
-            {
-                if (FlattenPad(pads[i]))
-                {
-                    pads.RemoveAt(i);
-                }
-            }
-        }
-
-        private static void CollectPads()
-        {
-            foreach (ZoneSystem.LocationInstance place in ZoneSystem.instance.GetLocationList())
-            {
-                if (place.m_location == null || !HouseName(place.m_location.m_prefabName))
-                {
-                    continue;
-                }
-
-                if (Utils.DistanceXZ(place.m_position, center) > clearRadius + 8f)
-                {
-                    continue;
-                }
-
-                pads.Add(place.m_position);
-            }
-        }
-
-        private static bool HouseName(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return false;
-            }
-
-            for (int i = 0; i < Houses.Length; i++)
-            {
-                if (name == Houses[i])
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // A loaded heightmap can take a small hoe-style pad. Unloaded ground waits until the player walks there.
-        private static bool FlattenPad(Vector3 pad)
+        private static bool FlattenPad(Vector3 pad, float radius, out float height)
         {
+            height = 0f;
             Heightmap map = Heightmap.FindHeightmap(pad);
             if (map == null || map.IsDistantLod)
             {
@@ -966,6 +1621,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
+            height = target;
             bool[] modified = Traverse.Create(comp).Field("m_modifiedHeight").GetValue<bool[]>();
             float[] level = Traverse.Create(comp).Field("m_levelDelta").GetValue<float[]>();
             float[] smooth = Traverse.Create(comp).Field("m_smoothDelta").GetValue<float[]>();
@@ -975,7 +1631,7 @@ namespace ValheimClasses.Gameplay
             }
 
             List<Piece> pieces = new List<Piece>();
-            Piece.GetAllPiecesInRadius(pad, PadRadius + 4f, pieces);
+            Piece.GetAllPiecesInRadius(pad, radius + 4f, pieces);
             bool changed = false;
             int width = map.m_width;
             int pitch = width + 1;
@@ -986,7 +1642,7 @@ namespace ValheimClasses.Gameplay
                 {
                     Vector3 point = new Vector3(origin.x + ((x - (width / 2)) * map.m_scale), origin.y, origin.z + ((z - (width / 2)) * map.m_scale));
                     float distance = Utils.DistanceXZ(point, pad);
-                    if (distance > PadRadius || PlayerPiece(point, pieces))
+                    if (distance > radius || PlayerPiece(point, pieces))
                     {
                         continue;
                     }
@@ -998,7 +1654,7 @@ namespace ValheimClasses.Gameplay
                     }
 
                     float current = origin.y + map.GetHeight(x, z);
-                    float weight = Mathf.Clamp01((PadRadius - distance) / PadEdge);
+                    float weight = Mathf.Clamp01((radius - distance) / PadEdge);
                     float delta = Mathf.Clamp((target - current) * weight, -PadMove, PadMove);
                     float total = level[index] + smooth[index];
                     float next = Mathf.Clamp(total + delta, -HoeLimit, HoeLimit);
@@ -1023,7 +1679,7 @@ namespace ValheimClasses.Gameplay
             Traverse data = Traverse.Create(comp);
             data.Field("m_operations").SetValue(data.Field("m_operations").GetValue<int>() + 1);
             data.Field("m_lastOpPoint").SetValue(pad);
-            data.Field("m_lastOpRadius").SetValue(PadRadius);
+            data.Field("m_lastOpRadius").SetValue(radius);
             AccessTools.Method(typeof(TerrainComp), "Save").Invoke(comp, new object[] { false });
             map.Poke(0, false);
             return true;
@@ -1056,7 +1712,7 @@ namespace ValheimClasses.Gameplay
             return Traverse.Create(comp).Field("m_initialized").GetValue<bool>();
         }
 
-        // Trees and rocks grow when the zone is first built. The clear follows the saved center so it stays put.
+        // New trees are kept off the hamlet. The saved town radius from the ruined-house pass is not applied.
         [HarmonyPatch(typeof(ZoneSystem), "PlaceVegetation")]
         private static class KeepClear
         {
@@ -1087,9 +1743,9 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                if (Mathf.Abs(center.x - zoneCenter.x) < 32f + clearRadius && Mathf.Abs(center.z - zoneCenter.z) < 32f + clearRadius)
+                if (Mathf.Abs(center.x - zoneCenter.x) < 32f + KeepRadius && Mathf.Abs(center.z - zoneCenter.z) < 32f + KeepRadius)
                 {
-                    areas.Add(Activator.CreateInstance(area, center, clearRadius));
+                    areas.Add(Activator.CreateInstance(area, center, KeepRadius));
                 }
             }
         }
