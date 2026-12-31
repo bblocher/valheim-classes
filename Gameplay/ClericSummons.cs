@@ -28,6 +28,9 @@ namespace ValheimClasses.Gameplay
         internal const float HammerOrbitRadius = 2.0f;
         internal const float HammerAoERadius = 3.5f;
         internal const float HammerPulseInterval = 1.25f;
+        internal const float HammerSeekRadius = 15f;
+        internal const float HammerSmashRadius = 2f;
+        internal const float HammerFlightTime = 0.7f;
 
         internal const float KnightMinDuration = 10f;
         internal const float KnightMaxDuration = 60f;
@@ -37,6 +40,7 @@ namespace ValheimClasses.Gameplay
         internal const float KnightRideDistance = 15f;
 
         private const string HammerRpc = "VC_HammerOfWrath";
+        private const string HammerLeapRpc = "VC_HammerOfWrathLeap";
         private const string KnightRpc = "VC_CelestialKnight";
         private static ZRoutedRpc listening;
         private static readonly Dictionary<int, HammerOfWrathVisual> activeHammers = new Dictionary<int, HammerOfWrathVisual>();
@@ -51,6 +55,7 @@ namespace ValheimClasses.Gameplay
 
             listening = ZRoutedRpc.instance;
             listening.Register<ZPackage>(HammerRpc, OnHammerRpc);
+            listening.Register<ZDOID, ZDOID, int>(HammerLeapRpc, OnHammerLeapRpc);
             listening.Register<ZPackage>(KnightRpc, OnKnightRpc);
         }
 
@@ -123,6 +128,77 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Flash(player.GetCenterPoint() + (player.transform.forward * 1.5f), "spirit", 4f);
+        }
+
+        /// <summary>
+        /// Tells every client where the casting Cleric's hammer is leaping: to a target creature, or back to orbit.
+        /// </summary>
+        /// <param name="caster">The Cleric whose hammer leaps.</param>
+        /// <param name="target">The creature to leap to, or none to return to orbiting the Cleric.</param>
+        /// <param name="leap">Leap counter, so a repeated message is ignored.</param>
+        internal static void BroadcastHammerLeap(Player caster, Character target, int leap)
+        {
+            if (caster == null)
+            {
+                return;
+            }
+
+            ZDOID casterId = caster.GetZDOID();
+            ZDOID targetId = target != null ? target.GetZDOID() : ZDOID.None;
+            if (ZRoutedRpc.instance != null && !casterId.IsNone())
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, HammerLeapRpc, casterId, targetId, leap);
+                return;
+            }
+
+            ApplyHammerLeap(caster, casterId, targetId, leap);
+        }
+
+        private static void OnHammerLeapRpc(long sender, ZDOID casterId, ZDOID targetId, int leap)
+        {
+            if (ZNet.instance != null && ZNet.instance.IsDedicated())
+            {
+                return;
+            }
+
+            ApplyHammerLeap(ResolvePlayer(casterId), casterId, targetId, leap);
+        }
+
+        private static void ApplyHammerLeap(Player caster, ZDOID casterId, ZDOID targetId, int leap)
+        {
+            int key = caster != null ? caster.GetInstanceID() : casterId.GetHashCode();
+            HammerOfWrathVisual visual;
+            if (activeHammers.TryGetValue(key, out visual) && visual != null)
+            {
+                visual.Leap(targetId, leap);
+            }
+        }
+
+        /// <summary>
+        /// Collects living enemies within a radius of a point, without allocating a scene-wide array.
+        /// </summary>
+        /// <param name="pos">Center of the search.</param>
+        /// <param name="radius">Search radius in meters.</param>
+        /// <param name="owner">The player whose friends are skipped.</param>
+        /// <param name="into">List that receives the enemies; cleared first.</param>
+        internal static void FindEnemies(Vector3 pos, float radius, Player owner, List<Character> into)
+        {
+            into.Clear();
+            List<Character> all = Character.GetAllCharacters();
+            float sq = radius * radius;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Character c = all[i];
+                if (c == null || c.IsDead() || c is Player || c.IsTamed() || c.GetFaction() == Character.Faction.Players)
+                {
+                    continue;
+                }
+
+                if ((c.transform.position - pos).sqrMagnitude <= sq)
+                {
+                    into.Add(c);
+                }
+            }
         }
 
         private static void OnHammerRpc(long sender, ZPackage pkg)
@@ -496,8 +572,9 @@ namespace ValheimClasses.Gameplay
     }
 
     /// <summary>
-    /// Runs on the casting Cleric to deliver periodic AoE spirit damage and hit sounds
-    /// around the Cleric for the duration of Hammer of Wrath.
+    /// Runs on the casting Cleric for Hammer of Wrath. Every pulse the hammer leaps to an enemy within
+    /// 15 m of the Cleric, preferring one it did not just hit, and smashes it for spirit damage in a 2 m area.
+    /// With no enemy near, it returns to orbiting the Cleric. Leaps are broadcast so every client sees them.
     /// </summary>
     internal sealed class HammerOfWrathRunner : MonoBehaviour
     {
@@ -507,6 +584,12 @@ namespace ValheimClasses.Gameplay
         private float elapsed;
         private float nextPulse;
         private bool active;
+        private int leap;
+        private Character lastHit;
+        private Character pendingTarget;
+        private float pendingSmashAt = -1f;
+        private bool away;
+        private readonly List<Character> nearby = new List<Character>();
 
         internal void Begin(Player owner, float dmg, float seconds)
         {
@@ -516,6 +599,11 @@ namespace ValheimClasses.Gameplay
             elapsed = 0f;
             nextPulse = 0.45f;
             active = true;
+            leap = 0;
+            lastHit = null;
+            pendingTarget = null;
+            pendingSmashAt = -1f;
+            away = false;
         }
 
         private void Update()
@@ -533,6 +621,11 @@ namespace ValheimClasses.Gameplay
             }
 
             elapsed += Time.deltaTime;
+            if (pendingSmashAt >= 0f && elapsed >= pendingSmashAt)
+            {
+                Smash();
+            }
+
             while (elapsed >= nextPulse && nextPulse <= duration)
             {
                 Pulse();
@@ -548,19 +641,82 @@ namespace ValheimClasses.Gameplay
 
         private void Pulse()
         {
-            int hits = 0;
-            Vector3 center = caster.transform.position;
-            SkillCast.EachEnemy(center, ClericSummons.HammerAoERadius, caster, delegate (Character foe)
+            // One scan per pulse (every 1.25 s), not per frame.
+            ClericSummons.FindEnemies(caster.transform.position, ClericSummons.HammerSeekRadius, caster, nearby);
+            Character pick = null;
+            float bestSq = float.MaxValue;
+            Character fallback = null;
+            float fallbackSq = float.MaxValue;
+            Vector3 from = caster.transform.position;
+            for (int i = 0; i < nearby.Count; i++)
             {
-                EffectVisuals.Hit(foe, caster, "spirit", damage, false);
-                hits++;
-            });
+                Character c = nearby[i];
+                float sq = (c.transform.position - from).sqrMagnitude;
+                if (c == lastHit)
+                {
+                    fallback = c;
+                    fallbackSq = sq;
+                    continue;
+                }
 
-            if (hits > 0)
-            {
-                ClericSummons.PlaySfx(center + Vector3.up, ClassAudio.IsLocalPlayer(caster), 0.9f, "sfx_sledge_hit", "sfx_mace_hit");
-                EffectVisuals.Flash(center + Vector3.up, "gold", 3.5f, 2.2f);
+                if (sq < bestSq)
+                {
+                    bestSq = sq;
+                    pick = c;
+                }
             }
+
+            if (pick == null && fallback != null)
+            {
+                pick = fallback;
+            }
+
+            leap++;
+            if (pick == null)
+            {
+                pendingTarget = null;
+                pendingSmashAt = -1f;
+                if (away)
+                {
+                    away = false;
+                    ClericSummons.BroadcastHammerLeap(caster, null, leap);
+                }
+
+                lastHit = null;
+                return;
+            }
+
+            away = true;
+            pendingTarget = pick;
+            pendingSmashAt = elapsed + ClericSummons.HammerFlightTime;
+            ClericSummons.BroadcastHammerLeap(caster, pick, leap);
+        }
+
+        private void Smash()
+        {
+            pendingSmashAt = -1f;
+            Character target = pendingTarget;
+            pendingTarget = null;
+            if (target == null || target.IsDead())
+            {
+                return;
+            }
+
+            lastHit = target;
+            Vector3 center = target.transform.position;
+            ClericSummons.FindEnemies(center, ClericSummons.HammerSmashRadius, caster, nearby);
+            if (!nearby.Contains(target))
+            {
+                nearby.Add(target);
+            }
+
+            for (int i = 0; i < nearby.Count; i++)
+            {
+                EffectVisuals.Hit(nearby[i], caster, "spirit", damage, false);
+            }
+
+            ClericSummons.PlaySfx(center + Vector3.up, ClassAudio.IsLocalPlayer(caster), 0.9f, "sfx_sledge_hit", "sfx_mace_hit");
+            EffectVisuals.Flash(center + Vector3.up, "gold", 2.4f, 2.2f);
         }
     }
 
@@ -581,6 +737,48 @@ namespace ValheimClasses.Gameplay
         private Color baseEmission;
         private Light glowLight;
         private ParticleSystem sparks;
+        private ZDOID leapTargetId = ZDOID.None;
+        private Character leapTarget;
+        private int leapSeen;
+        private bool flying;
+        private bool away;
+        private float flightT;
+        private Vector3 flightFrom;
+        private Vector3 holdPos;
+        private float smashSwing = -1f;
+
+        /// <summary>
+        /// Starts a leap toward a target creature, or back to orbiting the Cleric when the target is none.
+        /// </summary>
+        /// <param name="targetId">Creature to leap to, or none to return.</param>
+        /// <param name="leap">Leap counter from the caster.</param>
+        internal void Leap(ZDOID targetId, int leap)
+        {
+            if (leap <= leapSeen)
+            {
+                return;
+            }
+
+            leapSeen = leap;
+            flightFrom = hammerPivot != null ? hammerPivot.position : transform.position;
+            leapTargetId = targetId;
+            leapTarget = ResolveTarget(targetId);
+            flying = true;
+            flightT = 0f;
+            smashSwing = -1f;
+            away = !targetId.IsNone();
+        }
+
+        private static Character ResolveTarget(ZDOID id)
+        {
+            if (ZNetScene.instance == null || id.IsNone())
+            {
+                return null;
+            }
+
+            GameObject go = ZNetScene.instance.FindInstance(id);
+            return go != null ? go.GetComponent<Character>() : null;
+        }
 
         internal void Begin(Player owner, ZDOID id, int mapKey, float seconds)
         {
@@ -701,7 +899,67 @@ namespace ValheimClasses.Gameplay
                 Mathf.Sin(angle) * ClericSummons.HammerOrbitRadius);
 
             transform.position = caster.transform.position;
-            if (hammerPivot != null)
+            if (hammerPivot != null && (flying || away))
+            {
+                Vector3 orbitWorld = transform.TransformPoint(offset);
+                Vector3 goal;
+                if (away)
+                {
+                    if (leapTarget == null && !leapTargetId.IsNone())
+                    {
+                        leapTarget = ResolveTarget(leapTargetId);
+                    }
+
+                    goal = leapTarget != null && !leapTarget.IsDead()
+                        ? leapTarget.transform.position + Vector3.up * 1.3f
+                        : (flying ? flightFrom : holdPos);
+                }
+                else
+                {
+                    goal = orbitWorld;
+                }
+
+                Vector3 pos;
+                if (flying)
+                {
+                    flightT += Time.deltaTime / ClericSummons.HammerFlightTime;
+                    float u = Mathf.Clamp01(flightT);
+                    pos = Vector3.Lerp(flightFrom, goal, u) + Vector3.up * (Mathf.Sin(u * Mathf.PI) * 2.2f);
+                    if (u >= 1f)
+                    {
+                        flying = false;
+                        smashSwing = away ? 0f : -1f;
+                    }
+                }
+                else
+                {
+                    pos = goal + Vector3.up * (bob * 0.5f);
+                }
+
+                holdPos = pos;
+                hammerPivot.position = pos;
+                float pitch;
+                if (smashSwing >= 0f)
+                {
+                    smashSwing += Time.deltaTime / 0.35f;
+                    pitch = Mathf.Sin(Mathf.Clamp01(smashSwing) * Mathf.PI) * 110f;
+                    if (smashSwing >= 1f)
+                    {
+                        smashSwing = -1f;
+                    }
+                }
+                else
+                {
+                    pitch = flying ? -35f : 10f;
+                }
+
+                Vector3 dir = goal - flightFrom;
+                dir.y = 0f;
+                float yaw = dir.sqrMagnitude > 0.01f ? Quaternion.LookRotation(dir).eulerAngles.y : -angle * Mathf.Rad2Deg;
+                hammerPivot.rotation = Quaternion.Euler(pitch, yaw, flying ? elapsed * 360f : 0f);
+                hammerPivot.localScale = Vector3.one * Mathf.Lerp(0.35f, 1f, fade);
+            }
+            else if (hammerPivot != null)
             {
                 hammerPivot.localPosition = offset;
                 float swingPhase = (elapsed % ClericSummons.HammerPulseInterval) / ClericSummons.HammerPulseInterval;
