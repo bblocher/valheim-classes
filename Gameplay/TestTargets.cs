@@ -168,6 +168,19 @@ namespace ValheimClasses.Gameplay
     /// </summary>
     public class PracticeAlly : MonoBehaviour
     {
+        /// <summary>Number of live practice allies, so player updates skip the component lookup when none exist.</summary>
+        internal static int Live;
+
+        private void OnEnable()
+        {
+            Live++;
+        }
+
+        private void OnDisable()
+        {
+            Live--;
+        }
+
         private Player player;
 
         private void FixedUpdate()

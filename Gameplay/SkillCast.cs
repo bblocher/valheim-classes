@@ -8052,6 +8052,10 @@ namespace ValheimClasses.Gameplay
         /// <param name="player">The player aiming the skill.</param>
         /// <param name="skill">The row shown on the bar.</param>
         /// <returns>False when the skill needs a target and none is in reach.</returns>
+        private static float cremateBarUntil;
+        private static int cremateBarFrame = -1;
+        private static bool cremateBarHas;
+
         public static bool HasTarget(Player player, SkillDef skill)
         {
             if (player != null && skill != null && skill.ClassId == "paladin" && skill.Button == "bash" && (!HoldingShield(player) || !player.IsBlocking()))
@@ -8088,7 +8092,15 @@ namespace ValheimClasses.Gameplay
 
             if (skill.Op == "cremate")
             {
-                return Cremation.Target(player) != null;
+                // Performance: the skill bar asks every frame; reuse the look result for a quarter second.
+                if (cremateBarFrame != Time.frameCount && Time.time >= cremateBarUntil)
+                {
+                    cremateBarUntil = Time.time + 0.25f;
+                    cremateBarHas = Cremation.Target(player) != null;
+                }
+
+                cremateBarFrame = Time.frameCount;
+                return cremateBarHas;
             }
 
             if (skill.Op == "painlink")

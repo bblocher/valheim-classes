@@ -23,7 +23,7 @@ namespace ValheimClasses.State
             public HashSet<string> Ids;
         }
 
-        private static readonly Dictionary<string, CacheEntry> cache = new Dictionary<string, CacheEntry>();
+        private static readonly Dictionary<long, Dictionary<string, CacheEntry>> cache = new Dictionary<long, Dictionary<string, CacheEntry>>();
 
         /// <summary>
         /// Incremented whenever any learned-skill set changes so the hotbar and class book refresh.
@@ -277,9 +277,17 @@ namespace ValheimClasses.State
         private static HashSet<string> ReadSet(Player player, string classId)
         {
             string raw = SaveSync.Read(player, Key(classId)) ?? string.Empty;
-            string cacheKey = player.GetPlayerID().ToString() + ":" + classId;
+            // Performance: key by player id then class id, so a lookup builds no string.
+            long playerId = player.GetPlayerID();
+            Dictionary<string, CacheEntry> byClass;
+            if (!cache.TryGetValue(playerId, out byClass))
+            {
+                byClass = new Dictionary<string, CacheEntry>(StringComparer.Ordinal);
+                cache[playerId] = byClass;
+            }
+
             CacheEntry entry;
-            if (cache.TryGetValue(cacheKey, out entry) && string.Equals(entry.Raw, raw, StringComparison.Ordinal))
+            if (byClass.TryGetValue(classId, out entry) && string.Equals(entry.Raw, raw, StringComparison.Ordinal))
             {
                 return entry.Ids;
             }
@@ -416,7 +424,7 @@ namespace ValheimClasses.State
                 }
             }
 
-            cache[cacheKey] = new CacheEntry { Raw = raw, Ids = ids };
+            byClass[classId] = new CacheEntry { Raw = raw, Ids = ids };
             return ids;
         }
 
@@ -699,8 +707,15 @@ namespace ValheimClasses.State
             }
 
             SaveSync.Write(player, Key(classId), raw);
-            string cacheKey = player.GetPlayerID().ToString() + ":" + classId;
-            cache[cacheKey] = new CacheEntry
+            long playerId = player.GetPlayerID();
+            Dictionary<string, CacheEntry> byClass;
+            if (!cache.TryGetValue(playerId, out byClass))
+            {
+                byClass = new Dictionary<string, CacheEntry>(StringComparer.Ordinal);
+                cache[playerId] = byClass;
+            }
+
+            byClass[classId] = new CacheEntry
             {
                 Raw = raw,
                 Ids = new HashSet<string>(ids ?? new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal)

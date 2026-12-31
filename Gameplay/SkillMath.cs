@@ -515,6 +515,16 @@ namespace ValheimClasses.Gameplay
         /// <summary>
         /// Highest unlocked row that shares this button.
         /// </summary>
+        private sealed class BestEntry
+        {
+            public string ClassId;
+            public int Level;
+            public int Learned;
+            public readonly Dictionary<string, SkillDef> ByButton = new Dictionary<string, SkillDef>();
+        }
+
+        private static readonly Dictionary<long, BestEntry> bestCache = new Dictionary<long, BestEntry>();
+
         public static SkillDef Best(Player player, string button)
         {
             SkillDef best = null;
@@ -523,6 +533,30 @@ namespace ValheimClasses.Gameplay
             {
                 return null;
             }
+
+            // Performance: the answer only changes with class, level, or learned skills, so reuse it between changes.
+            long bestId = player.GetPlayerID();
+            int bestLevel = Progress.GetLevel(player);
+            BestEntry entry;
+            if (!bestCache.TryGetValue(bestId, out entry))
+            {
+                entry = new BestEntry { Learned = -1 };
+                bestCache[bestId] = entry;
+            }
+
+            if (entry.ClassId != classId || entry.Level != bestLevel || entry.Learned != LearnedSkills.Revision)
+            {
+                entry.ClassId = classId;
+                entry.Level = bestLevel;
+                entry.Learned = LearnedSkills.Revision;
+                entry.ByButton.Clear();
+            }
+            else if (button != null && entry.ByButton.TryGetValue(button, out best))
+            {
+                return best;
+            }
+
+            best = null;
 
             IReadOnlyList<SkillDef> all = SkillCatalog.All;
             for (int i = 0; i < all.Count; i++)
@@ -537,6 +571,11 @@ namespace ValheimClasses.Gameplay
                 {
                     best = skill;
                 }
+            }
+
+            if (button != null)
+            {
+                entry.ByButton[button] = best;
             }
 
             return best;

@@ -357,7 +357,7 @@ namespace ValheimClasses.Gameplay
         {
             private static bool Prefix(Player __instance)
             {
-                return __instance == null || __instance.GetComponent<PracticeAlly>() == null;
+                return __instance == null || PracticeAlly.Live == 0 || __instance.GetComponent<PracticeAlly>() == null;
             }
         }
 
@@ -366,7 +366,7 @@ namespace ValheimClasses.Gameplay
         {
             private static bool Prefix(Player __instance)
             {
-                return __instance == null || __instance.GetComponent<PracticeAlly>() == null;
+                return __instance == null || PracticeAlly.Live == 0 || __instance.GetComponent<PracticeAlly>() == null;
             }
         }
 

@@ -15,6 +15,7 @@ namespace ValheimClasses.UI
     public sealed class SkillBar
     {
         private readonly List<GameObject> slots = new List<GameObject>();
+        private readonly List<RectTransform> slotRects = new List<RectTransform>();
         private readonly List<string> buttons = new List<string>();
         private readonly List<RawImage> icons = new List<RawImage>();
         private readonly List<Image> sweeps = new List<Image>();
@@ -289,12 +290,26 @@ namespace ValheimClasses.UI
                     continue;
                 }
 
-                RectTransform rect = slots[i].GetComponent<RectTransform>();
-                rect.anchorMin = new Vector2(0.5f, 0.5f);
-                rect.anchorMax = new Vector2(0.5f, 0.5f);
-                rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.sizeDelta = barSize;
-                rect.position = barOrigin + (barStep * i);
+                while (slotRects.Count <= i)
+                {
+                    slotRects.Add(null);
+                }
+
+                RectTransform rect = slotRects[i];
+                if (rect == null || rect.gameObject != slots[i])
+                {
+                    rect = slots[i].GetComponent<RectTransform>();
+                    slotRects[i] = rect;
+                }
+
+                // Performance: only write layout values that actually changed.
+                Vector2 center = new Vector2(0.5f, 0.5f);
+                if (rect.anchorMin != center) rect.anchorMin = center;
+                if (rect.anchorMax != center) rect.anchorMax = center;
+                if (rect.pivot != center) rect.pivot = center;
+                if (rect.sizeDelta != barSize) rect.sizeDelta = barSize;
+                Vector3 want = barOrigin + (barStep * i);
+                if (rect.position != want) rect.position = want;
             }
         }
 
@@ -552,6 +567,7 @@ namespace ValheimClasses.UI
             }
 
             slots.Clear();
+            slotRects.Clear();
             buttons.Clear();
             icons.Clear();
             sweeps.Clear();

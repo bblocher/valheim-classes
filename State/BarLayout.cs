@@ -24,9 +24,36 @@ namespace ValheimClasses.State
         /// </summary>
         public static Action Changed;
 
+        private static Player ensuredPlayer;
+        private static string ensuredClass;
+        private static string ensuredRaw;
+        private static int ensuredLevel = -1;
+        private static int ensuredLearned = -1;
+        private static int ensuredRevision = -1;
+
+        private static void RememberEnsure(Player player, string classId)
+        {
+            ensuredPlayer = player;
+            ensuredClass = classId;
+            ensuredRaw = SaveSync.Read(player, Key(classId)) ?? string.Empty;
+            ensuredLevel = Progress.GetLevel(player);
+            ensuredLearned = LearnedSkills.Revision;
+            ensuredRevision = Revision;
+        }
+
         public static void Ensure(Player player, string classId)
         {
             if (player == null || string.IsNullOrEmpty(classId))
+            {
+                return;
+            }
+
+            // Performance: the skill bar calls this every frame. Nothing below can change the bar unless the
+            // saved bar, level, learned skills, layout revision, or class changed since the last full pass.
+            string ensureRaw = SaveSync.Read(player, Key(classId)) ?? string.Empty;
+            int ensureLevel = Progress.GetLevel(player);
+            if (ensuredPlayer == player && ensuredClass == classId && ensuredRaw == ensureRaw
+                && ensuredLevel == ensureLevel && ensuredLearned == LearnedSkills.Revision && ensuredRevision == Revision)
             {
                 return;
             }
@@ -63,6 +90,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, SwapKey, "1");
                     SaveSync.Write(player, CadenceKey, "1");
                 }
+                RememberEnsure(player, classId);
                 return;
             }
 
@@ -96,6 +124,7 @@ namespace ValheimClasses.State
                     SaveSync.Write(player, SwapKey, "1");
                     SaveSync.Write(player, CadenceKey, "1");
                 }
+                RememberEnsure(player, classId);
                 return;
             }
 
@@ -433,6 +462,7 @@ namespace ValheimClasses.State
             {
                 Write(player, classId, level > seen ? level : seen, slots);
             }
+            RememberEnsure(player, classId);
         }
 
         private const string BeastKey = "ValheimClasses.BarBeasts";

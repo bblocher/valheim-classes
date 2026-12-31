@@ -647,6 +647,19 @@ namespace ValheimClasses.Gameplay
         internal Vector3 From;
         internal float Until;
 
+        /// <summary>Number of live fear markers, so monster AI can skip the lookup when nobody is feared.</summary>
+        internal static int Live;
+
+        private void OnEnable()
+        {
+            Live++;
+        }
+
+        private void OnDisable()
+        {
+            Live--;
+        }
+
         internal static void Register()
         {
             if (ZRoutedRpc.instance == null || ZRoutedRpc.instance == listening)
@@ -719,7 +732,7 @@ namespace ValheimClasses.Gameplay
 
         internal static bool Drive(BaseAI ai, float dt)
         {
-            if (ai == null || FleeMethod == null)
+            if (ai == null || FleeMethod == null || MonkFear.Live == 0)
             {
                 return false;
             }
