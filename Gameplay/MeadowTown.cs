@@ -19,7 +19,7 @@ namespace ValheimClasses.Gameplay
     {
         private const string TownKey = "vc_town";
         private const string HamletKey = "vc_hamlet";
-        private const float SettleSeconds = 10f;
+        private const float SettleSeconds = 5f;
         private const float ZoneSize = 64f;
         private const float MinOrigin = 120f;
         private const float MaxOrigin = 1100f;
@@ -49,7 +49,9 @@ namespace ValheimClasses.Gameplay
         private static bool building;
         private static float readyAt = -1f;
         private static float nextFlatten = -1f;
-        private static bool toldWait;
+        private static float nextReport;
+        private static bool quiet;
+        private static string holdReason = "";
         private static Vector3 center;
         private static int droppedRuins;
         private static int rejectBiome;
@@ -117,7 +119,8 @@ namespace ValheimClasses.Gameplay
                 building = false;
                 readyAt = -1f;
                 nextFlatten = -1f;
-                toldWait = false;
+                nextReport = 0f;
+                quiet = false;
                 droppedRuins = 0;
                 pads.Clear();
                 floors.Clear();
@@ -135,26 +138,81 @@ namespace ValheimClasses.Gameplay
                     hasCenter = ReadKey(HamletKey) || ReadKey(TownKey);
                 }
 
+                Report("this peer is not the server");
                 return;
             }
 
             TickServer();
         }
 
+        // One line every 10 seconds until the houses exist, so a stall is visible in the log.
+        private static void Report(string reason)
+        {
+            if (quiet || Time.time < nextReport)
+            {
+                return;
+            }
+
+            nextReport = Time.time + 10f;
+            string worldName = "unknown";
+            World world = ZNet.instance.GetWorld();
+            if (world != null && !string.IsNullOrEmpty(world.m_name))
+            {
+                worldName = world.m_name;
+            }
+
+            Player player = Player.m_localPlayer;
+            string where = "none";
+            if (player != null)
+            {
+                where = player.transform.position.x.ToString("0", CultureInfo.InvariantCulture)
+                    + ","
+                    + player.transform.position.z.ToString("0", CultureInfo.InvariantCulture);
+            }
+
+            Debug.Log(string.Format(
+                CultureInfo.InvariantCulture,
+                "Valheim Classes town: world {0}, server {1}, locations {2}, player {3}, center {4:0},{5:0}, townKey '{6}', hamletKey '{7}', reason {8}.",
+                worldName,
+                ZNet.instance.IsServer(),
+                ZoneSystem.instance.LocationsGenerated,
+                where,
+                center.x,
+                center.z,
+                KeyText(TownKey),
+                KeyText(HamletKey),
+                reason));
+            if (hamlet)
+            {
+                quiet = true;
+            }
+        }
+
+        private static string KeyText(string key)
+        {
+            string value;
+            if (!ZoneSystem.instance.GetGlobalKey(key, out value) || value == null)
+            {
+                return "";
+            }
+
+            return value;
+        }
+
         private static void TickServer()
         {
             if (!known)
             {
-                if (WorldGenerator.instance == null || ZDOMan.instance == null)
+                if (ZDOMan.instance == null)
                 {
-                    readyAt = -1f;
+                    Report("zone objects are not loaded");
                     return;
                 }
 
                 // A saved world can leave LocationsGenerated false after the keys are already loaded.
                 if (!ZoneSystem.instance.LocationsGenerated && Player.m_localPlayer == null)
                 {
-                    readyAt = -1f;
+                    Report("locations are not ready and there is no player");
                     return;
                 }
 
@@ -162,6 +220,13 @@ namespace ValheimClasses.Gameplay
                 if (readyAt < 0f)
                 {
                     readyAt = Time.time + SettleSeconds;
+                    Report("waiting for the saved keys");
+                    return;
+                }
+
+                if (Time.time < readyAt)
+                {
+                    Report("waiting for the saved keys");
                     return;
                 }
 
@@ -176,7 +241,19 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (!hasCenter || hamlet || building || Time.time < nextFlatten)
+            if (hamlet)
+            {
+                Report("hamlet key is set");
+                return;
+            }
+
+            if (!hasCenter || building)
+            {
+                Report(hasCenter ? "the build already ran" : "no town center was chosen");
+                return;
+            }
+
+            if (Time.time < nextFlatten)
             {
                 return;
             }
@@ -187,6 +264,10 @@ namespace ValheimClasses.Gameplay
                 if (PadsReady())
                 {
                     Build();
+                }
+                else
+                {
+                    Report(string.IsNullOrEmpty(holdReason) ? "ground is not ready" : holdReason);
                 }
             }
             catch (Exception ex)
@@ -200,9 +281,28 @@ namespace ValheimClasses.Gameplay
         {
             if (ZoneSystem.instance.GetGlobalKey(HamletKey))
             {
-                hamlet = true;
-                hasCenter = ReadKey(HamletKey);
-                return;
+                if (!ReadKey(HamletKey) && !ReadKey(TownKey))
+                {
+                    hamlet = true;
+                    Report("hamlet key is set but the coordinates did not parse");
+                    return;
+                }
+
+                hasCenter = true;
+                int floors = FloorsNear(center);
+                if (floors < 0 || floors >= 8)
+                {
+                    hamlet = true;
+                    Report(floors < 0
+                        ? "hamlet key is set and the zone could not be counted"
+                        : "hamlet already has " + floors.ToString(CultureInfo.InvariantCulture) + " wood floors");
+                    return;
+                }
+
+                Debug.LogWarning(
+                    "Valheim Classes hamlet key is set but only "
+                    + floors.ToString(CultureInfo.InvariantCulture)
+                    + " wood floors are near the saved spot. Building the houses.");
             }
 
             if (ZoneSystem.instance.GetGlobalKey(TownKey))
@@ -337,6 +437,12 @@ namespace ValheimClasses.Gameplay
                         pad.Ready = true;
                         pads[i] = pad;
                     }
+                    else
+                    {
+                        holdReason = PlayerNear()
+                            ? "no ground height at the town"
+                            : "player is not within 80 m of the town";
+                    }
                 }
 
                 if (!pads[i].Ready)
@@ -345,17 +451,45 @@ namespace ValheimClasses.Gameplay
                 }
             }
 
-            if (!all && !toldWait)
+            if (!all && string.IsNullOrEmpty(holdReason))
             {
-                toldWait = true;
-                Debug.Log(string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Valheim Classes is waiting for the ground around {0:0}, {1:0} before it builds the hamlet.",
-                    center.x,
-                    center.z));
+                holdReason = "ground is not ready";
             }
 
             return all;
+        }
+
+        // Wood floors already saved near the center. -1 means the zone list could not be read.
+        private static int FloorsNear(Vector3 point)
+        {
+            if (ZNetScene.instance == null)
+            {
+                return -1;
+            }
+
+            List<ZDO> list = Zdos(point);
+            if (list == null)
+            {
+                return -1;
+            }
+
+            int count = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                ZDO zdo = list[i];
+                if (zdo == null || Utils.DistanceXZ(zdo.GetPosition(), point) > 30f)
+                {
+                    continue;
+                }
+
+                GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                if (prefab != null && prefab.name == "wood_floor")
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         // The first heightmap that contains a point can be the distant lod. Houses need the loaded zone.
@@ -385,14 +519,20 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            if (!PlayerNear() || WorldGenerator.instance == null)
+            if (PlayerNear() && WorldGenerator.instance != null)
             {
-                return false;
+                Color mask;
+                height = WorldGenerator.instance.GetHeight(pad.x, pad.z, out mask);
+                return true;
             }
 
-            Color mask;
-            height = WorldGenerator.instance.GetHeight(pad.x, pad.z, out mask);
-            return true;
+            if (PlayerNear() && Player.m_localPlayer != null)
+            {
+                height = Player.m_localPlayer.transform.position.y;
+                return true;
+            }
+
+            return false;
         }
 
         private static bool PlayerNear()
@@ -403,7 +543,7 @@ namespace ValheimClasses.Gameplay
                 return false;
             }
 
-            return Utils.DistanceXZ(player.transform.position, center) <= 40f;
+            return Utils.DistanceXZ(player.transform.position, center) <= 80f;
         }
 
         private static void Build()
