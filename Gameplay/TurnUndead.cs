@@ -62,14 +62,13 @@ namespace ValheimClasses.Gameplay
             look.Normalize();
 
             // Always show the holy turn-ward flash on cast (spell fires even without a target)
-            EffectVisuals.Flash(player.GetCenterPoint() + look * 1.4f, "gold", 3.0f);
+            EffectVisuals.Flash(player.GetCenterPoint() + look * 1.4f, "gold", 2.2f, 0.7f);
 
             Character undeadTarget = FindBestTarget(player, origin, look, range, true);
             if (undeadTarget != null)
             {
                 MonkFear.Send(player, undeadTarget, duration);
                 Statuses.FromSkill(undeadTarget, Status, "gold", duration, duration, skill, false);
-                EffectVisuals.Flash(undeadTarget.GetCenterPoint(), "spirit", 3.6f);
                 TurnUndeadVfx.Broadcast(undeadTarget, duration);
                 return;
             }
