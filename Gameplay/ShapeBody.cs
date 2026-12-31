@@ -178,14 +178,13 @@ namespace ValheimClasses.Gameplay
         private Transform wingBone;
         private Transform wingBody;
         private bool wingSearched;
-        private float lastWingHeight;
         private float wingPeak;
         private float wingTrough;
-        private bool wingFalling;
+        private bool wingAwaitingRise;
         private bool wingSampled;
         private float lastFlapSound = -10f;
         private float lastAnimPhase = -1f;
-        private const float FlapCooldown = 0.15f;
+        private const float FlapCooldown = 0.4f;
 
         // Finds a wing bone on the copied drake, preferring the outer wing so the swing is largest.
         private void FindWing()
@@ -236,8 +235,8 @@ namespace ValheimClasses.Gameplay
 
         /// <summary>
         /// Plays one wing-flap sound on each downward sweep of the drake's wing.
-        /// The wing bone's height relative to the body is followed each frame: a downstroke is the drop from the top
-        /// of a beat, and the sound plays once the wing has fallen past part of that beat. Still or gliding wings stay silent.
+        /// The wing's vertical position relative to the body is measured in world units.
+        /// One sound plays per downstroke, after which the wing must rise again.
         /// </summary>
         private void BeatWings()
         {
@@ -252,46 +251,37 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float height = wingBody.InverseTransformPoint(wingBone.position).y;
+            // Spine2 inherits the Drake armature's 100x scale. Measuring in that bone's local space
+            // made real wing beats smaller than the detection thresholds and silenced the sound.
+            float height = Vector3.Dot(wingBone.position - wingBody.position, transform.up);
+            const float Threshold = 0.16f;
             if (!wingSampled)
             {
                 wingSampled = true;
-                lastWingHeight = height;
                 wingPeak = height;
                 wingTrough = height;
                 return;
             }
 
-            float delta = height - lastWingHeight;
-            lastWingHeight = height;
-            float range = wingPeak - wingTrough;
-            if (delta > 0.0005f)
+            if (!wingAwaitingRise)
             {
-                if (wingFalling)
-                {
-                    // Rising again: this low point starts the next beat.
-                    wingFalling = false;
-                    wingTrough = height;
-                    wingPeak = height;
-                }
-
                 wingPeak = Mathf.Max(wingPeak, height);
-            }
-            else if (delta < -0.0005f)
-            {
-                if (!wingFalling)
+                if (wingPeak - height >= Threshold)
                 {
-                    wingFalling = true;
+                    wingAwaitingRise = true;
+                    wingTrough = height;
+                    if (Time.time - lastFlapSound >= FlapCooldown)
+                    {
+                        PlayFlap();
+                    }
                 }
-
+            }
+            else
+            {
                 wingTrough = Mathf.Min(wingTrough, height);
-                // Only a real beat counts, not a small bob. The threshold is a share of the last full swing.
-                float swing = Mathf.Max(range, wingPeak - wingTrough);
-                float drop = wingPeak - height;
-                if (swing > 0.015f && drop > swing * 0.35f && Time.time - lastFlapSound >= FlapCooldown)
+                if (height - wingTrough >= Threshold)
                 {
-                    PlayFlap();
-                    // Wait for the next rise before another sound.
+                    wingAwaitingRise = false;
                     wingPeak = height;
                 }
             }
