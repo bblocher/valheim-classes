@@ -75,10 +75,15 @@ namespace ValheimClasses.Gameplay
             }
 
             Character livingTarget = FindBestTarget(player, origin, look, range, false);
-            if (livingTarget != null)
+            if (livingTarget != null && !(IsBoss(livingTarget) && SkillCast.IsUndead(livingTarget)))
             {
                 EffectVisuals.Say(player, "Turn Undead only affects the undead.");
             }
+        }
+
+        private static bool IsBoss(Character c)
+        {
+            return c.IsBoss() || c.GetFaction() == Character.Faction.Boss;
         }
 
         private static Character FindBestTarget(Player player, Vector3 origin, Vector3 look, float range, bool undeadOnly)
@@ -101,7 +106,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (undeadOnly && !SkillCast.IsUndead(c))
+                if (undeadOnly && (!SkillCast.IsUndead(c) || IsBoss(c)))
                 {
                     continue;
                 }
