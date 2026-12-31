@@ -134,8 +134,8 @@ namespace ValheimClasses.Gameplay
             damage = Mathf.Max(10f, dmg);
             whinnyWait = UnityEngine.Random.Range(14f, 20f);
 
-            rideStart = SnapGround(spawnPos);
-            rideEnd = SnapGround(rallyPos);
+            rideStart = SnapGroundInstant(spawnPos);
+            rideEnd = SnapGroundInstant(rallyPos);
             transform.position = rideStart;
             Vector3 flat = rideEnd - rideStart;
             flat.y = 0f;
@@ -629,7 +629,7 @@ namespace ValheimClasses.Gameplay
                 float t = Mathf.Clamp01(rideElapsed / RideDuration);
                 float smooth = t * t * (3f - 2f * t);
                 Vector3 nextPos = Vector3.Lerp(rideStart, rideEnd, smooth);
-                nextPos = SnapGround(nextPos);
+                nextPos = SnapGround(nextPos, dt);
                 Vector3 step = nextPos - transform.position;
                 moveSpeed = step.magnitude / Mathf.Max(0.001f, dt);
                 transform.position = nextPos;
@@ -673,6 +673,8 @@ namespace ValheimClasses.Gameplay
                 ApplyRigidFade(fade);
                 AnimateMountAndRiderRigid(dt, moveSpeed);
             }
+
+            UpdateSlopePitch(dt);
 
             if (glowLight != null)
             {
@@ -855,7 +857,7 @@ namespace ValheimClasses.Gameplay
             {
                 speed = Mathf.Min(maxSpeed, (dist - desiredDist) * 4.2f + 2.0f);
                 Vector3 nextPos = transform.position + toGoal.normalized * (speed * dt);
-                transform.position = SnapGround(nextPos);
+                transform.position = SnapGround(nextPos, dt);
             }
 
             // Start sword swing when in melee range of an enemy
@@ -1060,46 +1062,104 @@ namespace ValheimClasses.Gameplay
             }
         }
 
-        private Vector3 SnapGround(Vector3 pos)
+        private static bool snapRejectLogged;
+        private const float MaxSnapJump = 1.5f;
+        private const float RejectSnapCorrection = 2f;
+        private const float GroundFollowRate = 10f;
+        private Transform slopePivot;
+        private float slopePitch;
+        private bool slopePivotReady;
+
+        /// <summary>Terrain height only (ZoneSystem terrain ray mask), never trees, rocks, roofs or the knight itself.</summary>
+        private static bool TerrainHeight(Vector3 pos, out float height)
         {
-            // ZoneSystem.GetSolidHeight raycasts the Default layer. The knight's own
-            // capsule is on Default and has no rigidbody, so that ray lands on the
-            // capsule and lifts the knight by about its own height every frame.
-            Vector3 origin = pos + Vector3.up * 1000f;
-            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 2000f, ~0, QueryTriggerInteraction.Ignore);
-            float best = float.NegativeInfinity;
-            bool found = false;
-            for (int i = 0; i < hits.Length; i++)
+            height = pos.y;
+            if (ZoneSystem.instance == null)
             {
-                Collider hitCollider = hits[i].collider;
-                if (hitCollider == null || hitCollider.isTrigger)
-                {
-                    continue;
-                }
-
-                if (hitCollider.transform == transform || hitCollider.transform.IsChildOf(transform))
-                {
-                    continue;
-                }
-
-                if (hitCollider.attachedRigidbody != null)
-                {
-                    continue;
-                }
-
-                if (hits[i].point.y > best)
-                {
-                    best = hits[i].point.y;
-                    found = true;
-                }
+                return false;
             }
 
-            if (found)
+            return ZoneSystem.instance.GetGroundHeight(pos, out height);
+        }
+
+        private Vector3 SnapGroundInstant(Vector3 pos)
+        {
+            if (TerrainHeight(pos, out float h))
             {
-                pos.y = best;
+                pos.y = h;
             }
 
             return pos;
+        }
+
+        private Vector3 SnapGround(Vector3 pos, float dt)
+        {
+            // Terrain only: the old all-layer raycast took the highest solid hit, so tree canopies,
+            // rocks and roofs lifted the knight into the air (and it looked like it vanished).
+            if (!TerrainHeight(pos, out float target))
+            {
+                pos.y = transform.position.y;
+                return pos;
+            }
+
+            float current = transform.position.y;
+            float correction = target - current;
+            if (correction > RejectSnapCorrection)
+            {
+                // Never jump upward by more than 2 m in one snap; ease up at the capped rate instead.
+                if (!snapRejectLogged)
+                {
+                    snapRejectLogged = true;
+                    Debug.Log("Valheim Classes: celestial knight rejected ground snap correction of " + correction.ToString("F2") + " m (terrain " + target.ToString("F2") + ", knight " + current.ToString("F2") + ")");
+                }
+            }
+
+            // Smooth toward the terrain, limited by a climb rate and a hard per-frame cap.
+            float smoothed = Mathf.Lerp(current, target, 1f - Mathf.Exp(-GroundFollowRate * dt));
+            float maxStep = Mathf.Min(MaxSnapJump, Mathf.Max(0.05f, 14f * dt));
+            float delta = Mathf.Clamp(smoothed - current, -maxStep, maxStep);
+            // A rejected correction still eases back, but never faster than the cap, so it cannot pop.
+            pos.y = current + delta;
+            return pos;
+        }
+
+        private void UpdateSlopePitch(float dt)
+        {
+            if (!slopePivotReady)
+            {
+                slopePivotReady = true;
+                GameObject pivot = new GameObject("vc_celestial_slope_pivot");
+                pivot.transform.SetParent(transform, false);
+                slopePivot = pivot.transform;
+            }
+
+            // Keep every visual under the pivot so the collider and root stay upright.
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = transform.GetChild(i);
+                if (child != slopePivot)
+                {
+                    child.SetParent(slopePivot, true);
+                }
+            }
+
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            float want = 0f;
+            if (fwd.sqrMagnitude > 0.001f)
+            {
+                fwd.Normalize();
+                Vector3 front = transform.position + fwd * 1.1f;
+                Vector3 back = transform.position - fwd * 1.1f;
+                if (TerrainHeight(front, out float hf) && TerrainHeight(back, out float hb))
+                {
+                    want = -Mathf.Atan2(hf - hb, 2.2f) * Mathf.Rad2Deg;
+                    want = Mathf.Clamp(want, -22f, 22f);
+                }
+            }
+
+            slopePitch = Mathf.Lerp(slopePitch, want, 1f - Mathf.Exp(-6f * dt));
+            slopePivot.localRotation = Quaternion.Euler(slopePitch, 0f, 0f);
         }
 
         private static int CountHorseParts(HorseObjLoader.HorseRig rig)

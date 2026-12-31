@@ -9,7 +9,7 @@ namespace ValheimClasses.Gameplay
     /// <summary>
     /// Audio cues for the Celestial Knight:
     /// - Vanilla Valheim sword swing (sfx_sword_swing) and sword hit (sfx_sword_hit) prefabs.
-    /// - Crisp broadband hollow horse-hoof clop + dirt scuff (ck_hooves.wav), routed through
+    /// - Deeper, slightly muffled hollow horse-hoof clop (ck_hooves.wav, pitched down ~23% and low-passed near 2.3 kHz), routed through
     ///   Valheim's AudioMan SFX mixer group, played per footfall with alternating front/rear
     ///   clip-clop pitch and 3-30 m 3D rolloff.
     /// - Public Domain horse neigh (ck_whinny.wav) routed through Valheim's SFX mixer group
@@ -138,7 +138,8 @@ namespace ValheimClasses.Gameplay
         {
             EnsureLoaded();
             // Alternating front ("clip") and hind ("clop") pitch gives unmistakable horse hoof cadence
-            float basePitch = frontHoof ? 1.10f : 0.91f;
+            // Slightly lower pitch center so each footfall sits deeper (0.3.382)
+            float basePitch = frontHoof ? 1.04f : 0.86f;
             float jitter = UnityEngine.Random.Range(-0.04f, 0.04f);
             float vol = galloping ? UnityEngine.Random.Range(0.76f, 0.88f) : UnityEngine.Random.Range(0.62f, 0.74f);
             PlayClip(hooves, pos, vol, basePitch + jitter, 3f, 30f);
