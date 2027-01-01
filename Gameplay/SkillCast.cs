@@ -2234,7 +2234,7 @@ namespace ValheimClasses.Gameplay
                 level = 1;
             }
 
-            float seconds = 60f * (1f + level) * NatureSkill.Factor(player);
+            float seconds = 900f;
             bool skull = skill.ClassId == "necromancer";
             bool fireflies = skill.ClassId == "druid";
             bool fireOrbs = skill.ClassId == "magician";
@@ -9509,7 +9509,7 @@ namespace ValheimClasses.Gameplay
                     break;
                 case "light":
                     AddPair(lines, "Range", skill.A, NowLight(player, skill.A));
-                    AddPair(lines, "Minutes", 1f + skill.Level, 1f + (player == null ? skill.Level : (Progress.GetLevel(player) + 1f) * NatureSkill.Factor(player) - 1f));
+                    lines.Add("Minutes 15");
                     break;
                 case "shape":
                     AddShapeLines(lines, player, skill, form);
