@@ -46,7 +46,7 @@ namespace ValheimClasses.Catalog
                     return "+" + points + " eitr";
                 case "cha":
                     // Songs and other classes' pets gain 0.3 percent per point; taunt and howl reach (threat) gains 0.2 percent per point.
-                    return "+" + Num(points * 0.3f) + "% songs and pets, +" + Num(points * 0.2f) + "% threat";
+                    return "+" + Num(points * 0.3f) + "% songs and pets, +" + Num(points * 0.2f) + "% threat, +" + Num2(points * 0.25f) + "% mind control chance, +" + Num(points * 0.5f) + "% duration";
                 default:
                     return string.Empty;
             }
@@ -66,7 +66,7 @@ namespace ValheimClasses.Catalog
                 case "agi": return "You move faster and your stamina pool is larger.";
                 case "int": return "Magic damage and healing are stronger.";
                 case "wis": return "Each point adds 1 eitr.";
-                case "cha": return "Songs, pets, and threat are stronger.";
+                case "cha": return "Songs, pets, threat, and mind control are stronger.";
                 default: return string.Empty;
             }
         }

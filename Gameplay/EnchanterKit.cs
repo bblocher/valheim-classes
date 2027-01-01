@@ -7,35 +7,134 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Enchanter cast handlers. A normal foe can be held or slowed. A boss is only slowed.
-    /// Rune charges already land on weapon hits. Gloss adds charges and a spirit rider on top of that.
+    /// Enchanter cast handlers: Weight, Echo, concentration-based mind-control Entrance,
+    /// cast AoE buffs (Clarity, Haste, Invigorate), Linger sleep extension, and scaling math.
     /// </summary>
     public static class EnchanterKit
     {
+        /// <summary>Status id for Enchanter cast AoE Clarity (eitr regeneration).</summary>
+        public const string ClarityStatus = "vc_enc_clarity";
+
+        /// <summary>Status id for Enchanter cast AoE Haste (attack speed).</summary>
+        public const string HasteStatus = "vc_enc_haste";
+
+        /// <summary>Status id for Enchanter cast AoE Invigorate (stamina regeneration).</summary>
+        public const string VigorStatus = "vc_enc_vigor";
+
+        /// <summary>Status id for Enchanter concentration mind control (Entrance).</summary>
+        public const string MindControlStatus = "vc_enc_charm";
+
         private const string ArmsName = "vc_enc_arms";
         private const float WeightRadius = 8f;
+        private const float BuffRadius = 20f;
         private const float CharmReach = 22f;
         private const float EchoReach = 22f;
-        private const float HeldSeconds = 8f;
-        private const float GrandHeldSeconds = 14f;
-        private const float BossSlowSeconds = 4f;
-        private const float GrandBossSlowSeconds = 8f;
         private const float LingerSeconds = 4f;
-        private const int GlossCharges = 2;
-        private const float RiderShare = 0.6f;
         private const float SwingFloor = 0.5f;
-
-        private static bool glossWait;
-        private static bool inRider;
-        private static int runeBefore;
-        private static float runeBonus;
+        private const float BreakTickSeconds = 4f;
 
         /// <summary>
-        /// Slows foes around the enchanter. Their swings slow too. A boss is only slowed.
+        /// Concentration cost of Entrance: starts at 50 at level 20, decreases slightly with level and Enchantment skill,
+        /// and is further reduced by the level 54 Dominion passive (encConc).
         /// </summary>
-        /// <param name="player">The enchanter casting Weight. Null fails the cast.</param>
-        /// <param name="skill">The Weight row. Its A is move speed and its B is seconds. Null fails the cast.</param>
-        /// <returns>True when at least one foe was slowed.</returns>
+        /// <param name="level">Enchanter class level.</param>
+        /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
+        /// <param name="dominionStat">Dominion passive value (0 or ~0.25).</param>
+        /// <returns>Concentration meter cost per mind-controlled target.</returns>
+        internal static float EntranceConcentrationCost(int level, float enchantment, float dominionStat)
+        {
+            float lvlDrop = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 8f;
+            float skillDrop = Mathf.Clamp01(enchantment / 100f) * 6f;
+            float cost = Mathf.Max(30f, 50f - lvlDrop - skillDrop);
+            if (dominionStat > 0f)
+            {
+                cost *= Mathf.Clamp(1f - dominionStat, 0.45f, 1f);
+            }
+
+            return Mathf.Max(18f, cost);
+        }
+
+        /// <summary>
+        /// Initial apply success chance for Entrance (0.40 to 0.95), scaled by level, Enchantment skill, and Charisma.
+        /// </summary>
+        /// <param name="level">Enchanter class level.</param>
+        /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
+        /// <param name="charisma">Bought Charisma points (0 to 100).</param>
+        /// <returns>Probability between 0.40 and 0.95.</returns>
+        internal static float EntranceApplyChance(int level, float enchantment, int charisma)
+        {
+            float lvlTerm = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.14f;
+            float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.14f;
+            float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.0025f;
+            return Mathf.Clamp(0.60f + lvlTerm + skillTerm + chaTerm, 0.40f, 0.95f);
+        }
+
+        /// <summary>
+        /// Per-tick (every 4 s) chance that Entrance breaks early, reduced by level, Enchantment skill, and Charisma.
+        /// </summary>
+        /// <param name="level">Enchanter class level.</param>
+        /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
+        /// <param name="charisma">Bought Charisma points (0 to 100).</param>
+        /// <returns>Per-tick break probability between 0.02 and 0.18.</returns>
+        internal static float EntranceBreakChancePerTick(int level, float enchantment, int charisma)
+        {
+            float lvlDrop = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.05f;
+            float skillDrop = Mathf.Clamp01(enchantment / 100f) * 0.05f;
+            float chaDrop = Mathf.Clamp(charisma, 0, 100) * 0.0005f;
+            return Mathf.Clamp(0.16f - lvlDrop - skillDrop - chaDrop, 0.02f, 0.18f);
+        }
+
+        /// <summary>
+        /// Maximum duration of Entrance in seconds, scaled by level, Enchantment skill, and Charisma.
+        /// </summary>
+        /// <param name="level">Enchanter class level.</param>
+        /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
+        /// <param name="charisma">Bought Charisma points (0 to 100).</param>
+        /// <param name="baseSeconds">Catalog base duration in seconds.</param>
+        /// <returns>Duration in seconds.</returns>
+        internal static float EntranceDuration(int level, float enchantment, int charisma, float baseSeconds)
+        {
+            float baseDur = baseSeconds > 1f ? baseSeconds : 45f;
+            float lvlMult = 1f + (Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.35f);
+            float skillMult = 1f + (Mathf.Clamp01(enchantment / 100f) * 0.40f);
+            float chaMult = 1f + (Mathf.Clamp(charisma, 0, 100) * 0.005f);
+            return baseDur * lvlMult * skillMult * chaMult;
+        }
+
+        /// <summary>
+        /// Number of Rune weapon-hit charges granted by an Enchanter: 4 base, scaling with class level and Enchantment skill up to 12.
+        /// </summary>
+        /// <param name="level">Enchanter class level.</param>
+        /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
+        /// <returns>Charge count from 4 to 12.</returns>
+        internal static int RuneCharges(int level, float enchantment)
+        {
+            int fromLevel = Mathf.Max(0, (level - 22) / 14);
+            int fromSkill = Mathf.FloorToInt(Mathf.Clamp(enchantment, 0f, 100f) / 25f);
+            return Mathf.Clamp(4 + fromLevel + fromSkill, 4, 12);
+        }
+
+        /// <summary>
+        /// Returns Rune charges for the casting player (4 for non-Enchanters, scaled for Enchanters).
+        /// </summary>
+        /// <param name="player">The casting player.</param>
+        /// <returns>Rune hit charge count.</returns>
+        internal static int RuneChargesFor(Player player)
+        {
+            if (!IsEnchanter(player))
+            {
+                return 4;
+            }
+
+            return RuneCharges(Progress.GetLevel(player), EnchantmentSkill.Level(player));
+        }
+
+        /// <summary>
+        /// Slows foes around the Enchanter. Their swings slow too. Spawns VFX around the caster and on every affected foe.
+        /// </summary>
+        /// <param name="player">The Enchanter casting Weight. Null fails the cast.</param>
+        /// <param name="skill">The Weight row. Its A is move speed and its B is seconds.</param>
+        /// <returns>True when the cast completes.</returns>
         [ClassCast("encweight")]
         public static bool Weight(Player player, SkillDef skill)
         {
@@ -45,7 +144,11 @@ namespace ValheimClasses.Gameplay
             }
 
             float factor = skill.A > 0f && skill.A < 1f ? skill.A : 0.55f;
-            float seconds = skill.B > 1f ? skill.B : 8f;
+            float encFactor = EnchantmentSkill.Factor(player);
+            float baseSec = skill.B > 1f ? skill.B : 8f;
+            float seconds = baseSec * SkillMath.GrowthMild(player) * encFactor;
+            float swingSlow = Mathf.Clamp(0.64f - ((encFactor - 1f) * 0.16f), 0.52f, 0.64f);
+
             int slowed = 0;
             List<Character> all = Character.GetAllCharacters();
             Vector3 origin = player.transform.position;
@@ -58,27 +161,29 @@ namespace ValheimClasses.Gameplay
                 }
 
                 bool boss = SkillCast.Boss(foe);
-                // Bosses keep most of their speed. The slow never drops them to a root.
                 float move = boss ? 0.6f : factor;
                 float time = boss ? Mathf.Max(3f, seconds * 0.75f) : seconds;
                 float cut = boss ? 0.1f : 0.16f;
                 SkillCast.ApplySlow(foe, move, time, cut, skill);
-                HoldArms(foe, player, time, boss ? 0.84f : 0.62f);
+                HoldArms(foe, player, time, boss ? 0.84f : swingSlow);
                 EffectVisuals.Flash(foe.transform.position, "slow", 2.5f);
+                EnchanterVfx.AttachWeightTargetVfx(foe, time);
                 slowed++;
             }
 
-
             EffectVisuals.Flash(player.transform.position, "slow", WeightRadius);
+            EnchanterVfx.SpawnWeightCastVfx(player, WeightRadius);
+            ClericSummons.PlaySfx(player.transform.position, true, 0.8f, "sfx_staff_elder_cast", "sfx_demister_start");
+            EnchantmentSkill.Train(player, slowed > 0 ? 1.0f : 0.5f);
             EffectVisuals.Say(player, skill.Name + ".");
             return true;
         }
 
         /// <summary>
-        /// Hits your target with spirit. A foe that is asleep or slowed takes more.
+        /// Hits the target with spirit damage scaled by class level and Enchantment. Sleeping or slowed foes take more.
         /// </summary>
-        /// <param name="player">The enchanter casting Echo. Null fails the cast.</param>
-        /// <param name="skill">The Echo row. Its A is the hit before level. Null fails the cast.</param>
+        /// <param name="player">The Enchanter casting Echo.</param>
+        /// <param name="skill">The Echo skill row.</param>
         /// <returns>True when the hit landed.</returns>
         [ClassCast("encecho")]
         public static bool Echo(Player player, SkillDef skill)
@@ -95,27 +200,157 @@ namespace ValheimClasses.Gameplay
                 return SkillCast.MissClassAttack(player, skill, "spirit");
             }
 
-            float amount = Spell(player, skill.A > 0f ? skill.A : 24f);
+            float hit = skill.A * SkillMath.Power(player) * SkillMath.Growth(player) * EnchantmentSkill.Factor(player);
             if (Statuses.Has(target, "vc_sleep") || Statuses.Has(target, "vc_slow") || Statuses.Has(target, ArmsName))
             {
-                amount *= 1.45f;
+                hit *= 1.5f;
             }
 
-            EffectVisuals.ShowShot(player.GetEyePoint(), target.GetCenterPoint(), "spirit", false);
-            EffectVisuals.Hit(target, player, "spirit", amount, true);
-            EffectVisuals.Say(player, skill.Name + ".");
+            EffectVisuals.Hit(target, player, "spirit", hit, false);
+            EffectVisuals.Flash(target.transform.position, "violet", 3.5f);
+            EnchantmentSkill.Train(player, 1.0f);
             return true;
         }
 
         /// <summary>
-        /// Holds a normal foe in place and sends a copy to fight, unless that foe is a wolf.
-        /// A boss is only slowed. The level 80 row on this button lasts longer.
+        /// Casts Clarity: AoE buff increasing eitr regeneration for the Enchanter and nearby allies.
         /// </summary>
-        /// <param name="player">The enchanter casting Entrance. Null fails the cast.</param>
-        /// <param name="skill">The Entrance row that was cast, including the level 80 upgrade. Null fails the cast.</param>
-        /// <returns>True when the foe was held or the boss was slowed.</returns>
+        /// <param name="player">The casting Enchanter.</param>
+        /// <param name="skill">The Clarity skill row.</param>
+        /// <returns>True when cast.</returns>
+        [ClassCast("encclarity")]
+        public static bool Clarity(Player player, SkillDef skill)
+        {
+            if (!IsEnchanter(player) || skill == null)
+            {
+                return Miss(player, "Nothing happens.");
+            }
+
+            float bonus = ClarityBonus(player, skill);
+            float seconds = BuffDuration(player, skill);
+            ApplyAoEBuff(player, skill, ClarityStatus, "eitr", seconds, bonus,
+                delegate (ClassStatus s) { s.EitrRegenAdd = bonus; },
+                new Color(0.45f, 0.78f, 1f, 0.85f),
+                new Color(0.62f, 0.35f, 1f, 0.65f));
+            return true;
+        }
+
+        /// <summary>
+        /// Casts Haste: AoE buff increasing attack speed for the Enchanter and nearby allies.
+        /// </summary>
+        /// <param name="player">The casting Enchanter.</param>
+        /// <param name="skill">The Haste skill row.</param>
+        /// <returns>True when cast.</returns>
+        [ClassCast("enchaste")]
+        public static bool Haste(Player player, SkillDef skill)
+        {
+            if (!IsEnchanter(player) || skill == null)
+            {
+                return Miss(player, "Nothing happens.");
+            }
+
+            float bonus = HasteBonus(player, skill);
+            float seconds = BuffDuration(player, skill);
+            ApplyAoEBuff(player, skill, HasteStatus, "haste", seconds, bonus,
+                delegate (ClassStatus s) { s.AttackSpeedAdd = bonus; },
+                new Color(1f, 0.82f, 0.38f, 0.85f),
+                new Color(0.75f, 0.42f, 1f, 0.65f));
+            return true;
+        }
+
+        /// <summary>
+        /// Casts Invigorate: AoE buff increasing stamina regeneration for the Enchanter and nearby allies.
+        /// </summary>
+        /// <param name="player">The casting Enchanter.</param>
+        /// <param name="skill">The Invigorate skill row.</param>
+        /// <returns>True when cast.</returns>
+        [ClassCast("encvigor")]
+        public static bool Invigorate(Player player, SkillDef skill)
+        {
+            if (!IsEnchanter(player) || skill == null)
+            {
+                return Miss(player, "Nothing happens.");
+            }
+
+            float bonus = VigorBonus(player, skill);
+            float seconds = BuffDuration(player, skill);
+            ApplyAoEBuff(player, skill, VigorStatus, "stamina", seconds, bonus,
+                delegate (ClassStatus s) { s.StaminaRegenAdd = bonus; },
+                new Color(0.45f, 0.96f, 0.52f, 0.85f),
+                new Color(0.95f, 0.88f, 0.35f, 0.65f));
+            return true;
+        }
+
+        internal static float ClarityBonus(Player player, SkillDef skill)
+        {
+            float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
+            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+        }
+
+        internal static float HasteBonus(Player player, SkillDef skill)
+        {
+            float baseVal = skill != null && skill.A > 0f ? skill.A : 0.20f;
+            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+        }
+
+        internal static float VigorBonus(Player player, SkillDef skill)
+        {
+            float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
+            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+        }
+
+        internal static float BuffDuration(Player player, SkillDef skill)
+        {
+            float baseSec = skill != null && skill.B > 1f ? skill.B : 90f;
+            return player == null ? baseSec : baseSec * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+        }
+
+        private static void ApplyAoEBuff(
+            Player caster,
+            SkillDef skill,
+            string statusName,
+            string token,
+            float seconds,
+            float power,
+            System.Action<ClassStatus> bind,
+            Color primary,
+            Color accent)
+        {
+            Vector3 origin = caster.transform.position;
+            List<Player> players = GameRefs.Players;
+            for (int i = 0; i < players.Count; i++)
+            {
+                Player ally = players[i];
+                if (ally == null || ally.IsDead())
+                {
+                    continue;
+                }
+
+                if (ally != caster && Vector3.Distance(origin, ally.transform.position) > BuffRadius)
+                {
+                    continue;
+                }
+
+                Statuses.FromSkill(ally, statusName, token, seconds, power, skill, true, bind);
+                EnchanterVfx.SpawnAllyBuffBurst(ally, primary, accent);
+            }
+
+            EnchanterVfx.SpawnAoEBuffVfx(origin, BuffRadius, primary, accent);
+            ClericSummons.PlaySfx(origin, true, 0.85f, "sfx_staff_elder_cast", "sfx_demister_start");
+            EnchantmentSkill.Train(caster, 1.0f);
+            EffectVisuals.Say(caster, skill.Name + ".");
+        }
+
+        /// <summary>
+        /// Concentration-based mind control (Entrance): seizes a non-boss creature so it fights for the Enchanter.
+        /// May fail to apply or break early on periodic ticks; level, Enchantment, and Charisma improve success,
+        /// resistance to breaking, and duration.
+        /// </summary>
+        /// <param name="player">The Enchanter casting Entrance.</param>
+        /// <param name="skill">The Entrance skill row.</param>
+        /// <returns>True when the cast attempt is executed.</returns>
         [ClassCast("enccharm")]
-        public static bool Charm(Player player, SkillDef skill)
+        public static bool Entrance(Player player, SkillDef skill)
         {
             if (!IsEnchanter(player) || skill == null)
             {
@@ -126,48 +361,101 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player, CharmReach, out tooFar);
             if (target == null)
             {
-                return SkillCast.MissClassAttack(player, skill, "spirit");
+                return Miss(player, tooFar ? "Too far away." : "No target.");
             }
 
-            // The upgrade row is the only one that holds and slows longer.
-            bool grand = skill.Level >= 80;
-            float held = grand ? GrandHeldSeconds : HeldSeconds;
-            float bossTime = grand ? GrandBossSlowSeconds : BossSlowSeconds;
             if (SkillCast.Boss(target))
             {
-                SkillCast.ApplySlow(target, grand ? 0.42f : 0.6f, bossTime, 0.12f, skill);
-                HoldArms(target, player, bossTime, grand ? 0.75f : 0.84f);
-                EffectVisuals.Flash(target.transform.position, "violet", 4f);
-                EffectVisuals.Say(player, skill.Name + ". The boss slows.");
+                return Miss(player, "Entrance does not work on bosses.");
+            }
+
+            if (target.IsTamed() || target.GetComponent<EnchanterMindControl>() != null)
+            {
+                return Miss(player, "That creature is already controlled.");
+            }
+
+            int level = Progress.GetLevel(player);
+            float enc = EnchantmentSkill.Level(player);
+            int cha = Progress.AttributePoints(player, "cha");
+            float concCost = EntranceConcentrationCost(level, enc, SkillMath.Stat(player, "encConc"));
+
+            if (Concentration.Meter(player) + concCost >= Concentration.MeterMax)
+            {
+                return Miss(player, "Not enough concentration.");
+            }
+
+            ClericSummons.PlaySfx(target.transform.position, false, 0.85f, "sfx_staff_elder_cast", "sfx_demister_start");
+            EffectVisuals.Flash(target.transform.position, "violet", 3.5f);
+
+            float applyChance = EntranceApplyChance(level, enc, cha);
+            if (Random.value > applyChance)
+            {
+                EnchantmentSkill.Train(player, 0.4f);
+                EffectVisuals.Say(player, target.GetHoverName() + " resisted Entrance.");
                 return true;
             }
 
-            SkillCast.ApplySlow(target, 0f, held, 0f, skill);
-            HoldArms(target, player, held, 0.62f);
-            MonsterAI mind = target.GetComponent<MonsterAI>();
-            if (mind != null)
-            {
-                SkillCast.DropFocus(mind);
-            }
+            float duration = EntranceDuration(level, enc, cha, skill.A);
+            float breakChance = EntranceBreakChancePerTick(level, enc, cha);
 
-            string prefab = PrefabOf(target);
-            if (prefab == "Wolf")
-            {
-                EffectVisuals.Flash(target.transform.position, "violet", 4f);
-                EffectVisuals.Say(player, skill.Name + ". The wolf is held still.");
-                return true;
-            }
-
-            bool copied = SendCopy(player, target, prefab, held);
-            EffectVisuals.Flash(target.transform.position, "violet", 4f);
-            EffectVisuals.Say(player, copied ? skill.Name + ". A copy fights for you." : skill.Name + ". Your target is held in place.");
+            EnchanterMindControl mc = target.gameObject.AddComponent<EnchanterMindControl>();
+            mc.Begin(player, target, duration, breakChance, concCost, skill);
+            EnchantmentSkill.Train(player, 1.2f);
+            EffectVisuals.Say(player, target.GetHoverName() + " is under your control.");
             return true;
         }
 
-        private static bool Miss(Player player, string text)
+        /// <summary>
+        /// Appends Enchanter-specific tooltip lines for Entrance, Clarity, Haste, Invigorate, Weight, Echo, and Mirror Image.
+        /// </summary>
+        /// <param name="lines">Output tooltip lines.</param>
+        /// <param name="player">Local player or null.</param>
+        /// <param name="skill">Hovered skill row.</param>
+        /// <returns>True when this method handled the skill's tooltip lines.</returns>
+        internal static bool AddTooltipLines(List<string> lines, Player player, SkillDef skill)
         {
-            EffectVisuals.Say(player, text);
-            return false;
+            if (skill == null || skill.ClassId != "enchanter")
+            {
+                return false;
+            }
+
+            int level = player != null ? Progress.GetLevel(player) : skill.Level;
+            float enc = EnchantmentSkill.Level(player);
+            int cha = player != null ? Progress.AttributePoints(player, "cha") : 0;
+
+            switch (skill.Op)
+            {
+                case "enccharm":
+                    float cost = EntranceConcentrationCost(level, enc, player != null ? SkillMath.Stat(player, "encConc") : 0f);
+                    float chance = EntranceApplyChance(level, enc, cha);
+                    float dur = EntranceDuration(level, enc, cha, skill.A);
+                    lines.Add("Concentration " + Mathf.RoundToInt(cost));
+                    lines.Add("Chance " + Mathf.RoundToInt(chance * 100f) + "%");
+                    lines.Add("Seconds " + Mathf.RoundToInt(dur));
+                    return true;
+                case "encclarity":
+                    lines.Add("Eitr regen +" + Mathf.RoundToInt(ClarityBonus(player, skill) * 100f) + "%");
+                    lines.Add("Radius " + Mathf.RoundToInt(BuffRadius) + " m");
+                    lines.Add("Seconds " + Mathf.RoundToInt(BuffDuration(player, skill)));
+                    return true;
+                case "enchaste":
+                    lines.Add("Attack speed +" + Mathf.RoundToInt(HasteBonus(player, skill) * 100f) + "%");
+                    lines.Add("Radius " + Mathf.RoundToInt(BuffRadius) + " m");
+                    lines.Add("Seconds " + Mathf.RoundToInt(BuffDuration(player, skill)));
+                    return true;
+                case "encvigor":
+                    lines.Add("Stamina regen +" + Mathf.RoundToInt(VigorBonus(player, skill) * 100f) + "%");
+                    lines.Add("Radius " + Mathf.RoundToInt(BuffRadius) + " m");
+                    lines.Add("Seconds " + Mathf.RoundToInt(BuffDuration(player, skill)));
+                    return true;
+                case "decoy":
+                    lines.Add("Copies " + MirrorImage.CountForLevel(level));
+                    lines.Add("Health " + Mathf.RoundToInt(MirrorImage.Health(player, skill)));
+                    lines.Add("Seconds " + Mathf.RoundToInt(MirrorImage.Duration(player, skill)));
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static bool IsEnchanter(Player player)
@@ -175,9 +463,15 @@ namespace ValheimClasses.Gameplay
             return player != null && ClassSave.GetClassId(player) == "enchanter";
         }
 
+        private static bool Miss(Player player, string line)
+        {
+            EffectVisuals.Say(player, line);
+            return false;
+        }
+
         private static bool CanHinder(Player player, Character foe, Vector3 origin, float radius)
         {
-            if (foe == null || foe == player || foe.IsDead() || SkillCast.FriendlyTo(player, foe))
+            if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed())
             {
                 return false;
             }
@@ -185,183 +479,68 @@ namespace ValheimClasses.Gameplay
             return Vector3.Distance(origin, foe.transform.position) <= radius;
         }
 
-        private static void HoldArms(Character foe, Player caster, float seconds, float swingMul)
+        private static Character Foe(Player player, float reach, out bool tooFar)
         {
-            if (foe == null)
+            tooFar = false;
+            Vector3 eye = player.GetEyePoint();
+            Vector3 forward = player.GetLookDir();
+            Character best = null;
+            float bestScore = float.MaxValue;
+            List<Character> all = Character.GetAllCharacters();
+            for (int i = 0; i < all.Count; i++)
             {
-                return;
+                Character foe = all[i];
+                if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed())
+                {
+                    continue;
+                }
+
+                Vector3 to = foe.GetCenterPoint() - eye;
+                float distance = to.magnitude;
+                if (distance < 0.01f)
+                {
+                    continue;
+                }
+
+                float angle = Vector3.Angle(forward, to / distance);
+                if (angle > 28f)
+                {
+                    continue;
+                }
+
+                if (distance > reach)
+                {
+                    if (distance <= reach + 12f)
+                    {
+                        tooFar = true;
+                    }
+
+                    continue;
+                }
+
+                float score = distance + (angle * 0.5f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = foe;
+                }
             }
 
-            if (swingMul < SwingFloor)
-            {
-                swingMul = SwingFloor;
-            }
+            return best;
+        }
 
-            EnchanterArms arms = foe.GetComponent<EnchanterArms>();
+        private static void HoldArms(Character target, Player caster, float seconds, float swingMul)
+        {
+            EnchanterArms arms = target.GetComponent<EnchanterArms>();
             if (arms == null)
             {
-                arms = foe.gameObject.AddComponent<EnchanterArms>();
+                arms = target.gameObject.AddComponent<EnchanterArms>();
             }
 
             arms.Seconds = seconds;
-            arms.SwingMul = swingMul;
+            arms.SwingMul = Mathf.Clamp(swingMul, SwingFloor, 0.95f);
             arms.CasterId = caster != null ? caster.GetPlayerID() : 0L;
             arms.Restart();
-            Statuses.FromSkill(foe, ArmsName, "slow", seconds, 1f - swingMul, null, true, delegate (ClassStatus status)
-            {
-                status.CasterId = arms.CasterId;
-                status.AttackSpeedAdd = swingMul - 1f;
-            });
-        }
-
-        private static bool SendCopy(Player player, Character target, string prefab, float seconds)
-        {
-            if (player == null || target == null || string.IsNullOrEmpty(prefab) || ZNetScene.instance == null)
-            {
-                return false;
-            }
-
-            if (ZNetScene.instance.GetPrefab(prefab) == null)
-            {
-                return false;
-            }
-
-            float hp = Mathf.Max(40f, target.GetMaxHealth() * 0.5f);
-            PetService.Request(player, prefab, hp, 5f, "blunt", 1, false, false);
-            Character pet = PetService.Pet(player, 1);
-            if (pet == null || pet.gameObject.name.IndexOf(prefab) < 0)
-            {
-                return false;
-            }
-
-            EnchanterCopy life = pet.GetComponent<EnchanterCopy>();
-            if (life == null)
-            {
-                life = pet.gameObject.AddComponent<EnchanterCopy>();
-            }
-
-            life.Seconds = seconds;
-            life.Restart();
-            SkillCast.Taunt(player, 10f, pet);
-            return true;
-        }
-
-        private static string PrefabOf(Character target)
-        {
-            if (target == null)
-            {
-                return string.Empty;
-            }
-
-            string name = target.gameObject.name;
-            int cut = name.IndexOf('(');
-            if (cut > 0)
-            {
-                name = name.Substring(0, cut);
-            }
-
-            return name.Trim();
-        }
-
-        private static Character Foe(Player player, float range, out bool tooFar)
-        {
-            tooFar = false;
-            if (player == null)
-            {
-                return null;
-            }
-
-            RaycastHit[] hits = Physics.SphereCastAll(player.GetEyePoint(), 0.35f, player.GetLookDir(), range + 8f);
-            System.Array.Sort(hits, delegate (RaycastHit a, RaycastHit b)
-            {
-                return a.distance.CompareTo(b.distance);
-            });
-            float wall = -1f;
-            for (int i = 0; i < hits.Length; i++)
-            {
-                RaycastHit hit = hits[i];
-                if (hit.collider == null || hit.collider.isTrigger)
-                {
-                    continue;
-                }
-
-                Character character = hit.collider.GetComponentInParent<Character>();
-                if (character != null)
-                {
-                    if (character == player || character.IsDead() || SkillCast.FriendlyTo(player, character))
-                    {
-                        continue;
-                    }
-
-                    if (wall >= 0f && wall + 1.25f < hit.distance)
-                    {
-                        return null;
-                    }
-
-                    float body = Vector3.Distance(player.transform.position, character.transform.position);
-                    if (hit.distance > range || body > range + 2.25f)
-                    {
-                        tooFar = true;
-                        return null;
-                    }
-
-                    return character;
-                }
-
-                if (hit.collider.transform.IsChildOf(player.transform))
-                {
-                    continue;
-                }
-
-                if (wall < 0f)
-                {
-                    wall = hit.distance;
-                }
-            }
-
-            return null;
-        }
-
-        private static float Spell(Player player, float amount)
-        {
-            float intel = 1f + (Progress.AttributePoints(player, "int") * 0.003f);
-            float spell = SkillMath.Stat(player, "spell");
-            return amount * SkillMath.Power(player) * SkillMath.Growth(player) * (1f + spell) * intel * NatureSkill.Factor(player);
-        }
-
-        private static Player PlayerById(long id)
-        {
-            if (id == 0 || GameRefs.Players == null)
-            {
-                return null;
-            }
-
-            for (int i = 0; i < GameRefs.Players.Count; i++)
-            {
-                Player player = GameRefs.Players[i];
-                if (player != null && player.GetPlayerID() == id)
-                {
-                    return player;
-                }
-            }
-
-            return null;
-        }
-
-        private static void NoteRune(ClassStatus status, Character character, SkillDef skill)
-        {
-            if (status == null || skill == null || skill.ClassId != "enchanter" || skill.Button != "rune")
-            {
-                return;
-            }
-
-            Player owner = character as Player;
-            if (!IsEnchanter(owner) || SkillMath.Stat(owner, "encRune") <= 0f || status.RuneHits <= 0)
-            {
-                return;
-            }
-
-            status.RuneHits += GlossCharges;
         }
 
         private static void NoteSleep(ClassStatus status, SkillDef skill)
@@ -372,16 +551,30 @@ namespace ValheimClasses.Gameplay
             }
 
             Player caster = Player.m_localPlayer;
-            if (!IsEnchanter(caster) || SkillMath.Stat(caster, "encSleep") <= 0f)
+            if (!IsEnchanter(caster))
             {
                 return;
             }
 
-            status.m_ttl += LingerSeconds;
+            // Scale Mesmerize duration with Enchantment skill + Charisma + Linger passive.
+            float encMult = EnchantmentSkill.Factor(caster);
+            float chaMult = 1f + (Progress.AttributePoints(caster, "cha") * 0.005f);
+            status.m_ttl *= encMult * chaMult;
+            if (SkillMath.Stat(caster, "encSleep") > 0f)
+            {
+                status.m_ttl += LingerSeconds;
+            }
+
+            if (status.m_character != null)
+            {
+                EnchanterVfx.AttachMesmerizeVfx(status.m_character);
+            }
+
+            EnchantmentSkill.Train(caster, 1.0f);
         }
 
         /// <summary>
-        /// Slows a hindered foe's attack clip without replacing the speed the clip already chose.
+        /// Multiplies the attack clip while an Enchanter's Weight is on a creature.
         /// </summary>
         [HarmonyPatch(typeof(Character), "CustomFixedUpdate")]
         public static class EncHeavyArms
@@ -389,10 +582,8 @@ namespace ValheimClasses.Gameplay
             private static readonly Dictionary<int, float> written = new Dictionary<int, float>();
             private static readonly Dictionary<int, float> clip = new Dictionary<int, float>();
 
-            /// <summary>
-            /// Multiplies the attack clip while an enchanter's weight or charm is on this creature.
-            /// </summary>
-            /// <param name="__instance">The creature that just updated. Players are left alone.</param>
+            /// <summary>Slows attack animations while EnchanterArms is attached.</summary>
+            /// <param name="__instance">The creature that just updated.</param>
             public static void Postfix(Character __instance)
             {
                 if (__instance == null || __instance is Player)
@@ -408,250 +599,95 @@ namespace ValheimClasses.Gameplay
                 }
 
                 int id = __instance.GetInstanceID();
-                if (arms == null || !ArmsBelong(arms))
+                if (arms == null || __instance.IsDead())
                 {
-                    Restore(animator, id);
+                    float last;
+                    if (written.TryGetValue(id, out last))
+                    {
+                        float baseSpeed;
+                        if (Mathf.Abs(animator.speed - last) < 0.02f && clip.TryGetValue(id, out baseSpeed))
+                        {
+                            animator.speed = baseSpeed;
+                        }
+
+                        written.Remove(id);
+                        clip.Remove(id);
+                    }
+
                     return;
                 }
 
-                float mul = arms.SwingMul;
-                if (mul < SwingFloor)
+                if (!__instance.InAttack())
                 {
-                    mul = SwingFloor;
-                }
+                    float last;
+                    if (written.TryGetValue(id, out last))
+                    {
+                        float baseSpeed;
+                        if (Mathf.Abs(animator.speed - last) < 0.02f && clip.TryGetValue(id, out baseSpeed))
+                        {
+                            animator.speed = baseSpeed;
+                        }
 
-                if (!__instance.InAttack() || mul >= 0.98f)
-                {
-                    Restore(animator, id);
+                        written.Remove(id);
+                    }
+
                     return;
                 }
 
-                float current = animator.speed;
-                if (current < 0.05f)
+                float prev;
+                if (!written.TryGetValue(id, out prev) || Mathf.Abs(animator.speed - prev) >= 0.02f)
                 {
-                    return;
+                    clip[id] = animator.speed;
                 }
 
-                float previous;
-                float baseSpeed;
-                if (!written.TryGetValue(id, out previous) || Mathf.Abs(current - previous) > 0.02f)
-                {
-                    baseSpeed = current;
-                    clip[id] = baseSpeed;
-                }
-                else
-                {
-                    baseSpeed = clip[id];
-                }
-
-                float next = baseSpeed * mul;
-                animator.speed = next;
-                written[id] = next;
-            }
-
-            private static bool ArmsBelong(EnchanterArms arms)
-            {
-                if (arms.CasterId == 0)
-                {
-                    return false;
-                }
-
-                Player caster = PlayerById(arms.CasterId);
-                return caster == null || ClassSave.GetClassId(caster) == "enchanter";
-            }
-
-            private static void Restore(Animator animator, int id)
-            {
-                float previous;
-                if (!written.TryGetValue(id, out previous))
-                {
-                    return;
-                }
-
-                float baseSpeed;
-                animator.speed = clip.TryGetValue(id, out baseSpeed) ? baseSpeed : previous;
-                written.Remove(id);
-                clip.Remove(id);
+                float slow = Mathf.Max(0.1f, clip[id] * arms.SwingMul);
+                animator.speed = slow;
+                written[id] = slow;
             }
         }
 
         /// <summary>
-        /// Records rune charges before the shared weapon patch spends one.
-        /// </summary>
-        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
-        public static class EncRuneWatch
-        {
-            /// <summary>
-            /// Saves how many rune charges the enchanter had before this hit.
-            /// </summary>
-            /// <param name="hit">The hit that is about to land. Null records nothing.</param>
-            [HarmonyPriority(Priority.First)]
-            public static void Prefix(HitData hit)
-            {
-                if (inRider)
-                {
-                    return;
-                }
-
-                runeBefore = 0;
-                runeBonus = 0f;
-                Player attacker = hit != null ? hit.GetAttacker() as Player : null;
-                if (!IsEnchanter(attacker) || SkillMath.Stat(attacker, "encRune") <= 0f)
-                {
-                    return;
-                }
-
-                ClassStatus buff = Statuses.Find(attacker, "vc_buff");
-                if (buff == null || buff.RuneHits <= 0 || buff.RuneDamage <= 0f)
-                {
-                    return;
-                }
-
-                runeBefore = buff.RuneHits;
-                runeBonus = buff.RuneDamage;
-            }
-        }
-
-        /// <summary>
-        /// Adds the Gloss spirit rider after a rune charge is spent on a weapon hit.
-        /// </summary>
-        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
-        public static class EncRuneRider
-        {
-            /// <summary>
-            /// Deals spirit when this hit spent a rune charge and Gloss is learned.
-            /// </summary>
-            /// <param name="__instance">The creature taking the weapon hit.</param>
-            /// <param name="hit">The weapon hit. Null does nothing.</param>
-            [HarmonyPriority(Priority.Last)]
-            public static void Prefix(Character __instance, HitData hit)
-            {
-                if (inRider)
-                {
-                    return;
-                }
-
-                int before = runeBefore;
-                float bonus = runeBonus;
-                runeBefore = 0;
-                runeBonus = 0f;
-                if (before <= 0 || bonus <= 0f || hit == null || __instance == null)
-                {
-                    return;
-                }
-
-                Player attacker = hit.GetAttacker() as Player;
-                if (!IsEnchanter(attacker))
-                {
-                    return;
-                }
-
-                ClassStatus buff = Statuses.Find(attacker, "vc_buff");
-                int now = buff != null ? buff.RuneHits : 0;
-                if (now >= before)
-                {
-                    return;
-                }
-
-                inRider = true;
-                try
-                {
-                    EffectVisuals.Hit(__instance, attacker, "spirit", bonus * RiderShare, false);
-                }
-                finally
-                {
-                    inRider = false;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Gloss adds rune charges. Linger adds sleep time. Other classes are left alone.
+        /// Extends Mesmerize duration and attaches "Zzzzz" + sleep VFX when vc_sleep is applied by an Enchanter.
         /// </summary>
         [HarmonyPatch(typeof(Statuses), nameof(Statuses.FromSkill))]
-        public static class EncRuneAndSleep
+        public static class EncStatusExtend
         {
-            /// <summary>
-            /// Extends an enchanter rune or an enchanter sleep after the status is written.
-            /// </summary>
-            /// <param name="character">The character who received the status.</param>
-            /// <param name="name">The status id, such as vc_sleep.</param>
-            /// <param name="skill">The skill that caused the status. Null does nothing.</param>
-            /// <param name="__result">The status that was applied, or null when the icon waits a frame.</param>
-            public static void Postfix(Character character, string name, SkillDef skill, ClassStatus __result)
+            /// <summary>Handles Enchanter vc_sleep post-application hooks.</summary>
+            /// <param name="name">Status id.</param>
+            /// <param name="skill">Source skill definition.</param>
+            /// <param name="__result">Applied ClassStatus instance.</param>
+            public static void Postfix(string name, SkillDef skill, ClassStatus __result)
             {
                 if (skill == null || skill.ClassId != "enchanter")
                 {
                     return;
                 }
 
-                if (__result == null)
-                {
-                    if (skill.Button == "rune" && IsEnchanter(Player.m_localPlayer) && SkillMath.Stat(Player.m_localPlayer, "encRune") > 0f)
-                    {
-                        glossWait = true;
-                    }
-
-                    return;
-                }
-
-                NoteRune(__result, character, skill);
                 if (name == "vc_sleep")
                 {
                     NoteSleep(__result, skill);
                 }
             }
         }
-
-        /// <summary>
-        /// Applies Gloss if the rune icon had to wait a frame before the status existed.
-        /// </summary>
-        [HarmonyPatch(typeof(Statuses), nameof(Statuses.Flush))]
-        public static class EncRuneFlush
-        {
-            /// <summary>
-            /// Adds the extra rune charges once the delayed status is on the enchanter.
-            /// </summary>
-            public static void Postfix()
-            {
-                if (!glossWait)
-                {
-                    return;
-                }
-
-                glossWait = false;
-                Player player = Player.m_localPlayer;
-                if (!IsEnchanter(player) || SkillMath.Stat(player, "encRune") <= 0f)
-                {
-                    return;
-                }
-
-                ClassStatus buff = Statuses.Find(player, "vc_buff");
-                if (buff != null && buff.RuneHits == 4)
-                {
-                    buff.RuneHits += GlossCharges;
-                }
-            }
-        }
     }
 
     /// <summary>
-    /// Slows one creature's swings for a few seconds, then removes itself.
+    /// Slows one creature's swings for a few seconds during Weight, then removes itself.
     /// </summary>
     public sealed class EnchanterArms : MonoBehaviour
     {
         /// <summary>How long the slow swings last.</summary>
         public float Seconds = 8f;
 
-        /// <summary>Attack-clip multiplier. 0.62 is slower. Never a full stop.</summary>
+        /// <summary>Attack-clip multiplier.</summary>
         public float SwingMul = 0.62f;
 
-        /// <summary>Player id of the enchanter who applied this. 0 is ignored.</summary>
+        /// <summary>Player id of the Enchanter who applied this.</summary>
         public long CasterId;
 
         private float age;
 
-        /// <summary>Starts the timer over when the same slow is applied again.</summary>
+        /// <summary>Restarts the timer when Weight is reapplied.</summary>
         public void Restart()
         {
             age = 0f;
@@ -660,46 +696,146 @@ namespace ValheimClasses.Gameplay
         private void Update()
         {
             age += Time.deltaTime;
-            if (age < Seconds)
+            if (age >= Seconds)
             {
-                return;
+                Destroy(this);
             }
-
-            Destroy(this);
         }
     }
 
     /// <summary>
-    /// Removes the charmed copy after the hold ends.
+    /// Holds real-mob mind control (Entrance) on a living creature until duration expires,
+    /// concentration breaks, a periodic break roll triggers, or the creature/caster dies.
+    /// Restores the creature's original faction and wild state cleanly when control ends.
     /// </summary>
-    public sealed class EnchanterCopy : MonoBehaviour
+    public sealed class EnchanterMindControl : MonoBehaviour
     {
-        /// <summary>Seconds before the copy pops.</summary>
-        public float Seconds = 8f;
-
+        private Player caster;
+        private Character target;
+        private Character.Faction originalFaction;
+        private float maxSeconds;
+        private float breakChancePerTick;
         private float age;
+        private float nextBreakCheck;
+        private GameObject haloVfx;
+        private System.Action concEnd;
+        private bool released;
 
-        /// <summary>Starts the timer over when Entrance is cast again on the same copy.</summary>
-        public void Restart()
+        internal void Begin(Player owner, Character mob, float duration, float breakChance, float concCost, SkillDef skill)
         {
+            caster = owner;
+            target = mob;
+            originalFaction = mob.m_faction;
+            maxSeconds = duration;
+            breakChancePerTick = breakChance;
             age = 0f;
+            nextBreakCheck = 4f;
+            released = false;
+
+            mob.m_faction = Character.Faction.Players;
+            mob.SetTamed(true);
+
+            MonsterAI ai = mob.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.SetFollowTarget(owner.gameObject);
+                ai.SetTarget(null);
+            }
+
+            haloVfx = EnchanterVfx.AttachMindControlVfx(mob);
+            Statuses.FromSkill(mob, EnchanterKit.MindControlStatus, "violet", duration, 1f, skill, true);
+
+            concEnd = delegate { Release(false, "Mind control ended."); };
+            Concentration.Remember(owner, EnchanterKit.MindControlStatus, concEnd, concCost, false);
         }
 
         private void Update()
         {
+            if (released)
+            {
+                return;
+            }
+
+            if (target == null || target.IsDead() || caster == null || caster.IsDead())
+            {
+                Release(true, null);
+                return;
+            }
+
             age += Time.deltaTime;
-            if (age < Seconds)
+            if (age >= maxSeconds)
+            {
+                Release(true, target.GetHoverName() + " broke free of Entrance.");
+                return;
+            }
+
+            if (age >= nextBreakCheck)
+            {
+                nextBreakCheck += 4f;
+                if (Random.value < breakChancePerTick)
+                {
+                    Release(true, target.GetHoverName() + " broke free of Entrance!");
+                    return;
+                }
+
+                EnchantmentSkill.Train(caster, 0.25f);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (!released)
+            {
+                Release(true, null);
+            }
+        }
+
+        private void Release(bool releaseConcentration, string message)
+        {
+            if (released)
             {
                 return;
             }
 
-            if (ZNetScene.instance != null)
+            released = true;
+            if (haloVfx != null)
             {
-                ZNetScene.instance.Destroy(gameObject);
-                return;
+                Destroy(haloVfx);
+                haloVfx = null;
             }
 
-            Destroy(gameObject);
+            if (target != null)
+            {
+                Statuses.Clear(target, EnchanterKit.MindControlStatus);
+                if (!target.IsDead())
+                {
+                    target.m_faction = originalFaction;
+                    target.SetTamed(false);
+                    MonsterAI ai = target.GetComponent<MonsterAI>();
+                    if (ai != null)
+                    {
+                        ai.SetFollowTarget(null);
+                        if (caster != null && !caster.IsDead())
+                        {
+                            ai.SetTarget(caster);
+                        }
+                    }
+
+                    EffectVisuals.Flash(target.transform.position, "violet", 2.5f);
+                }
+            }
+
+            if (releaseConcentration && caster != null && concEnd != null)
+            {
+                Concentration.Release(caster, concEnd);
+            }
+
+            if (!string.IsNullOrEmpty(message) && caster != null && !caster.IsDead())
+            {
+                EffectVisuals.Say(caster, message);
+            }
+
+            Destroy(this);
         }
     }
 }

@@ -89,7 +89,8 @@ cleric|2|Smite|Active|A small bolt of holy light strikes your target.|smite|bolt
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
 cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|15|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
-cleric|15|Stun|Active|Your target stops for a moment. A boss only slows.|halt|stun|1.6|0|12|spirit:eitr|1|10
+cleric|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
+cleric|16|Heal|Active|A strong heal on the ally you are looking at, or yourself.|heal|cleheal|36|0|10|eitr|1|16
 cleric|18|Sense Undead|Active|Marks nearby undead on your minimap and world map for 30 s, scaling with Divinity.|senseundead|clesense|80|30|25|eitr:spirit|1|12
 cleric|20|Revive|Active|Revive a fallen ally with 35% of their lost skill experience back.|revive|raise|0.4|3|20|eitr|1|18
 cleric|20|Blessing|Aura|You and allies near you have more armor.|blessing|stats|0|0|0|armorAura=8|0
@@ -116,6 +117,8 @@ druid|8|Regrowth|Active|A heal over time on you or an ally.|regrowth|hot|40|10|1
 druid|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 druid|11|Snare|Active|Poison vines wrap one foe, slowing and damaging it.|snare|dot|4|10|10|poison:eitr:slow:vinegrip|1|25
 druid|15|Nature's Wrath|Active|Strike one foe with fire, frost, or lightning.|ember|bolt|32|0|12|fire:eitr|1|30
+druid|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
+druid|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 druid|20|Thorns|Active|Attackers take damage when they strike you or an ally.|thorns|buff|8|24|12|thorns:eitr|1|35
 druid|25|Wolf Form|Active|Take the form of a wolf.|wolf|shape|0.18|0|8|wolf:eitr|1|35
 druid|30|Root|Active|Vines root one foe. Bosses are slowed.|root|root|0.15|4|12|eitr:vinegrip|1|40

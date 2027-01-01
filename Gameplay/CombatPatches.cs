@@ -1411,6 +1411,12 @@ namespace ValheimClasses.Gameplay
                 form += recklessAttack.AttackSpeedAdd;
             }
 
+            ClassStatus encHaste = Statuses.Find(player, EnchanterKit.HasteStatus);
+            if (encHaste != null)
+            {
+                form += encHaste.AttackSpeedAdd;
+            }
+
             ClassStatus hasteBuff = Statuses.Find(player, "vc_buff");
             float flurry = hasteBuff != null && hasteBuff.Token == "haste" ? hasteBuff.Power : 0f;
             ClassStatus celestialBuff = Statuses.Find(player, MonkFists.CelestialStatus);

@@ -27,7 +27,8 @@ namespace ValheimClasses.Gameplay
                 || (InstrumentsSkill.SkillType != Skills.SkillType.None && skill == InstrumentsSkill.SkillType)
                 || (InscribeSkill.SkillType != Skills.SkillType.None && skill == InscribeSkill.SkillType)
                 || (BindWoundsSkill.SkillType != Skills.SkillType.None && skill == BindWoundsSkill.SkillType)
-                || (SafeFallSkill.SkillType != Skills.SkillType.None && skill == SafeFallSkill.SkillType);
+                || (SafeFallSkill.SkillType != Skills.SkillType.None && skill == SafeFallSkill.SkillType)
+                || (EnchantmentSkill.SkillType != Skills.SkillType.None && skill == EnchantmentSkill.SkillType);
         }
 
         /// <summary>

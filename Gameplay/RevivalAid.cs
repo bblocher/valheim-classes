@@ -93,6 +93,15 @@ namespace ValheimClasses.Gameplay
             {
                 Debug.LogWarning("Valheim Classes could not create the scroll items: " + ex);
             }
+
+            try
+            {
+                RecallItems.CreateItems();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not create the recall items: " + ex);
+            }
         }
 
         // ---- Fallen allies ----

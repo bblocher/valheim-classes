@@ -64,6 +64,12 @@ namespace ValheimClasses.Gameplay
         /// </summary>
         public float AttackSpeedAdd;
 
+        /// <summary>Additive eitr regeneration multiplier bonus while this status lasts (e.g. 0.4 for +40%).</summary>
+        public float EitrRegenAdd;
+
+        /// <summary>Additive stamina regeneration multiplier bonus while this status lasts (e.g. 0.4 for +40%).</summary>
+        public float StaminaRegenAdd;
+
         /// <summary>
         /// Extra max health while this form is up. Added in the health patch, then current health moves with it.
         /// </summary>
@@ -668,6 +674,22 @@ namespace ValheimClasses.Gameplay
             use *= StaggerMul;
         }
 
+        public override void ModifyEitrRegen(ref float eitrRegen)
+        {
+            if (EitrRegenAdd > 0.001f)
+            {
+                eitrRegen *= 1f + EitrRegenAdd;
+            }
+        }
+
+        public override void ModifyStaminaRegen(ref float staminaRegen)
+        {
+            if (StaminaRegenAdd > 0.001f)
+            {
+                staminaRegen *= 1f + StaminaRegenAdd;
+            }
+        }
+
         public override void ModifyNoise(float baseNoise, ref float noise)
         {
             noise *= NoiseMul;
@@ -850,6 +872,16 @@ namespace ValheimClasses.Gameplay
             if (name == "vc_aura_protection" && Power > 0.05f)
             {
                 Line(text, "Armor +" + Whole(Power));
+            }
+
+            if (EitrRegenAdd > 0.001f)
+            {
+                Line(text, "Eitr regen " + SignedPercent(EitrRegenAdd));
+            }
+
+            if (StaminaRegenAdd > 0.001f)
+            {
+                Line(text, "Stamina regen " + SignedPercent(StaminaRegenAdd));
             }
 
             if (HealthAdd > 0.05f)

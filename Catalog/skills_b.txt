@@ -5,6 +5,7 @@ shaman|5|Spirit Flame|Toggle|A spirit flame circles you. Use it again to put the
 shaman|8|Malaise|Active|Your target moves slower. A boss only slows a little.|malaise|slow|0.62|8|10|eitr|1|10
 shaman|10|Meditate|Active|You sit and the world goes quiet while eitr returns faster the longer you stay. Use it again to stand up.|meditate|meditate|30|3|0|eitr|1
 shaman|14|Mend|Active|You close wounds on the ally you are looking at. Look at no ally and it lands on you.|heal|heal|36|0|8|eitr|1|16
+shaman|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 shaman|18|Quick Hands|Aura|You and allies near you swing faster.|haste|stats|0|0|0|attackSpeed=0.12;hasteAura=0.12|0
 shaman|24|Sickness|Active|Poison on your target that stacks when you cast it again, each extra stack weaker than the last. Every few seconds it jumps to a nearby foe and leaves a short trace on the body it left.|disease|shasick|2|12|12|poison:eitr|1|22
 shaman|29|Cannibalize|Active|You burn 20 health and gain 32 eitr. This does not spend eitr.|canni|cannibalize|20|32|0|sta|1
@@ -31,6 +32,7 @@ wizard|36|Ray of Frost|Active|Concentrate on a freezing chain that bites one foe
 wizard|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 wizard|20|Spire Portal|Active|Open a portal to a known spire location.|spire_portal|spireportal|0|0|30|eitr|1|35
 wizard|22|Air Bolt|Active|A bolt of air.|airbolt|bolt|22|0|1|lightning:eitr|1|25
+wizard|25|Inscribe Rune of Recall|Active|Requires a Rune Stone in your hand. Creates a Rune of Recall.|inscribe_recall|inscriberecall|0|60|0|-|1|0
 wizard|24|Arcane Shield|Active|A ward of arcane force that absorbs damage.|arcaneshield|arcaneshield|60|20|30|eitr|1|20
 wizard|26|Blink|Active|A short teleport forward.|blink|blink|8|0|10|eitr|1|30
 wizard|42|Witch Bolt|Active|Concentrate on a lightning arc that shocks one foe.|witchbolt|beam|10|0|2|lightning:eitr|1|40
@@ -51,7 +53,8 @@ wizard|80|Fourfold Cataclysm|Active|Unleashes all four elements in a devastating
 magician|1|Elemental Pact|Passive|Your spells call upon the powers of earth, water, air and fire.|pact|stats|0|0|0|eitr=40;spell=0.08|0
 magician|2|Stone Strike|Active|Use your mind to throw a rock at your foe.|earthbolt|bolt|22|0|1|blunt:eitr|1
 magician|5|Mote|Toggle|A mote of light circles you to light your path.|light|light|6|0|0|white|1
-magician|10|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|220|6|12|StoneGolem:blunt:eitr|1
+magician|12|Earth Elemental|Pet|Summon an Earth Elemental to fight beside you.|earth|pet|150|12|14|StoneGolem:blunt:eitr|1|30
+magician|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 magician|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
 magician|12|Frost Bolt|Active|A bolt of frost.|bolt|bolt|30|0|1|frost:eitr|1|20
 magician|15|Command|Active|Command your pet to attack your target.|command|command|0|28|2|-|1
@@ -71,32 +74,31 @@ magician|70|Greater Air Elemental|Pet|Summon a greater Air Elemental to fight be
 magician|80|Greater Fire Elemental|Pet|Summon a greater Fire Elemental to fight beside you.|gfire|pet|100|20|16|Surtling:fire:eitr|1|150
 magician|80|Orb of Mastery|Active|Your pet gets stronger, and your bolts cost less.|orb|elite|0.5|0|20|eitr|1|150
 # Enchanter
-enchanter|1|Beguile|Aura|Your eitr comes back faster, and a friend within 20 meters gets a little of that same return.|beguile|stats|0|0|0|eitrRegen=0.2;eitrAura=0.08|0
+enchanter|1|Beguile|Passive|Your eitr comes back faster.|beguile|stats|0|0|0|eitrRegen=0.2|0
 enchanter|2|Spike|Active|A violet spike hits your target.|spike|bolt|12|0|8|spirit:eitr|1
 enchanter|5|Glimmer|Toggle|A violet glimmer circles you. Use it again and the light goes out.|light|light|6|0|0|violet|1
 enchanter|8|Mesmerize|Active|Your target falls asleep and does not move until something hurts it. A boss only slows for a moment.|mes|sleep|6|0|16|eitr|1|14
 enchanter|10|Meditate|Active|You sit, the world drops away except your health, eitr, and the bar, and eitr fills faster the longer you stay. Move or press it again and you stand up.|meditate|meditate|30|3|0|eitr|1
+enchanter|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 enchanter|16|Weight|Active|Foes around you move slower and swing slower, as if their arms were heavy. A boss only slows.|weight|encweight|0.55|8|18|eitr|1|22
-enchanter|18|Clarity|Aura|You and a friend within 20 meters recover stamina faster.|clarity|stats|0|0|0|staminaRegen=0.15|0
-enchanter|22|Rune|Active|The next four hits from your weapon deal extra blunt damage. A friend near you gets the same on their weapon.|rune|buff|8|20|16|rune:ally:eitr|1|28
-enchanter|28|Haste|Aura|You and a friend within 20 meters swing faster.|haste|stats|0|0|0|hasteAura=0.12|0
-enchanter|34|Gloss|Passive|Your Rune holds two more charges, and each of your Rune hits also deals spirit.|gloss|stats|0|0|0|encRune=1|0
-enchanter|40|Decoy|Active|A skeleton steps in beside you, foes turn on it, and then it pops.|decoy|decoy|40|8|22|eitr|1|36
+enchanter|18|Clarity|Active|Wash yourself and nearby allies in arcane clarity, increasing eitr regeneration.|clarity|encclarity|0.4|90|16|eitr|1|24
+enchanter|20|Entrance|Active|Seize a creature's mind so it fights for you using concentration. Control may fail or break early; level, Enchantment, and Charisma improve it. Does not work on bosses.|entrance|enccharm|45|50|10|eitr|1|28
+enchanter|22|Rune|Active|Your next weapon hits deal extra blunt damage, gaining more charges with level and Enchantment. A friend near you gets the same on their weapon.|rune|buff|8|20|16|rune:ally:eitr|1|28
+enchanter|25|Inscribe Scroll of Recall|Active|Requires a Blank Scroll in your hand. Writes a Scroll of Recall.|scroll_recall|scrollrecall|0|60|0|-|1|0
+enchanter|28|Haste|Active|Quicken yourself and nearby allies so weapon attacks swing faster.|haste|enchaste|0.2|60|18|eitr|1|30
+enchanter|40|Mirror Image|Active|Conjure illusionary copies of yourself that draw nearby foes' attention. Higher levels create more copies, up to five.|decoy|decoy|50|14|22|eitr|1|36
 enchanter|40|Inscribe Scroll of Revive|Active|Requires a Blank Scroll in your hand.|scroll|scroll|0|300|0|-|1|0
-enchanter|46|Boon|Active|Green light mends you over eight seconds. Look at a friend and it mends them instead.|boon|hot|40|8|14|eitr|1|36
 enchanter|48|Linger|Passive|Mesmerize keeps your target asleep for four seconds longer. A boss is unchanged.|linger|stats|0|0|0|encSleep=1|0
 enchanter|52|Echo|Active|A spirit hit on your target. A foe that is asleep or slowed takes a heavier hit.|echo|encecho|30|0|12|eitr|1|42
-enchanter|56|Entrance|Active|Your target is held in place and a copy of it fights for you for eight seconds. A wolf is only held still. A boss only slows, for four seconds.|entrance|enccharm|8|4|26|eitr|1|48
-enchanter|58|Unclouded|Passive|Poison hurts you less.|uncloud|stats|0|0|0|poison=0.25|0
-enchanter|62|Brilliance|Aura|You and a friend within 20 meters have a larger stamina pool.|brilliance|stats|0|0|0|staminaAuraPool=18|0
-enchanter|68|Lance|Upgrade|The same spike, driven harder.|spike|bolt|38|0|10|spirit:eitr|0|56
-enchanter|80|Grand Entrance|Upgrade|Entrance lasts longer. The hold and the copy last fourteen seconds, and a boss stays slowed for eight seconds.|entrance|enccharm|14|8|26|eitr|0|64
+enchanter|54|Dominion|Passive|Reduces the concentration cost of Entrance, allowing you to hold more minds at once.|dominion|stats|0|0|0|encConc=0.25|0
+enchanter|62|Invigorate|Active|Surge yourself and nearby allies with renewed vigor, increasing stamina regeneration.|brilliance|encvigor|0.4|90|16|eitr|1|32
 # Necromancer
 necromancer|1|Dark Arts|Passive|You heal less from most sources of lifegain, but in turn your spells heal you for more.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
 necromancer|2|Lifetap|Active|Damage a foe and heal for part of it.|tap|lifetap|26|0|10|spirit:eitr|1
 necromancer|5|Grave Candle|Toggle|An animated skull whose fire is fueled by the souls of the damned.|light|light|6|0|0|green|1
 necromancer|8|Tiny Bones|Pet|It's not about the bones in the fight, but the fight in the bones.|tinybones|tiny|0|0|14|eitr|1|15
 necromancer|11|Infect|Active|Poisons a foe and stops it from regenerating health. Stacking it resets the timer and adds diminishing damage. If it dies while infected, you gain life. Bosses still regenerate.|plague|dot|5|12|6|poison:eitr|1|25
+necromancer|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 necromancer|16|Curse|Active|Curse a target, reducing its resistances to any affinity it is not immune to. You may stack up to 5 curses at a time, replacing the oldest when recast.|curse|mark|0.4|20|5|dot:eitr|1|20
 necromancer|20|Feign Death|Active|Drop aggro and lie still.|feign|feign|0|5|8|sta|1
 necromancer|25|Bones|Pet|After finding an iron helmet on the floor and hitting a growth spurt, he's ready for war.|summon|pet|40|0|14|Skeleton:pierce:eitr|1|45

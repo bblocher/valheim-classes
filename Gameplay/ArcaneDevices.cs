@@ -535,7 +535,12 @@ namespace ValheimClasses.Gameplay
             }
 
             bool astrolabe = Astrolabe;
-            if (ClassSave.GetClassId(player) != "wizard" || Progress.GetLevel(player) < (astrolabe ? AstrolabeLevel : StoneLevel))
+            string cid = ClassSave.GetClassId(player);
+            bool canRecallClass = cid == "wizard" || cid == "cleric" || cid == "druid" || cid == "shaman" || cid == "magician" || cid == "enchanter" || cid == "necromancer";
+            bool allowed = astrolabe
+                ? (cid == "wizard" && Progress.GetLevel(player) >= AstrolabeLevel)
+                : ((canRecallClass && Progress.GetLevel(player) >= StoneLevel) || RecallItems.CarriesRecallItem(player));
+            if (!allowed)
             {
                 player.Message(MessageHud.MessageType.Center, astrolabe ? AstrolabeRefusal : StoneRefusal);
                 ArcaneSounds.Play(ArcaneSounds.Refuse(), transform.position, 0.7f);

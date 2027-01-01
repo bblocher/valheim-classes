@@ -1149,7 +1149,7 @@ namespace ValheimClasses.Gameplay
                     continue;
                 }
 
-                if (pair.Value.name != "vc-grim-skull" && pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs" && pair.Value.name != "vc-wizard-orbs")
+                if (pair.Value.name != "vc-grim-skull" && pair.Value.name != "vc-fireflies" && pair.Value.name != "vc-fire-orbs" && pair.Value.name != "vc-wizard-orbs" && pair.Value.name != "vc-glimmer")
                 {
                     pair.Value.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
                 }
@@ -1413,7 +1413,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool ScribeCast(SkillDef skill)
         {
-            return skill != null && (skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op);
+            return skill != null && (skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op || RecallItems.IsRecallCraft(skill));
         }
 
         /// <summary>
@@ -1429,18 +1429,18 @@ namespace ValheimClasses.Gameplay
                 return InscribeSounds.KindNone;
             }
 
-            if (cast.Skill.Op == RuneOfRevival.Op)
+            if (cast.Skill.Op == RuneOfRevival.Op || cast.Skill.Op == RecallItems.RuneOp)
             {
                 return InscribeSounds.KindRune;
             }
 
-            return cast.Skill.Op == ScrollOfRevival.Op ? InscribeSounds.KindScroll : InscribeSounds.KindNone;
+            return (cast.Skill.Op == ScrollOfRevival.Op || cast.Skill.Op == RecallItems.ScrollOp) ? InscribeSounds.KindScroll : InscribeSounds.KindNone;
         }
 
         // Inscribe Rune survives walking, running, and hits.
         private static bool UnbrokenCast(SkillDef skill)
         {
-            return skill != null && skill.Op == RuneOfRevival.Op;
+            return skill != null && (skill.Op == RuneOfRevival.Op || skill.Op == RecallItems.RuneOp);
         }
 
         private static bool CanBeginRevivalCast(Player player, SkillDef skill)
@@ -1468,6 +1468,11 @@ namespace ValheimClasses.Gameplay
             if (skill.Op == ScrollOfRevival.Op)
             {
                 return ScrollOfRevival.CanInscribe(player);
+            }
+
+            if (RecallItems.IsRecallCraft(skill))
+            {
+                return RecallItems.CanInscribe(player, skill);
             }
 
             if (WildSpells.TranquilityAt(player) == null)
@@ -1502,6 +1507,18 @@ namespace ValheimClasses.Gameplay
                 if (cast.Blank == null)
                 {
                     ScrollOfRevival.CanInscribe(player);
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (RecallItems.IsRecallCraft(cast.Skill))
+            {
+                cast.Blank = RecallItems.HeldBlank(player, cast.Skill);
+                if (cast.Blank == null)
+                {
+                    RecallItems.CanInscribe(player, cast.Skill);
                     return false;
                 }
 
@@ -1560,6 +1577,11 @@ namespace ValheimClasses.Gameplay
                 return cast.Blank != null && ScrollOfRevival.HeldBlank(player) == cast.Blank;
             }
 
+            if (RecallItems.IsRecallCraft(cast.Skill))
+            {
+                return cast.Blank != null && RecallItems.HeldBlank(player, cast.Skill) == cast.Blank;
+            }
+
             return WildSpells.TranquilityUp(cast.Grove);
         }
 
@@ -1580,6 +1602,10 @@ namespace ValheimClasses.Gameplay
             else if (cast.Skill.Op == ScrollOfRevival.Op)
             {
                 accepted = ScrollOfRevival.Finish(player, cast.Blank);
+            }
+            else if (RecallItems.IsRecallCraft(cast.Skill))
+            {
+                accepted = RecallItems.Finish(player, cast.Skill, cast.Blank);
             }
             else if (RevivalAid.Revive(player, cast.Fallen, cast.Skill.A))
             {
@@ -2239,8 +2265,9 @@ namespace ValheimClasses.Gameplay
             bool fireflies = skill.ClassId == "druid";
             bool fireOrbs = skill.ClassId == "magician";
             bool wizardOrbs = skill.ClassId == "wizard";
-            bool centered = fireflies || fireOrbs || wizardOrbs;
-            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : fireOrbs ? "vc-fire-orbs" : wizardOrbs ? "vc-wizard-orbs" : "vc-light");
+            bool glimmer = skill.ClassId == "enchanter";
+            bool centered = fireflies || fireOrbs || wizardOrbs || glimmer;
+            GameObject go = new GameObject(skull ? "vc-grim-skull" : fireflies ? "vc-fireflies" : fireOrbs ? "vc-fire-orbs" : wizardOrbs ? "vc-wizard-orbs" : glimmer ? "vc-glimmer" : "vc-light");
             go.transform.SetParent(player.transform, false);
             go.transform.localPosition = centered ? new Vector3(0f, 1.3f, 0f) : new Vector3(0.8f, 1.6f, 0f);
             if (skull)
@@ -2262,6 +2289,12 @@ namespace ValheimClasses.Gameplay
             {
                 BuildWizardOrbs(go);
                 EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.3f), "blue", 2.5f);
+            }
+
+            if (glimmer)
+            {
+                EnchanterVfx.BuildGlimmerOrbs(go);
+                EffectVisuals.Flash(player.transform.position + (Vector3.up * 1.3f), "violet", 2.2f);
             }
             Light light = go.AddComponent<Light>();
             float span = Mathf.Clamp01((level - 1) / 79f);
@@ -4693,8 +4726,12 @@ namespace ValheimClasses.Gameplay
             {
                 status.Token = "damage";
                 status.Power = 0f;
-                status.RuneHits = 4;
-                status.RuneDamage = skill.A * SkillMath.Power(player) * SkillMath.Growth(player);
+                status.RuneHits = EnchanterKit.RuneChargesFor(player);
+                status.RuneDamage = skill.A * SkillMath.Power(player) * SkillMath.Growth(player) * EnchantmentSkill.Factor(player);
+                if (skill.ClassId == "enchanter")
+                {
+                    EnchantmentSkill.Train(player, 0.8f);
+                }
             }
 
             if (arg.IndexOf("rage") >= 0)
@@ -7091,6 +7128,13 @@ namespace ValheimClasses.Gameplay
 
         private static void Decoy(Player player, SkillDef skill)
         {
+            if (skill != null && skill.ClassId == "enchanter")
+            {
+                MirrorImage.Cast(player, skill);
+                Accept();
+                return;
+            }
+
             PetService.Request(player, "Skeleton", 40f + skill.A, 4f, "blunt", 1, false, true);
             Character pet = PetService.Pet(player, 1);
             if (pet != null)
@@ -8365,6 +8409,11 @@ namespace ValheimClasses.Gameplay
         private static float CastSeconds(Player player, SkillDef skill)
         {
             // Both inscriptions take the catalog time less 2 seconds per Inscribe level. BeginCast fixes it when the cast starts.
+            if (RecallItems.IsRecallCraft(skill))
+            {
+                return RecallItems.CraftSeconds(player);
+            }
+
             if (ScribeCast(skill))
             {
                 return InscribeSkill.Seconds(player, skill.B);
@@ -8894,6 +8943,9 @@ namespace ValheimClasses.Gameplay
                 case "encSleep":
                     lines.Add("Mesmerize duration +4 s");
                     return true;
+                case "encConc":
+                    lines.Add("Entrance concentration -" + Percent(scaled));
+                    return true;
                 case "rngDraw":
                     lines.Add("Standing Aimed Shot damage +" + Percent(RangerKit.StillDrawBonus(player)));
                     return true;
@@ -9121,6 +9173,11 @@ namespace ValheimClasses.Gameplay
             string arg = skill.Arg ?? string.Empty;
             string form = FormOf(skill.Arg);
             if (skill.ClassId == "necromancer" && AddNecroLines(lines, player, skill))
+            {
+                return;
+            }
+
+            if (skill.ClassId == "enchanter" && EnchanterKit.AddTooltipLines(lines, player, skill))
             {
                 return;
             }
@@ -9672,7 +9729,8 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("rune") >= 0)
             {
-                AddPair(lines, "Rune", skill.A, skill.A * grown);
+                AddPair(lines, "Rune", skill.A, skill.A * grown * EnchantmentSkill.Factor(player));
+                lines.Add("Charges " + EnchanterKit.RuneChargesFor(player));
             }
 
             if (arg.IndexOf("poisonHit") >= 0)
@@ -9916,7 +9974,7 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
-            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill);
+            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill) * EnchantmentSkill.Factor(player);
         }
 
         private static float NowHeal(Player player, float amount)
