@@ -378,10 +378,9 @@ namespace ValheimClasses.State
 
             if (classId == "enchanter")
             {
-                // Lull, Befuddle, and Feedback were removed as duplicates.
+                // Lull and Befuddle were removed as duplicates.
                 ids.Remove("enchanter.12.lull");
                 ids.Remove("enchanter.34.befuddle");
-                ids.Remove("enchanter.46.feedback");
             }
 
             if (classId == "cleric")
@@ -468,7 +467,7 @@ namespace ValheimClasses.State
             string[] parts = raw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i] == "enchanter.12.lull" || parts[i] == "enchanter.34.befuddle" || parts[i] == "enchanter.46.feedback")
+                if (parts[i] == "enchanter.12.lull" || parts[i] == "enchanter.34.befuddle")
                 {
                     WriteSet(player, "enchanter", new HashSet<string>(ReadSet(player, "enchanter"), StringComparer.Ordinal));
                     return;

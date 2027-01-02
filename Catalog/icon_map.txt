@@ -340,6 +340,7 @@ ranger|arrowrecovery|arrow_recovery
 monk|safefall|feather
 ranger|safefall|feather
 ranger|mend|bind_wounds
+enchanter|feedback|enchanter_feedback
 enchanter|fascination|enchanter_fascination
 enchanter|massmindcontrol|enchanter_massmind
 enchanter|decoy|enchanter_mirror

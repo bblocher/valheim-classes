@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -6,10 +7,37 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Extra Enchanter spells: Mass Mesmerize and Mass Mind Control.
+    /// Extra Enchanter spells: Feedback, Mass Mesmerize, and Mass Mind Control.
     /// </summary>
     public static class EnchanterExtra
     {
+        internal const string FeedbackStatus = "vc_enc_feedback";
+
+        /// <summary>
+        /// Feedback: for a short time, creatures that hit you take spirit damage.
+        /// </summary>
+        /// <param name="player">The casting Enchanter.</param>
+        /// <param name="skill">The Feedback skill row.</param>
+        /// <returns>True when cast.</returns>
+        [ClassCast("encfeedback")]
+        public static bool Feedback(Player player, SkillDef skill)
+        {
+            if (!EnchanterKit.IsEnchanterPublic(player) || skill == null)
+            {
+                return Fail(player, "Nothing happens.");
+            }
+
+            float damage = 8f * EnchanterKit.PowerScale(player);
+            float seconds = 30f * EnchanterKit.UtilityScale(player);
+            Statuses.FromSkill(player, FeedbackStatus, "violet", seconds, damage, skill, true, delegate (ClassStatus status)
+            {
+                status.Power = damage;
+            });
+            EnchantmentSkill.Train(player, 0.8f);
+            EffectVisuals.Say(player, skill.Name + ".");
+            return true;
+        }
+
         /// <summary>
         /// Fascination: nearby non-boss creatures fall asleep.
         /// </summary>
@@ -147,5 +175,30 @@ namespace ValheimClasses.Gameplay
             return false;
         }
 
+        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+        private static class FeedbackDamagePatch
+        {
+            private static void Postfix(Character __instance, HitData hit)
+            {
+                if (__instance == null || hit == null || __instance.IsDead())
+                {
+                    return;
+                }
+
+                ClassStatus status = Statuses.Find(__instance, FeedbackStatus);
+                if (status == null || status.Power <= 0f)
+                {
+                    return;
+                }
+
+                Character attacker = hit.GetAttacker();
+                if (attacker == null || attacker == __instance || attacker.IsDead())
+                {
+                    return;
+                }
+
+                EffectVisuals.Hit(attacker, __instance, "spirit", status.Power, false);
+            }
+        }
     }
 }

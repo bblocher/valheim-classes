@@ -130,12 +130,12 @@ namespace ValheimClasses.State
             }
 
             bool dirty = false;
-            // Lull, Befuddle, and Feedback were removed. Clear only their saved hotbar slots.
+            // Lull and Befuddle were removed. Clear only their saved hotbar slots.
             if (classId == "enchanter")
             {
                 for (int i = 0; i < slots.Length; i++)
                 {
-                    if (slots[i] == "lull" || slots[i] == "befuddle" || slots[i] == "feedback")
+                    if (slots[i] == "lull" || slots[i] == "befuddle")
                     {
                         slots[i] = string.Empty;
                         dirty = true;
