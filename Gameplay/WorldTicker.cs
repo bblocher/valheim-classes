@@ -353,6 +353,14 @@ namespace ValheimClasses.Gameplay
             }
             try
             {
+                EchoVisual.Register();
+            }
+            catch (Exception ex)
+            {
+                LogOnce("EchoVisual.Register", ex);
+            }
+            try
+            {
                 MirrorImageVanish.Register();
             }
             catch (Exception ex)

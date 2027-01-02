@@ -195,6 +195,7 @@ namespace ValheimClasses.Gameplay
             life.Seconds = seconds;
             life.OwnerId = caster.GetPlayerID();
             life.Caster = caster;
+            MirrorImageCollision.Attach(body);
             EffectVisuals.Flash(pos, "violet", 2.2f);
             return body;
         }
@@ -848,6 +849,7 @@ namespace ValheimClasses.Gameplay
             hit.m_damage.m_lightning = 0f;
             hit.m_damage.m_poison = 0f;
             hit.m_damage.m_spirit = 0f;
+            hit.m_pushForce = 0f;
         }
     }
     [HarmonyPatch(typeof(MonsterAI), "UpdateTarget")]

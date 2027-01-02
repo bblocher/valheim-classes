@@ -59,7 +59,11 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (UsesEitr(skill))
+            if (skill.ClassId == "enchanter" && skill.Op == "encecho")
+            {
+                EchoVisual.Launch(from, to, null);
+            }
+            else if (UsesEitr(skill))
             {
                 string shot = element;
                 if (element == "pierce")

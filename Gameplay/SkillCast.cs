@@ -13731,6 +13731,11 @@ namespace ValheimClasses.Gameplay
 
         private static string SoundFor(SkillDef skill)
         {
+            if (skill.ClassId == "enchanter" && skill.Op == "encecho")
+            {
+                return "sfx_greydwarf_shaman_attack";
+            }
+
             // Cleric Smite plays its own vanilla cast and impact sounds.
             if (SmiteVfx.Is(skill))
             {

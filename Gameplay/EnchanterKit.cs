@@ -233,7 +233,7 @@ namespace ValheimClasses.Gameplay
             }
 
             EffectVisuals.Hit(target, player, "arcane", hit, false);
-            EffectVisuals.Flash(target.transform.position, "violet", 3.5f);
+            EchoVisual.Launch(player.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, target);
             EnchantmentSkill.Train(player, 1.0f);
             return true;
         }
