@@ -8943,10 +8943,10 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Rune charges +2");
                     return true;
                 case "encSleep":
-                    lines.Add("Mesmerize duration +4 s");
+                    lines.Add("Mesmerize duration +" + Number(4f * EnchanterKit.UtilityScale(player)) + " s");
                     return true;
                 case "encConc":
-                    lines.Add("Mind Control concentration -" + Percent(scaled));
+                    lines.Add("Mind Control concentration -" + Percent(player == null ? scaled * 0.65f : EnchanterKit.DominionReduction(Progress.GetLevel(player), EnchantmentSkill.Level(player), scaled)));
                     return true;
                 case "rngDraw":
                     lines.Add("Standing Aimed Shot damage +" + Percent(RangerKit.StillDrawBonus(player)));

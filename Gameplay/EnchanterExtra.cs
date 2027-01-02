@@ -39,7 +39,7 @@ namespace ValheimClasses.Gameplay
                 return Fail(player, "Lull does not work on bosses.");
             }
 
-            float seconds = 12f * EnchanterKit.PowerScale(player);
+            float seconds = 12f * EnchanterKit.UtilityScale(player);
             EnchanterLull lull = target.GetComponent<EnchanterLull>();
             if (lull == null)
             {
@@ -67,7 +67,7 @@ namespace ValheimClasses.Gameplay
                 return Fail(player, "Nothing happens.");
             }
 
-            float seconds = 6f * EnchanterKit.PowerScale(player);
+            float seconds = 6f * EnchanterKit.UtilityScale(player);
             int hit = 0;
             Vector3 origin = player.transform.position;
             List<Character> all = Character.GetAllCharacters();
@@ -109,7 +109,7 @@ namespace ValheimClasses.Gameplay
             }
 
             float damage = 8f * EnchanterKit.PowerScale(player);
-            float seconds = 30f * EnchanterKit.LevelShare(player);
+            float seconds = 30f * EnchanterKit.UtilityScale(player);
             Statuses.FromSkill(player, FeedbackStatus, "violet", seconds, damage, skill, true, delegate (ClassStatus status)
             {
                 status.Power = damage;
@@ -133,7 +133,7 @@ namespace ValheimClasses.Gameplay
                 return Fail(player, "Nothing happens.");
             }
 
-            float seconds = 8f * EnchanterKit.PowerScale(player);
+            float seconds = 8f * EnchanterKit.UtilityScale(player);
             int slept = 0;
             Vector3 origin = player.transform.position;
             List<Character> all = Character.GetAllCharacters();
@@ -181,13 +181,7 @@ namespace ValheimClasses.Gameplay
             float enc = EnchantmentSkill.Level(player);
             int cha = Progress.AttributePoints(player, "cha");
             float concCost = EnchanterKit.EntranceConcentrationCost(level, enc, SkillMath.Stat(player, "encConc"));
-            int limit = 2 + Mathf.FloorToInt(enc / 25f);
-            if (level >= 80)
-            {
-                limit += 1;
-            }
-
-            limit = Mathf.Clamp(limit, 2, 6);
+            int limit = EnchanterKit.MassControlLimit(level, enc);
             List<Character> picks = new List<Character>();
             Vector3 origin = player.transform.position;
             List<Character> all = Character.GetAllCharacters();

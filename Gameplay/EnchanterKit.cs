@@ -30,12 +30,14 @@ namespace ValheimClasses.Gameplay
         private const float CharmReach = 22f;
         private const float EchoReach = 22f;
         private const float LingerSeconds = 4f;
-        private const float LevelSharePerLevel = 0.004f;
+        private const float LevelSharePerLevel = 1f / 79f;
+        // Keeps utility effects and durations sensible when both multipliers reach 2.
+        internal const float UtilityTune = 0.75f;
         private const float SwingFloor = 0.5f;
         private const float BreakTickSeconds = 4f;
 
         /// <summary>
-        /// Concentration cost of Entrance: starts at 50 at level 20, decreases slightly with level and Enchantment skill,
+        /// Concentration cost of Entrance: base 50, decreases slightly and equally with level and Enchantment skill,
         /// and is further reduced by the level 54 Dominion passive (encConc).
         /// </summary>
         /// <param name="level">Enchanter class level.</param>
@@ -44,12 +46,12 @@ namespace ValheimClasses.Gameplay
         /// <returns>Concentration meter cost per mind-controlled target.</returns>
         internal static float EntranceConcentrationCost(int level, float enchantment, float dominionStat)
         {
-            float lvlDrop = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 8f;
-            float skillDrop = Mathf.Clamp01(enchantment / 100f) * 6f;
+            float lvlDrop = LevelProgress(level) * 7f;
+            float skillDrop = Mathf.Clamp01(enchantment / 100f) * 7f;
             float cost = Mathf.Max(30f, 50f - lvlDrop - skillDrop);
             if (dominionStat > 0f)
             {
-                float scaled = dominionStat * (1f + Mathf.Clamp01(enchantment / 100f)) * (1f + (Mathf.Max(1, level) - 1) * 0.004f);
+                float scaled = DominionReduction(level, enchantment, dominionStat);
                 cost *= Mathf.Clamp(1f - scaled, 0.35f, 1f);
             }
 
@@ -65,8 +67,8 @@ namespace ValheimClasses.Gameplay
         /// <returns>Probability between 0.40 and 0.95.</returns>
         internal static float EntranceApplyChance(int level, float enchantment, int charisma)
         {
-            float lvlTerm = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.12f;
-            float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.28f;
+            float lvlTerm = LevelProgress(level) * 0.20f;
+            float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.20f;
             float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.001f;
             return Mathf.Clamp(0.55f + lvlTerm + skillTerm + chaTerm, 0.35f, 0.95f);
         }
@@ -80,7 +82,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>Per-tick break probability between 0.02 and 0.18.</returns>
         internal static float EntranceBreakChancePerTick(int level, float enchantment, int charisma)
         {
-            float lvlDrop = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.05f;
+            float lvlDrop = LevelProgress(level) * 0.05f;
             float skillDrop = Mathf.Clamp01(enchantment / 100f) * 0.05f;
             float chaDrop = Mathf.Clamp(charisma, 0, 100) * 0.0005f;
             return Mathf.Clamp(0.16f - lvlDrop - skillDrop - chaDrop, 0.02f, 0.18f);
@@ -97,23 +99,23 @@ namespace ValheimClasses.Gameplay
         internal static float EntranceDuration(int level, float enchantment, int charisma, float baseSeconds)
         {
             float baseDur = baseSeconds > 1f ? baseSeconds : 45f;
-            float lvlMult = 1f + (Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.15f);
+            float lvlMult = 1f + LevelProgress(level);
             float skillMult = 1f + Mathf.Clamp01(enchantment / 100f);
             float chaMult = 1f + (Mathf.Clamp(charisma, 0, 100) * 0.002f);
-            return baseDur * lvlMult * skillMult * chaMult;
+            return baseDur * UtilityTune * lvlMult * skillMult * chaMult;
         }
 
         /// <summary>
-        /// Number of Rune weapon-hit charges granted by an Enchanter: 4 base, scaling with class level and Enchantment skill up to 12.
+        /// Number of Rune weapon-hit charges granted by an Enchanter: 3 base, scaling with class level and Enchantment skill up to 16.
         /// </summary>
         /// <param name="level">Enchanter class level.</param>
         /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
-        /// <returns>Charge count from 4 to 12.</returns>
+        /// <returns>Charge count from 4 to 16.</returns>
         internal static int RuneCharges(int level, float enchantment)
         {
             float levelShare = 1f + (Mathf.Max(1, level) - 1) * LevelSharePerLevel;
             float skillMul = 1f + Mathf.Clamp01(enchantment / 100f);
-            return Mathf.Clamp(Mathf.RoundToInt(4f * levelShare * skillMul), 4, 16);
+            return Mathf.Clamp(Mathf.RoundToInt(3f * levelShare * skillMul), 3, 16);
         }
 
         /// <summary>
@@ -146,10 +148,9 @@ namespace ValheimClasses.Gameplay
             }
 
             float factor = skill.A > 0f && skill.A < 1f ? skill.A : 0.55f;
-            float encFactor = SkillMultiplier(player);
             float baseSec = skill.B > 1f ? skill.B : 8f;
-            float seconds = baseSec * PowerScale(player);
-            float swingSlow = Mathf.Clamp(0.64f - ((encFactor - 1f) * 0.12f), 0.46f, 0.64f);
+            float seconds = baseSec * UtilityScale(player);
+            float swingSlow = WeightSwing(player);
 
             int slowed = 0;
             List<Character> all = Character.GetAllCharacters();
@@ -287,25 +288,25 @@ namespace ValheimClasses.Gameplay
         internal static float ClarityBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
-            return player == null ? baseVal : baseVal * PowerScale(player);
+            return player == null ? baseVal * UtilityTune : baseVal * UtilityScale(player);
         }
 
         internal static float HasteBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.20f;
-            return player == null ? baseVal : baseVal * PowerScale(player);
+            return player == null ? baseVal * UtilityTune : baseVal * UtilityScale(player);
         }
 
         internal static float VigorBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
-            return player == null ? baseVal : baseVal * PowerScale(player);
+            return player == null ? baseVal * UtilityTune : baseVal * UtilityScale(player);
         }
 
         internal static float BuffDuration(Player player, SkillDef skill)
         {
             float baseSec = skill != null && skill.B > 1f ? skill.B : 90f;
-            return player == null ? baseSec : baseSec * PowerScale(player);
+            return player == null ? baseSec * UtilityTune : baseSec * UtilityScale(player);
         }
 
         /// <summary>
@@ -319,23 +320,61 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Mild class-level share so Enchantment stays the larger part of spell power.
+        /// Class-level multiplier, equal to the Enchantment skill multiplier at the maximum.
         /// </summary>
         /// <param name="player">The caster. Null returns 1.</param>
-        /// <returns>1 at level 1, about 1.32 at level 80.</returns>
+        /// <returns>1 at level 1 and 2 at level 80.</returns>
         internal static float LevelShare(Player player)
         {
             int level = player != null ? Progress.GetLevel(player) : 1;
-            if (level < 1)
-            {
-                level = 1;
-            }
+            return 1f + LevelProgress(level);
+        }
 
-            return 1f + ((level - 1) * LevelSharePerLevel);
+        /// <summary>Class-level progress from 0 at level 1 to 1 at level 80.</summary>
+        /// <param name="level">The class level.</param>
+        /// <returns>Progress from 0 to 1.</returns>
+        internal static float LevelProgress(int level)
+        {
+            return Mathf.Clamp01((level - 1) * LevelSharePerLevel);
+        }
+
+        /// <summary>Combined scale for buffs, stamina restoration, and control durations, with a retuned base.</summary>
+        /// <param name="player">The caster. Null uses the tuned base value.</param>
+        /// <returns>Utility multiplier.</returns>
+        internal static float UtilityScale(Player player)
+        {
+            return UtilityTune * (player == null ? 1f : PowerScale(player));
+        }
+
+        /// <summary>Dominion's reduction to Mind Control concentration.</summary>
+        /// <param name="level">The Enchanter's class level.</param>
+        /// <param name="enchantment">Enchantment skill level.</param>
+        /// <param name="dominionStat">Dominion passive value.</param>
+        /// <returns>Reduction from 0 to 0.65.</returns>
+        internal static float DominionReduction(int level, float enchantment, float dominionStat)
+        {
+            float scale = (1f + LevelProgress(level)) * (1f + Mathf.Clamp01(enchantment / 100f));
+            return Mathf.Clamp(dominionStat * 0.65f * scale, 0f, 0.65f);
+        }
+
+        private static float WeightSwing(Player player)
+        {
+            float scale = player == null ? 1f : PowerScale(player);
+            return Mathf.Clamp(0.64f - ((scale - 1f) * 0.04f), SwingFloor, 0.64f);
+        }
+
+        /// <summary>Maximum creatures Mass Mind Control can seize. Level and Enchantment each add up to two.</summary>
+        /// <param name="level">The Enchanter's class level.</param>
+        /// <param name="enchantment">Enchantment skill level.</param>
+        /// <returns>Creature limit from 2 to 6.</returns>
+        internal static int MassControlLimit(int level, float enchantment)
+        {
+            float extra = 2f * LevelProgress(level) + 2f * Mathf.Clamp01(enchantment / 100f);
+            return Mathf.Clamp(2 + Mathf.FloorToInt(extra + 0.5f), 2, 6);
         }
 
         /// <summary>
-        /// Combined Enchanter spell scale: mild level share times the Enchantment multiplier.
+        /// Combined Enchanter spell scale: class-level multiplier times the Enchantment multiplier.
         /// </summary>
         /// <param name="player">The caster.</param>
         /// <returns>Power multiplier.</returns>
@@ -351,7 +390,7 @@ namespace ValheimClasses.Gameplay
         /// <returns>Stamina per second.</returns>
         internal static float VigorPerSecond(Player player)
         {
-            return 2f * PowerScale(player);
+            return 2f * UtilityScale(player);
         }
 
         private static void ApplyAoEBuff(
@@ -487,12 +526,19 @@ namespace ValheimClasses.Gameplay
             switch (skill.Op)
             {
                 case "enccharm":
+                case "encmasscharm":
                     float cost = EntranceConcentrationCost(level, enc, player != null ? SkillMath.Stat(player, "encConc") : 0f);
                     float chance = EntranceApplyChance(level, enc, cha);
                     float dur = EntranceDuration(level, enc, cha, skill.A);
                     lines.Add("Concentration " + Mathf.RoundToInt(cost));
                     lines.Add("Chance " + Mathf.RoundToInt(chance * 100f) + "%");
                     lines.Add("Seconds " + Mathf.RoundToInt(dur));
+                    if (skill.Op == "encmasscharm")
+                    {
+                        lines.Add("Creatures " + MassControlLimit(level, enc));
+                        lines.Add("Radius 14 m");
+                    }
+
                     return true;
                 case "encclarity":
                     lines.Add("Eitr regen +" + Mathf.RoundToInt(ClarityBonus(player, skill) * 100f) + "%");
@@ -506,14 +552,67 @@ namespace ValheimClasses.Gameplay
                     return true;
                 case "encvigor":
                     lines.Add("Stamina regen +" + Mathf.RoundToInt(VigorBonus(player, skill) * 100f) + "%");
+                    lines.Add("Stamina +" + VigorPerSecond(player).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "/s");
                     lines.Add("Radius " + Mathf.RoundToInt(BuffRadius) + " m");
                     lines.Add("Seconds " + Mathf.RoundToInt(BuffDuration(player, skill)));
                     return true;
                 case "decoy":
-                    lines.Add("Copies " + MirrorImage.CountForLevel(level));
+                    lines.Add("Copies " + MirrorImage.CountFor(level, enc));
                     lines.Add("Health " + Mathf.RoundToInt(MirrorImage.Health(player, skill)));
                     lines.Add("Seconds " + Mathf.RoundToInt(MirrorImage.Duration(player, skill)));
                     return true;
+                default:
+                    return AddOtherTooltipLines(lines, player, skill, level);
+            }
+        }
+
+        private static bool AddOtherTooltipLines(List<string> lines, Player player, SkillDef skill, int level)
+        {
+            float power = player == null ? 1f + LevelProgress(level) : PowerScale(player);
+            float utility = player == null ? UtilityTune * (1f + LevelProgress(level)) : UtilityScale(player);
+            switch (skill.Op)
+            {
+                case "encweight":
+                    lines.Add("Swing speed -" + Mathf.RoundToInt((1f - WeightSwing(player)) * 100f) + "%");
+                    lines.Add("Radius " + Mathf.RoundToInt(WeightRadius) + " m");
+                    lines.Add("Seconds " + Mathf.RoundToInt((skill.B > 1f ? skill.B : 8f) * utility));
+                    return true;
+                case "encecho":
+                    float echoDamage = skill.A * (player == null ? power : SkillMath.Power(player) * power);
+                    lines.Add("Damage " + Mathf.RoundToInt(echoDamage));
+                    lines.Add("Sleeping or slowed target damage " + Mathf.RoundToInt(echoDamage * 1.5f));
+                    return true;
+                case "enclull":
+                    lines.Add("Seconds " + Mathf.RoundToInt(12f * utility));
+                    return true;
+                case "encbefuddle":
+                    lines.Add("Radius 8 m");
+                    lines.Add("Seconds " + Mathf.RoundToInt(6f * utility));
+                    return true;
+                case "encfeedback":
+                    lines.Add("Damage " + Mathf.RoundToInt(8f * power));
+                    lines.Add("Seconds " + Mathf.RoundToInt(30f * utility));
+                    return true;
+                case "encfascinate":
+                    lines.Add("Radius 10 m");
+                    lines.Add("Seconds " + Mathf.RoundToInt(8f * utility));
+                    return true;
+                case "stats":
+                    if (skill.Button == "linger")
+                    {
+                        float linger = player == null ? LingerSeconds * utility : LingerSeconds * UtilityScale(player);
+                        lines.Add("Mesmerize duration +" + linger.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                        return true;
+                    }
+
+                    if (skill.Button == "dominion")
+                    {
+                        float reduction = DominionReduction(level, EnchantmentSkill.Level(player), 0.25f);
+                        lines.Add("Mind Control concentration -" + Mathf.RoundToInt(reduction * 100f) + "%");
+                        return true;
+                    }
+
+                    return false;
                 default:
                     return false;
             }
@@ -636,12 +735,12 @@ namespace ValheimClasses.Gameplay
             }
 
             // Scale Mesmerize duration with Enchantment skill + Charisma + Linger passive.
-            float encMult = SkillMultiplier(caster) * LevelShare(caster);
+            float encMult = UtilityScale(caster);
             float chaMult = 1f + (Progress.AttributePoints(caster, "cha") * 0.005f);
             status.m_ttl *= encMult * chaMult;
             if (SkillMath.Stat(caster, "encSleep") > 0f)
             {
-                status.m_ttl += LingerSeconds * PowerScale(caster);
+                status.m_ttl += LingerSeconds * UtilityScale(caster);
             }
 
             if (status.m_character != null)

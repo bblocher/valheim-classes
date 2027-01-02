@@ -16,33 +16,15 @@ namespace ValheimClasses.Gameplay
         private static readonly Dictionary<long, List<GameObject>> activeClones = new Dictionary<long, List<GameObject>>();
 
         /// <summary>
-        /// Number of mirror images created at this class level: 1 at 40, 2 at 48, 3 at 56, 4 at 64, 5 at 72+.
+        /// Number of mirror images. Class level and Enchantment each add up to two copies.
         /// </summary>
         /// <param name="level">The Enchanter's class level.</param>
+        /// <param name="enchantment">The Enchanter's Enchantment skill level.</param>
         /// <returns>Copy count from 1 to 5.</returns>
-        internal static int CountForLevel(int level)
+        internal static int CountFor(int level, float enchantment)
         {
-            if (level >= 72)
-            {
-                return 5;
-            }
-
-            if (level >= 64)
-            {
-                return 4;
-            }
-
-            if (level >= 56)
-            {
-                return 3;
-            }
-
-            if (level >= 48)
-            {
-                return 2;
-            }
-
-            return 1;
+            float extra = 2f * EnchanterKit.LevelProgress(level) + 2f * Mathf.Clamp01(enchantment / 100f);
+            return Mathf.Clamp(1 + Mathf.FloorToInt(extra + 0.5f), 1, 5);
         }
 
         /// <summary>
@@ -59,9 +41,7 @@ namespace ValheimClasses.Gameplay
                 return baseSec;
             }
 
-            int level = Progress.GetLevel(player);
-            float levelBonus = Mathf.Clamp((level - 40) * 0.04f, 0f, 1.6f);
-            return (baseSec + levelBonus) * EnchanterKit.SkillMultiplier(player);
+            return baseSec * EnchanterKit.UtilityScale(player);
         }
 
         /// <summary>
@@ -78,7 +58,7 @@ namespace ValheimClasses.Gameplay
                 return baseHp;
             }
 
-            return baseHp * EnchanterKit.PowerScale(player);
+            return baseHp * EnchanterKit.UtilityScale(player);
         }
 
         /// <summary>
@@ -96,7 +76,7 @@ namespace ValheimClasses.Gameplay
             ClearFor(player.GetPlayerID());
 
             int level = Progress.GetLevel(player);
-            int count = CountForLevel(level);
+            int count = CountFor(level, EnchantmentSkill.Level(player));
             float seconds = Duration(player, skill);
             float hp = Health(player, skill);
 
