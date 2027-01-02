@@ -98,13 +98,13 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// The multiplier Enchantment adds to Enchanter spell scaling: 1.0 at skill 0 and 1.5 at skill 100.
+        /// The Enchantment skill multiplier: 1.0 at skill 0 and 2.0 at skill 100, one percent per skill point.
         /// </summary>
         /// <param name="player">The caster. Null or non-Enchanter returns 1.</returns>
-        /// <returns>A multiplier from 1.0 to 1.5.</returns>
+        /// <returns>A multiplier from 1.0 to 2.0.</returns>
         public static float Factor(Player player)
         {
-            return IsEnchanter(player) ? 1f + (Level(player) / 200f) : 1f;
+            return IsEnchanter(player) ? 1f + (Level(player) / 100f) : 1f;
         }
 
         /// <summary>

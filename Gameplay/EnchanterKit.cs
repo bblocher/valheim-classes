@@ -30,6 +30,7 @@ namespace ValheimClasses.Gameplay
         private const float CharmReach = 22f;
         private const float EchoReach = 22f;
         private const float LingerSeconds = 4f;
+        private const float LevelSharePerLevel = 0.004f;
         private const float SwingFloor = 0.5f;
         private const float BreakTickSeconds = 4f;
 
@@ -48,7 +49,8 @@ namespace ValheimClasses.Gameplay
             float cost = Mathf.Max(30f, 50f - lvlDrop - skillDrop);
             if (dominionStat > 0f)
             {
-                cost *= Mathf.Clamp(1f - dominionStat, 0.45f, 1f);
+                float scaled = dominionStat * (1f + Mathf.Clamp01(enchantment / 100f)) * (1f + (Mathf.Max(1, level) - 1) * 0.004f);
+                cost *= Mathf.Clamp(1f - scaled, 0.35f, 1f);
             }
 
             return Mathf.Max(18f, cost);
@@ -63,10 +65,10 @@ namespace ValheimClasses.Gameplay
         /// <returns>Probability between 0.40 and 0.95.</returns>
         internal static float EntranceApplyChance(int level, float enchantment, int charisma)
         {
-            float lvlTerm = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.14f;
-            float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.14f;
-            float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.0025f;
-            return Mathf.Clamp(0.60f + lvlTerm + skillTerm + chaTerm, 0.40f, 0.95f);
+            float lvlTerm = Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.12f;
+            float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.28f;
+            float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.001f;
+            return Mathf.Clamp(0.55f + lvlTerm + skillTerm + chaTerm, 0.35f, 0.95f);
         }
 
         /// <summary>
@@ -95,9 +97,9 @@ namespace ValheimClasses.Gameplay
         internal static float EntranceDuration(int level, float enchantment, int charisma, float baseSeconds)
         {
             float baseDur = baseSeconds > 1f ? baseSeconds : 45f;
-            float lvlMult = 1f + (Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.35f);
-            float skillMult = 1f + (Mathf.Clamp01(enchantment / 100f) * 0.40f);
-            float chaMult = 1f + (Mathf.Clamp(charisma, 0, 100) * 0.005f);
+            float lvlMult = 1f + (Mathf.Clamp((level - 20) / 60f, 0f, 1f) * 0.15f);
+            float skillMult = 1f + Mathf.Clamp01(enchantment / 100f);
+            float chaMult = 1f + (Mathf.Clamp(charisma, 0, 100) * 0.002f);
             return baseDur * lvlMult * skillMult * chaMult;
         }
 
@@ -109,9 +111,9 @@ namespace ValheimClasses.Gameplay
         /// <returns>Charge count from 4 to 12.</returns>
         internal static int RuneCharges(int level, float enchantment)
         {
-            int fromLevel = Mathf.Max(0, (level - 22) / 14);
-            int fromSkill = Mathf.FloorToInt(Mathf.Clamp(enchantment, 0f, 100f) / 25f);
-            return Mathf.Clamp(4 + fromLevel + fromSkill, 4, 12);
+            float levelShare = 1f + (Mathf.Max(1, level) - 1) * LevelSharePerLevel;
+            float skillMul = 1f + Mathf.Clamp01(enchantment / 100f);
+            return Mathf.Clamp(Mathf.RoundToInt(4f * levelShare * skillMul), 4, 16);
         }
 
         /// <summary>
@@ -144,10 +146,10 @@ namespace ValheimClasses.Gameplay
             }
 
             float factor = skill.A > 0f && skill.A < 1f ? skill.A : 0.55f;
-            float encFactor = EnchantmentSkill.Factor(player);
+            float encFactor = SkillMultiplier(player);
             float baseSec = skill.B > 1f ? skill.B : 8f;
-            float seconds = baseSec * SkillMath.GrowthMild(player) * encFactor;
-            float swingSlow = Mathf.Clamp(0.64f - ((encFactor - 1f) * 0.16f), 0.52f, 0.64f);
+            float seconds = baseSec * PowerScale(player);
+            float swingSlow = Mathf.Clamp(0.64f - ((encFactor - 1f) * 0.12f), 0.46f, 0.64f);
 
             int slowed = 0;
             List<Character> all = Character.GetAllCharacters();
@@ -200,7 +202,7 @@ namespace ValheimClasses.Gameplay
                 return SkillCast.MissClassAttack(player, skill, "spirit");
             }
 
-            float hit = skill.A * SkillMath.Power(player) * SkillMath.Growth(player) * EnchantmentSkill.Factor(player);
+            float hit = skill.A * SkillMath.Power(player) * PowerScale(player);
             if (Statuses.Has(target, "vc_sleep") || Statuses.Has(target, "vc_slow") || Statuses.Has(target, ArmsName))
             {
                 hit *= 1.5f;
@@ -274,8 +276,9 @@ namespace ValheimClasses.Gameplay
 
             float bonus = VigorBonus(player, skill);
             float seconds = BuffDuration(player, skill);
+            float perSecond = VigorPerSecond(player);
             ApplyAoEBuff(player, skill, VigorStatus, "stamina", seconds, bonus,
-                delegate (ClassStatus s) { s.StaminaRegenAdd = bonus; },
+                delegate (ClassStatus s) { s.StaminaRegenAdd = bonus; s.StaminaPerSecond = perSecond; },
                 new Color(0.45f, 0.96f, 0.52f, 0.85f),
                 new Color(0.95f, 0.88f, 0.35f, 0.65f));
             return true;
@@ -284,25 +287,71 @@ namespace ValheimClasses.Gameplay
         internal static float ClarityBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
-            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+            return player == null ? baseVal : baseVal * PowerScale(player);
         }
 
         internal static float HasteBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.20f;
-            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+            return player == null ? baseVal : baseVal * PowerScale(player);
         }
 
         internal static float VigorBonus(Player player, SkillDef skill)
         {
             float baseVal = skill != null && skill.A > 0f ? skill.A : 0.40f;
-            return player == null ? baseVal : baseVal * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+            return player == null ? baseVal : baseVal * PowerScale(player);
         }
 
         internal static float BuffDuration(Player player, SkillDef skill)
         {
             float baseSec = skill != null && skill.B > 1f ? skill.B : 90f;
-            return player == null ? baseSec : baseSec * SkillMath.GrowthMild(player) * EnchantmentSkill.Factor(player);
+            return player == null ? baseSec : baseSec * PowerScale(player);
+        }
+
+        /// <summary>
+        /// Enchantment skill multiplier: 1 at skill 0, plus 1 percent per skill point, 2 at skill 100.
+        /// </summary>
+        /// <param name="player">The Enchanter. Null returns 1.</param>
+        /// <returns>Multiplier from 1 to 2.</returns>
+        internal static float SkillMultiplier(Player player)
+        {
+            return 1f + Mathf.Clamp01(EnchantmentSkill.Level(player) / 100f);
+        }
+
+        /// <summary>
+        /// Mild class-level share so Enchantment stays the larger part of spell power.
+        /// </summary>
+        /// <param name="player">The caster. Null returns 1.</param>
+        /// <returns>1 at level 1, about 1.32 at level 80.</returns>
+        internal static float LevelShare(Player player)
+        {
+            int level = player != null ? Progress.GetLevel(player) : 1;
+            if (level < 1)
+            {
+                level = 1;
+            }
+
+            return 1f + ((level - 1) * LevelSharePerLevel);
+        }
+
+        /// <summary>
+        /// Combined Enchanter spell scale: mild level share times the Enchantment multiplier.
+        /// </summary>
+        /// <param name="player">The caster.</param>
+        /// <returns>Power multiplier.</returns>
+        internal static float PowerScale(Player player)
+        {
+            return LevelShare(player) * SkillMultiplier(player);
+        }
+
+        /// <summary>
+        /// Stamina restored each second by Invigorate, including while moving or fighting.
+        /// </summary>
+        /// <param name="player">The Enchanter who cast Invigorate.</param>
+        /// <returns>Stamina per second.</returns>
+        internal static float VigorPerSecond(Player player)
+        {
+            return 2f * PowerScale(player);
         }
 
         private static void ApplyAoEBuff(
@@ -366,10 +415,22 @@ namespace ValheimClasses.Gameplay
 
             if (SkillCast.Boss(target))
             {
-                return Miss(player, "Entrance does not work on bosses.");
+                return Miss(player, "Mind Control does not work on bosses.");
             }
 
-            if (target.IsTamed() || target.GetComponent<EnchanterMindControl>() != null)
+            EnchanterMindControl existing = target.GetComponent<EnchanterMindControl>();
+            if (existing != null && !existing.StillHeld())
+            {
+                existing.ForceClear();
+                existing = null;
+            }
+
+            if (existing != null || (target.IsTamed() && target.m_faction == Character.Faction.Players && target.GetComponent<EnchanterMindControl>() != null))
+            {
+                return Miss(player, "That creature is already controlled.");
+            }
+
+            if (target.IsTamed() && target.GetComponent<EnchanterMindControl>() == null && target.m_faction == Character.Faction.Players)
             {
                 return Miss(player, "That creature is already controlled.");
             }
@@ -391,7 +452,7 @@ namespace ValheimClasses.Gameplay
             if (Random.value > applyChance)
             {
                 EnchantmentSkill.Train(player, 0.4f);
-                EffectVisuals.Say(player, target.GetHoverName() + " resisted Entrance.");
+                EffectVisuals.Say(player, target.GetHoverName() + " resisted Mind Control.");
                 return true;
             }
 
@@ -456,6 +517,24 @@ namespace ValheimClasses.Gameplay
                 default:
                     return false;
             }
+        }
+
+        /// <summary>True when the player is an Enchanter.</summary>
+        /// <param name="player">The player to check.</param>
+        /// <returns>True for an Enchanter.</returns>
+        internal static bool IsEnchanterPublic(Player player)
+        {
+            return IsEnchanter(player);
+        }
+
+        /// <summary>Finds the foe the Enchanter is looking at.</summary>
+        /// <param name="player">The Enchanter.</param>
+        /// <param name="reach">Maximum distance in meters.</param>
+        /// <param name="tooFar">True when a foe is in view but beyond reach.</param>
+        /// <returns>The chosen foe, or null.</returns>
+        internal static Character FindFoe(Player player, float reach, out bool tooFar)
+        {
+            return Foe(player, reach, out tooFar);
         }
 
         private static bool IsEnchanter(Player player)
@@ -557,12 +636,12 @@ namespace ValheimClasses.Gameplay
             }
 
             // Scale Mesmerize duration with Enchantment skill + Charisma + Linger passive.
-            float encMult = EnchantmentSkill.Factor(caster);
+            float encMult = SkillMultiplier(caster) * LevelShare(caster);
             float chaMult = 1f + (Progress.AttributePoints(caster, "cha") * 0.005f);
             status.m_ttl *= encMult * chaMult;
             if (SkillMath.Stat(caster, "encSleep") > 0f)
             {
-                status.m_ttl += LingerSeconds;
+                status.m_ttl += LingerSeconds * PowerScale(caster);
             }
 
             if (status.m_character != null)
@@ -721,6 +800,32 @@ namespace ValheimClasses.Gameplay
         private System.Action concEnd;
         private bool released;
 
+        /// <summary>
+        /// True while this creature is still held by Mind Control.
+        /// </summary>
+        /// <returns>True when control is active and the creature is still on the player's side.</returns>
+        internal bool StillHeld()
+        {
+            if (released || target == null || target.IsDead() || caster == null || caster.IsDead())
+            {
+                return false;
+            }
+
+            return target.m_faction == Character.Faction.Players;
+        }
+
+        /// <summary>
+        /// Drops a stale Mind Control component so the creature can be controlled again.
+        /// </summary>
+        internal void ForceClear()
+        {
+            Release(true, null);
+            if (this != null)
+            {
+                DestroyImmediate(this);
+            }
+        }
+
         internal void Begin(Player owner, Character mob, float duration, float breakChance, float concCost, SkillDef skill)
         {
             caster = owner;
@@ -762,10 +867,17 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
+            // A creature that turned hostile again is no longer controlled.
+            if (age > 0.5f && target.m_faction != Character.Faction.Players)
+            {
+                Release(true, target.GetHoverName() + " broke free of Mind Control.");
+                return;
+            }
+
             age += Time.deltaTime;
             if (age >= maxSeconds)
             {
-                Release(true, target.GetHoverName() + " broke free of Entrance.");
+                Release(true, target.GetHoverName() + " broke free of Mind Control.");
                 return;
             }
 
@@ -774,7 +886,7 @@ namespace ValheimClasses.Gameplay
                 nextBreakCheck += 4f;
                 if (Random.value < breakChancePerTick)
                 {
-                    Release(true, target.GetHoverName() + " broke free of Entrance!");
+                    Release(true, target.GetHoverName() + " broke free of Mind Control!");
                     return;
                 }
 
@@ -835,7 +947,7 @@ namespace ValheimClasses.Gameplay
                 EffectVisuals.Say(caster, message);
             }
 
-            Destroy(this);
+            DestroyImmediate(this);
         }
     }
 }

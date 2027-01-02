@@ -475,6 +475,19 @@ namespace ValheimClasses.Gameplay
                 label.alignment = TextAlignment.Center;
                 label.color = new Color(0.84f, 0.72f, 1f, 0.95f);
                 label.fontStyle = FontStyle.Bold;
+                Font font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (font != null)
+                {
+                    label.font = font;
+                    MeshRenderer textRenderer = textGo.GetComponent<MeshRenderer>();
+                    if (textRenderer != null)
+                    {
+                        textRenderer.sharedMaterial = font.material;
+                    }
+                }
+
+                label.characterSize = 0.16f;
+                label.fontSize = 64;
 
                 GameObject psGo = new GameObject("vc_sleep_mist");
                 psGo.transform.SetParent(transform, false);

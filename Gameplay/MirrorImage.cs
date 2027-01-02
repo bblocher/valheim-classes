@@ -1,3 +1,4 @@
+using HarmonyLib;
 using System.Collections.Generic;
 using UnityEngine;
 using ValheimClasses.Catalog;
@@ -59,8 +60,8 @@ namespace ValheimClasses.Gameplay
             }
 
             int level = Progress.GetLevel(player);
-            float levelBonus = Mathf.Clamp((level - 40) * 0.15f, 0f, 6f);
-            return (baseSec + levelBonus) * EnchantmentSkill.Factor(player);
+            float levelBonus = Mathf.Clamp((level - 40) * 0.04f, 0f, 1.6f);
+            return (baseSec + levelBonus) * EnchanterKit.SkillMultiplier(player);
         }
 
         /// <summary>
@@ -77,7 +78,7 @@ namespace ValheimClasses.Gameplay
                 return baseHp;
             }
 
-            return baseHp * SkillMath.Growth(player) * EnchantmentSkill.Factor(player);
+            return baseHp * EnchanterKit.PowerScale(player);
         }
 
         /// <summary>
@@ -173,10 +174,16 @@ namespace ValheimClasses.Gameplay
                 Object.Destroy(drop);
             }
 
-            // Hide the skeleton's own renderers and replace with a Player visual wearing the caster's gear.
+            // Hide the skeleton's own renderers and replace with a copy of the caster's current appearance.
             foreach (Renderer r in body.GetComponentsInChildren<Renderer>(true))
             {
                 r.enabled = false;
+            }
+
+            MonsterAI ai = body.GetComponent<MonsterAI>();
+            if (ai != null)
+            {
+                ai.enabled = false;
             }
 
             AttachPlayerVisual(body, caster);
@@ -190,111 +197,45 @@ namespace ValheimClasses.Gameplay
 
         private static void AttachPlayerVisual(GameObject host, Player caster)
         {
-            if (ZNetScene.instance == null || caster == null)
+            if (caster == null)
             {
                 return;
             }
 
-            GameObject playerPrefab = ZNetScene.instance.GetPrefab("Player");
-            if (playerPrefab == null)
+            Transform src = caster.transform.Find("Visual");
+            if (src == null)
             {
                 return;
             }
 
-            Transform visualSrc = playerPrefab.transform.Find("Visual");
-            if (visualSrc == null)
-            {
-                return;
-            }
-
-            GameObject hold = new GameObject("vc_mirror_hold");
-            hold.SetActive(false);
-            GameObject visual = Object.Instantiate(visualSrc.gameObject, hold.transform);
+            GameObject visual = Object.Instantiate(src.gameObject, host.transform);
             visual.name = "vc_mirror_visual";
-
-            // Strip any non-visual/network scripts from the copied Visual.
-            foreach (Component comp in visual.GetComponentsInChildren<Component>(true))
-            {
-                if (comp == null
-                    || comp is Transform
-                    || comp is Animator
-                    || comp is SkinnedMeshRenderer
-                    || comp is MeshRenderer
-                    || comp is MeshFilter
-                    || comp is LODGroup)
-                {
-                    continue;
-                }
-
-                Object.DestroyImmediate(comp);
-            }
-
-            visual.transform.SetParent(host.transform, false);
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
             visual.transform.localScale = Vector3.one;
-            Object.DestroyImmediate(hold);
+            visual.SetActive(true);
 
-            // Copy the caster's model, hair, beard, colors, and currently equipped armor & weapons via public APIs.
-            VisEquipment vis = host.GetComponent<VisEquipment>();
+            foreach (Collider col in visual.GetComponentsInChildren<Collider>(true))
+            {
+                col.enabled = false;
+            }
+
+            foreach (Renderer r in visual.GetComponentsInChildren<Renderer>(true))
+            {
+                r.enabled = true;
+            }
+
+            // Keep the copied model index aligned with the caster's public model (0 male, 1 female).
+            int model = caster.GetPlayerModel();
+            VisEquipment vis = visual.GetComponent<VisEquipment>();
             if (vis == null)
             {
-                vis = host.AddComponent<VisEquipment>();
+                vis = host.GetComponent<VisEquipment>();
             }
 
-            VisEquipment srcVis = caster.GetComponent<VisEquipment>();
-            if (srcVis != null)
+            if (vis != null)
             {
-                CopyVisStructure(vis, visual.transform, srcVis);
-            }
-
-            vis.SetModel(caster.GetPlayerModel());
-            vis.SetHairItem(caster.GetHair().GetStableHashCode());
-            vis.SetBeardItem(caster.GetBeard().GetStableHashCode());
-            vis.SetHairColor(caster.GetHairColor());
-
-            Inventory inv = caster.GetInventory();
-            if (inv != null)
-            {
-                List<ItemDrop.ItemData> equipped = inv.GetEquippedItems();
-                for (int i = 0; i < equipped.Count; i++)
-                {
-                    ItemDrop.ItemData item = equipped[i];
-                    if (item == null || item.m_dropPrefab == null)
-                    {
-                        continue;
-                    }
-
-                    int hash = item.m_dropPrefab.name.GetStableHashCode();
-                    switch (item.m_shared.m_itemType)
-                    {
-                        case ItemDrop.ItemData.ItemType.Helmet:
-                            vis.SetHelmetItem(hash);
-                            break;
-                        case ItemDrop.ItemData.ItemType.Chest:
-                            vis.SetChestItem(hash);
-                            break;
-                        case ItemDrop.ItemData.ItemType.Legs:
-                            vis.SetLegItem(hash);
-                            break;
-                        case ItemDrop.ItemData.ItemType.Shoulder:
-                            vis.SetShoulderItem(hash, item.m_variant, item.m_quality);
-                            break;
-                        case ItemDrop.ItemData.ItemType.Utility:
-                            vis.SetUtilityItem(hash);
-                            break;
-                        case ItemDrop.ItemData.ItemType.OneHandedWeapon:
-                        case ItemDrop.ItemData.ItemType.TwoHandedWeapon:
-                            vis.SetRightItem(hash, item.m_quality);
-                            break;
-                        case ItemDrop.ItemData.ItemType.TwoHandedWeaponLeft:
-                        case ItemDrop.ItemData.ItemType.Bow:
-                        case ItemDrop.ItemData.ItemType.Shield:
-                        case ItemDrop.ItemData.ItemType.Torch:
-                            vis.SetLeftItem(hash, item.m_variant, item.m_quality);
-                            break;
-                    }
-                }
+                vis.SetModel(model);
             }
         }
 
@@ -403,6 +344,39 @@ namespace ValheimClasses.Gameplay
                     DestroyClone(gameObject);
                 }
             }
+        }
+    }
+
+
+    [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+    internal static class MirrorImageDamagePatch
+    {
+        /// <summary>Mirror images deal no damage.</summary>
+        /// <param name="hit">The incoming hit.</param>
+        private static void Prefix(HitData hit)
+        {
+            if (hit == null)
+            {
+                return;
+            }
+
+            Character attacker = hit.GetAttacker();
+            if (attacker == null || attacker.gameObject.name != "vc_mirror_image")
+            {
+                return;
+            }
+
+            hit.m_damage.m_damage = 0f;
+            hit.m_damage.m_blunt = 0f;
+            hit.m_damage.m_slash = 0f;
+            hit.m_damage.m_pierce = 0f;
+            hit.m_damage.m_chop = 0f;
+            hit.m_damage.m_pickaxe = 0f;
+            hit.m_damage.m_fire = 0f;
+            hit.m_damage.m_frost = 0f;
+            hit.m_damage.m_lightning = 0f;
+            hit.m_damage.m_poison = 0f;
+            hit.m_damage.m_spirit = 0f;
         }
     }
 }

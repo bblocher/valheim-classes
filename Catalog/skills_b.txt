@@ -82,7 +82,7 @@ enchanter|10|Meditate|Active|You sit, the world drops away except your health, e
 enchanter|15|Recall|Active|Return to your Grounding Stone.|grounding_recall|groundrecall|0|0|30|eitr|1|25
 enchanter|16|Weight|Active|Foes around you move slower and swing slower, as if their arms were heavy. A boss only slows.|weight|encweight|0.55|8|18|eitr|1|22
 enchanter|18|Clarity|Active|Wash yourself and nearby allies in arcane clarity, increasing eitr regeneration.|clarity|encclarity|0.4|90|16|eitr|1|24
-enchanter|20|Entrance|Active|Seize a creature's mind so it fights for you using concentration. Control may fail or break early; level, Enchantment, and Charisma improve it. Does not work on bosses.|entrance|enccharm|45|50|10|eitr|1|28
+enchanter|20|Mind Control|Active|Seize a creature's mind so it fights for you using concentration. Control may fail or break early; level, Enchantment, and Charisma improve it. Does not work on bosses.|entrance|enccharm|45|50|10|eitr|1|28
 enchanter|22|Rune|Active|Your next weapon hits deal extra blunt damage, gaining more charges with level and Enchantment. A friend near you gets the same on their weapon.|rune|buff|8|20|16|rune:ally:eitr|1|28
 enchanter|25|Inscribe Scroll of Recall|Active|Requires a Blank Scroll in your hand. Writes a Scroll of Recall.|scroll_recall|scrollrecall|0|60|0|-|1|0
 enchanter|28|Haste|Active|Quicken yourself and nearby allies so weapon attacks swing faster.|haste|enchaste|0.2|60|18|eitr|1|30
@@ -90,7 +90,7 @@ enchanter|40|Mirror Image|Active|Conjure illusionary copies of yourself that dra
 enchanter|40|Inscribe Scroll of Revive|Active|Requires a Blank Scroll in your hand.|scroll|scroll|0|300|0|-|1|0
 enchanter|48|Linger|Passive|Mesmerize keeps your target asleep for four seconds longer. A boss is unchanged.|linger|stats|0|0|0|encSleep=1|0
 enchanter|52|Echo|Active|A spirit hit on your target. A foe that is asleep or slowed takes a heavier hit.|echo|encecho|30|0|12|eitr|1|42
-enchanter|54|Dominion|Passive|Reduces the concentration cost of Entrance, allowing you to hold more minds at once.|dominion|stats|0|0|0|encConc=0.25|0
+enchanter|54|Dominion|Passive|Reduces the concentration cost of Mind Control, allowing you to hold more minds at once.|dominion|stats|0|0|0|encConc=0.25|0
 enchanter|62|Invigorate|Active|Surge yourself and nearby allies with renewed vigor, increasing stamina regeneration.|brilliance|encvigor|0.4|90|16|eitr|1|32
 # Necromancer
 necromancer|1|Dark Arts|Passive|You heal less from most sources of lifegain, but in turn your spells heal you for more.|deathly|stats|0|0|0|spell=0.1;eitr=40|0
@@ -213,3 +213,8 @@ beastlord|62|Savage Roar|Active|Nearby foes slow, and some are stunned.|roar|slo
 beastlord|73|Spirit Bond|Passive|If the warder dies, you heal and burst. If you drop low, the warder taunts.|spirit|stats|0|0|0|petDeath=40;petSave=1|0
 beastlord|75|Primal Menagerie|Pet|Summon a wolf, bear, snow leopard, lox, and Asksvin. Cast again while all five live to fuse them.|menagerie|menagerie|0|0|60|sta|1
 beastlord|80|Pack Fusion|Active|Combines your wolf pack into one larger, stronger alpha wolf.|lord|fusion|0|45|60|sta|1
+enchanter|12|Lull|Active|The target stops fighting until it is hurt or the lull ends. Does not work on bosses.|lull|enclull|12|0|18|eitr|1|20
+enchanter|34|Befuddle|Active|Nearby foes move and swing slower for a short time.|befuddle|encbefuddle|6|0|16|eitr|1|24
+enchanter|46|Feedback|Active|For a short time, creatures that hit you take spirit damage.|feedback|encfeedback|30|0|18|eitr|1|28
+enchanter|70|Fascination|Active|Nearby creatures fall asleep. Does not work on bosses.|fascination|encfascinate|8|0|22|eitr|1|32
+enchanter|80|Mass Mind Control|Active|Controls several nearby creatures. Each creature uses concentration. Does not work on bosses.|massmindcontrol|encmasscharm|45|50|0|eitr|1|40

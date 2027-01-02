@@ -918,6 +918,8 @@ namespace ValheimClasses.Gameplay
                 case RebirthOp:
                 case RuneOfRevival.Op:
                 case ScrollOfRevival.Op:
+                case RecallItems.RuneOp:
+                case RecallItems.ScrollOp:
                     // Only a finished channel delivers these.
                     break;
                 default:
@@ -1408,7 +1410,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool RevivalCast(SkillDef skill)
         {
-            return skill != null && (skill.Op == RebirthOp || skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op);
+            return skill != null && (skill.Op == RebirthOp || skill.Op == RuneOfRevival.Op || skill.Op == ScrollOfRevival.Op || RecallItems.IsRecallCraft(skill));
         }
 
         private static bool ScribeCast(SkillDef skill)
@@ -4727,7 +4729,7 @@ namespace ValheimClasses.Gameplay
                 status.Token = "damage";
                 status.Power = 0f;
                 status.RuneHits = EnchanterKit.RuneChargesFor(player);
-                status.RuneDamage = skill.A * SkillMath.Power(player) * SkillMath.Growth(player) * EnchantmentSkill.Factor(player);
+                status.RuneDamage = skill.A * SkillMath.Power(player) * EnchanterKit.PowerScale(player);
                 if (skill.ClassId == "enchanter")
                 {
                     EnchantmentSkill.Train(player, 0.8f);
@@ -8944,7 +8946,7 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Mesmerize duration +4 s");
                     return true;
                 case "encConc":
-                    lines.Add("Entrance concentration -" + Percent(scaled));
+                    lines.Add("Mind Control concentration -" + Percent(scaled));
                     return true;
                 case "rngDraw":
                     lines.Add("Standing Aimed Shot damage +" + Percent(RangerKit.StillDrawBonus(player)));
@@ -9729,7 +9731,7 @@ namespace ValheimClasses.Gameplay
 
             if (arg.IndexOf("rune") >= 0)
             {
-                AddPair(lines, "Rune", skill.A, skill.A * grown * EnchantmentSkill.Factor(player));
+                AddPair(lines, "Rune", skill.A, skill.ClassId == "enchanter" ? skill.A * SkillMath.Power(player) * EnchanterKit.PowerScale(player) : skill.A * grown * EnchantmentSkill.Factor(player));
                 lines.Add("Charges " + EnchanterKit.RuneChargesFor(player));
             }
 
@@ -9974,7 +9976,13 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
-            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill) * EnchantmentSkill.Factor(player);
+            float shown = SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill) * EnchantmentSkill.Factor(player);
+            if (skill != null && skill.ClassId == "enchanter")
+            {
+                shown = shown / SkillMath.Growth(player) / EnchantmentSkill.Factor(player) * EnchanterKit.PowerScale(player);
+            }
+
+            return shown;
         }
 
         private static float NowHeal(Player player, float amount)
@@ -10956,7 +10964,7 @@ namespace ValheimClasses.Gameplay
                 return SomerAssault.Cooldown(player);
             }
 
-            if (op == "meditate")
+            if (op == "meditate" || op == "enccharm" || op == "encmasscharm")
             {
                 return 0f;
             }
@@ -11170,7 +11178,13 @@ namespace ValheimClasses.Gameplay
                 return PhysicalDrain(player, skill, amount) * MonkFists.Strike(player, skill);
             }
 
-            return SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill);
+            float hit = SpellAmount(player, amount) * ElementalSkill.For(player, skill) * DivinitySkill.ClericSpellFactor(player, skill);
+            if (skill != null && skill.ClassId == "enchanter")
+            {
+                hit = hit / SkillMath.Growth(player) * EnchanterKit.PowerScale(player);
+            }
+
+            return hit;
         }
 
         /// <summary>

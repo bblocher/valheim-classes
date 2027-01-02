@@ -70,6 +70,9 @@ namespace ValheimClasses.Gameplay
         /// <summary>Additive stamina regeneration multiplier bonus while this status lasts (e.g. 0.4 for +40%).</summary>
         public float StaminaRegenAdd;
 
+        /// <summary>Stamina restored each second while this status lasts, including while active.</summary>
+        public float StaminaPerSecond;
+
         /// <summary>
         /// Extra max health while this form is up. Added in the health patch, then current health moves with it.
         /// </summary>
@@ -417,6 +420,11 @@ namespace ValheimClasses.Gameplay
             if (m_character != null)
             {
                 SyncGlows();
+            }
+
+            if (StaminaPerSecond > 0f && m_character != null && !m_character.IsDead())
+            {
+                m_character.AddStamina(StaminaPerSecond * dt);
             }
 
             if (m_character != null && HotPerSecond > 0f && !m_character.IsDead() && !DownedBody.BlocksRecovery(m_character))
@@ -882,6 +890,11 @@ namespace ValheimClasses.Gameplay
             if (StaminaRegenAdd > 0.001f)
             {
                 Line(text, "Stamina regen " + SignedPercent(StaminaRegenAdd));
+            }
+
+            if (StaminaPerSecond > 0.001f)
+            {
+                Line(text, "Stamina +" + StaminaPerSecond.ToString("0.0") + "/s");
             }
 
             if (HealthAdd > 0.05f)
