@@ -216,5 +216,5 @@ beastlord|80|Pack Fusion|Active|Combines your wolf pack into one larger, stronge
 enchanter|12|Lull|Active|The target stops fighting until it is hurt or the lull ends. Does not work on bosses.|lull|enclull|12|0|18|eitr|1|20
 enchanter|34|Befuddle|Active|Nearby foes move and swing slower for a short time.|befuddle|encbefuddle|6|0|16|eitr|1|24
 enchanter|46|Feedback|Active|For a short time, creatures that hit you take spirit damage.|feedback|encfeedback|30|0|18|eitr|1|28
-enchanter|70|Fascination|Active|Nearby creatures fall asleep. Does not work on bosses.|fascination|encfascinate|8|0|22|eitr|1|32
+enchanter|70|Mass Mesmerize|Active|Nearby creatures fall asleep. Does not work on bosses.|fascination|encfascinate|8|0|22|eitr|1|32
 enchanter|80|Mass Mind Control|Active|Controls several nearby creatures. Each creature uses concentration. Does not work on bosses.|massmindcontrol|encmasscharm|45|50|0|eitr|1|40
