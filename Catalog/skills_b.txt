@@ -75,7 +75,7 @@ magician|80|Greater Fire Elemental|Pet|Summon a greater Fire Elemental to fight 
 magician|80|Orb of Mastery|Active|Your pet gets stronger, and your bolts cost less.|orb|elite|0.5|0|20|eitr|1|150
 # Enchanter
 enchanter|1|Beguile|Passive|Your eitr comes back faster.|beguile|stats|0|0|0|eitrRegen=0.2|0
-enchanter|2|Spike|Active|A violet spike hits your target.|spike|bolt|12|0|8|arcane:eitr|1
+enchanter|2|Spike|Active|A violet spike hits your target.|spike|bolt|12|0|1|arcane:eitr|1
 enchanter|5|Glimmer|Toggle|A violet glimmer circles you. Use it again and the light goes out.|light|light|6|0|0|violet|1
 enchanter|8|Mesmerize|Active|Your target falls asleep and does not move until something hurts it. A boss only slows for a moment.|mes|sleep|6|0|16|eitr|1|14
 enchanter|10|Meditate|Active|You sit, the world drops away except your health, eitr, and the bar, and eitr fills faster the longer you stay. Move or press it again and you stand up.|meditate|meditate|30|3|0|eitr|1
