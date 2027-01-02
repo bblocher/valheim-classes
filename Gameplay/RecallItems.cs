@@ -262,9 +262,10 @@ namespace ValheimClasses.Gameplay
         [HarmonyPatch(typeof(Player), "PlayerAttackInput")]
         private static class UseRecallItemPatch
         {
-            private static bool Prefix(Player __instance, bool attack, bool secondaryAttack)
+            // Player.PlayerAttackInput only receives dt; attack input is stored on the character.
+            private static bool Prefix(Player __instance, bool ___m_attack, bool ___m_secondaryAttack)
             {
-                if (!attack && !secondaryAttack)
+                if (!___m_attack && !___m_secondaryAttack)
                 {
                     return true;
                 }

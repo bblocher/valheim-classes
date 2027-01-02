@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.399";
+        public const string Version = "0.3.400";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -45,7 +45,24 @@ namespace ValheimClasses
             concentrationBar = new ConcentrationBar();
             downedPrompt = new DownedPrompt();
             harmony = new Harmony(Guid);
-            harmony.PatchAll(typeof(ValheimClassesPlugin).Assembly);
+            // Apply the same classes as PatchAll, but keep going if one class fails.
+            int failedPatches = 0;
+            foreach (System.Type type in AccessTools.GetTypesFromAssembly(typeof(ValheimClassesPlugin).Assembly))
+            {
+                try
+                {
+                    harmony.CreateClassProcessor(type).Patch();
+                }
+                catch (System.Exception ex)
+                {
+                    failedPatches++;
+                    Logger.LogError("Failed to apply Harmony patch " + type.FullName + ": " + ex);
+                }
+            }
+            if (failedPatches > 0)
+            {
+                Logger.LogError(failedPatches + " Harmony patch class(es) failed to apply.");
+            }
             PickPocketSkill.Register();
             NatureSkill.Register();
             SafeFallSkill.Register();
