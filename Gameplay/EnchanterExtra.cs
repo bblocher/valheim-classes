@@ -52,7 +52,7 @@ namespace ValheimClasses.Gameplay
                 return Fail(player, "Nothing happens.");
             }
 
-            float seconds = 8f * EnchanterKit.UtilityScale(player);
+            float seconds = 8f * EnchanterKit.UtilityScale(player) * EnchanterKit.CharismaDuration(Progress.AttributePoints(player, "cha"));
             int slept = 0;
             Vector3 origin = player.transform.position;
             List<Character> all = Character.GetAllCharacters();

@@ -64,13 +64,15 @@ namespace ValheimClasses.Gameplay
         /// <param name="level">Enchanter class level.</param>
         /// <param name="enchantment">Enchantment skill level (0 to 100).</param>
         /// <param name="charisma">Bought Charisma points (0 to 100).</param>
-        /// <returns>Probability between 0.40 and 0.95.</returns>
+        /// <returns>Probability between 0.35 and 1, depending on Charisma.</returns>
         internal static float EntranceApplyChance(int level, float enchantment, int charisma)
         {
             float lvlTerm = LevelProgress(level) * 0.20f;
             float skillTerm = Mathf.Clamp01(enchantment / 100f) * 0.20f;
-            float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.001f;
-            return Mathf.Clamp(0.55f + lvlTerm + skillTerm + chaTerm, 0.35f, 0.95f);
+            float chaTerm = Mathf.Clamp(charisma, 0, 100) * 0.0025f;
+            // Charisma can raise the usual 95% limit to 100%.
+            float cap = chaTerm > 0f ? Mathf.Min(1f, 0.95f + chaTerm) : 0.95f;
+            return Mathf.Clamp(0.55f + lvlTerm + skillTerm + chaTerm, 0.35f, cap);
         }
 
         /// <summary>
@@ -84,7 +86,7 @@ namespace ValheimClasses.Gameplay
         {
             float lvlDrop = LevelProgress(level) * 0.05f;
             float skillDrop = Mathf.Clamp01(enchantment / 100f) * 0.05f;
-            float chaDrop = Mathf.Clamp(charisma, 0, 100) * 0.0005f;
+            float chaDrop = Mathf.Clamp(charisma, 0, 100) * 0.001f;
             return Mathf.Clamp(0.16f - lvlDrop - skillDrop - chaDrop, 0.02f, 0.18f);
         }
 
@@ -101,8 +103,29 @@ namespace ValheimClasses.Gameplay
             float baseDur = baseSeconds > 1f ? baseSeconds : 45f;
             float lvlMult = 1f + LevelProgress(level);
             float skillMult = 1f + Mathf.Clamp01(enchantment / 100f);
-            float chaMult = 1f + (Mathf.Clamp(charisma, 0, 100) * 0.002f);
+            float chaMult = CharismaDuration(charisma);
             return baseDur * UtilityTune * lvlMult * skillMult * chaMult;
+        }
+
+        /// <summary>Each Charisma point adds 1% duration to Enchanter Mesmerize and Mind Control, up to double at 100.</summary>
+        internal static float CharismaDuration(int charisma)
+        {
+            return 1f + (Mathf.Clamp(charisma, 0, 100) * 0.01f);
+        }
+
+        internal static float SleepDuration(Player player, float baseSeconds)
+        {
+            if (player == null)
+            {
+                return baseSeconds * UtilityTune;
+            }
+
+            float seconds = baseSeconds * UtilityScale(player) * CharismaDuration(Progress.AttributePoints(player, "cha"));
+            if (SkillMath.Stat(player, "encSleep") > 0f)
+            {
+                seconds += LingerSeconds * UtilityScale(player);
+            }
+            return seconds;
         }
 
         /// <summary>
@@ -588,7 +611,10 @@ namespace ValheimClasses.Gameplay
                     return true;
                 case "encfascinate":
                     lines.Add("Radius 10 m");
-                    lines.Add("Seconds " + Mathf.RoundToInt(8f * utility));
+                    lines.Add("Seconds " + Mathf.RoundToInt(8f * utility * (player != null ? CharismaDuration(Progress.AttributePoints(player, "cha")) : 1f)));
+                    return true;
+                case "sleep":
+                    lines.Add("Seconds " + Mathf.RoundToInt(SleepDuration(player, skill.A)));
                     return true;
                 case "stats":
                     if (skill.Button == "linger")
@@ -763,7 +789,7 @@ namespace ValheimClasses.Gameplay
             status = live;
             // Scale Mesmerize duration with Enchantment skill + Charisma + Linger passive.
             float encMult = UtilityScale(caster);
-            float chaMult = 1f + (Progress.AttributePoints(caster, "cha") * 0.005f);
+            float chaMult = CharismaDuration(Progress.AttributePoints(caster, "cha"));
             status.m_ttl *= encMult * chaMult;
             if (SkillMath.Stat(caster, "encSleep") > 0f)
             {

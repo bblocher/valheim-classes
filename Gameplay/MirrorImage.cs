@@ -170,12 +170,8 @@ namespace ValheimClasses.Gameplay
                 ch.SetHealth(hp);
             }
 
-            // Strip drops so mirror images never drop bones or trophies.
-            CharacterDrop drop = body.GetComponent<CharacterDrop>();
-            if (drop != null)
-            {
-                Object.Destroy(drop);
-            }
+            // Remove the skeleton's ragdoll and bone effects, and all loot.
+            MirrorImageVanish.Prepare(body, true);
 
             // Skeletons roll a random weapon and shield in Start, after this spawn returns.
             // Those rolls were showing up as shields the caster was not using.
@@ -417,19 +413,12 @@ namespace ValheimClasses.Gameplay
 
         private static void DestroyClone(GameObject go)
         {
-            if (go == null)
-            {
-                return;
-            }
+            MirrorImageVanish.Vanish(go);
+        }
 
-            EffectVisuals.Flash(go.transform.position, "violet", 2f);
-            if (ZNetScene.instance != null && go.GetComponent<ZNetView>() != null)
-            {
-                ZNetScene.instance.Destroy(go);
-                return;
-            }
-
-            Object.Destroy(go);
+        internal static void Forget(GameObject go)
+        {
+            living.RemoveAll(life => life == null || life.gameObject == go);
         }
 
         private static bool CanTarget(Player caster, Character foe, MonsterAI ai)
