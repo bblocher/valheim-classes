@@ -581,10 +581,10 @@ namespace ValheimClasses.Gameplay
             // tries a damage-over-time, and meadows creatures are immune to spirit, so the
             // first caster spells only flashed. Frost is peeled into armor as well. Put the
             // resisted amount on the plain damage field, which is applied immediately.
-            if (IsSpellElement(element))
+            if (IsSpellElement(element) || element == "arcane")
             {
                 HitData.DamageTypes types = hit.m_damage;
-                types.m_damage += amount * ElementFactor(target, element);
+                types.m_damage += amount * (element == "arcane" ? 1f : ElementFactor(target, element));
                 hit.m_damage = types;
             }
             else

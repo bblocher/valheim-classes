@@ -14,7 +14,7 @@ namespace ValheimClasses.Gameplay
         internal const string FeedbackStatus = "vc_enc_feedback";
 
         /// <summary>
-        /// Feedback: for a short time, creatures that hit you take spirit damage.
+        /// Feedback: for a short time, creatures that hit you take arcane damage.
         /// </summary>
         /// <param name="player">The casting Enchanter.</param>
         /// <param name="skill">The Feedback skill row.</param>
@@ -197,7 +197,7 @@ namespace ValheimClasses.Gameplay
                     return;
                 }
 
-                EffectVisuals.Hit(attacker, __instance, "spirit", status.Power, false);
+                EffectVisuals.Hit(attacker, __instance, "arcane", status.Power, false);
             }
         }
     }
