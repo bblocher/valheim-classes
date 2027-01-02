@@ -9618,6 +9618,12 @@ namespace ValheimClasses.Gameplay
                     AddPair(lines, "Seconds", skill.B, player == null ? skill.B : SkillMath.Lasting(player, skill));
                     break;
                 case "decoy":
+                    if (skill.ClassId == "enchanter")
+                    {
+                        lines.Add(player != null ? "Health " + MirrorImage.Health(player, skill).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "Health 10% of max health");
+                        lines.Add("Seconds " + Mathf.RoundToInt(MirrorImage.Duration(player, skill)));
+                        break;
+                    }
                     AddPair(lines, "Health", 40f + skill.A, player == null ? 40f + skill.A : Mathf.Max(20f, (40f + skill.A) * PetService.HealthScale(Progress.GetLevel(player))));
                     AddPair(lines, "Seconds", Mathf.Max(4f, skill.B), Mathf.Max(4f, skill.B));
                     break;

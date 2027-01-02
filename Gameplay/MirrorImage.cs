@@ -45,20 +45,14 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Health of each mirror image, scaled by level and Enchantment skill.
+        /// Health of each mirror image: 10% of the caster's maximum health.
         /// </summary>
         /// <param name="player">The casting Enchanter.</param>
         /// <param name="skill">The Mirror Image skill row.</param>
         /// <returns>Max health per clone.</returns>
         internal static float Health(Player player, SkillDef skill)
         {
-            float baseHp = skill != null && skill.A > 0f ? 40f + skill.A : 90f;
-            if (player == null)
-            {
-                return baseHp;
-            }
-
-            return baseHp * EnchanterKit.UtilityScale(player);
+            return player != null ? player.GetMaxHealth() * 0.1f : 0f;
         }
 
         /// <summary>
@@ -137,6 +131,12 @@ namespace ValheimClasses.Gameplay
             }
 
             spawned.Add(clone);
+            MirrorImageLife life = clone.GetComponent<MirrorImageLife>();
+            if (life != null)
+            {
+                life.Index = spawned.Count - 1;
+                life.Count = count;
+            }
             Character ch = clone.GetComponent<Character>();
             if (ch != null)
             {
@@ -166,8 +166,8 @@ namespace ValheimClasses.Gameplay
                 ch.m_faction = Character.Faction.Players;
                 ch.SetTamed(true);
                 ch.m_name = caster.GetPlayerName();
-                ch.SetMaxHealth(Mathf.Max(20f, hp));
-                ch.SetHealth(Mathf.Max(20f, hp));
+                ch.SetMaxHealth(hp);
+                ch.SetHealth(hp);
             }
 
             // Strip drops so mirror images never drop bones or trophies.
@@ -198,6 +198,7 @@ namespace ValheimClasses.Gameplay
             MirrorImageLife life = body.AddComponent<MirrorImageLife>();
             life.Seconds = seconds;
             life.OwnerId = caster.GetPlayerID();
+            life.Caster = caster;
             EffectVisuals.Flash(pos, "violet", 2.2f);
             return body;
         }
@@ -381,9 +382,19 @@ namespace ValheimClasses.Gameplay
                 }
 
                 MonsterAI ai = foe.GetComponent<MonsterAI>();
-                if (ai != null)
+                if (ai != null && CanTarget(caster, foe, ai) && BaseAI.IsEnemy(foe, decoy))
                 {
-                    SkillCast.PointAt(ai, decoy);
+                    Character current = ai.GetTargetCreature();
+                    if (current != null && !current.IsDead() && current.gameObject.name == "vc_mirror_image"
+                        && living.Exists(l => l != null && l.ch == current))
+                    {
+                        // Keep foes spread across the copies they are already chasing.
+                        SkillCast.PointAt(ai, current);
+                    }
+                    else
+                    {
+                        SkillCast.PointAt(ai, decoy);
+                    }
                 }
             }
         }
@@ -421,19 +432,379 @@ namespace ValheimClasses.Gameplay
             Object.Destroy(go);
         }
 
+        private static bool CanTarget(Player caster, Character foe, MonsterAI ai)
+        {
+            if (caster == null || foe == null || ai == null || !ai.enabled || foe.IsDead() || foe is Player || foe.IsTamed())
+            {
+                return false;
+            }
+
+            if (foe.m_faction == Character.Faction.Players || foe.gameObject.name == "vc_mirror_image")
+            {
+                return false;
+            }
+
+            return !Statuses.Has(foe, "vc_sleep") && !Statuses.Has(foe, "vc_bard_sleep");
+        }
+
+        internal static void KeepTarget(MonsterAI ai, ref bool canHearTarget, ref bool canSeeTarget)
+        {
+            if (living.Count == 0 || ai == null)
+            {
+                return;
+            }
+
+            Character foe = ai.GetComponent<Character>();
+            if (foe == null)
+            {
+                return;
+            }
+
+            Character current = ai.GetTargetCreature();
+            MirrorImageLife best = null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < living.Count; i++)
+            {
+                MirrorImageLife life = living[i];
+                if (life == null || life.ch == null || life.ch.IsDead() || life.Caster == null)
+                {
+                    continue;
+                }
+
+                if (!CanTarget(life.Caster, foe, ai) || !BaseAI.IsEnemy(foe, life.ch))
+                {
+                    continue;
+                }
+
+                float distance = Vector3.Distance(foe.transform.position, life.transform.position);
+                float toCaster = Vector3.Distance(foe.transform.position, life.Caster.transform.position);
+                bool retained = current == life.ch && (distance <= 20f || toCaster <= 20f);
+                if (!retained && distance > 12f && toCaster > 12f)
+                {
+                    continue;
+                }
+
+                if (retained)
+                {
+                    best = life;
+                    break;
+                }
+
+                if (distance < bestDistance)
+                {
+                    best = life;
+                    bestDistance = distance;
+                }
+            }
+
+            if (best != null)
+            {
+                SkillCast.PointAt(ai, best.ch);
+                canHearTarget = true;
+                canSeeTarget = true;
+            }
+        }
+
+        private static readonly List<MirrorImageLife> living = new List<MirrorImageLife>();
+
         private sealed class MirrorImageLife : MonoBehaviour
         {
             public float Seconds = 14f;
             public long OwnerId;
+            internal Player Caster;
+            internal int Index;
+            internal int Count = 1;
+            internal Character ch;
             private float age;
+            private bool initialized;
+            private float angle;
+            private float radius = 5f;
+            private float direction = 1f;
+            private float destinationAge;
+            private float stuckTimer;
+            private float tauntTimer = 0.5f;
+            private Vector3 stuckStart;
+            private Vector3 lastPosition;
+            private Animator animator;
+            private bool animatorReady;
+            private bool hasForward;
+            private bool hasSide;
+            private bool hasGround;
+            private float animationSpeed;
+            private int obstacleMask;
+
+            private void OnEnable()
+            {
+                ch = GetComponent<Character>();
+                if (!living.Contains(this))
+                {
+                    living.Add(this);
+                }
+            }
+
+            private void OnDestroy()
+            {
+                living.Remove(this);
+            }
+
+            private static Vector3 Flat(Vector3 v)
+            {
+                v.y = 0f;
+                return v;
+            }
+
+            private static Vector3 Offset(float degrees, float distance)
+            {
+                return Quaternion.Euler(0f, degrees, 0f) * Vector3.forward * distance;
+            }
+
+            private void Initialize()
+            {
+                initialized = true;
+                obstacleMask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "blocker");
+                Vector3 from = Flat(transform.position - Caster.transform.position);
+                angle = from.sqrMagnitude > 0.01f ? Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg : UnityEngine.Random.Range(0f, 360f);
+                direction = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+                stuckStart = transform.position;
+                lastPosition = transform.position;
+                ch.m_turnSpeed = Mathf.Max(ch.m_turnSpeed, 600f);
+                ch.m_runTurnSpeed = Mathf.Max(ch.m_runTurnSpeed, 600f);
+                ch.SetWalk(false);
+
+                Vector3 forward = Flat(Caster.transform.forward);
+                float center = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+                float first = Count > 1 ? center + Index * 360f / Count + UnityEngine.Random.Range(-15f, 15f)
+                    : angle + direction * UnityEngine.Random.Range(60f, 110f);
+                Choose(first);
+            }
+
+            private bool ClearPath(Vector3 from, Vector3 to)
+            {
+                return !Physics.Linecast(from + Vector3.up, new Vector3(to.x, from.y + 1f, to.z), obstacleMask, QueryTriggerInteraction.Ignore);
+            }
+
+            private void Choose(float preferred)
+            {
+                angle = preferred;
+                radius = UnityEngine.Random.Range(3.5f, 7.5f);
+                destinationAge = 0f;
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    float candidateAngle = attempt == 0 ? preferred : preferred + (attempt % 2 == 0 ? -1f : 1f) * ((attempt + 1) / 2) * 35f;
+                    float candidateRadius = attempt < 4 ? radius : 3.5f;
+                    Vector3 point = Caster.transform.position + Offset(candidateAngle, candidateRadius);
+                    if (ClearPath(Caster.transform.position, point))
+                    {
+                        angle = candidateAngle;
+                        radius = candidateRadius;
+                        return;
+                    }
+                }
+
+                radius = 3.5f;
+            }
+
+            private void NextDestination()
+            {
+                if (UnityEngine.Random.value < 0.25f)
+                {
+                    direction = -direction;
+                }
+
+                Choose(angle + direction * UnityEngine.Random.Range(65f, 115f));
+            }
+
+            private void FixedUpdate()
+            {
+                if (ch == null || ch.IsDead() || age >= Seconds || !ch.IsOwner())
+                {
+                    return;
+                }
+
+                if (Caster == null || Caster.IsDead())
+                {
+                    ch.SetMoveDir(Vector3.zero);
+                    ch.SetRun(false);
+                    return;
+                }
+
+                if (!initialized)
+                {
+                    Initialize();
+                }
+
+                float dt = Time.fixedDeltaTime;
+                destinationAge += dt;
+                Vector3 casterPos = Caster.transform.position;
+                float fromCaster = Flat(transform.position - casterPos).magnitude;
+
+                stuckTimer += dt;
+                if (stuckTimer >= 1.2f)
+                {
+                    bool stuck = Flat(transform.position - stuckStart).magnitude < 0.6f;
+                    stuckTimer = 0f;
+                    stuckStart = transform.position;
+                    if (stuck)
+                    {
+                        direction = -direction;
+                        NextDestination();
+                    }
+                }
+
+                if (fromCaster > 20f)
+                {
+                    Reposition();
+                }
+
+                Vector3 destination = casterPos + Offset(angle, radius);
+                Vector3 delta = Flat(destination - transform.position);
+                if (fromCaster > 10f)
+                {
+                    // Run straight back into the area around a caster who has moved away.
+                    delta = Flat(destination - transform.position);
+                }
+                else if (delta.magnitude < 1f || destinationAge > 4f)
+                {
+                    NextDestination();
+                    destination = casterPos + Offset(angle, radius);
+                    delta = Flat(destination - transform.position);
+                }
+
+                if (delta.sqrMagnitude < 0.001f)
+                {
+                    delta = Vector3.forward;
+                }
+
+                Vector3 dir = delta.normalized;
+                float run = Mathf.Max(7f, Caster.m_runSpeed);
+                float speed = run * 0.85f;
+                if (fromCaster > 10f)
+                {
+                    speed = run * 1.5f + Mathf.Min(8f, (fromCaster - 10f) * 0.5f);
+                }
+                else if (delta.magnitude > 6f || Caster.GetVelocity().sqrMagnitude > 1f)
+                {
+                    speed = run * 1.15f;
+                }
+
+                ch.m_runSpeed = speed;
+                ch.SetRun(true);
+                ch.SetLookDir(dir);
+                ch.SetMoveDir(dir);
+
+                tauntTimer -= dt;
+                if (tauntTimer <= 0f)
+                {
+                    tauntTimer = 0.5f;
+                    TauntNearby(Caster, ch, 12f);
+                }
+            }
+
+            private void Reposition()
+            {
+                Vector3 casterPos = Caster.transform.position;
+                Vector3 point = casterPos + Vector3.up * 0.2f;
+                for (int i = 0; i < 8; i++)
+                {
+                    float candidate = angle + i * 45f;
+                    Vector3 attempt = casterPos + Offset(candidate, 3.5f);
+                    if (ClearPath(casterPos, attempt))
+                    {
+                        point = attempt + Vector3.up * 0.2f;
+                        break;
+                    }
+                }
+
+                transform.position = point;
+                Rigidbody body = GetComponent<Rigidbody>();
+                if (body != null)
+                {
+                    body.position = point;
+                    body.linearVelocity = Vector3.zero;
+                }
+
+                lastPosition = point;
+                stuckStart = point;
+                NextDestination();
+            }
+
+            private void LateUpdate()
+            {
+                if (!initialized)
+                {
+                    return;
+                }
+
+                float dt = Time.deltaTime;
+                if (dt <= 0f)
+                {
+                    return;
+                }
+
+                Vector3 moved = Flat(transform.position - lastPosition);
+                lastPosition = transform.position;
+                float speed = moved.magnitude / dt;
+                animationSpeed = Mathf.Lerp(animationSpeed, speed, 1f - Mathf.Exp(-15f * dt));
+
+                if (animator == null)
+                {
+                    Transform visual = transform.Find("vc_mirror_visual");
+                    if (visual != null)
+                    {
+                        animator = visual.GetComponentInChildren<Animator>(true);
+                    }
+                }
+
+                if (animator == null || !animator.isInitialized)
+                {
+                    return;
+                }
+
+                if (!animatorReady)
+                {
+                    animatorReady = true;
+                    animator.applyRootMotion = false;
+                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    foreach (AnimatorControllerParameter p in animator.parameters)
+                    {
+                        if (p.type == AnimatorControllerParameterType.Float && p.name == "forward_speed")
+                        {
+                            hasForward = true;
+                        }
+                        else if (p.type == AnimatorControllerParameterType.Float && p.name == "sideway_speed")
+                        {
+                            hasSide = true;
+                        }
+                        else if (p.type == AnimatorControllerParameterType.Bool && p.name == "onGround")
+                        {
+                            hasGround = true;
+                        }
+                    }
+                }
+
+                if (hasForward)
+                {
+                    animator.SetFloat("forward_speed", animationSpeed > 0.5f ? Mathf.Clamp(animationSpeed, 8f, 12f) : 0f);
+                }
+
+                if (hasSide)
+                {
+                    animator.SetFloat("sideway_speed", 0f);
+                }
+
+                if (hasGround)
+                {
+                    animator.SetBool("onGround", true);
+                }
+            }
 
             private void Update()
             {
                 age += Time.deltaTime;
                 HideSkeletonRenderers();
-                Character ch = GetComponent<Character>();
                 if (age >= Seconds || (ch != null && ch.IsDead()))
                 {
+                    living.Remove(this);
                     DestroyClone(gameObject);
                 }
             }
@@ -458,7 +829,6 @@ namespace ValheimClasses.Gameplay
             }
         }
     }
-
 
     [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
     internal static class MirrorImageDamagePatch
@@ -489,6 +859,14 @@ namespace ValheimClasses.Gameplay
             hit.m_damage.m_lightning = 0f;
             hit.m_damage.m_poison = 0f;
             hit.m_damage.m_spirit = 0f;
+        }
+    }
+    [HarmonyPatch(typeof(MonsterAI), "UpdateTarget")]
+    internal static class MirrorImageTargetPatch
+    {
+        private static void Postfix(MonsterAI __instance, ref bool canHearTarget, ref bool canSeeTarget)
+        {
+            MirrorImage.KeepTarget(__instance, ref canHearTarget, ref canSeeTarget);
         }
     }
 }

@@ -27,6 +27,8 @@ namespace ValheimClasses.Gameplay
         private static float heldVolume = 1f;
         private static float elapsed;
         private static float airborne;
+        private static float lastHealth;
+        private static float lastMaxHealth;
 
         /// <summary>
         /// True while the local player is meditating.
@@ -72,6 +74,8 @@ namespace ValheimClasses.Gameplay
             airborne = 0f;
             BreakConcentration(player);
             EffectVisuals.Flash(player.transform.position + Vector3.up, "blue", 3f);
+            lastHealth = player.GetHealth();
+            lastMaxHealth = player.GetMaxHealth();
             screen = MeditationScreen.Open(player);
             heldVolume = AudioListener.volume;
             AudioListener.volume = 0f;
@@ -184,6 +188,12 @@ namespace ValheimClasses.Gameplay
             if (player == null || player != Player.m_localPlayer || Broken(player, dt))
             {
                 End();
+                return;
+            }
+
+            MeditationDamage.CheckHealth(player, ref lastHealth, ref lastMaxHealth);
+            if (!Active)
+            {
                 return;
             }
 

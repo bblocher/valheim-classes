@@ -4,7 +4,7 @@ using HarmonyLib;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Ends meditation when another character's attack takes health from the meditating player.
+    /// Ends meditation when damage takes health from the meditating player, for every class.
     /// </summary>
     internal static class MeditationDamage
     {
@@ -154,6 +154,63 @@ namespace ValheimClasses.Gameplay
             }
         }
 
+        internal sealed class DamageContext
+        {
+            internal Character Target;
+            internal HitData Hit;
+            internal float Before;
+        }
+
+        private static readonly List<DamageContext> damaging = new List<DamageContext>();
+
+        internal static DamageContext BeginDamage(Character target, HitData hit)
+        {
+            if (!Meditation.Active || !IsLocal(target) || hit == null)
+            {
+                return null;
+            }
+
+            DamageContext context = new DamageContext();
+            context.Target = target;
+            context.Hit = hit;
+            context.Before = target.GetHealth();
+            damaging.Add(context);
+            return context;
+        }
+
+        internal static void EndDamage(DamageContext context)
+        {
+            if (context != null)
+            {
+                damaging.Remove(context);
+                AfterDamage(context.Target, context.Hit, context.Before);
+            }
+        }
+
+        private static bool Counts(Character target, HitData hit)
+        {
+            if (hit.m_hitType == HitData.HitType.Self)
+            {
+                return false;
+            }
+
+            return hit.GetAttacker() != target;
+        }
+
+        internal static void HealthChanged(Character target, float before)
+        {
+            if (!Meditation.Active || !IsLocal(target) || damaging.Count == 0 || !(target.GetHealth() < before))
+            {
+                return;
+            }
+
+            DamageContext context = damaging[damaging.Count - 1];
+            if (context.Target == target && Counts(target, context.Hit))
+            {
+                Meditation.End();
+            }
+        }
+
         internal static void AfterDamage(Character target, HitData hit, float before)
         {
             if (!Meditation.Active || !IsLocal(target) || hit == null)
@@ -167,24 +224,31 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float lost = before - target.GetHealth();
-            if (!(lost > 0f) || hit.m_hitType == HitData.HitType.Self)
+            if (target.GetHealth() < before && Counts(target, hit))
+            {
+                Meditation.End();
+            }
+        }
+
+        internal static void CheckHealth(Player player, ref float health, ref float maxHealth)
+        {
+            if (!Meditation.Active || !IsLocal(player))
             {
                 return;
             }
 
-            bool external;
-            if (hit.HaveAttacker())
+            ZNetView view = player.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid())
             {
-                external = ExternalAttacker(target, hit);
-            }
-            else
-            {
-                TickContext tick = ticks.Count > 0 ? ticks[ticks.Count - 1] : null;
-                external = tick != null && tick.Target == target && tick.External;
+                return;
             }
 
-            if (external)
+            float now = player.GetHealth();
+            float max = player.GetMaxHealth();
+            bool hurt = now < health - 0.001f && max >= maxHealth - 0.001f;
+            health = now;
+            maxHealth = max;
+            if (hurt)
             {
                 Meditation.End();
             }
@@ -195,21 +259,38 @@ namespace ValheimClasses.Gameplay
     internal static class MeditationDamagePatch
     {
         [HarmonyPriority(Priority.First)]
+        private static void Prefix(Character __instance, HitData hit, out MeditationDamage.DamageContext __state)
+        {
+            __state = MeditationDamage.BeginDamage(__instance, hit);
+        }
+
+        private static void Finalizer(MeditationDamage.DamageContext __state)
+        {
+            MeditationDamage.EndDamage(__state);
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), nameof(Character.SetHealth))]
+    internal static class MeditationHealthPatch
+    {
         private static void Prefix(Character __instance, out float? __state)
         {
             __state = null;
             if (Meditation.Active && __instance != null && __instance == Player.m_localPlayer)
             {
-                __state = __instance.GetHealth();
+                ZNetView view = __instance.GetComponent<ZNetView>();
+                if (view != null && view.IsValid())
+                {
+                    __state = __instance.GetHealth();
+                }
             }
         }
 
-        [HarmonyPriority(Priority.Last)]
-        private static void Postfix(Character __instance, HitData hit, float? __state)
+        private static void Postfix(Character __instance, float? __state)
         {
             if (__state.HasValue)
             {
-                MeditationDamage.AfterDamage(__instance, hit, __state.Value);
+                MeditationDamage.HealthChanged(__instance, __state.Value);
             }
         }
     }

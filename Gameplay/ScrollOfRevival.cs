@@ -39,11 +39,11 @@ namespace ValheimClasses.Gameplay
 
             CustomScrollIcon(RevivalAid.CreateItem(WrittenPrefab, "LeatherScraps", "Scroll of Revival",
                 "A written scroll. Use it on a fallen ally. They stand at 45% health. The scroll is destroyed. " + RevivalAid.RestoreTip(),
-                SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null));
+                SkillId, ItemDrop.ItemData.ItemType.Consumable, 1f, null, null, "enchanter_scroll_revive.png"));
         }
 
-        // Both scroll items show a drawn scroll from icons/revival_scroll.png instead of the Inscribe Scroll skill symbol.
-        private static void CustomScrollIcon(Jotunn.Entities.CustomItem custom)
+        // The Blank Scroll keeps the plain scroll; the written Scroll of Revival shows the Inscribe Scroll of Revive icon.
+        private static void CustomScrollIcon(Jotunn.Entities.CustomItem custom, string icon = "revival_scroll.png")
         {
             if (custom == null || custom.ItemDrop == null || GUIManager.IsHeadless())
             {
@@ -51,7 +51,7 @@ namespace ValheimClasses.Gameplay
             }
 
             string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-            string path = Path.Combine(folder ?? string.Empty, "icons", "revival_scroll.png");
+            string path = Path.Combine(folder ?? string.Empty, "icons", icon);
             if (!File.Exists(path))
             {
                 return;

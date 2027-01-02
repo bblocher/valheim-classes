@@ -558,7 +558,7 @@ namespace ValheimClasses.Gameplay
                     return true;
                 case "decoy":
                     lines.Add("Copies " + MirrorImage.CountFor(level, enc));
-                    lines.Add("Health " + Mathf.RoundToInt(MirrorImage.Health(player, skill)));
+                    lines.Add(player != null ? "Health " + MirrorImage.Health(player, skill).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "Health 10% of max health");
                     lines.Add("Seconds " + Mathf.RoundToInt(MirrorImage.Duration(player, skill)));
                     return true;
                 default:
