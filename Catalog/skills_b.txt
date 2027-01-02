@@ -214,5 +214,5 @@ beastlord|73|Spirit Bond|Passive|If the warder dies, you heal and burst. If you 
 beastlord|75|Primal Menagerie|Pet|Summon a wolf, bear, snow leopard, lox, and Asksvin. Cast again while all five live to fuse them.|menagerie|menagerie|0|0|60|sta|1
 beastlord|80|Pack Fusion|Active|Combines your wolf pack into one larger, stronger alpha wolf.|lord|fusion|0|45|60|sta|1
 enchanter|46|Feedback|Active|For a short time, creatures that hit you take arcane damage.|feedback|encfeedback|30|0|18|eitr|1|28
-enchanter|70|Mass Mesmerize|Active|Nearby creatures fall asleep. Does not work on bosses.|fascination|encfascinate|8|0|22|eitr|1|32
-enchanter|80|Mass Mind Control|Active|Controls several nearby creatures. Each creature uses concentration. Does not work on bosses.|massmindcontrol|encmasscharm|45|50|0|eitr|1|40
+enchanter|70|Dreamveil|Active|Nearby creatures fall asleep. Does not work on bosses.|fascination|encfascinate|8|0|22|eitr|1|32
+enchanter|80|Dominate Legion|Active|Controls several nearby creatures. Each creature uses concentration. Does not work on bosses.|massmindcontrol|encmasscharm|45|50|0|eitr|1|40
