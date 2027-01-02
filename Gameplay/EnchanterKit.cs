@@ -183,7 +183,7 @@ namespace ValheimClasses.Gameplay
         }
 
         /// <summary>
-        /// Hits the target with spirit damage scaled by class level and Enchantment. Sleeping or slowed foes take more.
+        /// Hits the target with arcane damage scaled by class level and Enchantment. Sleeping or slowed foes take more.
         /// </summary>
         /// <param name="player">The Enchanter casting Echo.</param>
         /// <param name="skill">The Echo skill row.</param>
@@ -200,7 +200,7 @@ namespace ValheimClasses.Gameplay
             Character target = Foe(player, EchoReach, out tooFar);
             if (target == null)
             {
-                return SkillCast.MissClassAttack(player, skill, "spirit");
+                return SkillCast.MissClassAttack(player, skill, "arcane");
             }
 
             float hit = skill.A * SkillMath.Power(player) * PowerScale(player);
@@ -209,7 +209,7 @@ namespace ValheimClasses.Gameplay
                 hit *= 1.5f;
             }
 
-            EffectVisuals.Hit(target, player, "spirit", hit, false);
+            EffectVisuals.Hit(target, player, "arcane", hit, false);
             EffectVisuals.Flash(target.transform.position, "violet", 3.5f);
             EnchantmentSkill.Train(player, 1.0f);
             return true;

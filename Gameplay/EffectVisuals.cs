@@ -702,7 +702,7 @@ namespace ValheimClasses.Gameplay
         private static bool Hang(Character target, Character attacker, string element, HitData hit)
         {
             FlyingBolt bolt = ClaimShot(target);
-            if (bolt == null && IsSpellElement(element))
+            if (bolt == null && (IsSpellElement(element) || element == "arcane"))
             {
                 int before = flying.Count;
                 ShowShot(attacker.transform.position + (Vector3.up * 1.2f), target.transform.position + Vector3.up, element, false, null);
@@ -891,7 +891,7 @@ namespace ValheimClasses.Gameplay
             bool body = Attach(prefab, go.transform);
             bool dim = DimNextShot;
             DimNextShot = false;
-            if (IsSpellElement(kind) || !body)
+            if (IsSpellElement(kind) || kind == "arcane" || !body)
             {
                 Light light = go.AddComponent<Light>();
                 light.color = ColorOf(kind);
@@ -935,6 +935,7 @@ namespace ValheimClasses.Gameplay
                 case "poison":
                     return "staff_greenroots_projectile";
                 case "spirit":
+                case "arcane":
                     return "staff_skeleton_projectile";
                 default:
                     return kind;
@@ -1084,6 +1085,7 @@ namespace ValheimClasses.Gameplay
                 case "green":
                     return new Color(0.3f, 0.85f, 0.35f);
                 case "spirit":
+                case "arcane":
                 case "gold":
                     return new Color(1f, 0.85f, 0.4f);
                 case "violet":

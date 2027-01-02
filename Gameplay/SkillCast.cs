@@ -11063,7 +11063,7 @@ namespace ValheimClasses.Gameplay
 
         private static void ShowBolt(Player player, Character target, SkillDef skill, string element)
         {
-            if (ArrowSkill(skill) || element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit")
+            if (ArrowSkill(skill) || element == "fire" || element == "frost" || element == "lightning" || element == "poison" || element == "spirit" || element == "arcane")
             {
                 return;
             }
@@ -11332,7 +11332,7 @@ namespace ValheimClasses.Gameplay
 
         private static bool IsElement(string value)
         {
-            return value == "blunt" || value == "slash" || value == "pierce" || value == "fire" || value == "frost" || value == "lightning" || value == "poison" || value == "spirit";
+            return value == "blunt" || value == "slash" || value == "pierce" || value == "fire" || value == "frost" || value == "lightning" || value == "poison" || value == "spirit" || value == "arcane";
         }
 
         private static string LookOf(SkillDef skill)
@@ -13853,7 +13853,7 @@ namespace ValheimClasses.Gameplay
                 return "sfx_Poison_Start";
             }
 
-            if (arg.IndexOf("spirit") >= 0)
+            if (arg.IndexOf("spirit") >= 0 || arg.IndexOf("arcane") >= 0)
             {
                 return "sfx_greydwarf_shaman_attack";
             }
