@@ -721,19 +721,53 @@ namespace ValheimClasses.Gameplay
             arms.Restart();
         }
 
-        private static void NoteSleep(ClassStatus status, SkillDef skill)
+        private static readonly Dictionary<Character, SkillDef> pendingSleep = new Dictionary<Character, SkillDef>();
+
+        internal static void SleepFlushed(Character character)
         {
-            if (status == null || skill == null || skill.ClassId != "enchanter" || skill.Op != "sleep" || status.name != "vc_sleep")
+            SkillDef skill;
+            if (!pendingSleep.TryGetValue(character, out skill))
+            {
+                return;
+            }
+
+            pendingSleep.Remove(character);
+            NoteSleep(character, Statuses.Find(character, "vc_sleep"), skill);
+        }
+
+        private static void NoteSleep(Character character, ClassStatus status, SkillDef skill)
+        {
+            if (character == null || skill == null || skill.ClassId != "enchanter" || skill.Op != "sleep")
             {
                 return;
             }
 
             Player caster = Player.m_localPlayer;
-            if (!IsEnchanter(caster))
+            if (caster == null)
             {
                 return;
             }
 
+            if (status == null && Statuses.IsPending(character, "vc_sleep"))
+            {
+                pendingSleep[character] = skill;
+                return;
+            }
+
+            // Valheim stores a clone of a newly added status. Only that clone is attached to the creature.
+            ClassStatus live = Statuses.Find(character, "vc_sleep");
+            if (live == null)
+            {
+                return;
+            }
+
+            if (!IsEnchanter(caster))
+            {
+                EnchanterVfx.AttachMesmerizeVfx(character);
+                return;
+            }
+
+            status = live;
             // Scale Mesmerize duration with Enchantment skill + Charisma + Linger passive.
             float encMult = UtilityScale(caster);
             float chaMult = 1f + (Progress.AttributePoints(caster, "cha") * 0.005f);
@@ -743,10 +777,7 @@ namespace ValheimClasses.Gameplay
                 status.m_ttl += LingerSeconds * UtilityScale(caster);
             }
 
-            if (status.m_character != null)
-            {
-                EnchanterVfx.AttachMesmerizeVfx(status.m_character);
-            }
+            EnchanterVfx.AttachMesmerizeVfx(character);
 
             EnchantmentSkill.Train(caster, 1.0f);
         }
@@ -831,10 +862,11 @@ namespace ValheimClasses.Gameplay
         public static class EncStatusExtend
         {
             /// <summary>Handles Enchanter vc_sleep post-application hooks.</summary>
+            /// <param name="character">Creature that received the status.</param>
             /// <param name="name">Status id.</param>
             /// <param name="skill">Source skill definition.</param>
             /// <param name="__result">Applied ClassStatus instance.</param>
-            public static void Postfix(string name, SkillDef skill, ClassStatus __result)
+            public static void Postfix(Character character, string name, SkillDef skill, ClassStatus __result)
             {
                 if (skill == null || skill.ClassId != "enchanter")
                 {
@@ -843,7 +875,7 @@ namespace ValheimClasses.Gameplay
 
                 if (name == "vc_sleep")
                 {
-                    NoteSleep(__result, skill);
+                    NoteSleep(character, __result, skill);
                 }
             }
         }
@@ -935,22 +967,42 @@ namespace ValheimClasses.Gameplay
             age = 0f;
             nextBreakCheck = 4f;
             released = false;
-
             mob.m_faction = Character.Faction.Players;
             mob.SetTamed(true);
 
+            // Reserve before any visual work. Each controlled creature is its own entry.
+            concEnd = delegate { Release(false, "Mind control ended."); };
+            ClassStatus shown = Statuses.Find(owner, EnchanterKit.MindControlStatus);
+            if (shown == null)
+            {
+                Sprite icon = skill != null ? ValheimClasses.UI.SkillIcons.StatusSprite(skill) : null;
+                Statuses.Apply(owner, EnchanterKit.MindControlStatus, "violet", 99999f, 1f, icon, "Mind Control", false);
+            }
+
+            Concentration.Remember(owner, EnchanterKit.MindControlStatus, concEnd, concCost, false);
+            if (released)
+            {
+                return;
+            }
+
+            Debug.Log("Valheim Classes: Mind Control reserved " + concCost.ToString("0.#") + " concentration; meter "
+                + Concentration.Meter(owner).ToString("0.#") + ".");
             MonsterAI ai = mob.GetComponent<MonsterAI>();
             if (ai != null)
             {
                 ai.SetFollowTarget(owner.gameObject);
-                ai.SetTarget(null);
+                SkillCast.DropFocus(ai);
             }
 
-            haloVfx = EnchanterVfx.AttachMindControlVfx(mob);
             Statuses.FromSkill(mob, EnchanterKit.MindControlStatus, "violet", duration, 1f, skill, true);
-
-            concEnd = delegate { Release(false, "Mind control ended."); };
-            Concentration.Remember(owner, EnchanterKit.MindControlStatus, concEnd, concCost, false);
+            try
+            {
+                haloVfx = EnchanterVfx.AttachMindControlVfx(mob);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes could not show Mind Control visual: " + ex.Message);
+            }
         }
 
         private void Update()
@@ -997,11 +1049,16 @@ namespace ValheimClasses.Gameplay
         {
             if (!released)
             {
-                Release(true, null);
+                Release(true, null, true);
             }
         }
 
         private void Release(bool releaseConcentration, string message)
+        {
+            Release(releaseConcentration, message, false);
+        }
+
+        private void Release(bool releaseConcentration, string message, bool destroying)
         {
             if (released)
             {
@@ -1009,44 +1066,69 @@ namespace ValheimClasses.Gameplay
             }
 
             released = true;
-            if (haloVfx != null)
+            try
             {
-                Destroy(haloVfx);
-                haloVfx = null;
-            }
-
-            if (target != null)
-            {
-                Statuses.Clear(target, EnchanterKit.MindControlStatus);
-                if (!target.IsDead())
+                if (releaseConcentration && caster != null && concEnd != null)
                 {
-                    target.m_faction = originalFaction;
-                    target.SetTamed(false);
-                    MonsterAI ai = target.GetComponent<MonsterAI>();
-                    if (ai != null)
+                    Concentration.Release(caster, concEnd);
+                    if (caster != null)
                     {
-                        ai.SetFollowTarget(null);
-                        if (caster != null && !caster.IsDead())
+                        if (!Concentration.Holding(caster, EnchanterKit.MindControlStatus))
                         {
-                            ai.SetTarget(caster);
+                            Statuses.Clear(caster, EnchanterKit.MindControlStatus);
+                        }
+                        Debug.Log("Valheim Classes: Mind Control released concentration; meter "
+                            + Concentration.Meter(caster).ToString("0.#") + ".");
+                    }
+                }
+
+                if (caster != null && !Concentration.Holding(caster, EnchanterKit.MindControlStatus))
+                {
+                    Statuses.Clear(caster, EnchanterKit.MindControlStatus);
+                }
+
+                if (haloVfx != null)
+                {
+                    Destroy(haloVfx);
+                    haloVfx = null;
+                }
+
+                if (target != null)
+                {
+                    Statuses.Clear(target, EnchanterKit.MindControlStatus);
+                    if (!target.IsDead())
+                    {
+                        target.m_faction = originalFaction;
+                        target.SetTamed(false);
+                        MonsterAI ai = target.GetComponent<MonsterAI>();
+                        if (ai != null)
+                        {
+                            ai.SetFollowTarget(null);
+                            if (caster != null && !caster.IsDead())
+                            {
+                                SkillCast.PointAt(ai, caster);
+                            }
+                        }
+
+                        if (!destroying)
+                        {
+                            EffectVisuals.Flash(target.transform.position, "violet", 2.5f);
                         }
                     }
+                }
 
-                    EffectVisuals.Flash(target.transform.position, "violet", 2.5f);
+                if (!string.IsNullOrEmpty(message) && caster != null && !caster.IsDead())
+                {
+                    EffectVisuals.Say(caster, message);
                 }
             }
-
-            if (releaseConcentration && caster != null && concEnd != null)
+            finally
             {
-                Concentration.Release(caster, concEnd);
+                if (!destroying && this != null)
+                {
+                    DestroyImmediate(this);
+                }
             }
-
-            if (!string.IsNullOrEmpty(message) && caster != null && !caster.IsDead())
-            {
-                EffectVisuals.Say(caster, message);
-            }
-
-            DestroyImmediate(this);
         }
     }
 }

@@ -260,6 +260,31 @@ namespace ValheimClasses.Gameplay
         /// True when this player currently has at least one concentration spell recorded.
         /// </summary>
         /// <param name="player">The player to check.</param>
+        internal static float Reserved(Player player, string statusName)
+        {
+            if (player == null)
+            {
+                return 0f;
+            }
+
+            List<Entry> list;
+            if (!active.TryGetValue(player.GetPlayerID(), out list))
+            {
+                return 0f;
+            }
+
+            float total = 0f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].StatusName == statusName)
+                {
+                    total += list[i].MeterAdd;
+                }
+            }
+
+            return total;
+        }
+
         public static bool Any(Player player)
         {
             if (player == null)

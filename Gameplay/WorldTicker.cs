@@ -345,6 +345,14 @@ namespace ValheimClasses.Gameplay
             }
             try
             {
+                MesmerizeVisual.Register();
+            }
+            catch (Exception ex)
+            {
+                LogOnce("MesmerizeVisual.Register", ex);
+            }
+            try
+            {
                 HolyBarrierVisual.Register();
             }
             catch (Exception ex)

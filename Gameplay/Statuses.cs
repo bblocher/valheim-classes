@@ -41,6 +41,10 @@ namespace ValheimClasses.Gameplay
                 }
 
                 Create(item.Character, item.Name, item.Token, item.Seconds, item.Power, item.Icon, item.Label, item.ShowTimer, item.Bind);
+                if (item.Name == "vc_sleep")
+                {
+                    EnchanterKit.SleepFlushed(item.Character);
+                }
             }
 
             pending.Clear();
@@ -208,6 +212,19 @@ namespace ValheimClasses.Gameplay
         public static bool Has(Character character, string name)
         {
             return Find(character, name) != null;
+        }
+
+        internal static bool IsPending(Character character, string name)
+        {
+            for (int i = 0; i < pending.Count; i++)
+            {
+                if (pending[i].Character == character && pending[i].Name == name)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         internal static void ForgetPending(Character character, string name)

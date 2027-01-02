@@ -188,21 +188,7 @@ namespace ValheimClasses.Gameplay
         /// <param name="target">The sleeping creature.</param>
         internal static void AttachMesmerizeVfx(Character target)
         {
-            if (target == null || target.IsDead())
-            {
-                return;
-            }
-
-            MesmerizeIndicator existing = target.GetComponentInChildren<MesmerizeIndicator>();
-            if (existing != null)
-            {
-                return;
-            }
-
-            GameObject go = new GameObject("vc_mesmerize_zzz");
-            go.transform.SetParent(target.transform, false);
-            MesmerizeIndicator ind = go.AddComponent<MesmerizeIndicator>();
-            ind.Init(target);
+            MesmerizeVisual.Attach(target);
         }
 
         /// <summary>
@@ -449,108 +435,6 @@ namespace ValheimClasses.Gameplay
                 float y = Mathf.Sin((Time.time * BobSpeed) + Phase) * Bob;
                 transform.localPosition = new Vector3(Mathf.Cos(angle) * Radius, y, Mathf.Sin(angle) * Radius);
                 transform.Rotate(Vector3.up, 110f * Time.deltaTime, Space.Self);
-            }
-        }
-
-        private sealed class MesmerizeIndicator : MonoBehaviour
-        {
-            private Character target;
-            private float height = 2.0f;
-            private TextMesh label;
-            private Material particleMat;
-
-            internal void Init(Character who)
-            {
-                target = who;
-                height = Mathf.Clamp(who.GetTopPoint().y - who.transform.position.y, 1.0f, 4.5f);
-                transform.localPosition = Vector3.up * (height + 0.45f);
-
-                GameObject textGo = new GameObject("vc_zzz_text");
-                textGo.transform.SetParent(transform, false);
-                label = textGo.AddComponent<TextMesh>();
-                label.text = "Zzzzz";
-                label.fontSize = 36;
-                label.characterSize = 0.085f;
-                label.anchor = TextAnchor.MiddleCenter;
-                label.alignment = TextAlignment.Center;
-                label.color = new Color(0.84f, 0.72f, 1f, 0.95f);
-                label.fontStyle = FontStyle.Bold;
-                Font font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                if (font != null)
-                {
-                    label.font = font;
-                    MeshRenderer textRenderer = textGo.GetComponent<MeshRenderer>();
-                    if (textRenderer != null)
-                    {
-                        textRenderer.sharedMaterial = font.material;
-                    }
-                }
-
-                label.characterSize = 0.16f;
-                label.fontSize = 64;
-
-                GameObject psGo = new GameObject("vc_sleep_mist");
-                psGo.transform.SetParent(transform, false);
-                psGo.transform.localPosition = Vector3.down * 0.25f;
-                ParticleSystem ps = psGo.AddComponent<ParticleSystem>();
-                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-                ParticleSystem.MainModule main = ps.main;
-                main.loop = true;
-                main.duration = 2f;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.6f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.30f);
-                main.startColor = new Color(0.65f, 0.52f, 0.98f, 0.65f);
-                main.gravityModifier = -0.10f;
-                main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.maxParticles = 24;
-
-                ParticleSystem.EmissionModule em = ps.emission;
-                em.enabled = true;
-                em.rateOverTime = 8f;
-
-                ParticleSystem.ShapeModule sh = ps.shape;
-                sh.enabled = true;
-                sh.shapeType = ParticleSystemShapeType.Circle;
-                sh.radius = 0.42f;
-
-                particleMat = CreateGlowMaterial(Color.white, true);
-                ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
-                if (pr != null && particleMat != null)
-                {
-                    pr.sharedMaterial = particleMat;
-                    pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    pr.receiveShadows = false;
-                }
-
-                ps.Play(true);
-            }
-
-            private void LateUpdate()
-            {
-                if (target == null || target.IsDead() || !Statuses.Has(target, "vc_sleep"))
-                {
-                    Destroy(gameObject);
-                    return;
-                }
-
-                float bob = Mathf.Sin(Time.time * 2.4f) * 0.14f;
-                transform.localPosition = Vector3.up * (height + 0.45f + bob);
-                Camera cam = Camera.main;
-                if (cam != null && label != null)
-                {
-                    label.transform.rotation = Quaternion.LookRotation(label.transform.position - cam.transform.position, Vector3.up);
-                }
-            }
-
-            private void OnDestroy()
-            {
-                if (particleMat != null)
-                {
-                    Destroy(particleMat);
-                    particleMat = null;
-                }
             }
         }
 

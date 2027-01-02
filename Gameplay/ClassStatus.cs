@@ -153,6 +153,16 @@ namespace ValheimClasses.Gameplay
         public override string GetTooltipString()
         {
             StringBuilder text = new StringBuilder();
+            if (name == EnchanterKit.MindControlStatus && m_character is Player)
+            {
+                float reserved = Concentration.Reserved((Player)m_character, name);
+                if (reserved > 0f)
+                {
+                    Line(text, "Concentration " + reserved.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                return text.ToString();
+            }
             if (name == "vc_feign")
             {
                 // The effects menu shows this line instead of the held-still and silent benefits.
@@ -174,6 +184,12 @@ namespace ValheimClasses.Gameplay
         /// <returns>The remaining time, or an empty string when this row should not show one.</returns>
         public override string GetIconText()
         {
+            if (name == EnchanterKit.MindControlStatus && m_character is Player)
+            {
+                float reserved = Concentration.Reserved((Player)m_character, name);
+                return reserved > 0f ? Mathf.RoundToInt(reserved).ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+            }
+
             if (IconText != null)
             {
                 return IconText;
@@ -220,7 +236,8 @@ namespace ValheimClasses.Gameplay
             }
 
             // Bless (Halo) keeps its light on the halo above the head, so it gets no chest-height glow.
-            if (glow == null && Power > 0f && Token != "attr" && !FaithGlow && !BarrierGlow && !Halo)
+            bool casterControl = name == EnchanterKit.MindControlStatus && character is Player;
+            if (!casterControl && glow == null && Power > 0f && Token != "attr" && !FaithGlow && !BarrierGlow && !Halo)
             {
                 glow = EffectVisuals.AttachGlow(character, Token);
                 // One-handed concentration beams leave the left hand, so their glow sits there too instead of on the chest.
@@ -347,6 +364,10 @@ namespace ValheimClasses.Gameplay
         private void StopEffects()
         {
             FlushBlessNumber();
+            if (name == "vc_sleep" && m_character != null)
+            {
+                MesmerizeVisual.End(m_character);
+            }
             if (name == "vc_feign")
             {
                 Player lying = m_character as Player;
