@@ -83,7 +83,7 @@ namespace ValheimClasses.Gameplay
                 RunePrefab,
                 "Stone",
                 "Rune of Recall",
-                "A sealed recall rune. Hold it and use it to return to your Grounding Stone or spawn bed. The rune is destroyed.",
+                "A sealed recall rune. Hold it and use it to return to your Grounding Stone. The rune is destroyed.",
                 RuneSkillId,
                 ItemDrop.ItemData.ItemType.OneHandedWeapon,
                 2f,
@@ -94,7 +94,7 @@ namespace ValheimClasses.Gameplay
                 ScrollPrefab,
                 "LeatherScraps",
                 "Scroll of Recall",
-                "A written recall scroll. Hold it and use it to return to your Grounding Stone or spawn bed. The scroll is destroyed.",
+                "A written recall scroll. Hold it and use it to return to your Grounding Stone. The scroll is destroyed.",
                 ScrollSkillId,
                 ItemDrop.ItemData.ItemType.OneHandedWeapon,
                 1f,
@@ -232,19 +232,7 @@ namespace ValheimClasses.Gameplay
                 return true;
             }
 
-            PlayerProfile profile = Game.instance != null ? Game.instance.GetPlayerProfile() : null;
-            if (profile != null && profile.HaveCustomSpawnPoint())
-            {
-                Vector3 dest = profile.GetCustomSpawnPoint();
-                if (ArcaneTravel.Go(player, dest, player.transform.rotation))
-                {
-                    ConsumeOne(player, held);
-                }
-
-                return true;
-            }
-
-            EffectVisuals.Say(player, stoneGone ? "Your Grounding Stone was destroyed and you have no spawn bed." : "You are not grounded to a Grounding Stone and have no spawn bed.");
+            EffectVisuals.Say(player, stoneGone ? "Your Grounding Stone was destroyed." : "You are not grounded to a Grounding Stone.");
             return true;
         }
 

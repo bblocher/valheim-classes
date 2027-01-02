@@ -16,7 +16,7 @@ namespace ValheimClasses
     {
         public const string Guid = "com.bbloc.valheimclasses";
         public const string Name = "Valheim Classes";
-        public const string Version = "0.3.405";
+        public const string Version = "0.3.406";
 
         private ConfigEntry<KeyboardShortcut> openBook;
         private ConfigEntry<KeyboardShortcut> swapKey;
@@ -31,14 +31,15 @@ namespace ValheimClasses
 
         private void Awake()
         {
+            BepInEx.Logging.ManualLogSource pluginLogger = (BepInEx.Logging.ManualLogSource)AccessTools.Property(typeof(BaseUnityPlugin), "Logger").GetValue(this, null);
             openBook = Config.Bind("Input", "OpenBook", new KeyboardShortcut(KeyCode.F8), "Open the class book.");
             swapKey = Config.Bind("Input", "SwapBar", new KeyboardShortcut(KeyCode.BackQuote), "Tilde swaps the item bar and the skill bar.");
             auditLog = Config.Bind("Debug", "AuditLog", true, "Write each skill's applied numbers to LogOutput.log. Filter on VC.");
             State.ClassAudio.Bind(Config);
             BardLayers.Bind(Config);
             SkillAudit.Enabled = auditLog.Value;
-            SkillAudit.Bind(Logger);
-            book = new ClassBook(Logger);
+            SkillAudit.Bind(pluginLogger);
+            book = new ClassBook(pluginLogger);
             bar = new SkillBar();
             xpBar = new XpBar();
             castBar = new CastBar();
@@ -56,12 +57,12 @@ namespace ValheimClasses
                 catch (System.Exception ex)
                 {
                     failedPatches++;
-                    Logger.LogError("Failed to apply Harmony patch " + type.FullName + ": " + ex);
+                    pluginLogger.LogError("Failed to apply Harmony patch " + type.FullName + ": " + ex);
                 }
             }
             if (failedPatches > 0)
             {
-                Logger.LogError(failedPatches + " Harmony patch class(es) failed to apply.");
+                pluginLogger.LogError(failedPatches + " Harmony patch class(es) failed to apply.");
             }
             PickPocketSkill.Register();
             NatureSkill.Register();
@@ -73,8 +74,8 @@ namespace ValheimClasses
             InstrumentsSkill.Register();
             EnchantmentSkill.Register();
             RevivalAid.Register();
-            IconCheck.WarnDuplicates(Logger);
-            Logger.LogInfo(Name + " " + Version + " loaded.");
+            IconCheck.WarnDuplicates(pluginLogger);
+            pluginLogger.LogInfo(Name + " " + Version + " loaded.");
         }
 
         private void Update()

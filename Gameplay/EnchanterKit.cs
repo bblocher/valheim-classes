@@ -582,17 +582,6 @@ namespace ValheimClasses.Gameplay
                     lines.Add("Damage " + Mathf.RoundToInt(echoDamage));
                     lines.Add("Sleeping or slowed target damage " + Mathf.RoundToInt(echoDamage * 1.5f));
                     return true;
-                case "enclull":
-                    lines.Add("Seconds " + Mathf.RoundToInt(12f * utility));
-                    return true;
-                case "encbefuddle":
-                    lines.Add("Radius 8 m");
-                    lines.Add("Seconds " + Mathf.RoundToInt(6f * utility));
-                    return true;
-                case "encfeedback":
-                    lines.Add("Damage " + Mathf.RoundToInt(8f * power));
-                    lines.Add("Seconds " + Mathf.RoundToInt(30f * utility));
-                    return true;
                 case "encfascinate":
                     lines.Add("Radius 10 m");
                     lines.Add("Seconds " + Mathf.RoundToInt(8f * utility));

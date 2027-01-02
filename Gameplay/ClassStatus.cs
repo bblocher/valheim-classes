@@ -222,7 +222,7 @@ namespace ValheimClasses.Gameplay
             base.Setup(character);
             if (name == BleedDrips.Status)
             {
-                BleedDrips.Mark(character, m_ttl - m_time);
+                BleedDrips.Mark(character, GetRemaningTime());
             }
 
             if (Thorns > 0f)
@@ -258,7 +258,7 @@ namespace ValheimClasses.Gameplay
         // Rows such as heals and shields are shared between skills, so the special glows follow the current flags.
         private void SyncGlows()
         {
-            float left = m_ttl - m_time;
+            float left = GetRemaningTime();
             bool ending = m_ttl > 0f && left < 1.2f;
             halo = Sync(halo, Halo, ending, true);
             faith = Sync(faith, FaithGlow, ending, false);
@@ -434,7 +434,7 @@ namespace ValheimClasses.Gameplay
                 if (bleedMarkWait <= 0f)
                 {
                     bleedMarkWait = 1f;
-                    BleedDrips.Mark(m_character, m_ttl - m_time);
+                    BleedDrips.Mark(m_character, GetRemaningTime());
                 }
             }
 
@@ -587,9 +587,9 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            if (m_ttl > 0f && m_ttl - m_time < 2f)
+            if (m_ttl > 0f && GetRemaningTime() < 2f)
             {
-                m_ttl = m_time + 2f;
+                m_ttl = GetDuration() + 2f;
             }
         }
 
@@ -626,7 +626,7 @@ namespace ValheimClasses.Gameplay
         {
             if (m_ttl > 0f)
             {
-                m_ttl = Mathf.Min(m_ttl, m_time - 0.01f);
+                m_ttl = Mathf.Min(m_ttl, GetDuration() - 0.01f);
             }
         }
 

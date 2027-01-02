@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using ValheimClasses.Catalog;
 using ValheimClasses.State;
@@ -7,118 +6,10 @@ using ValheimClasses.State;
 namespace ValheimClasses.Gameplay
 {
     /// <summary>
-    /// Extra Enchanter spells: Lull, Befuddle, Feedback, Fascination, and Mass Mind Control.
+    /// Extra Enchanter spells: Mass Mesmerize and Mass Mind Control.
     /// </summary>
     public static class EnchanterExtra
     {
-        internal const string FeedbackStatus = "vc_enc_feedback";
-
-        /// <summary>
-        /// Lull: the target stops fighting until it is hurt or the lull ends. Bosses are unaffected.
-        /// </summary>
-        /// <param name="player">The casting Enchanter.</param>
-        /// <param name="skill">The Lull skill row.</param>
-        /// <returns>True when the lull is applied.</returns>
-        [ClassCast("enclull")]
-        public static bool Lull(Player player, SkillDef skill)
-        {
-            if (!EnchanterKit.IsEnchanterPublic(player) || skill == null)
-            {
-                return Fail(player, "Nothing happens.");
-            }
-
-            bool tooFar;
-            Character target = EnchanterKit.FindFoe(player, 22f, out tooFar);
-            if (target == null)
-            {
-                return Fail(player, tooFar ? "Too far away." : "No target.");
-            }
-
-            if (SkillCast.Boss(target))
-            {
-                return Fail(player, "Lull does not work on bosses.");
-            }
-
-            float seconds = 12f * EnchanterKit.UtilityScale(player);
-            EnchanterLull lull = target.GetComponent<EnchanterLull>();
-            if (lull == null)
-            {
-                lull = target.gameObject.AddComponent<EnchanterLull>();
-            }
-
-            lull.Begin(seconds);
-            EffectVisuals.Flash(target.transform.position, "violet", 2.5f);
-            EnchantmentSkill.Train(player, 0.8f);
-            EffectVisuals.Say(player, skill.Name + ".");
-            return true;
-        }
-
-        /// <summary>
-        /// Befuddle: nearby foes move and swing slower for a short time.
-        /// </summary>
-        /// <param name="player">The casting Enchanter.</param>
-        /// <param name="skill">The Befuddle skill row.</param>
-        /// <returns>True when cast.</returns>
-        [ClassCast("encbefuddle")]
-        public static bool Befuddle(Player player, SkillDef skill)
-        {
-            if (!EnchanterKit.IsEnchanterPublic(player) || skill == null)
-            {
-                return Fail(player, "Nothing happens.");
-            }
-
-            float seconds = 6f * EnchanterKit.UtilityScale(player);
-            int hit = 0;
-            Vector3 origin = player.transform.position;
-            List<Character> all = Character.GetAllCharacters();
-            for (int i = 0; i < all.Count; i++)
-            {
-                Character foe = all[i];
-                if (foe == null || foe == player || foe.IsDead() || foe is Player || foe.IsTamed())
-                {
-                    continue;
-                }
-
-                if (Vector3.Distance(origin, foe.transform.position) > 8f)
-                {
-                    continue;
-                }
-
-                SkillCast.ApplySlow(foe, SkillCast.Boss(foe) ? 0.8f : 0.6f, seconds, 0.12f, skill);
-                EffectVisuals.Flash(foe.transform.position, "violet", 2f);
-                hit++;
-            }
-
-            EnchantmentSkill.Train(player, hit > 0 ? 1f : 0.4f);
-            EffectVisuals.Say(player, skill.Name + ".");
-            return true;
-        }
-
-        /// <summary>
-        /// Feedback: for a short time, creatures that hit you take spirit damage.
-        /// </summary>
-        /// <param name="player">The casting Enchanter.</param>
-        /// <param name="skill">The Feedback skill row.</param>
-        /// <returns>True when cast.</returns>
-        [ClassCast("encfeedback")]
-        public static bool Feedback(Player player, SkillDef skill)
-        {
-            if (!EnchanterKit.IsEnchanterPublic(player) || skill == null)
-            {
-                return Fail(player, "Nothing happens.");
-            }
-
-            float damage = 8f * EnchanterKit.PowerScale(player);
-            float seconds = 30f * EnchanterKit.UtilityScale(player);
-            Statuses.FromSkill(player, FeedbackStatus, "violet", seconds, damage, skill, true, delegate (ClassStatus status)
-            {
-                status.Power = damage;
-            });
-            EnchantmentSkill.Train(player, 0.8f);
-            EffectVisuals.Say(player, skill.Name + ".");
-            return true;
-        }
-
         /// <summary>
         /// Fascination: nearby non-boss creatures fall asleep.
         /// </summary>
@@ -256,85 +147,5 @@ namespace ValheimClasses.Gameplay
             return false;
         }
 
-        [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
-        private static class FeedbackDamagePatch
-        {
-            private static void Postfix(Character __instance, HitData hit)
-            {
-                if (__instance == null || hit == null || __instance.IsDead())
-                {
-                    return;
-                }
-
-                ClassStatus status = Statuses.Find(__instance, FeedbackStatus);
-                if (status == null || status.Power <= 0f)
-                {
-                    return;
-                }
-
-                Character attacker = hit.GetAttacker();
-                if (attacker == null || attacker == __instance || attacker.IsDead())
-                {
-                    return;
-                }
-
-                EffectVisuals.Hit(attacker, __instance, "spirit", status.Power, false);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Keeps a lulled creature from attacking until it is hurt or the lull ends.
-    /// </summary>
-    public sealed class EnchanterLull : MonoBehaviour
-    {
-        private Character target;
-        private float left;
-        private float health;
-
-        /// <summary>
-        /// Starts or refreshes the lull.
-        /// </summary>
-        /// <param name="seconds">How long the lull lasts.</param>
-        internal void Begin(float seconds)
-        {
-            target = GetComponent<Character>();
-            left = seconds;
-            health = target != null ? target.GetHealth() : 0f;
-            Calm();
-        }
-
-        private void Update()
-        {
-            if (target == null || target.IsDead())
-            {
-                Destroy(this);
-                return;
-            }
-
-            if (target.GetHealth() < health - 0.5f)
-            {
-                Destroy(this);
-                return;
-            }
-
-            left -= Time.deltaTime;
-            if (left <= 0f)
-            {
-                Destroy(this);
-                return;
-            }
-
-            Calm();
-        }
-
-        private void Calm()
-        {
-            MonsterAI ai = GetComponent<MonsterAI>();
-            if (ai != null)
-            {
-                ai.SetTarget(null);
-            }
-        }
     }
 }

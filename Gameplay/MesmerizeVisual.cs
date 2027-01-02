@@ -53,7 +53,7 @@ namespace ValheimClasses.Gameplay
                 return;
             }
 
-            float seconds = Mathf.Max(0.1f, sleep.m_ttl - sleep.m_time);
+            float seconds = Mathf.Max(0.1f, sleep.GetRemaningTime());
             try
             {
                 Create(target, seconds, false);

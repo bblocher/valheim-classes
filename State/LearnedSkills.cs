@@ -376,6 +376,14 @@ namespace ValheimClasses.State
                 }
             }
 
+            if (classId == "enchanter")
+            {
+                // Lull, Befuddle, and Feedback were removed as duplicates.
+                ids.Remove("enchanter.12.lull");
+                ids.Remove("enchanter.34.befuddle");
+                ids.Remove("enchanter.46.feedback");
+            }
+
             if (classId == "cleric")
             {
                 // Mercy moved from level 8 to level 30 as a single passive.
@@ -440,6 +448,31 @@ namespace ValheimClasses.State
             if (ids.Remove(from))
             {
                 ids.Add(to);
+            }
+        }
+
+        // Saves the Enchanter's learned skills without the removed duplicate spells.
+        internal static void PersistEnchanterMigration(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer)
+            {
+                return;
+            }
+
+            string raw = SaveSync.Read(player, Key("enchanter"));
+            if (string.IsNullOrEmpty(raw))
+            {
+                return;
+            }
+
+            string[] parts = raw.Split('|');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] == "enchanter.12.lull" || parts[i] == "enchanter.34.befuddle" || parts[i] == "enchanter.46.feedback")
+                {
+                    WriteSet(player, "enchanter", new HashSet<string>(ReadSet(player, "enchanter"), StringComparer.Ordinal));
+                    return;
+                }
             }
         }
 

@@ -60,6 +60,7 @@ namespace ValheimClasses.State
 
             LearnedSkills.PersistMonkMigration(player);
             LearnedSkills.PersistClericMigration(player);
+            LearnedSkills.PersistEnchanterMigration(player);
             int level = Progress.GetLevel(player);
             string raw = SaveSync.Read(player, Key(classId));
             if (string.IsNullOrEmpty(raw))
@@ -129,6 +130,19 @@ namespace ValheimClasses.State
             }
 
             bool dirty = false;
+            // Lull, Befuddle, and Feedback were removed. Clear only their saved hotbar slots.
+            if (classId == "enchanter")
+            {
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] == "lull" || slots[i] == "befuddle" || slots[i] == "feedback")
+                    {
+                        slots[i] = string.Empty;
+                        dirty = true;
+                    }
+                }
+            }
+
             // Wholeness was removed. Free its slot before any other skill is placed.
             if (classId == "monk" && DropMissing(classId, slots))
             {
