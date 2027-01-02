@@ -94,31 +94,54 @@ namespace ValheimClasses.Gameplay
 
             for (int i = 0; i < count; i++)
             {
-                float angleDeg = count == 1 ? 0f : Mathf.Lerp(-65f, 65f, (float)i / (count - 1));
-                Vector3 dir = Quaternion.Euler(0f, angleDeg, 0f) * forward;
-                Vector3 pos = player.transform.position + (dir * 2.2f);
-                float ground;
-                if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(pos, out ground))
-                {
-                    pos.y = ground;
-                }
+                TrySpawn(player, forward, i, count, hp, seconds, spawned);
+            }
 
-                GameObject clone = SpawnOne(player, pos, Quaternion.LookRotation(dir, Vector3.up), hp, seconds);
-                if (clone != null)
-                {
-                    spawned.Add(clone);
-                    Character ch = clone.GetComponent<Character>();
-                    if (ch != null)
-                    {
-                        TauntNearby(player, ch, 12f);
-                    }
-                }
+            // A failed copy must not leave the cast short of the count the tooltip shows.
+            for (int attempt = 0; spawned.Count < count && attempt < count; attempt++)
+            {
+                TrySpawn(player, forward, spawned.Count, count, hp, seconds, spawned);
             }
 
             activeClones[player.GetPlayerID()] = spawned;
             EnchantmentSkill.Train(player, 1.0f);
             EffectVisuals.Flash(player.transform.position, "violet", 4f);
             EffectVisuals.Say(player, skill.Name + " (" + spawned.Count + ").");
+        }
+
+
+        private static void TrySpawn(Player player, Vector3 forward, int index, int count, float hp, float seconds, List<GameObject> spawned)
+        {
+            float angleDeg = count == 1 ? 0f : Mathf.Lerp(-70f, 70f, (float)index / (count - 1));
+            Vector3 dir = Quaternion.Euler(0f, angleDeg, 0f) * forward;
+            Vector3 pos = player.transform.position + (dir * 2.4f);
+            float ground;
+            if (ZoneSystem.instance != null && ZoneSystem.instance.GetGroundHeight(pos, out ground))
+            {
+                pos.y = ground;
+            }
+
+            GameObject clone = null;
+            try
+            {
+                clone = SpawnOne(player, pos, Quaternion.LookRotation(dir, Vector3.up), hp, seconds);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("Valheim Classes: Mirror Image copy failed: " + ex.Message);
+            }
+
+            if (clone == null)
+            {
+                return;
+            }
+
+            spawned.Add(clone);
+            Character ch = clone.GetComponent<Character>();
+            if (ch != null)
+            {
+                TauntNearby(player, ch, 12f);
+            }
         }
 
         private static GameObject SpawnOne(Player caster, Vector3 pos, Quaternion rot, float hp, float seconds)
@@ -154,6 +177,10 @@ namespace ValheimClasses.Gameplay
                 Object.Destroy(drop);
             }
 
+            // Skeletons roll a random weapon and shield in Start, after this spawn returns.
+            // Those rolls were showing up as shields the caster was not using.
+            StripSkeletonGear(body);
+
             // Hide the skeleton's own renderers and replace with a copy of the caster's current appearance.
             foreach (Renderer r in body.GetComponentsInChildren<Renderer>(true))
             {
@@ -175,47 +202,131 @@ namespace ValheimClasses.Gameplay
             return body;
         }
 
+        private static void StripSkeletonGear(GameObject body)
+        {
+            Humanoid hum = body.GetComponent<Humanoid>();
+            if (hum == null)
+            {
+                return;
+            }
+
+            hum.m_defaultItems = new GameObject[0];
+            hum.m_randomWeapon = new GameObject[0];
+            hum.m_randomArmor = new GameObject[0];
+            hum.m_randomShield = new GameObject[0];
+            hum.m_randomSets = new Humanoid.ItemSet[0];
+            hum.m_randomItems = new Humanoid.RandomItem[0];
+        }
+
         private static void AttachPlayerVisual(GameObject host, Player caster)
         {
-            if (caster == null)
+            if (ZNetScene.instance == null || caster == null)
             {
                 return;
             }
 
-            Transform src = caster.transform.Find("Visual");
-            if (src == null)
+            GameObject playerPrefab = ZNetScene.instance.GetPrefab("Player");
+            if (playerPrefab == null)
             {
                 return;
             }
 
-            GameObject visual = Object.Instantiate(src.gameObject, host.transform);
+            Transform visualSrc = playerPrefab.transform.Find("Visual");
+            if (visualSrc == null)
+            {
+                return;
+            }
+
+            GameObject hold = new GameObject("vc_mirror_hold");
+            hold.SetActive(false);
+            GameObject visual = Object.Instantiate(visualSrc.gameObject, hold.transform);
             visual.name = "vc_mirror_visual";
+
+            foreach (Component comp in visual.GetComponentsInChildren<Component>(true))
+            {
+                if (comp == null
+                    || comp is Transform
+                    || comp is Animator
+                    || comp is SkinnedMeshRenderer
+                    || comp is MeshRenderer
+                    || comp is MeshFilter
+                    || comp is LODGroup)
+                {
+                    continue;
+                }
+
+                Object.DestroyImmediate(comp);
+            }
+
+            visual.transform.SetParent(host.transform, false);
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
             visual.transform.localScale = Vector3.one;
+            Object.DestroyImmediate(hold);
             visual.SetActive(true);
 
-            foreach (Collider col in visual.GetComponentsInChildren<Collider>(true))
-            {
-                col.enabled = false;
-            }
-
-            foreach (Renderer r in visual.GetComponentsInChildren<Renderer>(true))
-            {
-                r.enabled = true;
-            }
-
-            // Keep the copied model index aligned with the caster's public model (0 male, 1 female).
-            int model = caster.GetPlayerModel();
-            VisEquipment vis = visual.GetComponent<VisEquipment>();
+            VisEquipment vis = host.GetComponent<VisEquipment>();
             if (vis == null)
             {
-                vis = host.GetComponent<VisEquipment>();
+                vis = host.AddComponent<VisEquipment>();
             }
 
-            if (vis != null)
+            VisEquipment srcVis = caster.GetComponent<VisEquipment>();
+            if (srcVis != null)
             {
-                vis.SetModel(model);
+                CopyVisStructure(vis, visual.transform, srcVis);
+            }
+
+            vis.m_isPlayer = true;
+            vis.SetModel(caster.GetPlayerModel());
+            vis.SetHairItem(caster.GetHair().GetStableHashCode());
+            vis.SetBeardItem(caster.GetBeard().GetStableHashCode());
+            vis.SetHairColor(caster.GetHairColor());
+
+            Inventory inv = caster.GetInventory();
+            if (inv == null)
+            {
+                return;
+            }
+
+            List<ItemDrop.ItemData> equipped = inv.GetEquippedItems();
+            for (int i = 0; i < equipped.Count; i++)
+            {
+                ItemDrop.ItemData item = equipped[i];
+                if (item == null || item.m_dropPrefab == null)
+                {
+                    continue;
+                }
+
+                int hash = item.m_dropPrefab.name.GetStableHashCode();
+                switch (item.m_shared.m_itemType)
+                {
+                    case ItemDrop.ItemData.ItemType.Helmet:
+                        vis.SetHelmetItem(hash);
+                        break;
+                    case ItemDrop.ItemData.ItemType.Chest:
+                        vis.SetChestItem(hash);
+                        break;
+                    case ItemDrop.ItemData.ItemType.Legs:
+                        vis.SetLegItem(hash);
+                        break;
+                    case ItemDrop.ItemData.ItemType.Shoulder:
+                        vis.SetShoulderItem(hash, item.m_variant, item.m_quality);
+                        break;
+                    case ItemDrop.ItemData.ItemType.Utility:
+                        vis.SetUtilityItem(hash);
+                        break;
+                    case ItemDrop.ItemData.ItemType.OneHandedWeapon:
+                    case ItemDrop.ItemData.ItemType.TwoHandedWeapon:
+                        vis.SetRightItem(hash, item.m_quality);
+                        break;
+                    case ItemDrop.ItemData.ItemType.TwoHandedWeaponLeft:
+                    case ItemDrop.ItemData.ItemType.Bow:
+                    case ItemDrop.ItemData.ItemType.Shield:
+                    case ItemDrop.ItemData.ItemType.Torch:
+                        vis.SetLeftItem(hash, item.m_variant, item.m_quality);
+                        break;
+                }
             }
         }
 
@@ -272,7 +383,7 @@ namespace ValheimClasses.Gameplay
                 MonsterAI ai = foe.GetComponent<MonsterAI>();
                 if (ai != null)
                 {
-                    ai.SetTarget(decoy);
+                    SkillCast.PointAt(ai, decoy);
                 }
             }
         }
@@ -317,11 +428,32 @@ namespace ValheimClasses.Gameplay
             private float age;
 
             private void Update()
-            {                age += Time.deltaTime;
+            {
+                age += Time.deltaTime;
+                HideSkeletonRenderers();
                 Character ch = GetComponent<Character>();
                 if (age >= Seconds || (ch != null && ch.IsDead()))
                 {
                     DestroyClone(gameObject);
+                }
+            }
+
+            private void HideSkeletonRenderers()
+            {
+                Transform visual = transform.Find("vc_mirror_visual");
+                foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    if (visual != null && (renderer.transform == visual || renderer.transform.IsChildOf(visual)))
+                    {
+                        continue;
+                    }
+
+                    renderer.enabled = false;
                 }
             }
         }

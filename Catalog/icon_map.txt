@@ -267,7 +267,7 @@ enchanter|rune|rune
 enchanter|haste|clock
 enchanter|weight|chain
 enchanter|echo|soul
-enchanter|brilliance|breath
+enchanter|brilliance|enchanter_invigorate
 enchanter|linger|moon
 enchanter|scroll|revival_scroll
 enchanter|scroll_recall|portal
