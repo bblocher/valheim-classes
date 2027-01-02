@@ -1,6 +1,6 @@
 # Shaman
 shaman|1|Heavy Air|Aura|Foes near you hit softer. That weakening grows as you level.|watch|stats|0|0|0|burden=0.2|0
-shaman|2|Spirit Bolt|Active|A spirit bolt at your target.|shock|bolt|16|0|8|spirit:eitr|1|8
+shaman|2|Spirit Bolt|Active|A spirit bolt at your target.|shock|bolt|16|0|1|spirit:eitr|1|8
 shaman|5|Spirit Flame|Toggle|A spirit flame circles you. Use it again to put the flame out.|light|light|7|0|0|orange|1
 shaman|8|Malaise|Active|Your target moves slower. A boss only slows a little.|malaise|slow|0.62|8|10|eitr|1|10
 shaman|10|Meditate|Active|You sit and the world goes quiet while eitr returns faster the longer you stay. Use it again to stand up.|meditate|meditate|30|3|0|eitr|1

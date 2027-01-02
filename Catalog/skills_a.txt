@@ -85,7 +85,7 @@ berserker|73|Decapitate|Passive|Extra slash against foes under 20% health.|decap
 berserker|80|Kerasian Rage|Active|Unstaggerable and huge axe damage, with a self-bleed.|rage|buff|0.6|16|20|rage:sta|1
 # Cleric
 cleric|1|Congregation|Passive|You have more health.|favor|stats|0|0|0|health=12|0
-cleric|2|Smite|Active|A small bolt of holy light strikes your target.|smite|bolt|10|0|8|spirit:eitr|1|8
+cleric|2|Smite|Active|A small bolt of holy light strikes your target.|smite|bolt|10|0|1|spirit:eitr|1|8
 cleric|5|Holy Light|Toggle|A gold light circles you. Cast it again and the light goes out.|light|light|8|0|0|gold|1
 cleric|8|Healing|Active|Health returns to your target, or to you if you are not looking at a friend. Everyone beside them is healed for a share.|heal|cleheal|15|0|10|eitr|1|8
 cleric|10|Meditate|Active|Enter into a meditative state, resting your mind.|meditate|meditate|30|3|0|eitr|1
